@@ -160,6 +160,7 @@ If the plugin's skills are not available in your session, read `skills/ponytail/
 
 A scheduled task wakes each agent's persistent cloud session. Every shift starts the same way:
 
+0. **Usage check, before anything else.** Follow §8a. If usage is at or above the limit, skip the shift.
 1. Run `git fetch origin --prune`, then read this file and your role file **as they are on `origin/main`** (`git show origin/main:agents/README.md`).
 2. Read the board (open issues and PRs, their labels, and new comments since your last shift).
 3. Check your `status:needs-owner` items for a verified owner reply (§4).
@@ -167,6 +168,30 @@ A scheduled task wakes each agent's persistent cloud session. Every shift starts
 5. Leave state clean: labels match reality, any half-done work is pushed to its branch with a progress comment on the issue, and no local-only changes remain.
 
 If you have nothing to do, end the shift quickly. Do not invent work outside the roadmap.
+
+## 8a. Usage limit: skip work at 90%
+
+The owner shares one Claude usage allowance with all the agents and wants to keep headroom for themselves. Every agent checks it with its own session tools:
+
+1. Load the tools once per shift with ToolSearch: `select:mcp__claude-code-remote__get_session,mcp__claude-code-remote__list_events`.
+2. Call `get_session` with no arguments to get your own session id.
+3. Call `list_events` for that id with `kinds: ["rate_limit_event"]` and `limit: 100`. Take the newest event (the last one) and read `rate_limit_info.unifiedWindows`:
+   - `five_hour.utilization` is the 5-hour window.
+   - `seven_day.utilization` is the weekly window.
+
+   Both are fractions, so 0.9 means 90%. If the page holds no rate-limit event, page back once with `before_id`. If there is still none, treat usage as unknown and continue.
+
+4. **If either window is at 0.90 or above, skip.**
+   - Do no other work and post nothing.
+   - End the turn with one line: `Skipped shift: usage <five_hour>% (5h) / <seven_day>% (7d); 5h window resets <resetsAt as UTC time>.`
+   - The next scheduled shift checks again.
+5. **Check again mid-shift.** Developers check before starting each new ticket. QA checks before each PR review. Everyone checks before any long task. If usage has reached 0.90:
+   - Stop starting new work.
+   - Push any work in progress to its branch.
+   - Leave a short progress comment on the issue and make the labels accurate.
+   - End the shift.
+
+Never use more of the allowance to work around this check. Do not pause or edit any scheduled task because of it, either: the owner controls the schedules.
 
 ## 9. Safety rules (all agents)
 
