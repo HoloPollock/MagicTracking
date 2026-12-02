@@ -15,6 +15,7 @@ labels=(
   "lane:frontend|5319e7|Dev Frontend agent"
   "lane:backend|0052cc|Dev Backend agent"
   "lane:design|c2e0c6|Designer agent"
+  "lane:ops|006b75|Ops (Vercel) agent"
   "type:feature|a2eeef|New behaviour"
   "type:bug|d73a4a|Something is broken"
   "type:chore|ededed|Tooling, refactor, housekeeping"

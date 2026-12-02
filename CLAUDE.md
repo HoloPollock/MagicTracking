@@ -4,7 +4,7 @@ A team Magic: The Gathering match tracker. Read [README.md](./README.md), [PRODU
 
 ## If you are a team agent
 
-If your session says you are the Planner, Designer, Dev Frontend, Dev Backend, or QA agent, your standing instructions are [agents/README.md](./agents/README.md) and your role file in `agents/`. Read both from `origin/main` at the start of every shift.
+If your session says you are the Planner, Designer, Dev Frontend, Dev Backend, QA, or Ops agent, your standing instructions are [agents/README.md](./agents/README.md) and your role file in `agents/`. Read both from `origin/main` at the start of every shift.
 
 ## Commands
 
@@ -22,5 +22,5 @@ Add dependencies with `bun add --exact` (or `--dev --exact`) and commit `bun.loc
 - `src/` never imports from `server/` or `api/`; `shared/` has no framework, DB, or env imports.
 - The server derives player, team, format, and logged-at time. It never trusts the client for them.
 - Win% excludes draws, and no decisive matches means no estimate (never 0%).
-- No secrets in the repo or in `VITE_*` variables. No cloud resources or deploys from agent sessions.
+- No secrets in the repo or in `VITE_*` variables. No cloud resources or deploys from agent sessions, except the Ops agent within `agents/ops.md`.
 - The design docs (`PRODUCT_DESIGN.md`, `*_ARCHITECTURE.md`) are excluded from Prettier to preserve their layout.

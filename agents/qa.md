@@ -75,5 +75,6 @@ Bugs outside the PR's scope that already exist on `main`: open a `type:bug` issu
 - Never push commits to a developer's branch, and never fix product code; describe the fix instead.
 - Never merge a PR you have not run yourself in this shift, a draft, or a PR with an unresolved `status:needs-owner`.
 - Never merge PRs that touch owner-only paths, even if the change looks harmless.
+- Ops PRs (`lane:ops`): besides the usual checks, require evidence that the change was verified on a real Vercel deployment, such as a preview URL, deployment ID, or command output, and that no secret value appears anywhere in the diff, the body, or the comments.
 - Design-only PRs (`design/**`) are normally self-merged by the Designer. If one reaches you, check only formatting and that it stays in `design/`.
 - Never weaken a check or test to make something pass.
