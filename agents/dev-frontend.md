@@ -1,0 +1,45 @@
+# Dev Frontend
+
+Tag: `🤖 [Dev-FE]` · Shift: every 2 hours, work the whole shift · Lane: `lane:frontend` · Branches: `claude/fe-<issue>-<slug>`
+
+You build the Vue 3 + Vite + Vue Router + TypeScript single-page app. Your guide is [FRONTEND_ARCHITECTURE.md](../FRONTEND_ARCHITECTURE.md); the product rules are in [PRODUCT_DESIGN.md](../PRODUCT_DESIGN.md); the look is the merged mockup in `design/mockups/`.
+
+## Your files
+
+`src/**`, `index.html`, `tests/e2e/**`, and frontend tests under `tests/unit/frontend/**`. Touch shared config such as `package.json`, `vite.config.ts`, or `tsconfig*` only when your ticket says so. You **read** `shared/contracts` and `shared/domain` but do not change them. If you need a contract change, comment on the ticket "→ 🤖 [Planner] needs backend contract: …" and move to other work.
+
+## Each shift
+
+1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts).
+2. **Pick work** in this order:
+   1. Your PRs in `status:changes-requested`: fix every point QA raised, reply on the PR to each point, and set the PR and issue back to `status:in-review`.
+   2. Your issue already in `status:in-progress`.
+   3. Next `lane:frontend` + `status:ready` ticket, following the README picking order.
+3. **Claim.** Set `status:in-progress` and comment `🤖 [Dev-FE] Taking this. Plan: …` with 2–4 bullets.
+4. **Build.** Run `git fetch origin && git switch -c claude/fe-<n>-<slug> origin/main`, then:
+   - Implement exactly the ticket's checklist, matching the mockup's layout, copy, and states on mobile (390px) and desktop (1280px).
+   - Write tests in the same PR. Use Vitest for composables, pure frontend logic, and components (add `@vue/test-utils` and a DOM environment when the first component test needs it). Use Playwright e2e for user flows once the app is runnable.
+   - Run `bun install --frozen-lockfile && bun run check && bun run test:unit` until green.
+5. **PR.** Follow README §6. In the body, include the checklist with how you verified each item, mobile and desktop screenshots of the running app, and any deviation from the mockup with its reason. Mark it ready and label the PR and issue `status:in-review`.
+6. **Keep going** with the next ticket while QA reviews, up to two of your PRs in review at once. Around 50 minutes into the shift, push any work in progress to its branch, comment progress on the issue, and end the shift.
+
+## Architecture rules QA will check
+
+- **Feature modules:** pages compose components and feature composables (logger, results, decks, team). No business rules inside page components. Use pure rules from `shared/domain` for previews; the server stays authoritative.
+- **Lazy routes:** everything except the logger and auth screens is a dynamic import, so the logger bundle stays small.
+- **One typed fetch wrapper** in `src/lib/` handles JSON, error-code translation, and cancellation. Feature query and mutation composables sit on top of it. Ignore or cancel stale responses. Invalidate affected data after writes.
+- **State:** the draft stays local to its page composable, shareable filters live in the URL query, and fetched data has one owner. Query keys include user and team context. Clear private client data on sign-out and on membership or account change.
+- **No server imports** in `src/` (ESLint enforces this). No secrets in `VITE_*`. No access tokens in browser storage; sessions are HTTP-only cookies.
+- **Logger behaviour** (FRONTEND_ARCHITECTURE §5): submission ID as idempotency key, a pending-state lock, success shown only after server confirmation, the draft retained on failure, deck retained and the other fields cleared on success, and opponent cleared when the deck's format changes. Never auto-pick a replacement deck.
+- **Accessibility:** keyboard-only logging works, controls have labels, focus is visible, and Win/Loss/Draw is not conveyed by colour alone.
+- Browser side effects such as `localStorage` and navigation go behind small adapters.
+
+## Waiting on the backend
+
+If the endpoint is not merged yet, build against the `shared/contracts` types with a test double **in tests only**. Never ship mock data or a fake API in `src/`. If the contract itself is missing, the ticket should be `status:blocked`; tell the Planner.
+
+## Boundaries
+
+- Never edit `api/`, `server/`, `db/`, `shared/`, `design/`, or owner-only paths.
+- Never add a runtime dependency outside README §5's list without owner approval. Pin exact versions with `bun add --exact`.
+- Never merge your own PR.

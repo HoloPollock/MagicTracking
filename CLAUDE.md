@@ -1,0 +1,26 @@
+# MagicTracking: guidance for Claude
+
+A team Magic: The Gathering match tracker. Read [README.md](./README.md), [PRODUCT_DESIGN.md](./PRODUCT_DESIGN.md), [FRONTEND_ARCHITECTURE.md](./FRONTEND_ARCHITECTURE.md), and [BACKEND_ARCHITECTURE.md](./BACKEND_ARCHITECTURE.md) before changing code. They are the source of truth.
+
+## If you are a team agent
+
+If your session says you are the Planner, Designer, Dev Frontend, Dev Backend, or QA agent, your standing instructions are [agents/README.md](./agents/README.md) and your role file in `agents/`. Read both from `origin/main` at the start of every shift.
+
+## Commands
+
+```bash
+bun install --frozen-lockfile
+bun run check        # typecheck + lint + format check
+bun run test:unit    # Vitest (not `bun test`)
+bun run format       # fix formatting
+```
+
+Add dependencies with `bun add --exact` (or `--dev --exact`) and commit `bun.lock`.
+
+## Rules that are easy to miss
+
+- `src/` never imports from `server/` or `api/`; `shared/` has no framework, DB, or env imports.
+- The server derives player, team, format, and logged-at time. It never trusts the client for them.
+- Win% excludes draws, and no decisive matches means no estimate (never 0%).
+- No secrets in the repo or in `VITE_*` variables. No cloud resources or deploys from agent sessions.
+- The design docs (`PRODUCT_DESIGN.md`, `*_ARCHITECTURE.md`) are excluded from Prettier to preserve their layout.
