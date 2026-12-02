@@ -55,11 +55,16 @@ async function startCluster(bin: string): Promise<{ url: string; stop: () => voi
   const data = join(dir, 'data')
   const port = await freePort()
   const run = (cmd: string, args: string[]) => execFileSync(join(bin, cmd), args, asUser)
-  run('initdb', ['-D', data, '-A', 'trust', '-U', 'postgres', '-E', 'UTF8', '--no-sync'])
-  run('pg_ctl', [
-    ...['-D', data, '-l', join(dir, 'server.log'), '-w', 'start'],
-    ...['-o', `-p ${port} -k ${dir} -c listen_addresses=127.0.0.1 -c fsync=off`],
-  ])
+  try {
+    run('initdb', ['-D', data, '-A', 'trust', '-U', 'postgres', '-E', 'UTF8', '--no-sync'])
+    run('pg_ctl', [
+      ...['-D', data, '-l', join(dir, 'server.log'), '-w', 'start'],
+      ...['-o', `-p ${port} -k ${dir} -c listen_addresses=127.0.0.1 -c fsync=off`],
+    ])
+  } catch (err) {
+    rmSync(dir, { recursive: true, force: true })
+    throw err
+  }
   return {
     url: `postgres://postgres@127.0.0.1:${port}/postgres`,
     stop: () => {
@@ -83,6 +88,9 @@ export default async function setup(project: TestProject): Promise<() => void> {
     const pool = new pg.Pool({ connectionString: url, max: 1 })
     try {
       await migrate(drizzle(pool), { migrationsFolder: MIGRATIONS })
+    } catch (err) {
+      stop() // Vitest never gets the teardown if setup throws.
+      throw err
     } finally {
       await pool.end()
     }
