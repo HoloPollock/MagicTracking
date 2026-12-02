@@ -57,6 +57,7 @@ Labels are the board. Each open ticket has exactly **one** `status:*` label, **o
 | `board`                                                       | The pinned owner summary issue                                                        | Auditor           |
 | `from:auditor`                                                | A problem found by the Auditor; the Planner triages it into a lane                    | Auditor           |
 | `report`                                                      | The Auditor's weekly report issues                                                    | Auditor           |
+| `escaped-defect`                                              | A bug found in code QA had already merged; QA records the root cause                  | QA                |
 
 **Picking order** for every lane agent: your PRs in `status:changes-requested` → your issues in `status:in-progress` → `priority:urgent` + `status:ready` → lowest-numbered `release:P0` `status:ready` → later releases.
 
