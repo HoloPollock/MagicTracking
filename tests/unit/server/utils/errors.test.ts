@@ -5,13 +5,12 @@ import { AppError, INTERNAL_ERROR_MESSAGE, toErrorResponse } from '../../../../s
 const dbMessage = 'duplicate key value violates unique constraint "decks_team_name_uq"'
 
 describe('AppError', () => {
-  it('carries code, message, field errors, and the mapped status', () => {
+  it('carries code, message, and field errors', () => {
     const err = new AppError('stale_edit', 'This match changed since you opened it', {
       fieldErrors: { version: [{ code: 'stale', message: 'Reload to see the latest' }] },
     })
     expect(err).toBeInstanceOf(Error)
     expect(err.code).toBe('stale_edit')
-    expect(err.status).toBe(409)
     expect(err.fieldErrors?.version).toHaveLength(1)
   })
 })
@@ -42,6 +41,24 @@ describe('toErrorResponse', () => {
       'r',
     )
     expect(res.body.error).not.toHaveProperty('fieldErrors')
+  })
+
+  it('drops fields with an empty problem list so the body stays schema-valid', () => {
+    const problem = { code: 'required', message: 'Pick a deck' }
+    const res = toErrorResponse(
+      new AppError('validation_failed', 'Check the form', {
+        fieldErrors: { name: [], deckId: [problem] },
+      }),
+      'r',
+    )
+    expect(res.body.error.fieldErrors).toEqual({ deckId: [problem] })
+    expect(errorBodySchema.safeParse(res.body).success).toBe(true)
+
+    const allEmpty = toErrorResponse(
+      new AppError('validation_failed', 'x', { fieldErrors: { name: [] } }),
+      'r',
+    )
+    expect(allEmpty.body.error).not.toHaveProperty('fieldErrors')
   })
 
   it('turns an unknown Error into a generic internal error without leaking the DB message', () => {

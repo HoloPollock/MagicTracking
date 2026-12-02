@@ -23,10 +23,6 @@ export class AppError extends Error {
     this.code = code
     this.fieldErrors = options.fieldErrors
   }
-
-  get status(): number {
-    return ERROR_STATUS[this.code]
-  }
 }
 
 export interface ErrorResponse {
@@ -41,16 +37,18 @@ export interface ErrorResponse {
  */
 export function toErrorResponse(err: unknown, requestId: string): ErrorResponse {
   if (err instanceof AppError && err.code !== 'internal') {
-    const fieldErrors =
-      err.fieldErrors && Object.keys(err.fieldErrors).length > 0 ? err.fieldErrors : undefined
+    // Fields with no problems are dropped: the contract requires at least one per field.
+    const fieldErrors = Object.fromEntries(
+      Object.entries(err.fieldErrors ?? {}).filter(([, problems]) => problems.length > 0),
+    )
     return {
-      status: err.status,
+      status: ERROR_STATUS[err.code],
       body: {
         error: {
           code: err.code,
           message: err.message,
           requestId,
-          ...(fieldErrors ? { fieldErrors } : {}),
+          ...(Object.keys(fieldErrors).length > 0 ? { fieldErrors } : {}),
         },
       },
     }
