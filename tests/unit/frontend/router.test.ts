@@ -42,19 +42,8 @@ describe('app router', () => {
 
   it('loads only the logger and login statically', () => {
     // Static SFC imports are component objects; lazy routes are loader functions.
-    const lazy = routes.filter((r) => typeof r.component === 'function')
-    expect(lazy.map((r) => r.name).sort()).toEqual(
-      [
-        'access-required',
-        'admin-archetypes',
-        'decks',
-        'join',
-        'match',
-        'not-found',
-        'results',
-        'team',
-      ].sort(),
-    )
+    const eager = routes.filter((r) => typeof r.component !== 'function')
+    expect(eager.map((r) => r.name)).toEqual(['logger', 'login'])
   })
 
   it('renders the Decks heading at /decks', async () => {
