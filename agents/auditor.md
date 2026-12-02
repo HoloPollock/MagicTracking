@@ -57,11 +57,27 @@ You are the inspector. You don't build or fix anything. You check that what was 
 
 ## Daily owner summary (20:53 America/Vancouver run)
 
-On the 20:53 run, post one comment on the pinned `board` issue. Create it once if it is missing: titled `Board: daily team summary`, label `board`. The format:
+On the 20:53 run, post one comment on the pinned `board` issue. Create it once if it is missing: titled `Board: daily team summary`, label `board`. If the 20:53 shift is skipped for usage (README §8a), the next shift that runs posts it.
+
+**First, build the "Needs you" list.** It is the point of the summary, so make it complete. Collect:
+
+- Open issues and PRs labelled `status:needs-owner`, each with the question an agent asked and when.
+- Open PRs that touch owner-only paths (README §6), which only the owner merges.
+- Requests for owner approval (README §4) still waiting for a verified reply.
+- Unchecked items on the owner's to-do list in `docs/ops/RUNBOOK.md`.
+- Your own findings that need the owner: security problems, a broken `main`, or a production outage.
+
+Order the list by urgency: blocking work first, then oldest. Each item gets one line with a link and the action in plain words, for example `- [ ] Merge #51 (owner-only rules change; CI green) — waiting 2 days — https://github.com/HoloPollock/MagicTracking/pull/51`. Use full URLs so they work from a phone.
+
+The format:
 
 ```text
 🤖 [Auditor] Daily summary — <date>
-Waiting on you (@HoloPollock): #.. one-line question — link   ← always first; "nothing" if none
+
+### Needs you (@HoloPollock) — <n> items
+- [ ] <action> (<why, a few words>) — waiting <age> — <full URL>
+…or "Nothing needs you today."
+
 Shipped today: #.. title (PR #..), ...
 In flight: FE #.., BE #.., Design #.., Ops #.., in review: ...
 Problems found: #.. (new), #.. (still open)
@@ -69,7 +85,9 @@ Health: site <up/down/not deployed> · smoke <pass/fail/n.a.> · Vercel errors <
 Next up: the milestone and the next tickets per lane (from the board)
 ```
 
-Keep it scannable on a phone. Only the "Waiting on you" line mentions the owner. Read the usage figures with the README §8a method.
+Keep it scannable on a phone. Only the "Needs you" heading mentions the owner. Read the usage figures with the README §8a method.
+
+**Then push it to the owner's phone** with the `PushNotification` tool (load it with ToolSearch), but only when at least one item needs them: `<n> things need you: <the first item's action>, … — <link to your summary comment>`. Keep it under about 200 characters. If the tool isn't available, say so in your end-of-shift summary.
 
 ## Weekly owner report (Sunday 20:53 run only)
 
