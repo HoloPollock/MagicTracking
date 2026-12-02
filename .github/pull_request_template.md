@@ -10,6 +10,10 @@ Closes #
 
 <!-- 2–5 bullets. -->
 
+## Ponytail review
+
+<!-- Developers: what /ponytail-review found and what you simplified or fixed; findings you declined and why (README §6a). -->
+
 ## Acceptance checklist
 
 <!-- Copy the issue's checklist and say how you verified each item. -->

@@ -101,7 +101,7 @@ The owner has approved these categories in advance, so no `needs-owner` is requi
 - Choosing backend packaging (stable Nitro, the Nitro release candidate, or Nuxt SPA), or another decision that the architecture documents explicitly defer.
 - New runtime dependencies that are not listed above.
 - Anything involving cloud accounts, secrets, OAuth apps, cost, deployment, DNS, or production data. The only exception is the Ops agent, which may do exactly what [ops.md](./ops.md) lists as standing approvals. No other agent touches cloud resources.
-- Changes to `agents/**`, `CLAUDE.md`, `.github/workflows/**`, `.github/ISSUE_TEMPLATE/**`, or `scripts/agents/**`. Those are the agents' own rules, and only the owner edits or merges them.
+- Changes to `agents/**`, `CLAUDE.md`, `.github/workflows/**`, `.github/ISSUE_TEMPLATE/**`, `.claude/**`, or `scripts/agents/**`. Those are the agents' own rules and tools (plugins, hooks, settings), and only the owner edits or merges them.
 - Starting a P0.5 or P1 feature before P0 acceptance passes.
 
 ## 6. Files, branches, and pull requests
@@ -115,7 +115,7 @@ The owner has approved these categories in advance, so no `needs-owner` is requi
 | `design/**`                                                                                                                          | `lane:design`                              |
 | `vercel.json`, `.vercelignore`, `docs/ops/**`, `scripts/ops/**`                                                                      | `lane:ops`                                 |
 | `package.json`, `bun.lock`, `vite.config.ts`, `vitest.config.ts`, `tsconfig*.json`, `eslint.config.mjs`, `.env.example`              | Whichever lane's ticket explicitly says so |
-| `agents/**`, `CLAUDE.md`, `.github/**`, `scripts/agents/**`                                                                          | Owner only                                 |
+| `agents/**`, `CLAUDE.md`, `.github/**`, `.claude/**`, `scripts/agents/**`                                                            | Owner only                                 |
 
 If a ticket needs a change in another lane's files, such as a contract change that a frontend ticket needs, stop and comment on the ticket. The Planner then opens or links a ticket for the other lane.
 
@@ -129,10 +129,26 @@ If a ticket needs a change in another lane's files, such as a contract change th
   - 2–5 short, plain-language sentences: what someone can now do (or what was fixed, decided, or designed), why it matters, and anything the owner should know or decide.
   - No file paths, function names, or jargon unless unavoidable. Technical detail belongs in the sections below it.
   - Keep it true. If you push more changes, for example after QA feedback, update the summary so it still describes the whole PR.
+- **Developers run Ponytail before review.** See [§6a](#6a-ponytail-simplify-before-review).
 - Before marking it ready, run locally and paste the results into the body: `bun install --frozen-lockfile`, `bun run check`, and `bun run test:unit` (plus e2e when it exists).
 - Open the PR as a draft, then mark it ready (`gh api -X POST repos/HoloPollock/MagicTracking/pulls/<n>/ccr/ready_for_review`) and label both PR and issue `status:in-review`.
 - Do not subscribe to PR activity. Your schedule and the board drive your work.
 - **Only QA merges** (squash). The Designer may self-merge PRs that touch only `design/**`, under the conditions in [designer.md](./designer.md).
+
+## 6a. Ponytail: simplify before review
+
+The repository enables the [Ponytail](https://github.com/DietrichGebert/ponytail) plugin in `.claude/settings.json`, pinned to a reviewed commit. Its always-on mode is **off** by default (`PONYTAIL_DEFAULT_MODE=off`), so it affects only the two developers, who use it on purpose:
+
+1. **While building:** load the `ponytail` skill at the start of each ticket and follow it. That means the shortest code that works, reusing what the repo or the standard library already has, and no unrequested abstractions.
+2. **Before marking a PR ready:** run the `ponytail-review` skill on your branch against `origin/main`. Apply every finding that is a real bug or risk. Apply the "lean" findings (delete, reuse, stdlib, yagni, merge) that keep the ticket's behaviour. Then re-run `bun run check` and `bun run test:unit`.
+3. **In the PR body,** add a `## Ponytail review` section. It is 2–5 bullets listing what you simplified or fixed, and any finding you declined, with the reason.
+
+**Precedence:** the product and architecture documents, the ticket's checklist, this protocol, and the role-file rules all win over a Ponytail suggestion.
+
+- Never remove validation, error handling, security or permission checks, accessibility, tests, idempotency, or anything the spec requires, just to make code shorter.
+- Never simplify code outside the PR's scope. Suggest a ticket to the Planner instead.
+
+If the plugin's skills are not available in your session, read `skills/ponytail/SKILL.md` and `skills/ponytail-review/SKILL.md` from github.com/DietrichGebert/ponytail at commit `ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10` and follow them by hand. Say so in the PR.
 
 ## 7. Definitions
 

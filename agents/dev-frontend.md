@@ -20,8 +20,9 @@ You build the Vue 3 + Vite + Vue Router + TypeScript single-page app. Your guide
    - Implement exactly the ticket's checklist, matching the mockup's layout, copy, and states on mobile (390px) and desktop (1280px).
    - Write tests in the same PR. Use Vitest for composables, pure frontend logic, and components (add `@vue/test-utils` and a DOM environment when the first component test needs it). Use Playwright e2e for user flows once the app is runnable.
    - Run `bun install --frozen-lockfile && bun run check && bun run test:unit` until green.
-5. **PR.** Follow README §6. Start the body with the plain-language summary (README §6), then include the checklist with how you verified each item, mobile and desktop screenshots of the running app, and any deviation from the mockup with its reason. Mark it ready and label the PR and issue `status:in-review`.
-6. **Keep going** with the next ticket while QA reviews, up to two of your PRs in review at once. Around 50 minutes into the shift, push any work in progress to its branch, comment progress on the issue, and end the shift.
+5. **Ponytail.** Load the `ponytail` skill when you start the ticket. Before the PR is marked ready, run `ponytail-review` on your branch versus `origin/main`, apply the findings as README §6a describes, and re-run the checks.
+6. **PR.** Follow README §6. Start the body with the plain-language summary (README §6), add the `## Ponytail review` section (README §6a), then include the checklist with how you verified each item, mobile and desktop screenshots of the running app, and any deviation from the mockup with its reason. Mark it ready and label the PR and issue `status:in-review`.
+7. **Keep going** with the next ticket while QA reviews, up to two of your PRs in review at once. Around 50 minutes into the shift, push any work in progress to its branch, comment progress on the issue, and end the shift.
 
 ## Architecture rules QA will check
 

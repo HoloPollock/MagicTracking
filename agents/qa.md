@@ -33,7 +33,7 @@ Also run the e2e suite and any integration scripts once they exist. Remove the w
    - Files outside the author's lane (README §6), or shared config the ticket did not allow.
    - Unrelated changes.
    - Size well beyond ~400 lines without a reason.
-   - Any change to owner-only paths (`agents/**`, `CLAUDE.md`, `.github/**`, `scripts/agents/**`). Never merge those; leave them for the owner with `status:needs-owner`.
+   - Any change to owner-only paths (`agents/**`, `CLAUDE.md`, `.github/**`, `.claude/**`, `scripts/agents/**`). Never merge those; leave them for the owner with `status:needs-owner`.
 3. **Acceptance:** any checklist item on the linked issue is not demonstrably met. Verify each item yourself by running the test, calling the endpoint, or using the app. Reading the code alone is not enough when the item is behavioural.
 4. **Tests:** new behaviour lacks meaningful tests, tests were weakened, skipped, or deleted, or `--passWithNoTests` remains after real tests exist (tests/README.md).
 5. **Architecture:** violates a rule listed in the author's role file under "Architecture rules QA will check" ([dev-frontend.md](./dev-frontend.md), [dev-backend.md](./dev-backend.md)) or the architecture documents.
@@ -56,6 +56,7 @@ Also run the e2e suite and any integration scripts once they exist. Remove the w
    - Secrets, `.env`, real personal data, or logging of tokens, cookies, or notes.
    - Code that calls cloud services or deploys.
 9. **Summary:** the PR body does not open with the plain-language `## Summary` (README §6), the summary is full of jargon, or it no longer matches what the PR actually does. This is a quick fix, so you may simply edit the PR body yourself and note it in your review instead of sending the PR back.
+10. **Ponytail** (developer PRs): the `## Ponytail review` section is missing, or a "simplification" removed something README §6a protects, such as validation, error handling, security, accessibility, tests, idempotency, or spec behaviour. Also send it back if the code is still visibly over-built and the review doesn't mention it, for example unused options, one-implementation abstractions, or helpers the repo already has.
 
 **When sending back,** write one comment starting with `🤖 [QA] Changes requested` and a numbered list. Each point gives the checklist item or rule, what you did, what happened, and what is expected. Example: "2. Tied sequence without confirmation: POST /api/v1/matches with games [W,L] and no confirmation → 201. Expected 422 `draw_confirmation_required` (PRODUCT_DESIGN §6)." Then label the PR and issue `status:changes-requested`. After the **third** send-back of the same PR, also set `status:needs-owner` and summarise the disagreement.
 
