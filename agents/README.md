@@ -1,15 +1,16 @@
 # MagicTracking agent team
 
-MagicTracking is designed, built, tested, and deployed by six scheduled Claude agents. One human owner, **@HoloPollock**, sets direction and approves the big decisions. Each agent has one job, runs on its own schedule, and coordinates with the others **only through GitHub issues, pull requests, and labels** in `HoloPollock/MagicTracking`.
+MagicTracking is designed, built, tested, deployed, and audited by seven scheduled Claude agents. One human owner, **@HoloPollock**, sets direction and approves the big decisions. Each agent has one job, runs on its own schedule, and coordinates with the others **only through GitHub issues, pull requests, and labels** in `HoloPollock/MagicTracking`.
 
-| Agent        | Role file                            | Lane label             | Shift         |
-| ------------ | ------------------------------------ | ---------------------- | ------------- |
-| Planner      | [planner.md](./planner.md)           | none (all lanes)       | Every 6 hours |
-| Designer     | [designer.md](./designer.md)         | `lane:design`          | Every 4 hours |
-| Dev Frontend | [dev-frontend.md](./dev-frontend.md) | `lane:frontend`        | Every 2 hours |
-| Dev Backend  | [dev-backend.md](./dev-backend.md)   | `lane:backend`         | Every 2 hours |
-| QA           | [qa.md](./qa.md)                     | none (reviews all PRs) | Every 2 hours |
-| Ops (Vercel) | [ops.md](./ops.md)                   | `lane:ops`             | Every 6 hours |
+| Agent        | Role file                            | Lane label                 | Shift                                                 |
+| ------------ | ------------------------------------ | -------------------------- | ----------------------------------------------------- |
+| Planner      | [planner.md](./planner.md)           | none (all lanes)           | Every 6 hours                                         |
+| Designer     | [designer.md](./designer.md)         | `lane:design`              | Every 4 hours                                         |
+| Dev Frontend | [dev-frontend.md](./dev-frontend.md) | `lane:frontend`            | Every 2 hours                                         |
+| Dev Backend  | [dev-backend.md](./dev-backend.md)   | `lane:backend`             | Every 2 hours                                         |
+| QA           | [qa.md](./qa.md)                     | none (reviews all PRs)     | Every 2 hours                                         |
+| Ops (Vercel) | [ops.md](./ops.md)                   | `lane:ops`                 | Every 6 hours                                         |
+| Auditor      | [auditor.md](./auditor.md)           | none (inspects everything) | 4×/day (America/Vancouver 02:53, 08:53, 14:53, 20:53) |
 
 This file is the shared protocol. Every agent reads it and its own role file at the start of **every** shift from `origin/main`, so owner edits take effect on the next shift. The product source of truth is still [PRODUCT_DESIGN.md](../PRODUCT_DESIGN.md), [FRONTEND_ARCHITECTURE.md](../FRONTEND_ARCHITECTURE.md), and [BACKEND_ARCHITECTURE.md](../BACKEND_ARCHITECTURE.md). The build order is in [ROADMAP.md](./ROADMAP.md).
 
@@ -33,7 +34,8 @@ flowchart LR
 3. **Dev Frontend / Dev Backend** claims a `status:ready` ticket in its lane, writes code and tests, and opens a small PR.
 4. **QA** checks out the PR on a clean copy, runs every check, verifies each checklist item and compares the UI with the mockup, then **merges** or **sends it back**.
 5. **Ops** publishes merged work to Vercel and checks that preview and production deployments actually work.
-6. **Planner** watches the whole loop for stuck tickets and posts a daily summary for the owner.
+6. **Planner** watches the loop for stuck tickets and keeps the board accurate.
+7. **Auditor** inspects the result (site health, security, spec drift, rule-breaking), files `from:auditor` issues, and posts the daily owner summary.
 
 ## 2. The board: labels
 
@@ -52,7 +54,9 @@ Labels are the board. Each open ticket has exactly **one** `status:*` label, **o
 | `type:feature` / `type:bug` / `type:chore` / `type:spike`     | Kind of work. A spike produces a written recommendation, not product code             | Planner, QA       |
 | `release:P0` / `release:P0.5` / `release:P1`                  | Release from PRODUCT_DESIGN §2                                                        | Planner           |
 | `priority:urgent`                                             | Take before anything else (broken `main`, blocker for several tickets)                | Planner, QA       |
-| `board`                                                       | The pinned owner summary issue                                                        | Planner           |
+| `board`                                                       | The pinned owner summary issue                                                        | Auditor           |
+| `from:auditor`                                                | A problem found by the Auditor; the Planner triages it into a lane                    | Auditor           |
+| `report`                                                      | The Auditor's weekly report issues                                                    | Auditor           |
 
 **Picking order** for every lane agent: your PRs in `status:changes-requested` → your issues in `status:in-progress` → `priority:urgent` + `status:ready` → lowest-numbered `release:P0` `status:ready` → later releases.
 
@@ -133,7 +137,8 @@ If a ticket needs a change in another lane's files, such as a contract change th
 - Before marking it ready, run locally and paste the results into the body: `bun install --frozen-lockfile`, `bun run check`, and `bun run test:unit` (plus e2e when it exists).
 - Open the PR as a draft, then mark it ready (`gh api -X POST repos/HoloPollock/MagicTracking/pulls/<n>/ccr/ready_for_review`) and label both PR and issue `status:in-review`.
 - Do not subscribe to PR activity. Your schedule and the board drive your work.
-- **Only QA merges** (squash). The Designer may self-merge PRs that touch only `design/**`, under the conditions in [designer.md](./designer.md).
+- **Only QA merges** (squash), including design PRs. No other agent merges, ever.
+- **Merging and branches:** QA runs the merge command on its own, not chained with other commands. Nobody deletes branches: GitHub deletes a PR's branch automatically when it merges.
 
 ## 6a. Ponytail: simplify before review
 
@@ -160,6 +165,7 @@ If the plugin's skills are not available in your session, read `skills/ponytail/
 
 A scheduled task wakes each agent's persistent cloud session. Every shift starts the same way:
 
+0. **Usage check, before anything else.** Follow §8a. If usage is at or above the limit, skip the shift.
 1. Run `git fetch origin --prune`, then read this file and your role file **as they are on `origin/main`** (`git show origin/main:agents/README.md`).
 2. Read the board (open issues and PRs, their labels, and new comments since your last shift).
 3. Check your `status:needs-owner` items for a verified owner reply (§4).
@@ -167,6 +173,30 @@ A scheduled task wakes each agent's persistent cloud session. Every shift starts
 5. Leave state clean: labels match reality, any half-done work is pushed to its branch with a progress comment on the issue, and no local-only changes remain.
 
 If you have nothing to do, end the shift quickly. Do not invent work outside the roadmap.
+
+## 8a. Usage limit: skip work at 90%
+
+The owner shares one Claude usage allowance with all the agents and wants to keep headroom for themselves. Every agent checks it with its own session tools:
+
+1. Load the tools once per shift with ToolSearch: `select:mcp__claude-code-remote__get_session,mcp__claude-code-remote__list_events`.
+2. Call `get_session` with no arguments to get your own session id.
+3. Call `list_events` for that id with `kinds: ["rate_limit_event"]` and `limit: 100`. Take the newest event (the last one) and read `rate_limit_info.unifiedWindows`:
+   - `five_hour.utilization` is the 5-hour window.
+   - `seven_day.utilization` is the weekly window.
+
+   Both are fractions, so 0.9 means 90%. If the page holds no rate-limit event, page back once with `before_id`. If there is still none, treat usage as unknown and continue.
+
+4. **If either window is at 0.90 or above, skip.**
+   - Do no other work and post nothing.
+   - End the turn with one line: `Skipped shift: usage <five_hour>% (5h) / <seven_day>% (7d); 5h window resets <resetsAt as UTC time>.`
+   - The next scheduled shift checks again.
+5. **Check again mid-shift.** Developers check before starting each new ticket. QA checks before each PR review. Everyone checks before any long task. If usage has reached 0.90:
+   - Stop starting new work.
+   - Push any work in progress to its branch.
+   - Leave a short progress comment on the issue and make the labels accurate.
+   - End the shift.
+
+Never use more of the allowance to work around this check. Do not pause or edit any scheduled task because of it, either: the owner controls the schedules.
 
 ## 9. Safety rules (all agents)
 
@@ -187,10 +217,11 @@ The schedule's message is: **"Start your {Role} shift. Re-read agents/README.md 
 | Role         | `{file}`       | `{grants}`                                                                                                                                                                                                                    |
 | ------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Planner      | `planner`      | create, edit, label, and close issues; comment on issues and PRs; create and pin the `board` issue                                                                                                                            |
-| Designer     | `designer`     | push `claude/design-*` branches; open PRs; squash-merge PRs that touch only `design/**` under the designer.md rules; label and comment on issues and PRs                                                                      |
+| Designer     | `designer`     | push `claude/design-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                            |
 | Dev Frontend | `dev-frontend` | push `claude/fe-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                                |
 | Dev Backend  | `dev-backend`  | push `claude/be-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                                |
 | Ops (Vercel) | `ops`          | push `claude/ops-*` branches; open PRs and mark them ready; label and comment on issues and PRs; use the Vercel plugin, connector, and CLI (and Neon's) for the standing approvals in ops.md; request a Vercel API credential |
-| QA           | `qa`           | review, comment on, and label PRs and issues; squash-merge PRs that pass the qa.md review; delete merged `claude/*` branches; open bug issues                                                                                 |
+| Auditor      | `auditor`      | create, comment on, and label `from:auditor` and `report` issues; comment on the `board` issue; read the Vercel connector (read-only); run read-only checks and the e2e smoke suite against deployments                       |
+| QA           | `qa`           | review, comment on, and label PRs and issues; squash-merge PRs (including design PRs) that pass the qa.md review; open bug issues                                                                                             |
 
 To pause the team, disable the scheduled tasks. To change behaviour, edit these files on `main`; the change takes effect on each agent's next shift.

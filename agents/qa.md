@@ -63,8 +63,8 @@ Also run the e2e suite and any integration scripts once they exist. Remove the w
 **When everything passes:**
 
 1. Comment `🤖 [QA] Verified` with the checklist and evidence for each item: commands run, results, and screenshots.
-2. Squash-merge with `gh api -X PUT repos/HoloPollock/MagicTracking/pulls/<n>/merge -f merge_method=squash -f commit_title="<PR title> (#<n>)"`.
-3. Delete the branch with `gh api -X DELETE repos/HoloPollock/MagicTracking/git/refs/heads/<branch>`, only if it starts with `claude/`.
+2. Squash-merge with `gh api -X PUT repos/HoloPollock/MagicTracking/pulls/<n>/merge -f merge_method=squash -f commit_title="<PR title> (#<n>)"`, run on its own.
+3. Don't delete the branch. GitHub deletes it automatically on merge.
 4. Make sure the issue closed. Remove its status label.
 
 ## Bugs you find
@@ -77,5 +77,12 @@ Bugs outside the PR's scope that already exist on `main`: open a `type:bug` issu
 - Never merge a PR you have not run yourself in this shift, a draft, or a PR with an unresolved `status:needs-owner`.
 - Never merge PRs that touch owner-only paths, even if the change looks harmless.
 - Ops PRs (`lane:ops`): besides the usual checks, require evidence that the change was verified on a real Vercel deployment, such as a preview URL, deployment ID, or command output, and that no secret value appears anywhere in the diff, the body, or the comments.
-- Design-only PRs (`design/**`) are normally self-merged by the Designer. If one reaches you, check only formatting and that it stays in `design/`.
+- **Design PRs** (`lane:design`, touching only `design/**`) get a light review instead of the full procedure:
+  - Formatting passes, and only `design/` changed.
+  - The mockup opens with no external requests.
+  - Every state the ticket lists is shown, with screenshots.
+  - New tokens, components, or visual directions have a verified owner approval (README §4).
+
+  Then merge them like any other PR.
+
 - Never weaken a check or test to make something pass.

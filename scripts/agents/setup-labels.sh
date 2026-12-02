@@ -25,6 +25,8 @@ labels=(
   "release:P1|999999|PRODUCT_DESIGN.md P1 and later"
   "priority:urgent|b60205|Take before anything else"
   "board|0e8a16|Pinned owner summary issue"
+  "from:auditor|5319e7|Problem found by the Auditor agent"
+  "report|c5def5|Auditor weekly report"
 )
 
 for entry in "${labels[@]}"; do

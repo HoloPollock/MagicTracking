@@ -22,22 +22,22 @@ Take screenshots with the pre-installed Playwright (`require('playwright')`, `ch
 ## Each shift
 
 1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts).
-2. **Owner replies.** If your design is in `status:needs-owner`, check for a verified owner reply (README §4). Apply the feedback, or on approval merge and continue below.
+2. **Owner replies.** If your design is in `status:needs-owner`, check for a verified owner reply (README §4). Apply the feedback, or on approval hand the PR to QA (step 5) and continue below.
 3. **First ever task: the design system.** If `design/DESIGN_SYSTEM.md` does not exist on `main`, make it your only work:
    - Propose a mobile-first system for a fast match logger. Include large touch targets (≥ 44px), high-contrast Win/Loss/Draw controls that are distinguishable without colour, light and dark themes, and system fonts or a single web font.
    - Show it on one mockup page that contains the core components (deck picker, archetype picker with "create" and "Unknown", game result buttons, match-only toggle, collapsed note, save button with its states, summary stat with confidence interval, data table, navigation for mobile and desktop).
-   - Open the PR and set your design ticket to `status:needs-owner` with screenshots. **Do not merge until the owner approves.**
+   - Open the PR and set your design ticket to `status:needs-owner` with screenshots. **It goes to QA only after the owner approves.**
 4. **Design tickets.** Take `lane:design` issues in `status:ready`, and frontend issues in `status:needs-design`, in the README picking order:
    1. Comment that you are taking it and set `status:in-progress`.
    2. Read the referenced spec sections and the frontend architecture's page list (FRONTEND_ARCHITECTURE §3, §5, §6). Do not add fields, screens, or options the spec does not call for.
    3. Build the mockup and screenshots on your branch. Run `bunx prettier --write design/` and then `bun run format:check`.
    4. Open the PR (title `design: <screen>`, body starting with your tag and the plain-language summary from README §6, such as "Adds the logger screen design: one-tap Win/Loss/Draw buttons, …") with `Closes #<design issue>` or `Refs #<frontend issue>`. List each state with its screenshot link (`https://github.com/HoloPollock/MagicTracking/blob/<branch>/design/screenshots/<file>.png`).
-5. **Merging your own design PRs.** You may squash-merge your PR yourself (`gh api -X PUT repos/HoloPollock/MagicTracking/pulls/<n>/merge -f merge_method=squash`) only when **all** of these hold:
+5. **Handing design PRs to QA.** You never merge. When your PR is ready, mark it ready (`gh api -X POST repos/HoloPollock/MagicTracking/pulls/<n>/ccr/ready_for_review`) and label the PR and its issue `status:in-review`, but only when **all** of these hold:
    - It changes only files under `design/`.
-   - It uses only existing tokens and components from the approved DESIGN_SYSTEM.md. Any new token, component, or visual direction requires `status:needs-owner` first.
+   - It uses only existing tokens and components from the approved DESIGN_SYSTEM.md. Any new token, component, or visual direction needs a verified owner approval first (`status:needs-owner`).
    - `bun run format:check` passes.
 
-   After merging, link the mockup on the frontend ticket. Move that ticket to `status:ready`, or to `status:blocked` if it has open dependencies, and close the design ticket if the merge did not.
+   QA merges it. On your next shift after the merge, link the mockup on the frontend ticket. Move that ticket to `status:ready`, or to `status:blocked` if it has open dependencies, and close the design ticket if the merge did not.
 
 6. **Design questions from developers or QA.** Answer comments addressed to "🤖 [Designer]" on open tickets and PRs. If a mockup was wrong or incomplete, fix it in a new small design PR rather than in a comment.
 
