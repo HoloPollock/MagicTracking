@@ -1,0 +1,225 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import {
+  archetypeSchema,
+  createArchetypeRequestSchema,
+} from '../../../../shared/contracts/archetypes'
+import {
+  bootstrapResponseSchema,
+  preferencesRequestSchema,
+} from '../../../../shared/contracts/bootstrap'
+import { FORMATS, formatSchema } from '../../../../shared/contracts/common'
+import {
+  DECK_NAME_MAX,
+  createDeckRequestSchema,
+  deckSchema,
+  editDeckRequestSchema,
+} from '../../../../shared/contracts/decks'
+import {
+  NOTE_MAX,
+  createMatchRequestSchema,
+  editMatchRequestSchema,
+  matchSchema,
+} from '../../../../shared/contracts/matches'
+import { summaryResponseSchema } from '../../../../shared/contracts/reports'
+
+const ts = '2026-12-02T20:00:00.000Z'
+const archetype = { id: 'a1', format: 'modern', displayName: 'Burn', canonicalId: 'a1' } as const
+const deck = {
+  id: 'd1',
+  name: 'Boros Burn',
+  format: 'modern',
+  archetype: { id: 'a1', displayName: 'Burn' },
+  owner: { membershipId: 'm1', displayName: 'Sam' },
+  archivedAt: null,
+  hasMatches: true,
+  version: 3,
+} as const
+const createMatch = {
+  deckId: 'd1',
+  opponent: { kind: 'known', archetypeId: 'a2' },
+  result: { mode: 'games', games: ['W', 'L', 'W'] },
+  note: 'Close game three',
+  idempotencyKey: '7f3c2a3e-4b1d-4c6e-9a2f-1d2e3f4a5b6c',
+} as const
+const editMatch = {
+  opponent: createMatch.opponent,
+  result: createMatch.result,
+  note: createMatch.note,
+  version: 4,
+}
+const match = {
+  id: 'x1',
+  reporter: { membershipId: 'm1', displayName: 'Sam' },
+  deck: { id: 'd1', name: 'Boros Burn' },
+  format: 'modern',
+  ownArchetype: { id: 'a1', displayName: 'Burn' },
+  opponent: { kind: 'unknown' },
+  mode: 'match_only',
+  games: [],
+  outcome: 'D',
+  note: null,
+  loggedAt: ts,
+  updatedAt: ts,
+  version: 1,
+} as const
+
+const ok = (schema: { safeParse: (v: unknown) => { success: boolean } }, value: unknown) =>
+  expect(schema.safeParse(value).success).toBe(true)
+const bad = (schema: { safeParse: (v: unknown) => { success: boolean } }, value: unknown) =>
+  expect(schema.safeParse(value).success).toBe(false)
+
+describe('valid examples of every request and response parse', () => {
+  it('bootstrap and preferences', () => {
+    ok(bootstrapResponseSchema, {
+      viewer: { membershipId: 'm1', displayName: 'Sam', role: 'team_sharer' },
+      capabilities: { canInvite: true, canManageMembers: false, canManageArchetypes: false },
+      formats: Object.entries(FORMATS).map(([key, label]) => ({ key, label })),
+      decks: [deck],
+      rememberedDeckId: 'd1',
+      archetypes: [archetype],
+    })
+    ok(bootstrapResponseSchema, {
+      viewer: { membershipId: 'm1', displayName: 'Sam', role: 'member' },
+      capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
+      formats: [],
+      decks: [],
+      rememberedDeckId: null,
+      archetypes: [],
+    })
+    ok(preferencesRequestSchema, { lastDeckId: 'd1' })
+  })
+
+  it('decks and archetypes', () => {
+    ok(createDeckRequestSchema, { name: 'Boros Burn', format: 'pioneer', archetypeId: 'a1' })
+    ok(editDeckRequestSchema, { name: 'Boros Burn v2', archetypeId: 'a1', version: 3 })
+    ok(deckSchema, deck)
+    ok(deckSchema, { ...deck, archivedAt: ts, hasMatches: false })
+    ok(archetypeSchema, archetype)
+    ok(createArchetypeRequestSchema, { format: 'standard', displayName: 'Domain Ramp' })
+  })
+
+  it('matches', () => {
+    ok(createMatchRequestSchema, createMatch)
+    ok(createMatchRequestSchema, {
+      ...createMatch,
+      opponent: { kind: 'unknown' },
+      result: { mode: 'games', games: ['W', 'L'], drawConfirmed: true },
+    })
+    ok(createMatchRequestSchema, { ...createMatch, result: { mode: 'match_only', outcome: 'D' } })
+    ok(editMatchRequestSchema, editMatch)
+    ok(matchSchema, match)
+    ok(matchSchema, {
+      ...match,
+      opponent: { kind: 'known', archetype: { id: 'a2', displayName: 'Rakdos' } },
+      mode: 'games',
+      games: ['W', 'D', 'W'],
+      outcome: 'W',
+      note: 'gg',
+    })
+  })
+
+  it('summary, with and without decisive matches (the shape summarizeRecord returns, #29)', () => {
+    ok(summaryResponseSchema, {
+      ...{ wins: 6, losses: 3, draws: 1, total: 10, decisive: 9 },
+      ...{ winRate: 2 / 3, ciLower: 0.3542, ciUpper: 0.8794 },
+    })
+    ok(summaryResponseSchema, {
+      ...{ wins: 0, losses: 0, draws: 4, total: 4, decisive: 0 },
+      ...{ winRate: null, ciLower: null, ciUpper: null },
+    })
+  })
+})
+
+describe('server-derived fields are not accepted from the client', () => {
+  it.each(['playerId', 'teamId', 'format', 'loggedAt', 'membershipId'])(
+    'match create rejects an extra %s key',
+    (key) => {
+      bad(createMatchRequestSchema, { ...createMatch, [key]: 'x' })
+    },
+  )
+
+  it('match edit and deck create reject unknown keys too', () => {
+    bad(editMatchRequestSchema, { ...editMatch, loggedAt: ts })
+    bad(editMatchRequestSchema, { ...editMatch, deckId: 'd2' })
+    bad(createDeckRequestSchema, { name: 'x', format: 'modern', archetypeId: 'a1', ownerId: 'm2' })
+    bad(editDeckRequestSchema, { name: 'x', archetypeId: 'a1', version: 1, format: 'pioneer' })
+  })
+})
+
+describe('match create request shape', () => {
+  it('requires an explicit opponent choice', () => {
+    const noOpponent: Record<string, unknown> = { ...createMatch }
+    delete noOpponent.opponent
+    bad(createMatchRequestSchema, noOpponent)
+    bad(createMatchRequestSchema, { ...createMatch, opponent: {} })
+    bad(createMatchRequestSchema, { ...createMatch, opponent: { kind: 'known' } })
+    bad(createMatchRequestSchema, { ...createMatch, opponent: null })
+  })
+
+  it('rejects non-W/L/D games, games on a match-only result, and a missing outcome', () => {
+    bad(createMatchRequestSchema, { ...createMatch, result: { mode: 'games', games: ['X'] } })
+    bad(createMatchRequestSchema, {
+      ...createMatch,
+      result: { mode: 'match_only', outcome: 'W', games: ['W'] },
+    })
+    bad(createMatchRequestSchema, { ...createMatch, result: { mode: 'match_only' } })
+  })
+
+  it('leaves the result rules to the domain function (shape only here)', () => {
+    // Both parse; validateMatchResult (#28) rejects them with games_required / games_after_match_decided.
+    ok(createMatchRequestSchema, { ...createMatch, result: { mode: 'games', games: [] } })
+    ok(createMatchRequestSchema, {
+      ...createMatch,
+      result: { mode: 'games', games: ['W', 'W', 'D'] },
+    })
+  })
+
+  it('requires a UUID idempotency key and limits the note', () => {
+    bad(createMatchRequestSchema, { ...createMatch, idempotencyKey: 'not-a-uuid' })
+    bad(createMatchRequestSchema, { ...createMatch, note: 'x'.repeat(NOTE_MAX + 1) })
+    ok(createMatchRequestSchema, { ...createMatch, note: 'x'.repeat(NOTE_MAX) })
+  })
+})
+
+describe('names', () => {
+  it('are trimmed, non-empty, and limited in length', () => {
+    expect(
+      createDeckRequestSchema.parse({ name: '  Boros Burn ', format: 'modern', archetypeId: 'a1' })
+        .name,
+    ).toBe('Boros Burn')
+    bad(createDeckRequestSchema, { name: '   ', format: 'modern', archetypeId: 'a1' })
+    bad(createDeckRequestSchema, {
+      name: 'x'.repeat(DECK_NAME_MAX + 1),
+      format: 'modern',
+      archetypeId: 'a1',
+    })
+    bad(createArchetypeRequestSchema, { format: 'modern', displayName: '' })
+  })
+})
+
+describe('summary response', () => {
+  it('accepts all-null or all-number rate and bounds, nothing in between', () => {
+    const counts = { wins: 0, losses: 0, draws: 2, total: 2, decisive: 0 }
+    ok(summaryResponseSchema, { ...counts, winRate: null, ciLower: null, ciUpper: null })
+    bad(summaryResponseSchema, { ...counts, winRate: 0.5, ciLower: null, ciUpper: null })
+    bad(summaryResponseSchema, { ...counts, winRate: null, ciLower: 0.2, ciUpper: 0.8 })
+    bad(summaryResponseSchema, { ...counts, winRate: 1.2, ciLower: 0.5, ciUpper: 1 })
+  })
+})
+
+describe('formats and boundaries', () => {
+  it('format keys and labels agree', () => {
+    expect(Object.keys(FORMATS)).toEqual(formatSchema.options)
+  })
+
+  it('shared/contracts imports only zod and other shared modules', () => {
+    const dir = new URL('../../../../shared/contracts/', import.meta.url)
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
+      const source = readFileSync(new URL(file, dir), 'utf8')
+      for (const [, spec] of source.matchAll(/(?:import|export)[^'"]*from\s+['"]([^'"]+)['"]/g)) {
+        expect(spec === 'zod' || spec?.startsWith('./'), `${file} imports ${spec}`).toBe(true)
+      }
+    }
+  })
+})

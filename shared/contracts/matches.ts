@@ -1,0 +1,78 @@
+import { z } from 'zod'
+import {
+  formatSchema,
+  idSchema,
+  memberRefSchema,
+  resultSchema,
+  timestampSchema,
+  versionSchema,
+} from './common'
+
+export const NOTE_MAX = 1000
+/** Shape limit only; the sequence rules live in shared/domain/match-result (#28). */
+export const GAMES_MAX = 50
+
+/** Explicit opponent choice: a known archetype or Unknown. There is no "not chosen" value. */
+export const opponentInputSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('known'), archetypeId: idSchema }),
+  z.strictObject({ kind: z.literal('unknown') }),
+])
+
+/** Validated for shape only; `validateMatchResult` (shared/domain) applies the result rules. */
+export const matchResultInputSchema = z.discriminatedUnion('mode', [
+  z.strictObject({
+    mode: z.literal('games'),
+    games: z.array(resultSchema).max(GAMES_MAX),
+    drawConfirmed: z.boolean().optional(),
+  }),
+  z.strictObject({ mode: z.literal('match_only'), outcome: resultSchema }),
+])
+
+const noteSchema = z.string().trim().max(NOTE_MAX)
+
+/**
+ * `POST /matches`. Player, team, format, and logged-at time are server-derived, so they are not
+ * fields here, and `.strictObject` rejects them if a client sends them.
+ */
+export const createMatchRequestSchema = z.strictObject({
+  deckId: idSchema,
+  opponent: opponentInputSchema,
+  result: matchResultInputSchema,
+  note: noteSchema.optional(),
+  /** The logger's submission ID; an identical retry returns the original response. */
+  idempotencyKey: z.uuid(),
+})
+export type CreateMatchRequest = z.infer<typeof createMatchRequestSchema>
+
+/** `PATCH /matches/:id`: the complete replacement state plus the version it was based on. */
+export const editMatchRequestSchema = z.strictObject({
+  opponent: opponentInputSchema,
+  result: matchResultInputSchema,
+  note: noteSchema.optional(),
+  version: versionSchema,
+})
+export type EditMatchRequest = z.infer<typeof editMatchRequestSchema>
+
+const archetypeRefSchema = z.strictObject({ id: idSchema, displayName: z.string() })
+
+export const matchSchema = z.strictObject({
+  id: idSchema,
+  reporter: memberRefSchema,
+  deck: z.strictObject({ id: idSchema, name: z.string() }),
+  /** Snapshotted from the deck when the match was logged. */
+  format: formatSchema,
+  ownArchetype: archetypeRefSchema,
+  opponent: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('known'), archetype: archetypeRefSchema }),
+    z.strictObject({ kind: z.literal('unknown') }),
+  ]),
+  mode: z.enum(['games', 'match_only']),
+  /** Ordered games; empty for match-only entries. */
+  games: z.array(resultSchema),
+  outcome: resultSchema,
+  note: z.string().nullable(),
+  loggedAt: timestampSchema,
+  updatedAt: timestampSchema,
+  version: versionSchema,
+})
+export type Match = z.infer<typeof matchSchema>
