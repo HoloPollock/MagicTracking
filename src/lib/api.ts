@@ -24,10 +24,23 @@ export interface ApiRequestOptions<S extends z.ZodType> {
   body?: unknown
   /** Validates a successful response body. */
   schema: S
-  /** Aborting rejects with the platform's AbortError, never an ApiError. */
+  /** Aborting rejects with the signal's reason (an AbortError by default), never an ApiError. */
   signal?: AbortSignal
   /** Gives up after this many milliseconds with `network_error`, so a hung request can't hold a pending state forever. */
   timeoutMs?: number
+}
+
+/** The caller's signal plus an optional timeout. Hand-rolled because `AbortSignal.any` is missing before Safari 17.4. */
+function withTimeout(signal: AbortSignal | undefined, timeoutMs: number | undefined) {
+  if (timeoutMs === undefined) return signal
+  const timeout = AbortSignal.timeout(timeoutMs)
+  if (!signal) return timeout
+  const combined = new AbortController()
+  for (const s of [signal, timeout]) {
+    if (s.aborted) combined.abort(s.reason)
+    else s.addEventListener('abort', () => combined.abort(s.reason), { once: true })
+  }
+  return combined.signal
 }
 
 const badResponse = (status: number) =>
@@ -38,8 +51,7 @@ export async function apiRequest<S extends z.ZodType>(
   path: string,
   { method = 'GET', body, schema, signal, timeoutMs }: ApiRequestOptions<S>,
 ): Promise<z.infer<S>> {
-  const timeout = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs)
-  const fetchSignal = timeout && signal ? AbortSignal.any([signal, timeout]) : (timeout ?? signal)
+  const fetchSignal = withTimeout(signal, timeoutMs)
   let json: unknown
   let res: Response
   try {

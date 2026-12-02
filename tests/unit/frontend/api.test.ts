@@ -120,6 +120,32 @@ describe('apiRequest', () => {
     expect(err).toMatchObject({ status: 0, code: 'network_error' })
   })
 
+  it('with a caller signal and a timeout, tells a timeout from a caller abort', async () => {
+    stubFetch(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal!.addEventListener('abort', () => reject(init.signal!.reason))
+        }),
+    )
+    const timedOut = await caught(
+      apiRequest('/matches', {
+        schema: z.unknown(),
+        signal: new AbortController().signal,
+        timeoutMs: 5,
+      }),
+    )
+    expect(timedOut).toMatchObject({ status: 0, code: 'network_error' })
+
+    const controller = new AbortController()
+    const pending = caught(
+      apiRequest('/matches', { schema: z.unknown(), signal: controller.signal, timeoutMs: 1000 }),
+    )
+    controller.abort()
+    const aborted = await pending
+    expect(aborted).not.toBeInstanceOf(ApiError)
+    expect(aborted).toMatchObject({ name: 'AbortError' })
+  })
+
   it('never returns data once the caller has aborted', async () => {
     const controller = new AbortController()
     stubFetch(async () => {
