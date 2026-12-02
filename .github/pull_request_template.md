@@ -14,6 +14,10 @@ Closes #
 
 <!-- Developers: what /ponytail-review found and what you simplified or fixed; findings you declined and why (README §6a). -->
 
+## Vue expert review
+
+<!-- Frontend PRs: the vue-expert verdict, what you fixed, and what you declined and why (dev-frontend.md step 6). Delete this section for other lanes. -->
+
 ## Acceptance checklist
 
 <!-- Copy the issue's checklist and say how you verified each item. -->
