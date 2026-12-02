@@ -1,15 +1,16 @@
 # MagicTracking agent team
 
-MagicTracking is designed, built, tested, and deployed by six scheduled Claude agents. One human owner, **@HoloPollock**, sets direction and approves the big decisions. Each agent has one job, runs on its own schedule, and coordinates with the others **only through GitHub issues, pull requests, and labels** in `HoloPollock/MagicTracking`.
+MagicTracking is designed, built, tested, deployed, and audited by seven scheduled Claude agents. One human owner, **@HoloPollock**, sets direction and approves the big decisions. Each agent has one job, runs on its own schedule, and coordinates with the others **only through GitHub issues, pull requests, and labels** in `HoloPollock/MagicTracking`.
 
-| Agent        | Role file                            | Lane label             | Shift         |
-| ------------ | ------------------------------------ | ---------------------- | ------------- |
-| Planner      | [planner.md](./planner.md)           | none (all lanes)       | Every 6 hours |
-| Designer     | [designer.md](./designer.md)         | `lane:design`          | Every 4 hours |
-| Dev Frontend | [dev-frontend.md](./dev-frontend.md) | `lane:frontend`        | Every 2 hours |
-| Dev Backend  | [dev-backend.md](./dev-backend.md)   | `lane:backend`         | Every 2 hours |
-| QA           | [qa.md](./qa.md)                     | none (reviews all PRs) | Every 2 hours |
-| Ops (Vercel) | [ops.md](./ops.md)                   | `lane:ops`             | Every 6 hours |
+| Agent        | Role file                            | Lane label                 | Shift                                                 |
+| ------------ | ------------------------------------ | -------------------------- | ----------------------------------------------------- |
+| Planner      | [planner.md](./planner.md)           | none (all lanes)           | Every 6 hours                                         |
+| Designer     | [designer.md](./designer.md)         | `lane:design`              | Every 4 hours                                         |
+| Dev Frontend | [dev-frontend.md](./dev-frontend.md) | `lane:frontend`            | Every 2 hours                                         |
+| Dev Backend  | [dev-backend.md](./dev-backend.md)   | `lane:backend`             | Every 2 hours                                         |
+| QA           | [qa.md](./qa.md)                     | none (reviews all PRs)     | Every 2 hours                                         |
+| Ops (Vercel) | [ops.md](./ops.md)                   | `lane:ops`                 | Every 6 hours                                         |
+| Auditor      | [auditor.md](./auditor.md)           | none (inspects everything) | 4×/day (America/Vancouver 02:53, 08:53, 14:53, 20:53) |
 
 This file is the shared protocol. Every agent reads it and its own role file at the start of **every** shift from `origin/main`, so owner edits take effect on the next shift. The product source of truth is still [PRODUCT_DESIGN.md](../PRODUCT_DESIGN.md), [FRONTEND_ARCHITECTURE.md](../FRONTEND_ARCHITECTURE.md), and [BACKEND_ARCHITECTURE.md](../BACKEND_ARCHITECTURE.md). The build order is in [ROADMAP.md](./ROADMAP.md).
 
@@ -33,7 +34,8 @@ flowchart LR
 3. **Dev Frontend / Dev Backend** claims a `status:ready` ticket in its lane, writes code and tests, and opens a small PR.
 4. **QA** checks out the PR on a clean copy, runs every check, verifies each checklist item and compares the UI with the mockup, then **merges** or **sends it back**.
 5. **Ops** publishes merged work to Vercel and checks that preview and production deployments actually work.
-6. **Planner** watches the whole loop for stuck tickets and posts a daily summary for the owner.
+6. **Planner** watches the loop for stuck tickets and keeps the board accurate.
+7. **Auditor** inspects the result (site health, security, spec drift, rule-breaking), files `from:auditor` issues, and posts the daily owner summary.
 
 ## 2. The board: labels
 
@@ -52,7 +54,9 @@ Labels are the board. Each open ticket has exactly **one** `status:*` label, **o
 | `type:feature` / `type:bug` / `type:chore` / `type:spike`     | Kind of work. A spike produces a written recommendation, not product code             | Planner, QA       |
 | `release:P0` / `release:P0.5` / `release:P1`                  | Release from PRODUCT_DESIGN §2                                                        | Planner           |
 | `priority:urgent`                                             | Take before anything else (broken `main`, blocker for several tickets)                | Planner, QA       |
-| `board`                                                       | The pinned owner summary issue                                                        | Planner           |
+| `board`                                                       | The pinned owner summary issue                                                        | Auditor           |
+| `from:auditor`                                                | A problem found by the Auditor; the Planner triages it into a lane                    | Auditor           |
+| `report`                                                      | The Auditor's weekly report issues                                                    | Auditor           |
 
 **Picking order** for every lane agent: your PRs in `status:changes-requested` → your issues in `status:in-progress` → `priority:urgent` + `status:ready` → lowest-numbered `release:P0` `status:ready` → later releases.
 
@@ -216,6 +220,7 @@ The schedule's message is: **"Start your {Role} shift. Re-read agents/README.md 
 | Dev Frontend | `dev-frontend` | push `claude/fe-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                                |
 | Dev Backend  | `dev-backend`  | push `claude/be-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                                |
 | Ops (Vercel) | `ops`          | push `claude/ops-*` branches; open PRs and mark them ready; label and comment on issues and PRs; use the Vercel plugin, connector, and CLI (and Neon's) for the standing approvals in ops.md; request a Vercel API credential |
+| Auditor      | `auditor`      | create, comment on, and label `from:auditor` and `report` issues; comment on the `board` issue; read the Vercel connector (read-only); run read-only checks and the e2e smoke suite against deployments                       |
 | QA           | `qa`           | review, comment on, and label PRs and issues; squash-merge PRs that pass the qa.md review; delete merged `claude/*` branches; open bug issues                                                                                 |
 
 To pause the team, disable the scheduled tasks. To change behaviour, edit these files on `main`; the change takes effect on each agent's next shift.
