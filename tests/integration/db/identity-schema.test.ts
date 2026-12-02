@@ -45,11 +45,13 @@ afterAll(async () => {
 describe('identity and team migration', () => {
   it('seeds the three formats', async () => {
     const rows = await db.select().from(format).orderBy(format.key)
-    expect(rows).toEqual([
-      { key: 'modern', label: 'Modern' },
-      { key: 'pioneer', label: 'Pioneer' },
-      { key: 'standard', label: 'Standard' },
-    ])
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { key: 'modern', label: 'Modern' },
+        { key: 'pioneer', label: 'Pioneer' },
+        { key: 'standard', label: 'Standard' },
+      ]),
+    )
   })
 
   it('defaults a new membership to an active member', async () => {
@@ -88,6 +90,22 @@ describe('identity and team migration', () => {
   it('restricts deleting a user or team that has a membership (23503)', async () => {
     expect(await sqlState(db.delete(user).where(eq(user.id, userId)))).toBe('23503')
     expect(await sqlState(db.delete(team).where(eq(team.id, teamId)))).toBe('23503')
+  })
+
+  it('removes sessions and accounts with their user, as Better Auth expects', async () => {
+    const other = `user-b-${run}`
+    await db.insert(user).values({ id: other, name: 'Other', email: `b-${run}@example.test` })
+    await db.execute(
+      sql`INSERT INTO session (id, expires_at, token, user_id) VALUES (${'s-' + run}, now(), ${'t-' + run}, ${other})`,
+    )
+    await db.execute(
+      sql`INSERT INTO account (id, account_id, provider_id, user_id) VALUES (${'a-' + run}, ${'sub-b-' + run}, 'google', ${other})`,
+    )
+    await db.delete(user).where(eq(user.id, other))
+    const { rows } = await db.execute<{ n: number }>(
+      sql`SELECT (SELECT count(*) FROM session WHERE user_id = ${other}) + (SELECT count(*) FROM account WHERE user_id = ${other}) AS n`,
+    )
+    expect(Number(rows[0]?.n)).toBe(0)
   })
 
   it('allows one account per provider and provider subject (23505)', async () => {

@@ -1,5 +1,5 @@
 {
-  "id": "d0f4f162-4c9c-4e37-ba10-4cb6592e3cf5",
+  "id": "ef872de7-d276-4f39-b03b-2ca10bbf07f9",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -459,7 +459,23 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "membership_user_id_idx": {
+          "name": "membership_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "membership_team_id_team_id_fk": {
           "name": "membership_team_id_team_id_fk",

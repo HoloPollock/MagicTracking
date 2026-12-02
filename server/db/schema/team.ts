@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { check, index, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
 import { user } from './auth'
 
 export const team = pgTable('team', {
@@ -31,6 +31,8 @@ export const membership = pgTable(
   },
   (t) => [
     unique('membership_team_user_uq').on(t.teamId, t.userId),
+    // Every protected request resolves the viewer's membership by user id (BACKEND_ARCHITECTURE §6).
+    index('membership_user_id_idx').on(t.userId),
     check('membership_role_ck', sql`${t.role} in ('member', 'team_sharer', 'admin')`),
     check('membership_status_ck', sql`${t.status} in ('active', 'removed')`),
     // A removed member has a removal time; an active one does not.

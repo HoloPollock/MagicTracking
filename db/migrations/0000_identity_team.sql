@@ -81,4 +81,5 @@ CREATE INDEX "account_user_id_idx" ON "account" USING btree ("user_id");--> stat
 CREATE UNIQUE INDEX "account_provider_subject_uq" ON "account" USING btree ("provider_id","account_id");--> statement-breakpoint
 CREATE INDEX "session_user_id_idx" ON "session" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "verification_identifier_idx" ON "verification" USING btree ("identifier");--> statement-breakpoint
+CREATE INDEX "membership_user_id_idx" ON "membership" USING btree ("user_id");--> statement-breakpoint
 INSERT INTO "format" ("key", "label") VALUES ('modern', 'Modern'), ('standard', 'Standard'), ('pioneer', 'Pioneer');
