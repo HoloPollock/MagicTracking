@@ -2,19 +2,21 @@
 
 Maintained by the Ops agent (`agents/ops.md`). It records how MagicTracking runs on Vercel. **Variable names only: never values, tokens, or connection strings.**
 
-Status (2026-12-02): access is ready; no Vercel project exists yet. The project is created in #16 once the app is runnable (#6, #7).
+Status (2026-12-02): the `magictracking` Vercel project exists and is linked to GitHub (#16). Production is **not live**: nobody uses it until the owner approves go-live.
 
 ## Vercel account
 
-| Item            | Value                                                                                                      |
-| --------------- | ---------------------------------------------------------------------------------------------------------- |
-| Team            | **Goodbyte** (slug `goodbyte`), confirmed by the owner on #10, 2026-12-02                                  |
-| Planned project | `magictracking` (the only MagicTracking project; a second one needs the owner)                             |
-| Git repository  | `HoloPollock/MagicTracking`, production branch `main`                                                      |
-| Planned region  | `iad1` (Washington, D.C.), to sit next to a Neon database in AWS `us-east-1`. Final once Neon is installed |
-| Node.js         | `24.x`, matching `.nvmrc` and `package.json` `engines`                                                     |
-| Install command | `bun install --frozen-lockfile`                                                                            |
-| Build settings  | Set in #16 from the scripts chosen in #3 / #7                                                              |
+| Item                  | Value                                                                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Team                  | **Goodbyte** (slug `goodbyte`), confirmed by the owner on #10, 2026-12-02                                                                                        |
+| Project               | `magictracking` (`prj_lXBCGket20WGxJudIJDGGFf0J3Qc`), the only MagicTracking project; a second one needs the owner                                               |
+| Git repository        | `HoloPollock/MagicTracking`, production branch `main`                                                                                                            |
+| Function region       | `iad1` (Washington, D.C.), to sit next to a Neon database in AWS `us-east-1`. Revisit once Neon is installed                                                     |
+| Node.js               | `24.x`, matching `.nvmrc` and `package.json` `engines`                                                                                                           |
+| Install command       | `bun install --frozen-lockfile`                                                                                                                                  |
+| Framework preset      | `nitro` (Nitro 3 RC Vite plugin, #3 option b). On Vercel, Nitro emits `.vercel/output` (Build Output API v3)                                                     |
+| Build command         | `bun run build` (`vite build`)                                                                                                                                   |
+| Deployment protection | Vercel Authentication on all deployments except custom domains (`all_except_custom_domains`), so previews and `*.vercel.app` production URLs need a Vercel login |
 
 The Goodbyte team also hosts unrelated live sites. Ops touches only the `magictracking` project.
 
