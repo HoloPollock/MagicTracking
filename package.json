@@ -24,6 +24,7 @@
     "check": "bun run typecheck && bun run lint && bun run format:check"
   },
   "dependencies": {
+    "better-auth": "1.7.29",
     "drizzle-orm": "0.45.4",
     "nitro": "3.0.261103-rc",
     "pg": "8.23.1",
