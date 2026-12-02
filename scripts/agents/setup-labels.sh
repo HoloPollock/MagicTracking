@@ -27,6 +27,7 @@ labels=(
   "board|0e8a16|Pinned owner summary issue"
   "from:auditor|5319e7|Problem found by the Auditor agent"
   "report|c5def5|Auditor weekly report"
+  "escaped-defect|b60205|Bug found in code QA had already merged"
 )
 
 for entry in "${labels[@]}"; do
