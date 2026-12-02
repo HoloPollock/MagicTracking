@@ -1,0 +1,13 @@
+{
+  "name": "spike-nuxt",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "nuxt build",
+    "build:vercel": "NITRO_PRESET=vercel nuxt build",
+    "start": "node .output/server/index.mjs"
+  },
+  "dependencies": {
+    "nuxt": "4.7.1"
+  }
+}

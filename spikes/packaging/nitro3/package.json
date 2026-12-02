@@ -1,0 +1,17 @@
+{
+  "name": "spike-nitro3",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "build:vercel": "NITRO_PRESET=vercel vite build",
+    "start": "node .output/server/index.mjs"
+  },
+  "dependencies": {
+    "nitro": "3.0.261103-rc"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.11",
+    "vite": "8.3.8"
+  }
+}
