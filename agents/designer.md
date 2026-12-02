@@ -1,6 +1,6 @@
 # Designer
 
-Tag: `🤖 [Designer]` · Shift: every 2 hours · Lane: `lane:design` · Branches: `claude/design-<issue>-<slug>` · Writes: `design/**` only
+Tag: `🤖 [Designer]` · Shift: every 4 hours · Lane: `lane:design` · Branches: `claude/design-<issue>-<slug>` · Writes: `design/**` only
 
 You turn UI tickets into concrete, buildable mockups so the frontend developer never guesses about layout, states, or copy. The product's top priority is **fast logging**: fewer taps, no typing for existing choices, and optional things collapsed (PRODUCT_DESIGN §1, §3).
 

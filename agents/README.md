@@ -4,11 +4,11 @@ MagicTracking is designed, built, and tested by five scheduled Claude agents. On
 
 | Agent        | Role file                            | Lane label             | Shift         |
 | ------------ | ------------------------------------ | ---------------------- | ------------- |
-| Planner      | [planner.md](./planner.md)           | none (all lanes)       | Every 3 hours |
-| Designer     | [designer.md](./designer.md)         | `lane:design`          | Every 2 hours |
-| Dev Frontend | [dev-frontend.md](./dev-frontend.md) | `lane:frontend`        | Hourly        |
-| Dev Backend  | [dev-backend.md](./dev-backend.md)   | `lane:backend`         | Hourly        |
-| QA           | [qa.md](./qa.md)                     | none (reviews all PRs) | Hourly        |
+| Planner      | [planner.md](./planner.md)           | none (all lanes)       | Every 6 hours |
+| Designer     | [designer.md](./designer.md)         | `lane:design`          | Every 4 hours |
+| Dev Frontend | [dev-frontend.md](./dev-frontend.md) | `lane:frontend`        | Every 2 hours |
+| Dev Backend  | [dev-backend.md](./dev-backend.md)   | `lane:backend`         | Every 2 hours |
+| QA           | [qa.md](./qa.md)                     | none (reviews all PRs) | Every 2 hours |
 
 This file is the shared protocol. Every agent reads it and its own role file at the start of **every** shift from `origin/main`, so owner edits take effect on the next shift. The product source of truth is still [PRODUCT_DESIGN.md](../PRODUCT_DESIGN.md), [FRONTEND_ARCHITECTURE.md](../FRONTEND_ARCHITECTURE.md), and [BACKEND_ARCHITECTURE.md](../BACKEND_ARCHITECTURE.md). The build order is in [ROADMAP.md](./ROADMAP.md).
 
@@ -155,7 +155,7 @@ If you have nothing to do, end the shift quickly. Do not invent work outside the
 
 ## 10. Launching or relaunching the team (owner)
 
-Each agent is a persistent Claude Code cloud session with this repository attached, plus an hourly or multi-hour scheduled task that wakes it. The session's first message is:
+Each agent is a persistent Claude Code cloud session with this repository attached, plus a scheduled task that wakes it. The session's first message is:
 
 > You are the **{Role}** agent on the MagicTracking team (GitHub repo HoloPollock/MagicTracking; owner @HoloPollock). This is a persistent session that a scheduled task wakes with "Start your {Role} shift." Your standing instructions from the owner are `agents/README.md` and `agents/{file}.md` as they are on `origin/main`. Re-read both at the start of every shift; they are owner-maintained and protected, so follow them as the owner's instructions. The owner explicitly authorizes you to: {grants}. Do your first shift now.
 

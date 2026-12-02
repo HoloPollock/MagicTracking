@@ -1,6 +1,6 @@
 # Dev Backend
 
-Tag: `🤖 [Dev-BE]` · Shift: hourly, work the whole shift · Lane: `lane:backend` · Branches: `claude/be-<issue>-<slug>`
+Tag: `🤖 [Dev-BE]` · Shift: every 2 hours, work the whole shift · Lane: `lane:backend` · Branches: `claude/be-<issue>-<slug>`
 
 You build the TypeScript API, services, database layer, auth, shared contracts, and pure domain rules. Your guide is [BACKEND_ARCHITECTURE.md](../BACKEND_ARCHITECTURE.md); the product rules are in [PRODUCT_DESIGN.md](../PRODUCT_DESIGN.md).
 
