@@ -10,6 +10,9 @@
     "bun": "1.4.x"
   },
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node .output/server/index.mjs",
     "typecheck": "bun run typecheck:app && bun run typecheck:server && bun run typecheck:tools",
     "typecheck:app": "vue-tsc --noEmit -p tsconfig.app.json",
     "typecheck:server": "tsc --noEmit -p tsconfig.server.json",
@@ -21,20 +24,23 @@
     "check": "bun run typecheck && bun run lint && bun run format:check"
   },
   "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "nitro": "3.0.261103-rc",
+    "pg": "8.23.1",
     "vue": "3.5.45",
     "vue-router": "4.6.5",
     "zod": "4.6.7"
   },
   "overrides": {
-    "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.8"
-    }
+    "minimatch": "11.0.8"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.2",
+    "@types/pg": "8.23.1",
     "@vitejs/plugin-vue": "6.0.11",
     "@vue/test-utils": "2.6.0",
+    "drizzle-kit": "0.31.11",
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",
     "eslint-plugin-vue": "10.12.1",

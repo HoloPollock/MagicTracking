@@ -1,0 +1,3561 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Decks page · MagicTracking design</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <!--
+      Mockup for #30: /decks. Component CSS below is copied from mockups/2-design-system.html
+      (the approved design system) so only existing components are used. Page-only layout uses
+      the `dk-` prefix and existing tokens. In the app the screen title is the page's <h1>.
+    -->
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--mt-color-bg);
+        color: var(--mt-color-text);
+        font-family: var(--mt-font-sans);
+        font-size: var(--mt-text-md);
+        line-height: var(--mt-leading-normal);
+      }
+      h1,
+      h2,
+      h3,
+      h4,
+      p {
+        margin: 0;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      .mt-sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      .mt-icon {
+        width: 20px;
+        height: 20px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .mt-icon--lg {
+        width: 24px;
+        height: 24px;
+      }
+      html {
+        /* Keep focused elements clear of the fixed mobile tab bar (WCAG 2.4.11). */
+        scroll-padding-bottom: calc(var(--mt-nav-height) + var(--mt-space-4));
+      }
+      .mt-skip-link {
+        position: absolute;
+        left: var(--mt-space-4);
+        top: var(--mt-space-2);
+        z-index: var(--mt-z-toast);
+        padding: var(--mt-space-3) var(--mt-space-4);
+        border-radius: var(--mt-radius-md);
+        background: var(--mt-color-accent);
+        color: var(--mt-color-on-accent);
+        font-weight: var(--mt-weight-semibold);
+        transform: translateY(-200%);
+      }
+      .mt-skip-link:focus {
+        transform: none;
+      }
+      :focus-visible {
+        outline: var(--mt-focus-width) solid var(--mt-color-focus);
+        outline-offset: var(--mt-focus-offset);
+      }
+
+      /* ================= Page scaffolding (ds-) ================= */
+      .ds-header {
+        padding: var(--mt-space-6) var(--mt-space-4) var(--mt-space-4);
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-4);
+        align-items: end;
+        justify-content: space-between;
+      }
+      .ds-header h1 {
+        font-size: var(--mt-text-xl);
+        line-height: var(--mt-leading-tight);
+      }
+      .ds-header p {
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-sm);
+        margin-top: var(--mt-space-1);
+        max-width: 60ch;
+      }
+      .ds-main {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: 0 var(--mt-space-4) var(--mt-space-12);
+      }
+      .ds-section-title {
+        font-size: var(--mt-text-lg);
+        margin: var(--mt-space-8) 0 var(--mt-space-3);
+        padding-bottom: var(--mt-space-2);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .ds-grid {
+        display: grid;
+        gap: var(--mt-space-4);
+        grid-template-columns: 1fr;
+      }
+      @media (min-width: 960px) {
+        .ds-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .ds-grid--3 {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .ds-span-2 {
+          grid-column: span 2;
+        }
+      }
+      .ds-card {
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        padding: var(--mt-space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+        min-width: 0;
+      }
+      .ds-state {
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-notes {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+        background: var(--mt-color-surface-sunken);
+        border-radius: var(--mt-radius-md);
+        padding: var(--mt-space-3) var(--mt-space-4);
+      }
+      .ds-notes strong {
+        color: var(--mt-color-text);
+      }
+      .ds-notes ul {
+        margin: var(--mt-space-1) 0 0;
+        padding-left: var(--mt-space-5);
+      }
+      .ds-swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: var(--mt-space-2);
+      }
+      .ds-swatch {
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+        overflow: hidden;
+        font-size: var(--mt-text-xs);
+      }
+      .ds-swatch span {
+        display: block;
+        height: 40px;
+      }
+      .ds-swatch code {
+        display: block;
+        padding: var(--mt-space-1) var(--mt-space-2);
+        font-family: var(--mt-font-mono);
+        color: var(--mt-color-text-muted);
+        overflow-wrap: anywhere;
+      }
+      .ds-type-row {
+        display: flex;
+        gap: var(--mt-space-3);
+        align-items: baseline;
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+        padding-bottom: var(--mt-space-2);
+      }
+      .ds-type-row code {
+        width: 96px;
+        flex: none;
+        font-family: var(--mt-font-mono);
+        font-size: var(--mt-text-xs);
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-frame {
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+        overflow: hidden;
+        background: var(--mt-color-bg);
+      }
+      .ds-stack {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-4);
+      }
+      .ds-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-2);
+        align-items: center;
+      }
+
+      /* ================= Components (mt-) ================= */
+
+      /* Field */
+      .mt-field {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .mt-label {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text);
+      }
+      .mt-help {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-error {
+        display: flex;
+        gap: var(--mt-space-2);
+        align-items: flex-start;
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-medium);
+        color: var(--mt-color-danger-text);
+      }
+      .mt-error .mt-icon {
+        width: 18px;
+        height: 18px;
+        margin-top: 1px;
+      }
+
+      /* Buttons */
+      .mt-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-control-height);
+        min-width: var(--mt-touch-min);
+        padding: 0 var(--mt-space-5);
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid transparent;
+        font-weight: var(--mt-weight-semibold);
+        cursor: pointer;
+        text-decoration: none;
+        transition: background-color var(--mt-duration-fast) var(--mt-easing);
+      }
+      .mt-button--primary {
+        background: var(--mt-color-accent);
+        color: var(--mt-color-on-accent);
+      }
+      .mt-button--primary:hover {
+        background: var(--mt-color-accent-hover);
+      }
+      .mt-button--secondary {
+        background: var(--mt-color-surface);
+        color: var(--mt-color-text);
+        border-color: var(--mt-color-border-strong);
+      }
+      .mt-button--tertiary {
+        background: transparent;
+        color: var(--mt-color-accent-text);
+        padding: 0 var(--mt-space-3);
+      }
+      .mt-button--danger {
+        background: var(--mt-color-surface);
+        color: var(--mt-color-danger-text);
+        border-color: var(--mt-color-danger);
+      }
+      .mt-button--block {
+        width: 100%;
+      }
+      .mt-button--save {
+        min-height: var(--mt-save-height);
+        font-size: var(--mt-text-lg);
+      }
+      .mt-button[disabled],
+      .mt-button[aria-disabled='true'] {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border);
+        cursor: not-allowed;
+      }
+      .mt-button--pending[aria-disabled='true'] {
+        background: var(--mt-color-accent);
+        color: var(--mt-color-on-accent);
+        opacity: 0.8;
+        cursor: progress;
+      }
+      .mt-spinner {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: 3px solid currentColor;
+        border-right-color: transparent;
+        animation: mt-spin 0.8s linear infinite;
+      }
+      @keyframes mt-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .mt-spinner {
+          animation-duration: 2.4s;
+        }
+      }
+
+      /* Badge */
+      .mt-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--mt-space-1);
+        padding: 2px var(--mt-space-2);
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+        white-space: nowrap;
+      }
+
+      /* Deck picker */
+      .mt-deck-picker {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        width: 100%;
+        min-height: 60px;
+        padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        border-radius: var(--mt-radius-md);
+        text-align: left;
+        cursor: pointer;
+      }
+      .mt-deck-picker__body {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-deck-picker__name {
+        display: block;
+        font-weight: var(--mt-weight-semibold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mt-deck-picker__meta {
+        display: flex;
+        gap: var(--mt-space-2);
+        align-items: center;
+        margin-top: var(--mt-space-1);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-deck-picker__action {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-accent-text);
+      }
+      .mt-deck-picker--empty {
+        border-style: dashed;
+        border-width: var(--mt-border-width-strong);
+      }
+      .mt-deck-picker--invalid,
+      .mt-input--invalid {
+        border-color: var(--mt-color-danger) !important;
+        border-width: var(--mt-border-width-strong) !important;
+      }
+
+      /* Sheet / popover with an option list */
+      .mt-sheet {
+        background: var(--mt-color-surface-raised);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        box-shadow: var(--mt-shadow-raised);
+        overflow: hidden;
+      }
+      .mt-sheet__header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--mt-space-2) var(--mt-space-2) var(--mt-space-2) var(--mt-space-4);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sheet__title {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-sheet__search {
+        padding: var(--mt-space-3) var(--mt-space-4);
+      }
+      .mt-sheet__footer {
+        padding: var(--mt-space-1) var(--mt-space-2);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-listbox {
+        list-style: none;
+        margin: 0;
+        padding: var(--mt-space-1) 0;
+      }
+      .mt-option {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-2) var(--mt-space-4);
+        cursor: pointer;
+      }
+      .mt-option__text {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-option__sub {
+        display: block;
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-option[aria-selected='true'] {
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-option--active {
+        background: var(--mt-color-accent-soft);
+        box-shadow: inset 3px 0 0 var(--mt-color-accent);
+      }
+      .mt-option__check {
+        color: var(--mt-color-accent-text);
+      }
+      .mt-option--create {
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-semibold);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-listbox__empty {
+        padding: var(--mt-space-3) var(--mt-space-4) var(--mt-space-1);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      mark {
+        background: none;
+        color: inherit;
+        font-weight: var(--mt-weight-bold);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      /* Input */
+      .mt-input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+      .mt-input-wrap > .mt-icon {
+        position: absolute;
+        left: var(--mt-space-3);
+        color: var(--mt-color-text-subtle);
+        pointer-events: none;
+      }
+      .mt-input {
+        width: 100%;
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) var(--mt-space-10);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        border-radius: var(--mt-radius-md);
+        font-size: var(--mt-text-md);
+      }
+      .mt-input--focused {
+        border-color: var(--mt-color-accent);
+        box-shadow: 0 0 0 1px var(--mt-color-accent);
+      }
+      .mt-input::placeholder,
+      .mt-textarea::placeholder {
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-textarea {
+        width: 100%;
+        min-height: 96px;
+        padding: var(--mt-space-3);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        border-radius: var(--mt-radius-md);
+        font-size: var(--mt-text-md);
+        resize: vertical;
+      }
+
+      /* Selected opponent chip */
+      .mt-selection {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-1) var(--mt-space-1) var(--mt-space-1) var(--mt-space-4);
+        background: var(--mt-color-accent-soft);
+        border: var(--mt-border-width) solid var(--mt-color-accent);
+        border-radius: var(--mt-radius-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-selection__text {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-selection--unknown {
+        background: var(--mt-color-surface-sunken);
+        border-style: dashed;
+        border-color: var(--mt-color-border-strong);
+      }
+      .mt-icon-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--mt-touch-min);
+        height: var(--mt-touch-min);
+        border: 0;
+        border-radius: var(--mt-radius-sm);
+        background: transparent;
+        color: var(--mt-color-text-muted);
+        cursor: pointer;
+      }
+      .mt-unknown-link {
+        align-self: flex-start;
+      }
+
+      /* Segmented control (entry mode) */
+      .mt-segmented {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        padding: 3px;
+        gap: 3px;
+        background: var(--mt-color-surface-sunken);
+        border-radius: var(--mt-radius-md);
+      }
+      .mt-segmented__option {
+        min-height: var(--mt-touch-min);
+        border: 0;
+        border-radius: calc(var(--mt-radius-md) - 3px);
+        background: transparent;
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+        cursor: pointer;
+      }
+      .mt-segmented__option[aria-checked='true'] {
+        background: var(--mt-color-surface-raised);
+        color: var(--mt-color-text);
+        box-shadow: var(--mt-shadow-raised);
+      }
+
+      /* Game sequence */
+      .mt-sequence {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-2);
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .mt-game {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 56px;
+        height: 56px;
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        font-weight: var(--mt-weight-bold);
+        line-height: 1;
+      }
+      .mt-game small {
+        font-size: 11px;
+        font-weight: var(--mt-weight-semibold);
+        margin-bottom: 4px;
+      }
+      .mt-game__value {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        font-size: var(--mt-text-lg);
+      }
+      .mt-game__value .mt-icon {
+        width: 16px;
+        height: 16px;
+        stroke-width: 3;
+      }
+      .mt-game--win {
+        background: var(--mt-color-win-soft);
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-game--loss {
+        background: var(--mt-color-loss-soft);
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-game--draw {
+        background: var(--mt-color-draw-soft);
+        color: var(--mt-color-draw-text);
+        border-color: var(--mt-color-draw);
+        border-style: dashed;
+      }
+      .mt-game--next {
+        background: transparent;
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border-strong);
+        border-style: dashed;
+      }
+      .mt-score {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--mt-space-3);
+      }
+      .mt-score__value {
+        font-size: var(--mt-text-2xl);
+        font-weight: var(--mt-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-score__outcome {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-outcome--win {
+        color: var(--mt-color-win-text);
+      }
+      .mt-outcome--loss {
+        color: var(--mt-color-loss-text);
+      }
+      .mt-outcome--draw {
+        color: var(--mt-color-draw-text);
+      }
+      .mt-outcome--pending {
+        color: var(--mt-color-text-muted);
+        font-weight: var(--mt-weight-regular);
+      }
+
+      /* Win / Loss / Draw buttons */
+      .mt-results {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--mt-space-2);
+      }
+      .mt-result {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: var(--mt-result-height);
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        background: var(--mt-color-surface);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        cursor: pointer;
+        position: relative;
+        transition:
+          background-color var(--mt-duration-fast) var(--mt-easing),
+          transform var(--mt-duration-fast) var(--mt-easing);
+      }
+      .mt-result:active {
+        transform: scale(0.97);
+      }
+      .mt-result .mt-icon {
+        stroke-width: 3;
+      }
+      .mt-result--win {
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-result--loss {
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-result--draw {
+        color: var(--mt-color-draw-text);
+        border-color: var(--mt-color-draw);
+        border-style: dashed;
+      }
+      .mt-result--win[aria-checked='true'] {
+        background: var(--mt-color-win);
+        color: var(--mt-color-on-win);
+      }
+      .mt-result--loss[aria-checked='true'] {
+        background: var(--mt-color-loss);
+        color: var(--mt-color-on-loss);
+      }
+      .mt-result--draw[aria-checked='true'] {
+        background: var(--mt-color-draw);
+        color: var(--mt-color-on-draw);
+        border-style: solid;
+      }
+      .mt-result[aria-checked='true']::after {
+        content: '';
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .mt-result[disabled] {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border);
+        border-style: solid;
+        cursor: not-allowed;
+        transform: none;
+      }
+
+      /* Alerts and status messages */
+      .mt-alert {
+        display: flex;
+        gap: var(--mt-space-3);
+        align-items: flex-start;
+        padding: var(--mt-space-3) var(--mt-space-4);
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width) solid;
+        border-left-width: 4px;
+        font-size: var(--mt-text-sm);
+      }
+      .mt-alert__body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-1);
+      }
+      .mt-alert__title {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-alert--success {
+        background: var(--mt-color-success-soft);
+        color: var(--mt-color-success-text);
+        border-color: var(--mt-color-success);
+      }
+      .mt-alert--danger {
+        background: var(--mt-color-danger-soft);
+        color: var(--mt-color-danger-text);
+        border-color: var(--mt-color-danger);
+      }
+      .mt-alert--warning {
+        background: var(--mt-color-warning-soft);
+        color: var(--mt-color-warning-text);
+        border-color: var(--mt-color-draw);
+      }
+      .mt-alert--info {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text);
+        border-color: var(--mt-color-border-strong);
+      }
+      .mt-alert a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-alert a,
+      .mt-alert .mt-button--tertiary {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .mt-check {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text);
+        cursor: pointer;
+      }
+      .mt-check input {
+        width: 24px;
+        height: 24px;
+        margin: 0;
+        accent-color: var(--mt-color-accent);
+      }
+
+      /* Note disclosure */
+      .mt-disclosure {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-1);
+        border: 0;
+        background: transparent;
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-semibold);
+        cursor: pointer;
+      }
+      .mt-disclosure .mt-help {
+        font-weight: var(--mt-weight-regular);
+      }
+
+      /* Logger layout */
+      .mt-logger {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+        max-width: var(--mt-content-narrow);
+        margin: 0 auto;
+        padding: var(--mt-space-4);
+      }
+      /* Pending save: the fields wrapper gets the `inert` attribute (no focus, no clicks, hidden
+         from assistive tech as interactive) plus this dimming. Disabled content is exempt from
+         contrast rules, but the Save button and status stay at full contrast. */
+      .mt-logger__fields[inert] {
+        opacity: 0.6;
+      }
+      .mt-logger__fields {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      .mt-page-title {
+        font-size: var(--mt-text-xl);
+        font-weight: var(--mt-weight-bold);
+        line-height: var(--mt-leading-tight);
+      }
+
+      /* Summary stat */
+      .mt-stat {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+        padding: var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+      }
+      .mt-stat__label {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-stat__value {
+        font-size: var(--mt-text-3xl);
+        font-weight: var(--mt-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+      }
+      .mt-stat__value--none {
+        font-size: var(--mt-text-xl);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-stat__ci {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-stat__ci strong {
+        color: var(--mt-color-text);
+      }
+      .mt-ci-bar {
+        position: relative;
+        height: 12px;
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-surface-sunken);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-ci-bar__range {
+        position: absolute;
+        top: 1px;
+        bottom: 1px;
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-accent-soft);
+        border: var(--mt-border-width) solid var(--mt-color-accent);
+      }
+      .mt-ci-bar__point {
+        position: absolute;
+        top: -4px;
+        width: 4px;
+        height: 18px;
+        margin-left: -2px;
+        border-radius: 2px;
+        background: var(--mt-color-accent);
+      }
+      .mt-ci-bar__mid {
+        position: absolute;
+        left: 50%;
+        top: -3px;
+        bottom: -3px;
+        width: 1px;
+        background: var(--mt-color-border-strong);
+      }
+      .mt-ci-scale {
+        display: flex;
+        justify-content: space-between;
+        font-size: var(--mt-text-xs);
+        color: var(--mt-color-text-subtle);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-record {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-1) var(--mt-space-4);
+        font-variant-numeric: tabular-nums;
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-record strong {
+        color: var(--mt-color-text);
+        font-size: var(--mt-text-md);
+      }
+      .mt-skeleton {
+        display: block;
+        border-radius: var(--mt-radius-sm);
+        background: var(--mt-color-surface-sunken);
+      }
+
+      /* Data table */
+      .mt-table-wrap {
+        overflow-x: auto;
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        background: var(--mt-color-surface);
+      }
+      .mt-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--mt-text-sm);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-table caption {
+        text-align: left;
+        padding: var(--mt-space-3) var(--mt-space-4);
+        font-weight: var(--mt-weight-semibold);
+        font-size: var(--mt-text-md);
+      }
+      .mt-table caption span {
+        display: block;
+        font-weight: var(--mt-weight-regular);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-table th,
+      .mt-table td {
+        padding: var(--mt-space-3);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        text-align: right;
+        white-space: nowrap;
+      }
+      .mt-table th:first-child,
+      .mt-table td:first-child {
+        text-align: left;
+        white-space: normal;
+        padding-left: var(--mt-space-4);
+        min-width: 128px;
+      }
+      .mt-table thead th {
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+        background: var(--mt-color-surface-sunken);
+      }
+      .mt-sort {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        min-height: var(--mt-touch-min);
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font-weight: inherit;
+        cursor: pointer;
+      }
+      .mt-sort .mt-icon {
+        width: 14px;
+        height: 14px;
+      }
+      .mt-table tbody tr:hover {
+        background: var(--mt-color-surface-sunken);
+      }
+      .mt-table td:first-child {
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-table .mt-muted {
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-table__empty {
+        padding: var(--mt-space-8) var(--mt-space-4);
+        text-align: center;
+        color: var(--mt-color-text-muted);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--mt-space-2);
+      }
+
+      /* Navigation */
+      .mt-tabbar {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        height: var(--mt-nav-height);
+        background: var(--mt-color-surface);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-tabbar a {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        position: relative;
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-tabbar a[aria-current='page'] {
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-bold);
+      }
+      .mt-tabbar a[aria-current='page']::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 25%;
+        right: 25%;
+        height: 3px;
+        border-radius: 0 0 3px 3px;
+        background: var(--mt-color-accent);
+      }
+      .mt-sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-1);
+        width: var(--mt-sidebar-width);
+        padding: var(--mt-space-4) var(--mt-space-3);
+        background: var(--mt-color-surface);
+        border-right: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sidebar__brand {
+        padding: 0 var(--mt-space-3) var(--mt-space-4);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-sidebar__brand span {
+        display: block;
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-regular);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-sidebar a {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-3);
+        border-radius: var(--mt-radius-md);
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-sidebar a[aria-current='page'] {
+        background: var(--mt-color-accent-soft);
+        color: var(--mt-color-accent-text);
+        box-shadow: inset 3px 0 0 var(--mt-color-accent);
+      }
+      .mt-sidebar__group {
+        margin: var(--mt-space-4) var(--mt-space-3) var(--mt-space-1);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-sidebar__footer {
+        margin-top: auto;
+        padding: var(--mt-space-3);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      /* Windows High Contrast / forced colours: selection and current-page states must not rely
+         on author backgrounds, which the browser replaces with system colours. */
+      @media (forced-colors: active) {
+        .mt-result[aria-checked='true'],
+        .mt-segmented__option[aria-checked='true'],
+        .mt-option--active,
+        .mt-tabbar a[aria-current='page'],
+        .mt-sidebar a[aria-current='page'] {
+          forced-color-adjust: none;
+          background: Highlight;
+          color: HighlightText;
+          border-color: Highlight;
+        }
+        .mt-result[aria-checked='true']::after {
+          background: HighlightText;
+        }
+        .mt-result[disabled] {
+          color: GrayText;
+          border-color: GrayText;
+        }
+        .mt-segmented,
+        .mt-game,
+        .mt-ci-bar {
+          border: 1px solid CanvasText;
+        }
+        .mt-ci-bar__range {
+          border-color: CanvasText;
+        }
+        .mt-ci-bar__point,
+        .mt-ci-bar__mid {
+          background: CanvasText;
+        }
+      }
+      .ds-desktop-shell {
+        display: flex;
+        min-height: 360px;
+      }
+      .ds-desktop-shell__content {
+        flex: 1;
+        padding: var(--mt-space-6);
+        min-width: 0;
+      }
+
+      /* ---------- Decks page layout (uses only existing tokens) ---------- */
+      .dk-page {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: var(--mt-space-4) var(--mt-space-4) var(--mt-space-10);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      .dk-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--mt-space-3);
+      }
+      .dk-cols {
+        display: grid;
+        gap: var(--mt-space-6);
+      }
+      @media (min-width: 960px) {
+        .dk-page {
+          padding: var(--mt-space-6);
+        }
+        .dk-cols {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          align-items: start;
+        }
+      }
+      .dk-section {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .dk-section h3 {
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+      }
+      .dk-section h3 span {
+        font-weight: var(--mt-weight-regular);
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-sm);
+      }
+      .dk-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      a.mt-deck-picker {
+        color: inherit;
+        text-decoration: none;
+      }
+      .mt-deck-picker--static {
+        border-color: var(--mt-color-border);
+        cursor: default;
+      }
+      .mt-deck-picker__meta {
+        flex-wrap: wrap;
+      }
+      .dk-archived .mt-deck-picker {
+        background: var(--mt-color-surface-sunken);
+      }
+      .dk-input {
+        padding-left: var(--mt-space-3);
+      }
+      .mt-segmented--3 {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .dk-form {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+        padding: var(--mt-space-4);
+      }
+      .dk-actions {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+      }
+      .dk-form[inert] .dk-fields {
+        opacity: 0.6;
+      }
+      .dk-fields {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      /* The create/edit sheet is the design system's sheet: bottom sheet on mobile, and the same
+         sheet centred as a modal dialog on desktop, over the overlay token. */
+      .ds-frame {
+        position: relative;
+        min-height: 640px;
+        overflow: hidden;
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        background: var(--mt-color-bg);
+      }
+      .dk-overlay {
+        position: absolute;
+        inset: 0;
+        background: var(--mt-color-overlay);
+      }
+      .dk-sheet {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 92%;
+        overflow: auto;
+        border-radius: var(--mt-radius-lg) var(--mt-radius-lg) 0 0;
+      }
+      @media (min-width: 960px) {
+        .dk-sheet {
+          left: 50%;
+          right: auto;
+          bottom: auto;
+          top: var(--mt-space-10);
+          width: 480px;
+          transform: translateX(-50%);
+          border-radius: var(--mt-radius-lg);
+        }
+      }
+      .ds-screen__label {
+        max-width: var(--mt-content-wide);
+        margin: var(--mt-space-6) auto 0;
+        padding: var(--mt-space-2) var(--mt-space-4);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-index a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        min-width: var(--mt-touch-min);
+        color: var(--mt-color-accent-text);
+      }
+      .ds-index ol {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--mt-space-3);
+        list-style: none;
+        padding: 0;
+        font-size: var(--mt-text-sm);
+      }
+    </style>
+  </head>
+  <body>
+    <a class="mt-skip-link" href="#main">Skip to content</a>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+      <symbol id="i-equal" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14" /></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7.5v5.5M12 16.5v.01" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5.5M12 7.5v.01" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="5" y="11" width="14" height="10" rx="2" />
+        <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+      </symbol>
+      <symbol id="i-log" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="16" rx="3" />
+        <path d="M12 8v8M8 12h8" />
+      </symbol>
+      <symbol id="i-results" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" /></symbol>
+      <symbol id="i-decks" viewBox="0 0 24 24">
+        <rect x="7" y="3" width="12" height="16" rx="2" />
+        <path d="M4 7v12a2 2 0 0 0 2 2h9" />
+      </symbol>
+      <symbol id="i-team" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+        <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24">
+        <path d="M3 12V4h8l10 10-8 8z" />
+        <circle cx="7.5" cy="8.5" r="1.5" />
+      </symbol>
+      <symbol id="i-archive" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="5" rx="1" />
+        <path d="M5 9v10h14V9M10 13h4" />
+      </symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+      </symbol>
+    </svg>
+    <header class="ds-header">
+      <div>
+        <h1>Decks page (#30)</h1>
+        <p>
+          Every state of <code>/decks</code>. Each block is one full screen; screenshots are in
+          <code>design/screenshots/30-decks-*</code>.
+        </p>
+        <nav class="ds-index" aria-label="States in this mockup">
+          <ol>
+            <li><a href="#s-loading">Loading</a></li>
+            <li><a href="#s-empty">Empty</a></li>
+            <li><a href="#s-typical">Typical</a></li>
+            <li>
+              <a href="#s-search"
+                >Long list with search (shown when there are more than 10 decks in total)</a
+              >
+            </li>
+            <li><a href="#s-archived">Archived decks expanded, just after archiving one</a></li>
+            <li><a href="#s-create">Create deck</a></li>
+            <li><a href="#s-create-archetype">Create deck</a></li>
+            <li><a href="#s-create-errors">Create deck</a></li>
+            <li><a href="#s-pending">Create deck</a></li>
+            <li><a href="#s-failed">Create deck</a></li>
+            <li><a href="#s-edit-used">Edit a deck that has matches</a></li>
+            <li><a href="#s-edit-unused">Edit a deck with no matches</a></li>
+            <li>
+              <a href="#s-delete-confirm">Delete confirmation (only for a deck with no matches)</a>
+            </li>
+            <li><a href="#s-saved">After creating a deck</a></li>
+            <li><a href="#notes">Notes</a></li>
+          </ol>
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <section id="s-loading" data-shot="loading">
+        <p class="ds-screen__label">Loading</p>
+        <div class="ds-frame">
+          <div class="dk-page">
+            <div class="dk-head">
+              <h2 class="mt-page-title">Decks</h2>
+              <button class="mt-button mt-button--primary" type="button">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+              </button>
+            </div>
+
+            <div class="dk-cols" role="status" aria-busy="true" aria-label="Loading decks">
+              <div class="dk-section">
+                <span class="mt-skeleton" style="width: 40%; height: 22px"></span
+                ><span class="mt-skeleton" style="width: 100%; height: 60px"></span
+                ><span class="mt-skeleton" style="width: 100%; height: 60px"></span
+                ><span class="mt-skeleton" style="width: 100%; height: 60px"></span>
+              </div>
+              <div class="dk-section">
+                <span class="mt-skeleton" style="width: 40%; height: 22px"></span
+                ><span class="mt-skeleton" style="width: 100%; height: 60px"></span
+                ><span class="mt-skeleton" style="width: 100%; height: 60px"></span
+                ><span class="mt-skeleton" style="width: 100%; height: 60px"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-empty" data-shot="empty">
+        <p class="ds-screen__label">Empty: no decks of your own yet</p>
+        <div class="ds-frame">
+          <div class="dk-page">
+            <div class="dk-head">
+              <h2 class="mt-page-title">Decks</h2>
+              <button class="mt-button mt-button--primary" type="button">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+              </button>
+            </div>
+
+            <div class="dk-cols">
+              <section class="dk-section">
+                <h3 id="h-own-empty">My decks</h3>
+                <div class="mt-alert mt-alert--info">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>
+                  <div class="mt-alert__body">
+                    <span class="mt-alert__title">Add a deck to start logging</span>
+                    <span>A deck is a name, a format and an archetype. No card list needed.</span>
+                  </div>
+                </div>
+                <button class="mt-button mt-button--primary mt-button--block" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+                </button>
+              </section>
+              <section class="dk-section">
+                <h3 id="h-team-empty">Team decks <span>· 4</span></h3>
+                <p class="mt-help">Teammates' decks are read-only.</p>
+                <ul class="dk-list">
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Izzet Phoenix</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Izzet Phoenix · Sam Okafor</span
+                      >
+                    </span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Amalia Combo</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Lotus Field Combo · Priya Nair</span
+                      >
+                    </span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Mono-Green Tron</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Modern</span> Tron · Jordan Lee
+                        <span class="mt-badge">Former member</span></span
+                      >
+                    </span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Esper Control</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Standard</span> Esper Control · Sam Okafor</span
+                      >
+                    </span>
+                  </li>
+                </ul>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-typical" data-shot="typical">
+        <p class="ds-screen__label">
+          Typical: my decks, team decks (read-only), archived collapsed
+        </p>
+        <div class="ds-frame">
+          <div class="dk-page">
+            <div class="dk-head">
+              <h2 class="mt-page-title">Decks</h2>
+              <button class="mt-button mt-button--primary" type="button">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+              </button>
+            </div>
+
+            <div class="dk-cols">
+              <section class="dk-section">
+                <h3 id="h-own-typical">My decks <span>· 3 active</span></h3>
+                <ul class="dk-list">
+                  <li>
+                    <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Rakdos Midrange</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Rakdos Midrange · 14 matches</span
+                        >
+                      </span>
+                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                    </a>
+                  </li>
+                  <li>
+                    <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Boros Energy</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
+                        >
+                      </span>
+                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                    </a>
+                  </li>
+                  <li>
+                    <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Domain Ramp</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Standard</span> Domain Ramp · No matches yet</span
+                        >
+                      </span>
+                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                    </a>
+                  </li>
+                </ul>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="archived-typical"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>Archived
+                  decks <span class="mt-help">(2)</span>
+                </button>
+              </section>
+              <section class="dk-section">
+                <h3 id="h-team-typical">Team decks <span>· 4</span></h3>
+                <p class="mt-help">Teammates' decks are read-only.</p>
+                <ul class="dk-list">
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Izzet Phoenix</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Izzet Phoenix · Sam Okafor</span
+                      >
+                    </span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Amalia Combo</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Lotus Field Combo · Priya Nair</span
+                      >
+                    </span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Mono-Green Tron</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Modern</span> Tron · Jordan Lee
+                        <span class="mt-badge">Former member</span></span
+                      >
+                    </span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Esper Control</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Standard</span> Esper Control · Sam Okafor</span
+                      >
+                    </span>
+                  </li>
+                </ul>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-search" data-shot="search">
+        <p class="ds-screen__label">
+          Long list with search (shown when there are more than 10 decks in total)
+        </p>
+        <div class="ds-frame">
+          <div class="dk-page">
+            <div class="dk-head">
+              <h2 class="mt-page-title">Decks</h2>
+              <button class="mt-button mt-button--primary" type="button">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+              </button>
+            </div>
+
+            <div class="mt-field">
+              <div class="mt-input-wrap">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>
+                <input
+                  class="mt-input"
+                  type="search"
+                  aria-label="Search decks"
+                  placeholder="Search decks, archetypes, players"
+                  value="boros"
+                />
+              </div>
+            </div>
+            <p class="mt-help" role="status">4 of 31 decks match “boros”</p>
+            <div class="dk-cols">
+              <section class="dk-section">
+                <h3 id="h-own-search">My decks <span>· matching active</span></h3>
+                <ul class="dk-list">
+                  <li>
+                    <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Boros Energy</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
+                        >
+                      </span>
+                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                    </a>
+                  </li>
+                  <li>
+                    <a class="mt-deck-picker" href="#" aria-label="Edit Boros Convoke">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Boros Convoke</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Boros Convoke · 3 matches</span
+                        >
+                      </span>
+                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                    </a>
+                  </li>
+                </ul>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="archived-search"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>Archived
+                  decks <span class="mt-help">(2)</span>
+                </button>
+              </section>
+              <section class="dk-section">
+                <h3 id="h-team-search">Team decks <span>· 2</span></h3>
+                <p class="mt-help">Teammates' decks are read-only.</p>
+                <ul class="dk-list">
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Boros Burn</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Modern</span> Burn · Sam Okafor</span
+                      >
+                    </span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Boros Heroic</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Boros Heroic · Priya Nair</span
+                      >
+                    </span>
+                  </li>
+                </ul>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-archived" data-shot="archived">
+        <p class="ds-screen__label">Archived decks expanded, just after archiving one</p>
+        <div class="ds-frame">
+          <div class="dk-page">
+            <div class="dk-head">
+              <h2 class="mt-page-title">Decks</h2>
+              <button class="mt-button mt-button--primary" type="button">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+              </button>
+            </div>
+            <div class="mt-alert mt-alert--success" role="status">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-archive" /></svg>
+              <div class="mt-alert__body">
+                <span class="mt-alert__title">Rakdos Midrange archived</span>
+                <span>It's hidden from the logger. Its 14 matches stay in results.</span>
+              </div>
+              <button class="mt-button mt-button--tertiary" type="button">Undo</button>
+            </div>
+
+            <div class="dk-cols">
+              <section class="dk-section">
+                <h3 id="h-own-archived">My decks <span>· 2 active</span></h3>
+                <ul class="dk-list">
+                  <li>
+                    <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Boros Energy</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
+                        >
+                      </span>
+                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                    </a>
+                  </li>
+                  <li>
+                    <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Domain Ramp</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Standard</span> Domain Ramp · No matches yet</span
+                        >
+                      </span>
+                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                    </a>
+                  </li>
+                </ul>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="true"
+                  aria-controls="archived-archived"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-up" /></svg>Archived decks
+                  <span class="mt-help">(2)</span>
+                </button>
+                <div id="archived-archived" class="dk-section dk-archived">
+                  <p class="mt-help">
+                    Archived decks are hidden from the logger. Their matches still count in results.
+                  </p>
+                  <ul class="dk-list">
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Rakdos Midrange</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Rakdos Midrange · 14 matches</span
+                        >
+                      </span>
+                      <button
+                        class="mt-button mt-button--tertiary"
+                        type="button"
+                        aria-label="Unarchive Rakdos Midrange"
+                      >
+                        Unarchive
+                      </button>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Mono-Red Aggro</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Standard</span> Mono-Red Aggro · 22 matches</span
+                        >
+                      </span>
+                      <button
+                        class="mt-button mt-button--tertiary"
+                        type="button"
+                        aria-label="Unarchive Mono-Red Aggro"
+                      >
+                        Unarchive
+                      </button>
+                    </li>
+                  </ul>
+                </div>
+              </section>
+              <section class="dk-section">
+                <h3 id="h-team-archived">Team decks <span>· 4</span></h3>
+                <p class="mt-help">Teammates' decks are read-only.</p>
+                <ul class="dk-list">
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Izzet Phoenix</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Izzet Phoenix · Sam Okafor</span
+                      >
+                    </span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Amalia Combo</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Lotus Field Combo · Priya Nair</span
+                      >
+                    </span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Mono-Green Tron</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Modern</span> Tron · Jordan Lee
+                        <span class="mt-badge">Former member</span></span
+                      >
+                    </span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Esper Control</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Standard</span> Esper Control · Sam Okafor</span
+                      >
+                    </span>
+                  </li>
+                </ul>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-create" data-shot="create">
+        <p class="ds-screen__label">Create deck</p>
+        <div class="ds-frame">
+          <div aria-hidden="true">
+            <div class="dk-page">
+              <div class="dk-head">
+                <h2 class="mt-page-title">Decks</h2>
+                <button class="mt-button mt-button--primary" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+                </button>
+              </div>
+
+              <div class="dk-cols">
+                <section class="dk-section">
+                  <h3 id="h-own-create">My decks <span>· 3 active</span></h3>
+                  <ul class="dk-list">
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Rakdos Midrange</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Pioneer</span> Rakdos Midrange · 14
+                            matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Boros Energy</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Domain Ramp</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Standard</span> Domain Ramp · No matches
+                            yet</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                  </ul>
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="archived-create"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>Archived
+                    decks <span class="mt-help">(2)</span>
+                  </button>
+                </section>
+                <section class="dk-section">
+                  <h3 id="h-team-create">Team decks <span>· 4</span></h3>
+                  <p class="mt-help">Teammates' decks are read-only.</p>
+                  <ul class="dk-list">
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Izzet Phoenix</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Izzet Phoenix · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Amalia Combo</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Lotus Field Combo · Priya
+                          Nair</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Mono-Green Tron</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Modern</span> Tron · Jordan Lee
+                          <span class="mt-badge">Former member</span></span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Esper Control</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Standard</span> Esper Control · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+          </div>
+          <div class="dk-overlay"></div>
+          <div
+            class="mt-sheet dk-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sheet-title-create"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="sheet-title-create">New deck</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <form class="dk-form" onsubmit="return false">
+              <div class="dk-fields">
+                <div class="mt-field">
+                  <label class="mt-label" for="deck-name-create">Deck name</label>
+                  <input
+                    class="mt-input dk-input"
+                    id="deck-name-create"
+                    value=""
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="mt-field">
+                  <span class="mt-label" id="fmt-l-create">Format</span>
+                  <div
+                    class="mt-segmented mt-segmented--3"
+                    role="radiogroup"
+                    aria-labelledby="fmt-l-create"
+                  >
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      Modern</button
+                    ><button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      Standard</button
+                    ><button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                    >
+                      Pioneer
+                    </button>
+                  </div>
+                  <p class="mt-help">
+                    Changing the format clears the archetype, because archetypes belong to one
+                    format.
+                  </p>
+                </div>
+                <div class="mt-field">
+                  <label class="mt-label" for="arch-create">Archetype</label>
+                  <div class="mt-input-wrap">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>
+                    <input
+                      class="mt-input"
+                      id="arch-create"
+                      role="combobox"
+                      aria-expanded="false"
+                      aria-autocomplete="list"
+                      aria-controls="arch-list-create"
+                      placeholder="Search Pioneer archetypes"
+                    />
+                  </div>
+
+                  <p class="mt-help">
+                    Groups this deck with teammates' decks of the same archetype in results.
+                  </p>
+                </div>
+              </div>
+              <div class="dk-actions">
+                <button
+                  class="mt-button mt-button--primary mt-button--block mt-button--save"
+                  type="submit"
+                >
+                  Create deck
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+      <section id="s-create-archetype" data-shot="create-archetype">
+        <p class="ds-screen__label">Create deck: archetype search with inline create</p>
+        <div class="ds-frame">
+          <div aria-hidden="true">
+            <div class="dk-page">
+              <div class="dk-head">
+                <h2 class="mt-page-title">Decks</h2>
+                <button class="mt-button mt-button--primary" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+                </button>
+              </div>
+
+              <div class="dk-cols">
+                <section class="dk-section">
+                  <h3 id="h-own-create-archetype">My decks <span>· 3 active</span></h3>
+                  <ul class="dk-list">
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Rakdos Midrange</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Pioneer</span> Rakdos Midrange · 14
+                            matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Boros Energy</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Domain Ramp</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Standard</span> Domain Ramp · No matches
+                            yet</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                  </ul>
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="archived-create-archetype"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>Archived
+                    decks <span class="mt-help">(2)</span>
+                  </button>
+                </section>
+                <section class="dk-section">
+                  <h3 id="h-team-create-archetype">Team decks <span>· 4</span></h3>
+                  <p class="mt-help">Teammates' decks are read-only.</p>
+                  <ul class="dk-list">
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Izzet Phoenix</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Izzet Phoenix · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Amalia Combo</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Lotus Field Combo · Priya
+                          Nair</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Mono-Green Tron</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Modern</span> Tron · Jordan Lee
+                          <span class="mt-badge">Former member</span></span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Esper Control</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Standard</span> Esper Control · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+          </div>
+          <div class="dk-overlay"></div>
+          <div
+            class="mt-sheet dk-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sheet-title-create-archetype"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="sheet-title-create-archetype">New deck</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <form class="dk-form" onsubmit="return false">
+              <div class="dk-fields">
+                <div class="mt-field">
+                  <label class="mt-label" for="deck-name-create-archetype">Deck name</label>
+                  <input
+                    class="mt-input dk-input"
+                    id="deck-name-create-archetype"
+                    value="Boros Convoke"
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="mt-field">
+                  <span class="mt-label" id="fmt-l-create-archetype">Format</span>
+                  <div
+                    class="mt-segmented mt-segmented--3"
+                    role="radiogroup"
+                    aria-labelledby="fmt-l-create-archetype"
+                  >
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      Modern</button
+                    ><button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      Standard</button
+                    ><button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                    >
+                      Pioneer
+                    </button>
+                  </div>
+                  <p class="mt-help">
+                    Changing the format clears the archetype, because archetypes belong to one
+                    format.
+                  </p>
+                </div>
+                <div class="mt-field">
+                  <label class="mt-label" for="arch-t-create-archetype">Archetype</label>
+                  <div class="mt-input-wrap">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>
+                    <input
+                      class="mt-input mt-input--focused"
+                      id="arch-t-create-archetype"
+                      role="combobox"
+                      aria-expanded="true"
+                      aria-autocomplete="list"
+                      aria-controls="arch-t-list-create-archetype"
+                      aria-activedescendant="arch-t-1-create-archetype"
+                      value="Boros C"
+                    />
+                  </div>
+                  <div class="mt-sheet">
+                    <ul
+                      class="mt-listbox"
+                      id="arch-t-list-create-archetype"
+                      role="listbox"
+                      aria-label="Pioneer archetypes matching Boros C"
+                    >
+                      <li
+                        class="mt-option mt-option--active"
+                        role="option"
+                        id="arch-t-1-create-archetype"
+                      >
+                        <span><mark>Boros C</mark>onvoke</span>
+                      </li>
+                      <li
+                        class="mt-option mt-option--create"
+                        role="option"
+                        id="arch-t-2-create-archetype"
+                      >
+                        <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg
+                        ><span class="mt-option__text"
+                          >Create “Boros C”<span class="mt-option__sub"
+                            >Adds it to Pioneer for the whole team</span
+                          ></span
+                        >
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+              <div class="dk-actions">
+                <button
+                  class="mt-button mt-button--primary mt-button--block mt-button--save"
+                  type="submit"
+                >
+                  Create deck
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+      <section id="s-create-errors" data-shot="create-errors">
+        <p class="ds-screen__label">
+          Create deck: validation errors (duplicate name, no archetype)
+        </p>
+        <div class="ds-frame">
+          <div aria-hidden="true">
+            <div class="dk-page">
+              <div class="dk-head">
+                <h2 class="mt-page-title">Decks</h2>
+                <button class="mt-button mt-button--primary" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+                </button>
+              </div>
+
+              <div class="dk-cols">
+                <section class="dk-section">
+                  <h3 id="h-own-create-errors">My decks <span>· 3 active</span></h3>
+                  <ul class="dk-list">
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Rakdos Midrange</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Pioneer</span> Rakdos Midrange · 14
+                            matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Boros Energy</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Domain Ramp</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Standard</span> Domain Ramp · No matches
+                            yet</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                  </ul>
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="archived-create-errors"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>Archived
+                    decks <span class="mt-help">(2)</span>
+                  </button>
+                </section>
+                <section class="dk-section">
+                  <h3 id="h-team-create-errors">Team decks <span>· 4</span></h3>
+                  <p class="mt-help">Teammates' decks are read-only.</p>
+                  <ul class="dk-list">
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Izzet Phoenix</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Izzet Phoenix · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Amalia Combo</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Lotus Field Combo · Priya
+                          Nair</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Mono-Green Tron</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Modern</span> Tron · Jordan Lee
+                          <span class="mt-badge">Former member</span></span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Esper Control</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Standard</span> Esper Control · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+          </div>
+          <div class="dk-overlay"></div>
+          <div
+            class="mt-sheet dk-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sheet-title-create-errors"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="sheet-title-create-errors">New deck</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <form class="dk-form" onsubmit="return false">
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Check 2 fields</span
+                  ><span>Change the deck name and choose an archetype.</span>
+                </div>
+              </div>
+              <div class="dk-fields">
+                <div class="mt-field">
+                  <label class="mt-label" for="deck-name-create-errors">Deck name</label>
+                  <input
+                    class="mt-input dk-input mt-input--invalid"
+                    aria-invalid="true"
+                    aria-describedby="name-err-create-errors"
+                    id="deck-name-create-errors"
+                    value="Rakdos Midrange"
+                    autocomplete="off"
+                  />
+                  <p class="mt-error" id="name-err-create-errors">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>You already
+                    have a deck called “Rakdos Midrange”. Choose another name.
+                  </p>
+                </div>
+                <div class="mt-field">
+                  <span class="mt-label" id="fmt-l-create-errors">Format</span>
+                  <div
+                    class="mt-segmented mt-segmented--3"
+                    role="radiogroup"
+                    aria-labelledby="fmt-l-create-errors"
+                  >
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      Modern</button
+                    ><button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      Standard</button
+                    ><button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                    >
+                      Pioneer
+                    </button>
+                  </div>
+                  <p class="mt-help">
+                    Changing the format clears the archetype, because archetypes belong to one
+                    format.
+                  </p>
+                </div>
+                <div class="mt-field">
+                  <label class="mt-label" for="arch-create-errors">Archetype</label>
+                  <div class="mt-input-wrap">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>
+                    <input
+                      class="mt-input mt-input--invalid"
+                      aria-invalid="true"
+                      aria-describedby="arch-err-create-errors"
+                      id="arch-create-errors"
+                      role="combobox"
+                      aria-expanded="false"
+                      aria-autocomplete="list"
+                      aria-controls="arch-list-create-errors"
+                      placeholder="Search Pioneer archetypes"
+                    />
+                  </div>
+                  <p class="mt-error" id="arch-err-create-errors">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>Choose an
+                    archetype, or create one.
+                  </p>
+                  <p class="mt-help">
+                    Groups this deck with teammates' decks of the same archetype in results.
+                  </p>
+                </div>
+              </div>
+              <div class="dk-actions">
+                <button
+                  class="mt-button mt-button--primary mt-button--block mt-button--save"
+                  type="submit"
+                >
+                  Create deck
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+      <section id="s-pending" data-shot="pending">
+        <p class="ds-screen__label">Create deck: saving</p>
+        <div class="ds-frame">
+          <div aria-hidden="true">
+            <div class="dk-page">
+              <div class="dk-head">
+                <h2 class="mt-page-title">Decks</h2>
+                <button class="mt-button mt-button--primary" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+                </button>
+              </div>
+
+              <div class="dk-cols">
+                <section class="dk-section">
+                  <h3 id="h-own-pending">My decks <span>· 3 active</span></h3>
+                  <ul class="dk-list">
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Rakdos Midrange</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Pioneer</span> Rakdos Midrange · 14
+                            matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Boros Energy</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Domain Ramp</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Standard</span> Domain Ramp · No matches
+                            yet</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                  </ul>
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="archived-pending"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>Archived
+                    decks <span class="mt-help">(2)</span>
+                  </button>
+                </section>
+                <section class="dk-section">
+                  <h3 id="h-team-pending">Team decks <span>· 4</span></h3>
+                  <p class="mt-help">Teammates' decks are read-only.</p>
+                  <ul class="dk-list">
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Izzet Phoenix</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Izzet Phoenix · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Amalia Combo</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Lotus Field Combo · Priya
+                          Nair</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Mono-Green Tron</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Modern</span> Tron · Jordan Lee
+                          <span class="mt-badge">Former member</span></span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Esper Control</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Standard</span> Esper Control · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+          </div>
+          <div class="dk-overlay"></div>
+          <div
+            class="mt-sheet dk-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sheet-title-pending"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="sheet-title-pending">New deck</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <form class="dk-form" onsubmit="return false" inert aria-busy="true">
+              <div class="dk-fields">
+                <div class="mt-field">
+                  <label class="mt-label" for="deck-name-pending">Deck name</label>
+                  <input
+                    class="mt-input dk-input"
+                    id="deck-name-pending"
+                    value="Boros Convoke"
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="mt-field">
+                  <span class="mt-label" id="fmt-l-pending">Format</span>
+                  <div
+                    class="mt-segmented mt-segmented--3"
+                    role="radiogroup"
+                    aria-labelledby="fmt-l-pending"
+                  >
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      Modern</button
+                    ><button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      Standard</button
+                    ><button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                    >
+                      Pioneer
+                    </button>
+                  </div>
+                  <p class="mt-help">
+                    Changing the format clears the archetype, because archetypes belong to one
+                    format.
+                  </p>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="arch-l-pending">
+                  <span class="mt-label" id="arch-l-pending">Archetype</span>
+                  <div class="mt-selection">
+                    <span class="mt-selection__text">Boros Convoke</span>
+                    <button class="mt-icon-button" type="button" aria-label="Clear archetype">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                  <p class="mt-help">
+                    Groups this deck with teammates' decks of the same archetype in results.
+                  </p>
+                </div>
+              </div>
+              <div class="dk-actions">
+                <button
+                  class="mt-button mt-button--primary mt-button--block mt-button--save mt-button--pending"
+                  type="button"
+                  aria-disabled="true"
+                  aria-busy="true"
+                >
+                  <span class="mt-spinner" aria-hidden="true"></span>Saving…
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+      <section id="s-failed" data-shot="failed">
+        <p class="ds-screen__label">Create deck: save failed (entry kept)</p>
+        <div class="ds-frame">
+          <div aria-hidden="true">
+            <div class="dk-page">
+              <div class="dk-head">
+                <h2 class="mt-page-title">Decks</h2>
+                <button class="mt-button mt-button--primary" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+                </button>
+              </div>
+
+              <div class="dk-cols">
+                <section class="dk-section">
+                  <h3 id="h-own-failed">My decks <span>· 3 active</span></h3>
+                  <ul class="dk-list">
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Rakdos Midrange</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Pioneer</span> Rakdos Midrange · 14
+                            matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Boros Energy</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Domain Ramp</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Standard</span> Domain Ramp · No matches
+                            yet</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                  </ul>
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="archived-failed"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>Archived
+                    decks <span class="mt-help">(2)</span>
+                  </button>
+                </section>
+                <section class="dk-section">
+                  <h3 id="h-team-failed">Team decks <span>· 4</span></h3>
+                  <p class="mt-help">Teammates' decks are read-only.</p>
+                  <ul class="dk-list">
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Izzet Phoenix</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Izzet Phoenix · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Amalia Combo</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Lotus Field Combo · Priya
+                          Nair</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Mono-Green Tron</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Modern</span> Tron · Jordan Lee
+                          <span class="mt-badge">Former member</span></span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Esper Control</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Standard</span> Esper Control · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+          </div>
+          <div class="dk-overlay"></div>
+          <div
+            class="mt-sheet dk-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sheet-title-failed"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="sheet-title-failed">New deck</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <form class="dk-form" onsubmit="return false">
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Couldn't save the deck</span
+                  ><span>Your entry is still here. Check your connection and try again.</span>
+                </div>
+              </div>
+              <div class="dk-fields">
+                <div class="mt-field">
+                  <label class="mt-label" for="deck-name-failed">Deck name</label>
+                  <input
+                    class="mt-input dk-input"
+                    id="deck-name-failed"
+                    value="Boros Convoke"
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="mt-field">
+                  <span class="mt-label" id="fmt-l-failed">Format</span>
+                  <div
+                    class="mt-segmented mt-segmented--3"
+                    role="radiogroup"
+                    aria-labelledby="fmt-l-failed"
+                  >
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      Modern</button
+                    ><button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      Standard</button
+                    ><button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                    >
+                      Pioneer
+                    </button>
+                  </div>
+                  <p class="mt-help">
+                    Changing the format clears the archetype, because archetypes belong to one
+                    format.
+                  </p>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="arch-l-failed">
+                  <span class="mt-label" id="arch-l-failed">Archetype</span>
+                  <div class="mt-selection">
+                    <span class="mt-selection__text">Boros Convoke</span>
+                    <button class="mt-icon-button" type="button" aria-label="Clear archetype">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                  <p class="mt-help">
+                    Groups this deck with teammates' decks of the same archetype in results.
+                  </p>
+                </div>
+              </div>
+              <div class="dk-actions">
+                <button
+                  class="mt-button mt-button--primary mt-button--block mt-button--save"
+                  type="submit"
+                >
+                  Try again
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+      <section id="s-edit-used" data-shot="edit-used">
+        <p class="ds-screen__label">
+          Edit a deck that has matches: format locked, archive available
+        </p>
+        <div class="ds-frame">
+          <div aria-hidden="true">
+            <div class="dk-page">
+              <div class="dk-head">
+                <h2 class="mt-page-title">Decks</h2>
+                <button class="mt-button mt-button--primary" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+                </button>
+              </div>
+
+              <div class="dk-cols">
+                <section class="dk-section">
+                  <h3 id="h-own-edit-used">My decks <span>· 3 active</span></h3>
+                  <ul class="dk-list">
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Rakdos Midrange</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Pioneer</span> Rakdos Midrange · 14
+                            matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Boros Energy</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Domain Ramp</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Standard</span> Domain Ramp · No matches
+                            yet</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                  </ul>
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="archived-edit-used"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>Archived
+                    decks <span class="mt-help">(2)</span>
+                  </button>
+                </section>
+                <section class="dk-section">
+                  <h3 id="h-team-edit-used">Team decks <span>· 4</span></h3>
+                  <p class="mt-help">Teammates' decks are read-only.</p>
+                  <ul class="dk-list">
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Izzet Phoenix</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Izzet Phoenix · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Amalia Combo</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Lotus Field Combo · Priya
+                          Nair</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Mono-Green Tron</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Modern</span> Tron · Jordan Lee
+                          <span class="mt-badge">Former member</span></span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Esper Control</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Standard</span> Esper Control · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+          </div>
+          <div class="dk-overlay"></div>
+          <div
+            class="mt-sheet dk-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sheet-title-edit-used"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="sheet-title-edit-used">Edit deck</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <form class="dk-form" onsubmit="return false">
+              <div class="dk-fields">
+                <div class="mt-field">
+                  <label class="mt-label" for="deck-name-edit-used">Deck name</label>
+                  <input
+                    class="mt-input dk-input"
+                    id="deck-name-edit-used"
+                    value="Rakdos Midrange"
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="mt-field">
+                  <span class="mt-label" id="fmt-l-edit-used">Format</span>
+                  <div
+                    class="mt-selection mt-selection--unknown"
+                    role="group"
+                    aria-labelledby="fmt-l-edit-used"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-lock" /></svg
+                    ><span class="mt-selection__text">Pioneer</span>
+                  </div>
+                  <p class="mt-help">
+                    Locked: this deck has 14 matches. A deck's format can't change after its first
+                    match.
+                  </p>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="arch-l-edit-used">
+                  <span class="mt-label" id="arch-l-edit-used">Archetype</span>
+                  <div class="mt-selection">
+                    <span class="mt-selection__text">Rakdos Midrange</span>
+                    <button class="mt-icon-button" type="button" aria-label="Clear archetype">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                  <p class="mt-help">
+                    Groups this deck with teammates' decks of the same archetype in results.
+                  </p>
+                </div>
+                <div class="mt-alert mt-alert--info">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
+                  <div class="mt-alert__body">
+                    <span
+                      >Renaming changes this deck's name everywhere, including on past matches. A
+                      new archetype applies to future matches only: past matches keep the archetype
+                      they were logged with.</span
+                    >
+                  </div>
+                </div>
+              </div>
+              <div class="dk-actions">
+                <button
+                  class="mt-button mt-button--primary mt-button--block mt-button--save"
+                  type="submit"
+                >
+                  Save changes</button
+                ><button class="mt-button mt-button--secondary mt-button--block" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-archive" /></svg>Archive
+                  deck
+                </button>
+                <p class="mt-help">
+                  Archiving hides the deck from the logger. Decks with matches can be archived but
+                  not deleted.
+                </p>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+      <section id="s-edit-unused" data-shot="edit-unused">
+        <p class="ds-screen__label">
+          Edit a deck with no matches: format editable, delete available
+        </p>
+        <div class="ds-frame">
+          <div aria-hidden="true">
+            <div class="dk-page">
+              <div class="dk-head">
+                <h2 class="mt-page-title">Decks</h2>
+                <button class="mt-button mt-button--primary" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+                </button>
+              </div>
+
+              <div class="dk-cols">
+                <section class="dk-section">
+                  <h3 id="h-own-edit-unused">My decks <span>· 3 active</span></h3>
+                  <ul class="dk-list">
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Rakdos Midrange</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Pioneer</span> Rakdos Midrange · 14
+                            matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Boros Energy</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Domain Ramp</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Standard</span> Domain Ramp · No matches
+                            yet</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                  </ul>
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="archived-edit-unused"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>Archived
+                    decks <span class="mt-help">(2)</span>
+                  </button>
+                </section>
+                <section class="dk-section">
+                  <h3 id="h-team-edit-unused">Team decks <span>· 4</span></h3>
+                  <p class="mt-help">Teammates' decks are read-only.</p>
+                  <ul class="dk-list">
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Izzet Phoenix</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Izzet Phoenix · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Amalia Combo</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Lotus Field Combo · Priya
+                          Nair</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Mono-Green Tron</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Modern</span> Tron · Jordan Lee
+                          <span class="mt-badge">Former member</span></span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Esper Control</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Standard</span> Esper Control · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+          </div>
+          <div class="dk-overlay"></div>
+          <div
+            class="mt-sheet dk-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sheet-title-edit-unused"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="sheet-title-edit-unused">Edit deck</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <form class="dk-form" onsubmit="return false">
+              <div class="dk-fields">
+                <div class="mt-field">
+                  <label class="mt-label" for="deck-name-edit-unused">Deck name</label>
+                  <input
+                    class="mt-input dk-input"
+                    id="deck-name-edit-unused"
+                    value="Domain Ramp"
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="mt-field">
+                  <span class="mt-label" id="fmt-l-edit-unused">Format</span>
+                  <div
+                    class="mt-segmented mt-segmented--3"
+                    role="radiogroup"
+                    aria-labelledby="fmt-l-edit-unused"
+                  >
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      Modern</button
+                    ><button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                    >
+                      Standard</button
+                    ><button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      Pioneer
+                    </button>
+                  </div>
+                  <p class="mt-help">
+                    Changing the format clears the archetype, because archetypes belong to one
+                    format.
+                  </p>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="arch-l-edit-unused">
+                  <span class="mt-label" id="arch-l-edit-unused">Archetype</span>
+                  <div class="mt-selection">
+                    <span class="mt-selection__text">Domain Ramp</span>
+                    <button class="mt-icon-button" type="button" aria-label="Clear archetype">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                  <p class="mt-help">
+                    Groups this deck with teammates' decks of the same archetype in results.
+                  </p>
+                </div>
+                <div class="mt-alert mt-alert--info">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
+                  <div class="mt-alert__body">
+                    <span
+                      >Renaming changes this deck's name everywhere, including on past matches. A
+                      new archetype applies to future matches only: past matches keep the archetype
+                      they were logged with.</span
+                    >
+                  </div>
+                </div>
+              </div>
+              <div class="dk-actions">
+                <button
+                  class="mt-button mt-button--primary mt-button--block mt-button--save"
+                  type="submit"
+                >
+                  Save changes</button
+                ><button class="mt-button mt-button--danger mt-button--block" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-trash" /></svg>Delete deck
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+      <section id="s-delete-confirm" data-shot="delete-confirm">
+        <p class="ds-screen__label">Delete confirmation (only for a deck with no matches)</p>
+        <div class="ds-frame">
+          <div aria-hidden="true">
+            <div class="dk-page">
+              <div class="dk-head">
+                <h2 class="mt-page-title">Decks</h2>
+                <button class="mt-button mt-button--primary" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+                </button>
+              </div>
+
+              <div class="dk-cols">
+                <section class="dk-section">
+                  <h3 id="h-own-delete-confirm">My decks <span>· 3 active</span></h3>
+                  <ul class="dk-list">
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Rakdos Midrange</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Pioneer</span> Rakdos Midrange · 14
+                            matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Boros Energy</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                        <span class="mt-deck-picker__body">
+                          <span class="mt-deck-picker__name">Domain Ramp</span>
+                          <span class="mt-deck-picker__meta"
+                            ><span class="mt-badge">Standard</span> Domain Ramp · No matches
+                            yet</span
+                          >
+                        </span>
+                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      </a>
+                    </li>
+                  </ul>
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="archived-delete-confirm"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>Archived
+                    decks <span class="mt-help">(2)</span>
+                  </button>
+                </section>
+                <section class="dk-section">
+                  <h3 id="h-team-delete-confirm">Team decks <span>· 4</span></h3>
+                  <p class="mt-help">Teammates' decks are read-only.</p>
+                  <ul class="dk-list">
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Izzet Phoenix</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Izzet Phoenix · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Amalia Combo</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Lotus Field Combo · Priya
+                          Nair</span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Mono-Green Tron</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Modern</span> Tron · Jordan Lee
+                          <span class="mt-badge">Former member</span></span
+                        >
+                      </span>
+                    </li>
+                    <li class="mt-deck-picker mt-deck-picker--static">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Esper Control</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Standard</span> Esper Control · Sam Okafor</span
+                        >
+                      </span>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+          </div>
+          <div class="dk-overlay"></div>
+          <div
+            class="mt-sheet dk-sheet"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="del-title-delete-confirm"
+            aria-describedby="del-desc-delete-confirm"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="del-title-delete-confirm">Delete “Domain Ramp”?</h3>
+            </div>
+            <div class="dk-form">
+              <p id="del-desc-delete-confirm">
+                This deck has no matches, so nothing else is lost. You can't undo this.
+              </p>
+              <div class="dk-actions">
+                <button class="mt-button mt-button--danger mt-button--block" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-trash" /></svg>Delete deck
+                </button>
+                <button class="mt-button mt-button--secondary mt-button--block" type="button">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-saved" data-shot="saved">
+        <p class="ds-screen__label">After creating a deck</p>
+        <div class="ds-frame">
+          <div class="dk-page">
+            <div class="dk-head">
+              <h2 class="mt-page-title">Decks</h2>
+              <button class="mt-button mt-button--primary" type="button">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
+              </button>
+            </div>
+            <div class="mt-alert mt-alert--success" role="status">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg>
+              <div class="mt-alert__body">
+                <span class="mt-alert__title">Deck created: Boros Convoke</span>
+                <span>It's ready to pick in the logger. <a href="#">Log a match</a></span>
+              </div>
+            </div>
+
+            <div class="dk-cols">
+              <section class="dk-section">
+                <h3 id="h-own-saved">My decks <span>· 4 active</span></h3>
+                <ul class="dk-list">
+                  <li>
+                    <a class="mt-deck-picker" href="#" aria-label="Edit Boros Convoke">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Boros Convoke</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Boros Convoke · No matches
+                          yet</span
+                        >
+                      </span>
+                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                    </a>
+                  </li>
+                  <li>
+                    <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Rakdos Midrange</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Rakdos Midrange · 14 matches</span
+                        >
+                      </span>
+                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                    </a>
+                  </li>
+                  <li>
+                    <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Boros Energy</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
+                        >
+                      </span>
+                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                    </a>
+                  </li>
+                  <li>
+                    <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                      <span class="mt-deck-picker__body">
+                        <span class="mt-deck-picker__name">Domain Ramp</span>
+                        <span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Standard</span> Domain Ramp · No matches yet</span
+                        >
+                      </span>
+                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                    </a>
+                  </li>
+                </ul>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="archived-saved"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>Archived
+                  decks <span class="mt-help">(2)</span>
+                </button>
+              </section>
+              <section class="dk-section">
+                <h3 id="h-team-saved">Team decks <span>· 4</span></h3>
+                <p class="mt-help">Teammates' decks are read-only.</p>
+                <ul class="dk-list">
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Izzet Phoenix</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Izzet Phoenix · Sam Okafor</span
+                      >
+                    </span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Amalia Combo</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Lotus Field Combo · Priya Nair</span
+                      >
+                    </span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Mono-Green Tron</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Modern</span> Tron · Jordan Lee
+                        <span class="mt-badge">Former member</span></span
+                      >
+                    </span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body">
+                      <span class="mt-deck-picker__name">Esper Control</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Standard</span> Esper Control · Sam Okafor</span
+                      >
+                    </span>
+                  </li>
+                </ul>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <section class="ds-main" id="notes" aria-labelledby="notes-title">
+      <h2 class="ds-section-title" id="notes-title">Notes for the frontend</h2>
+      <div class="ds-notes">
+        <ul>
+          <li>
+            <strong>Route and shell.</strong> <code>/decks</code> inside the app shell (tab bar on
+            mobile, sidebar on desktop). Mobile: one column. Desktop (≥ 960px): My decks and Team
+            decks side by side, up to 1120px.
+          </li>
+          <li>
+            <strong>Own deck rows</strong> are links to the edit sheet, with the name “Edit {deck
+            name}”. Meta line: format badge, current archetype, and match count (“No matches yet”
+            for 0). Most recently used first.
+          </li>
+          <li>
+            <strong>Teammates' decks: actions are hidden, not disabled.</strong> Rows are plain list
+            items with no button, link, hover or focus stop, and they show the owner's name. Former
+            members' decks show a “Former member” badge. Admins see the same read-only rows
+            (PRODUCT_DESIGN §4).
+          </li>
+          <li>
+            <strong>Archived decks</strong> sit in a collapsed disclosure under My decks, with the
+            count. Each has an “Unarchive {deck}” button. Archiving shows a success alert with Undo
+            (which unarchives). Archived decks never appear in the logger's deck picker. Teammates'
+            archived decks are not listed here.
+          </li>
+          <li>
+            <strong>Search</strong> appears when there are more than 10 decks in total. It filters
+            both lists by deck name, archetype or player, case-insensitive, and announces “N of M
+            decks match” (<code>role="status"</code>).
+          </li>
+          <li>
+            <strong>Create/edit</strong> use the design system's sheet: a bottom sheet on mobile,
+            and the same sheet centred as a modal dialog on desktop over the overlay token. Focus
+            moves to the Deck name field when the sheet opens. Esc or Close returns focus to the
+            button or row that opened it. Closing a sheet with unsaved changes asks “Discard
+            changes?” first.
+          </li>
+          <li>
+            <strong>Format</strong> is a radio group (Modern, Standard, Pioneer; one tab stop, arrow
+            keys). It is required, and there is no default on create: Save shows “Choose a format”
+            if it is left empty. Changing it clears the selected archetype. Once a deck has a match,
+            the format shows as locked text with the reason. It is not a disabled control.
+          </li>
+          <li>
+            <strong>Archetype</strong> is the logger's archetype combobox scoped to the selected
+            format, including inline “Create …” for the whole team. There is no Unknown option here:
+            a deck always has a real archetype.
+          </li>
+          <li>
+            <strong>Validation</strong> happens on Save: a summary alert, plus
+            <code>aria-invalid</code> and a message on each field. Focus goes to the first invalid
+            field. Messages: “Give the deck a name.”, “You already have a deck called “…”. Choose
+            another name.” (duplicate check is case- and space-insensitive, among your own active
+            and archived decks), “Choose a format.”, “Choose an archetype, or create one.”
+          </li>
+          <li>
+            <strong>Saving:</strong> the Save button shows “Saving…”, ignores presses and has
+            <code>aria-busy</code>; the form fields are <code>inert</code> and dimmed. On failure,
+            every field is kept and the button reads “Try again”. On success, the sheet closes and a
+            success alert names the deck.
+          </li>
+          <li>
+            <strong>Delete</strong> appears only for decks with no matches; otherwise Archive is
+            offered instead, with the reason. Delete opens an <code>alertdialog</code> whose initial
+            focus is on Cancel.
+          </li>
+          <li>
+            <strong>Renaming copy</strong> (always shown when editing): the name changes everywhere
+            including past matches; a new archetype applies only to future matches (PRODUCT_DESIGN
+            §5, BACKEND_ARCHITECTURE §5).
+          </li>
+          <li>
+            <strong>Focus order:</strong> page title area → New deck → search (when shown) → My
+            decks rows → Archived disclosure → Team decks (no stops). In the sheet: Close → Deck
+            name → Format → Archetype → Save → Archive/Delete.
+          </li>
+        </ul>
+      </div>
+    </section>
+  </body>
+</html>

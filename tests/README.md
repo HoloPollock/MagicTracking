@@ -3,3 +3,14 @@
 Vitest is configured for `unit/**/*.test.ts` and `integration/**/*.test.ts`. The default environment is Node; browser/component DOM tooling can be added when actual component tests need it. End-to-end tests will live in `e2e/` when a runnable application exists.
 
 `bun run test:unit` runs Vitest over both folders and fails if no tests are found. `bun test` is Bun's separate test runner and is not the command for this suite.
+
+## Integration tests and the test database
+
+Vitest runs two projects: `unit` (`unit/**`) and `integration` (`integration/**`). Before the integration project runs, `integration/db/global-setup.ts` prepares a throwaway PostgreSQL database and applies `db/migrations/` with the drizzle migrator (once migrations exist). Tests get its URL with `inject('databaseUrl')` and talk to it through `pg` and `drizzle-orm/node-postgres`, the same driver production uses.
+
+You need one of these. Neither needs a secret or a `.env` file:
+
+1. **PostgreSQL server binaries installed locally** (for example `apt install postgresql` or Homebrew `postgresql@16`). The setup finds `initdb` and `pg_ctl` on `PATH` or in `/usr/lib/postgresql/<version>/bin`. It starts a temporary cluster with password-less local auth in a temp directory, on a free port on 127.0.0.1, and deletes it after the run. When the tests run as root (as in the agent sandbox), the cluster runs as the `postgres` user.
+2. **`TEST_DATABASE_URL`** pointing at a throwaway local database, for example `TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/magictracking_test bun run test:unit`. Tests create and drop their own tables there. Never point it at a shared or production database.
+
+If neither is available, the run fails with a message naming both options; integration tests are never skipped.
