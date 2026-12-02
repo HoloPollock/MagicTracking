@@ -4,7 +4,6 @@ import {
   ERROR_CODES,
   ERROR_STATUS,
   errorBodySchema,
-  statusForErrorCode,
   type ErrorCode,
 } from '../../../../shared/contracts/errors'
 
@@ -74,7 +73,7 @@ describe('error code → HTTP status', () => {
   })
 
   it.each(Object.entries(expected) as [ErrorCode, number][])('%s → %i', (code, status) => {
-    expect(statusForErrorCode(code)).toBe(status)
+    expect(ERROR_STATUS[code]).toBe(status)
   })
 })
 

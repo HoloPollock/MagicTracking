@@ -35,10 +35,6 @@ export const ERROR_STATUS = {
   internal: 500,
 } as const satisfies Record<ErrorCode, number>
 
-export function statusForErrorCode(code: ErrorCode): number {
-  return ERROR_STATUS[code]
-}
-
 /** One problem with one input field. Field codes are open (for example `draw_confirmation_required`). */
 export const fieldErrorSchema = z.object({
   code: z.string().min(1),
