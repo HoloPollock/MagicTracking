@@ -24,3 +24,4 @@ Add dependencies with `bun add --exact` (or `--dev --exact`) and commit `bun.loc
 - Win% excludes draws, and no decisive matches means no estimate (never 0%).
 - No secrets in the repo or in `VITE_*` variables. No cloud resources or deploys from agent sessions, except the Ops agent within `agents/ops.md`.
 - The design docs (`PRODUCT_DESIGN.md`, `*_ARCHITECTURE.md`) are excluded from Prettier to preserve their layout.
+- The Ponytail plugin is enabled in `.claude/settings.json`, but its mode is off by default. Simplicity never outranks the spec, validation, security, accessibility, or tests.
