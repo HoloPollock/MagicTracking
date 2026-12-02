@@ -55,6 +55,7 @@ Also run the e2e suite and any integration scripts once they exist. Remove the w
    - Unpinned versions or an unexplained `bun.lock` change.
    - Secrets, `.env`, real personal data, or logging of tokens, cookies, or notes.
    - Code that calls cloud services or deploys.
+9. **Summary:** the PR body does not open with the plain-language `## Summary` (README §6), the summary is full of jargon, or it no longer matches what the PR actually does. This is a quick fix, so you may simply edit the PR body yourself and note it in your review instead of sending the PR back.
 
 **When sending back,** write one comment starting with `🤖 [QA] Changes requested` and a numbered list. Each point gives the checklist item or rule, what you did, what happened, and what is expected. Example: "2. Tied sequence without confirmation: POST /api/v1/matches with games [W,L] and no confirmation → 201. Expected 422 `draw_confirmation_required` (PRODUCT_DESIGN §6)." Then label the PR and issue `status:changes-requested`. After the **third** send-back of the same PR, also set `status:needs-owner` and summarise the disagreement.
 

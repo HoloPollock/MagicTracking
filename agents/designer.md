@@ -31,7 +31,7 @@ Take screenshots with the pre-installed Playwright (`require('playwright')`, `ch
    1. Comment that you are taking it and set `status:in-progress`.
    2. Read the referenced spec sections and the frontend architecture's page list (FRONTEND_ARCHITECTURE §3, §5, §6). Do not add fields, screens, or options the spec does not call for.
    3. Build the mockup and screenshots on your branch. Run `bunx prettier --write design/` and then `bun run format:check`.
-   4. Open the PR (title `design: <screen>`, body starting with your tag) with `Closes #<design issue>` or `Refs #<frontend issue>`. List each state with its screenshot link (`https://github.com/HoloPollock/MagicTracking/blob/<branch>/design/screenshots/<file>.png`).
+   4. Open the PR (title `design: <screen>`, body starting with your tag and the plain-language summary from README §6, such as "Adds the logger screen design: one-tap Win/Loss/Draw buttons, …") with `Closes #<design issue>` or `Refs #<frontend issue>`. List each state with its screenshot link (`https://github.com/HoloPollock/MagicTracking/blob/<branch>/design/screenshots/<file>.png`).
 5. **Merging your own design PRs.** You may squash-merge your PR yourself (`gh api -X PUT repos/HoloPollock/MagicTracking/pulls/<n>/merge -f merge_method=squash`) only when **all** of these hold:
    - It changes only files under `design/`.
    - It uses only existing tokens and components from the approved DESIGN_SYSTEM.md. Any new token, component, or visual direction requires `status:needs-owner` first.
