@@ -12,12 +12,18 @@ import LoginPage from '../pages/LoginPage.vue'
 // bundle. Every other page is a separate chunk loaded on first visit.
 export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'logger', component: LoggerPage },
-  { path: '/login', name: 'login', component: LoginPage },
-  { path: '/join/:token', name: 'join', component: () => import('../pages/JoinPage.vue') },
+  { path: '/login', name: 'login', component: LoginPage, meta: { bare: true } },
+  {
+    path: '/join/:token',
+    name: 'join',
+    component: () => import('../pages/JoinPage.vue'),
+    meta: { bare: true },
+  },
   {
     path: '/access-required',
     name: 'access-required',
     component: () => import('../pages/AccessRequiredPage.vue'),
+    meta: { bare: true },
   },
   { path: '/results', name: 'results', component: () => import('../pages/ResultsPage.vue') },
   {

@@ -1,0 +1,3068 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Results page · MagicTracking design</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <!--
+      Mockup for #43: /results. Component CSS is copied from mockups/2-design-system.html (approved),
+      so only existing components are used. In the app "Results" is the page's <h1>.
+    -->
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--mt-color-bg);
+        color: var(--mt-color-text);
+        font-family: var(--mt-font-sans);
+        font-size: var(--mt-text-md);
+        line-height: var(--mt-leading-normal);
+      }
+      h1,
+      h2,
+      h3,
+      h4,
+      p {
+        margin: 0;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      .mt-sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      .mt-icon {
+        width: 20px;
+        height: 20px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .mt-icon--lg {
+        width: 24px;
+        height: 24px;
+      }
+      html {
+        /* Keep focused elements clear of the fixed mobile tab bar (WCAG 2.4.11). */
+        scroll-padding-bottom: calc(var(--mt-nav-height) + var(--mt-space-4));
+      }
+      .mt-skip-link {
+        position: absolute;
+        left: var(--mt-space-4);
+        top: var(--mt-space-2);
+        z-index: var(--mt-z-toast);
+        padding: var(--mt-space-3) var(--mt-space-4);
+        border-radius: var(--mt-radius-md);
+        background: var(--mt-color-accent);
+        color: var(--mt-color-on-accent);
+        font-weight: var(--mt-weight-semibold);
+        transform: translateY(-200%);
+      }
+      .mt-skip-link:focus {
+        transform: none;
+      }
+      :focus-visible {
+        outline: var(--mt-focus-width) solid var(--mt-color-focus);
+        outline-offset: var(--mt-focus-offset);
+      }
+
+      /* ================= Page scaffolding (ds-) ================= */
+      .ds-header {
+        padding: var(--mt-space-6) var(--mt-space-4) var(--mt-space-4);
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-4);
+        align-items: end;
+        justify-content: space-between;
+      }
+      .ds-header h1 {
+        font-size: var(--mt-text-xl);
+        line-height: var(--mt-leading-tight);
+      }
+      .ds-header p {
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-sm);
+        margin-top: var(--mt-space-1);
+        max-width: 60ch;
+      }
+      .ds-main {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: 0 var(--mt-space-4) var(--mt-space-12);
+      }
+      .ds-section-title {
+        font-size: var(--mt-text-lg);
+        margin: var(--mt-space-8) 0 var(--mt-space-3);
+        padding-bottom: var(--mt-space-2);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .ds-grid {
+        display: grid;
+        gap: var(--mt-space-4);
+        grid-template-columns: 1fr;
+      }
+      @media (min-width: 960px) {
+        .ds-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .ds-grid--3 {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .ds-span-2 {
+          grid-column: span 2;
+        }
+      }
+      .ds-card {
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        padding: var(--mt-space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+        min-width: 0;
+      }
+      .ds-state {
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-notes {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+        background: var(--mt-color-surface-sunken);
+        border-radius: var(--mt-radius-md);
+        padding: var(--mt-space-3) var(--mt-space-4);
+      }
+      .ds-notes strong {
+        color: var(--mt-color-text);
+      }
+      .ds-notes ul {
+        margin: var(--mt-space-1) 0 0;
+        padding-left: var(--mt-space-5);
+      }
+      .ds-swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: var(--mt-space-2);
+      }
+      .ds-swatch {
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+        overflow: hidden;
+        font-size: var(--mt-text-xs);
+      }
+      .ds-swatch span {
+        display: block;
+        height: 40px;
+      }
+      .ds-swatch code {
+        display: block;
+        padding: var(--mt-space-1) var(--mt-space-2);
+        font-family: var(--mt-font-mono);
+        color: var(--mt-color-text-muted);
+        overflow-wrap: anywhere;
+      }
+      .ds-type-row {
+        display: flex;
+        gap: var(--mt-space-3);
+        align-items: baseline;
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+        padding-bottom: var(--mt-space-2);
+      }
+      .ds-type-row code {
+        width: 96px;
+        flex: none;
+        font-family: var(--mt-font-mono);
+        font-size: var(--mt-text-xs);
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-frame {
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+        overflow: hidden;
+        background: var(--mt-color-bg);
+      }
+      .ds-stack {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-4);
+      }
+      .ds-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-2);
+        align-items: center;
+      }
+
+      /* ================= Components (mt-) ================= */
+
+      /* Field */
+      .mt-field {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .mt-label {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text);
+      }
+      .mt-help {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-error {
+        display: flex;
+        gap: var(--mt-space-2);
+        align-items: flex-start;
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-medium);
+        color: var(--mt-color-danger-text);
+      }
+      .mt-error .mt-icon {
+        width: 18px;
+        height: 18px;
+        margin-top: 1px;
+      }
+
+      /* Buttons */
+      .mt-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-control-height);
+        min-width: var(--mt-touch-min);
+        padding: 0 var(--mt-space-5);
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid transparent;
+        font-weight: var(--mt-weight-semibold);
+        cursor: pointer;
+        text-decoration: none;
+        transition: background-color var(--mt-duration-fast) var(--mt-easing);
+      }
+      .mt-button--primary {
+        background: var(--mt-color-accent);
+        color: var(--mt-color-on-accent);
+      }
+      .mt-button--primary:hover {
+        background: var(--mt-color-accent-hover);
+      }
+      .mt-button--secondary {
+        background: var(--mt-color-surface);
+        color: var(--mt-color-text);
+        border-color: var(--mt-color-border-strong);
+      }
+      .mt-button--tertiary {
+        background: transparent;
+        color: var(--mt-color-accent-text);
+        padding: 0 var(--mt-space-3);
+      }
+      .mt-button--danger {
+        background: var(--mt-color-surface);
+        color: var(--mt-color-danger-text);
+        border-color: var(--mt-color-danger);
+      }
+      .mt-button--block {
+        width: 100%;
+      }
+      .mt-button--save {
+        min-height: var(--mt-save-height);
+        font-size: var(--mt-text-lg);
+      }
+      .mt-button[disabled],
+      .mt-button[aria-disabled='true'] {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border);
+        cursor: not-allowed;
+      }
+      .mt-button--pending[aria-disabled='true'] {
+        background: var(--mt-color-accent);
+        color: var(--mt-color-on-accent);
+        opacity: 0.8;
+        cursor: progress;
+      }
+      .mt-spinner {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: 3px solid currentColor;
+        border-right-color: transparent;
+        animation: mt-spin 0.8s linear infinite;
+      }
+      @keyframes mt-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .mt-spinner {
+          animation-duration: 2.4s;
+        }
+      }
+
+      /* Badge */
+      .mt-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--mt-space-1);
+        padding: 2px var(--mt-space-2);
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+        white-space: nowrap;
+      }
+
+      /* Deck picker */
+      .mt-deck-picker {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        width: 100%;
+        min-height: 60px;
+        padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        border-radius: var(--mt-radius-md);
+        text-align: left;
+        cursor: pointer;
+      }
+      .mt-deck-picker__body {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-deck-picker__name {
+        display: block;
+        font-weight: var(--mt-weight-semibold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mt-deck-picker__meta {
+        display: flex;
+        gap: var(--mt-space-2);
+        align-items: center;
+        margin-top: var(--mt-space-1);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-deck-picker__action {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-accent-text);
+      }
+      .mt-deck-picker--empty {
+        border-style: dashed;
+        border-width: var(--mt-border-width-strong);
+      }
+      .mt-deck-picker--invalid,
+      .mt-input--invalid {
+        border-color: var(--mt-color-danger) !important;
+        border-width: var(--mt-border-width-strong) !important;
+      }
+
+      /* Sheet / popover with an option list */
+      .mt-sheet {
+        background: var(--mt-color-surface-raised);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        box-shadow: var(--mt-shadow-raised);
+        overflow: hidden;
+      }
+      .mt-sheet__header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--mt-space-2) var(--mt-space-2) var(--mt-space-2) var(--mt-space-4);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sheet__title {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-sheet__search {
+        padding: var(--mt-space-3) var(--mt-space-4);
+      }
+      .mt-sheet__footer {
+        padding: var(--mt-space-1) var(--mt-space-2);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-listbox {
+        list-style: none;
+        margin: 0;
+        padding: var(--mt-space-1) 0;
+      }
+      .mt-option {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-2) var(--mt-space-4);
+        cursor: pointer;
+      }
+      .mt-option__text {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-option__sub {
+        display: block;
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-option[aria-selected='true'] {
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-option--active {
+        background: var(--mt-color-accent-soft);
+        box-shadow: inset 3px 0 0 var(--mt-color-accent);
+      }
+      .mt-option__check {
+        color: var(--mt-color-accent-text);
+      }
+      .mt-option--create {
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-semibold);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-listbox__empty {
+        padding: var(--mt-space-3) var(--mt-space-4) var(--mt-space-1);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      mark {
+        background: none;
+        color: inherit;
+        font-weight: var(--mt-weight-bold);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      /* Input */
+      .mt-input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+      .mt-input-wrap > .mt-icon {
+        position: absolute;
+        left: var(--mt-space-3);
+        color: var(--mt-color-text-subtle);
+        pointer-events: none;
+      }
+      .mt-input {
+        width: 100%;
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) var(--mt-space-10);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        border-radius: var(--mt-radius-md);
+        font-size: var(--mt-text-md);
+      }
+      .mt-input--focused {
+        border-color: var(--mt-color-accent);
+        box-shadow: 0 0 0 1px var(--mt-color-accent);
+      }
+      .mt-input::placeholder,
+      .mt-textarea::placeholder {
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-textarea {
+        width: 100%;
+        min-height: 96px;
+        padding: var(--mt-space-3);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        border-radius: var(--mt-radius-md);
+        font-size: var(--mt-text-md);
+        resize: vertical;
+      }
+
+      /* Selected opponent chip */
+      .mt-selection {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-1) var(--mt-space-1) var(--mt-space-1) var(--mt-space-4);
+        background: var(--mt-color-accent-soft);
+        border: var(--mt-border-width) solid var(--mt-color-accent);
+        border-radius: var(--mt-radius-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-selection__text {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-selection--unknown {
+        background: var(--mt-color-surface-sunken);
+        border-style: dashed;
+        border-color: var(--mt-color-border-strong);
+      }
+      .mt-icon-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--mt-touch-min);
+        height: var(--mt-touch-min);
+        border: 0;
+        border-radius: var(--mt-radius-sm);
+        background: transparent;
+        color: var(--mt-color-text-muted);
+        cursor: pointer;
+      }
+      .mt-unknown-link {
+        align-self: flex-start;
+      }
+
+      /* Segmented control (entry mode) */
+      .mt-segmented {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        padding: 3px;
+        gap: 3px;
+        background: var(--mt-color-surface-sunken);
+        border-radius: var(--mt-radius-md);
+      }
+      .mt-segmented__option {
+        min-height: var(--mt-touch-min);
+        border: 0;
+        border-radius: calc(var(--mt-radius-md) - 3px);
+        background: transparent;
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+        cursor: pointer;
+      }
+      .mt-segmented__option[aria-checked='true'] {
+        background: var(--mt-color-surface-raised);
+        color: var(--mt-color-text);
+        box-shadow: var(--mt-shadow-raised);
+      }
+
+      /* Game sequence */
+      .mt-sequence {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-2);
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .mt-game {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 56px;
+        height: 56px;
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        font-weight: var(--mt-weight-bold);
+        line-height: 1;
+      }
+      .mt-game small {
+        font-size: 11px;
+        font-weight: var(--mt-weight-semibold);
+        margin-bottom: 4px;
+      }
+      .mt-game__value {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        font-size: var(--mt-text-lg);
+      }
+      .mt-game__value .mt-icon {
+        width: 16px;
+        height: 16px;
+        stroke-width: 3;
+      }
+      .mt-game--win {
+        background: var(--mt-color-win-soft);
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-game--loss {
+        background: var(--mt-color-loss-soft);
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-game--draw {
+        background: var(--mt-color-draw-soft);
+        color: var(--mt-color-draw-text);
+        border-color: var(--mt-color-draw);
+        border-style: dashed;
+      }
+      .mt-game--next {
+        background: transparent;
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border-strong);
+        border-style: dashed;
+      }
+      .mt-score {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--mt-space-3);
+      }
+      .mt-score__value {
+        font-size: var(--mt-text-2xl);
+        font-weight: var(--mt-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-score__outcome {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-outcome--win {
+        color: var(--mt-color-win-text);
+      }
+      .mt-outcome--loss {
+        color: var(--mt-color-loss-text);
+      }
+      .mt-outcome--draw {
+        color: var(--mt-color-draw-text);
+      }
+      .mt-outcome--pending {
+        color: var(--mt-color-text-muted);
+        font-weight: var(--mt-weight-regular);
+      }
+
+      /* Win / Loss / Draw buttons */
+      .mt-results {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--mt-space-2);
+      }
+      .mt-result {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: var(--mt-result-height);
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        background: var(--mt-color-surface);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        cursor: pointer;
+        position: relative;
+        transition:
+          background-color var(--mt-duration-fast) var(--mt-easing),
+          transform var(--mt-duration-fast) var(--mt-easing);
+      }
+      .mt-result:active {
+        transform: scale(0.97);
+      }
+      .mt-result .mt-icon {
+        stroke-width: 3;
+      }
+      .mt-result--win {
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-result--loss {
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-result--draw {
+        color: var(--mt-color-draw-text);
+        border-color: var(--mt-color-draw);
+        border-style: dashed;
+      }
+      .mt-result--win[aria-checked='true'] {
+        background: var(--mt-color-win);
+        color: var(--mt-color-on-win);
+      }
+      .mt-result--loss[aria-checked='true'] {
+        background: var(--mt-color-loss);
+        color: var(--mt-color-on-loss);
+      }
+      .mt-result--draw[aria-checked='true'] {
+        background: var(--mt-color-draw);
+        color: var(--mt-color-on-draw);
+        border-style: solid;
+      }
+      .mt-result[aria-checked='true']::after {
+        content: '';
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .mt-result[disabled] {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border);
+        border-style: solid;
+        cursor: not-allowed;
+        transform: none;
+      }
+
+      /* Alerts and status messages */
+      .mt-alert {
+        display: flex;
+        gap: var(--mt-space-3);
+        align-items: flex-start;
+        padding: var(--mt-space-3) var(--mt-space-4);
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width) solid;
+        border-left-width: 4px;
+        font-size: var(--mt-text-sm);
+      }
+      .mt-alert__body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-1);
+      }
+      .mt-alert__title {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-alert--success {
+        background: var(--mt-color-success-soft);
+        color: var(--mt-color-success-text);
+        border-color: var(--mt-color-success);
+      }
+      .mt-alert--danger {
+        background: var(--mt-color-danger-soft);
+        color: var(--mt-color-danger-text);
+        border-color: var(--mt-color-danger);
+      }
+      .mt-alert--warning {
+        background: var(--mt-color-warning-soft);
+        color: var(--mt-color-warning-text);
+        border-color: var(--mt-color-draw);
+      }
+      .mt-alert--info {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text);
+        border-color: var(--mt-color-border-strong);
+      }
+      .mt-alert a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-alert a,
+      .mt-alert .mt-button--tertiary {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .mt-check {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text);
+        cursor: pointer;
+      }
+      .mt-check input {
+        width: 24px;
+        height: 24px;
+        margin: 0;
+        accent-color: var(--mt-color-accent);
+      }
+
+      /* Note disclosure */
+      .mt-disclosure {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-1);
+        border: 0;
+        background: transparent;
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-semibold);
+        cursor: pointer;
+      }
+      .mt-disclosure .mt-help {
+        font-weight: var(--mt-weight-regular);
+      }
+
+      /* Logger layout */
+      .mt-logger {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+        max-width: var(--mt-content-narrow);
+        margin: 0 auto;
+        padding: var(--mt-space-4);
+      }
+      /* Pending save: the fields wrapper gets the `inert` attribute (no focus, no clicks, hidden
+         from assistive tech as interactive) plus this dimming. Disabled content is exempt from
+         contrast rules, but the Save button and status stay at full contrast. */
+      .mt-logger__fields[inert] {
+        opacity: 0.6;
+      }
+      .mt-logger__fields {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      .mt-page-title {
+        font-size: var(--mt-text-xl);
+        font-weight: var(--mt-weight-bold);
+        line-height: var(--mt-leading-tight);
+      }
+
+      /* Summary stat */
+      .mt-stat {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+        padding: var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+      }
+      .mt-stat__label {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-stat__value {
+        font-size: var(--mt-text-3xl);
+        font-weight: var(--mt-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+      }
+      .mt-stat__value--none {
+        font-size: var(--mt-text-xl);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-stat__ci {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-stat__ci strong {
+        color: var(--mt-color-text);
+      }
+      .mt-ci-bar {
+        position: relative;
+        height: 12px;
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-surface-sunken);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-ci-bar__range {
+        position: absolute;
+        top: 1px;
+        bottom: 1px;
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-accent-soft);
+        border: var(--mt-border-width) solid var(--mt-color-accent);
+      }
+      .mt-ci-bar__point {
+        position: absolute;
+        top: -4px;
+        width: 4px;
+        height: 18px;
+        margin-left: -2px;
+        border-radius: 2px;
+        background: var(--mt-color-accent);
+      }
+      .mt-ci-bar__mid {
+        position: absolute;
+        left: 50%;
+        top: -3px;
+        bottom: -3px;
+        width: 1px;
+        background: var(--mt-color-border-strong);
+      }
+      .mt-ci-scale {
+        display: flex;
+        justify-content: space-between;
+        font-size: var(--mt-text-xs);
+        color: var(--mt-color-text-subtle);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-record {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-1) var(--mt-space-4);
+        font-variant-numeric: tabular-nums;
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-record strong {
+        color: var(--mt-color-text);
+        font-size: var(--mt-text-md);
+      }
+      .mt-skeleton {
+        display: block;
+        border-radius: var(--mt-radius-sm);
+        background: var(--mt-color-surface-sunken);
+      }
+
+      /* Data table */
+      .mt-table-wrap {
+        overflow-x: auto;
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        background: var(--mt-color-surface);
+      }
+      .mt-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--mt-text-sm);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-table caption {
+        text-align: left;
+        padding: var(--mt-space-3) var(--mt-space-4);
+        font-weight: var(--mt-weight-semibold);
+        font-size: var(--mt-text-md);
+      }
+      .mt-table caption span {
+        display: block;
+        font-weight: var(--mt-weight-regular);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-table th,
+      .mt-table td {
+        padding: var(--mt-space-3);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        text-align: right;
+        white-space: nowrap;
+      }
+      .mt-table th:first-child,
+      .mt-table td:first-child {
+        text-align: left;
+        white-space: normal;
+        padding-left: var(--mt-space-4);
+        min-width: 128px;
+      }
+      .mt-table thead th {
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+        background: var(--mt-color-surface-sunken);
+      }
+      .mt-sort {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        min-height: var(--mt-touch-min);
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font-weight: inherit;
+        cursor: pointer;
+      }
+      .mt-sort .mt-icon {
+        width: 14px;
+        height: 14px;
+      }
+      .mt-table tbody tr:hover {
+        background: var(--mt-color-surface-sunken);
+      }
+      .mt-table td:first-child {
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-table .mt-muted {
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-table__empty {
+        padding: var(--mt-space-8) var(--mt-space-4);
+        text-align: center;
+        color: var(--mt-color-text-muted);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--mt-space-2);
+      }
+
+      /* Navigation */
+      .mt-tabbar {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        height: var(--mt-nav-height);
+        background: var(--mt-color-surface);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-tabbar a {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        position: relative;
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-tabbar a[aria-current='page'] {
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-bold);
+      }
+      .mt-tabbar a[aria-current='page']::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 25%;
+        right: 25%;
+        height: 3px;
+        border-radius: 0 0 3px 3px;
+        background: var(--mt-color-accent);
+      }
+      .mt-sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-1);
+        width: var(--mt-sidebar-width);
+        padding: var(--mt-space-4) var(--mt-space-3);
+        background: var(--mt-color-surface);
+        border-right: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sidebar__brand {
+        padding: 0 var(--mt-space-3) var(--mt-space-4);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-sidebar__brand span {
+        display: block;
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-regular);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-sidebar a {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-3);
+        border-radius: var(--mt-radius-md);
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-sidebar a[aria-current='page'] {
+        background: var(--mt-color-accent-soft);
+        color: var(--mt-color-accent-text);
+        box-shadow: inset 3px 0 0 var(--mt-color-accent);
+      }
+      .mt-sidebar__group {
+        margin: var(--mt-space-4) var(--mt-space-3) var(--mt-space-1);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-sidebar__footer {
+        margin-top: auto;
+        padding: var(--mt-space-3);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      /* Windows High Contrast / forced colours: selection and current-page states must not rely
+         on author backgrounds, which the browser replaces with system colours. */
+      @media (forced-colors: active) {
+        .mt-result[aria-checked='true'],
+        .mt-segmented__option[aria-checked='true'],
+        .mt-option--active,
+        .mt-tabbar a[aria-current='page'],
+        .mt-sidebar a[aria-current='page'] {
+          forced-color-adjust: none;
+          background: Highlight;
+          color: HighlightText;
+          border-color: Highlight;
+        }
+        .mt-result[aria-checked='true']::after {
+          background: HighlightText;
+        }
+        .mt-result[disabled] {
+          color: GrayText;
+          border-color: GrayText;
+        }
+        .mt-segmented,
+        .mt-game,
+        .mt-ci-bar {
+          border: 1px solid CanvasText;
+        }
+        .mt-ci-bar__range {
+          border-color: CanvasText;
+        }
+        .mt-ci-bar__point,
+        .mt-ci-bar__mid {
+          background: CanvasText;
+        }
+      }
+      .ds-desktop-shell {
+        display: flex;
+        min-height: 360px;
+      }
+      .ds-desktop-shell__content {
+        flex: 1;
+        padding: var(--mt-space-6);
+        min-width: 0;
+      }
+
+      /* ---------- App shell around the logger (existing nav components) ---------- */
+      .ds-frame {
+        position: relative;
+        min-height: 760px;
+        overflow: hidden;
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        background: var(--mt-color-bg);
+        display: flex;
+      }
+      .lg-content {
+        flex: 1;
+        min-width: 0;
+        padding-bottom: calc(var(--mt-nav-height) + var(--mt-space-4));
+      }
+      .lg-frame-tabbar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+      }
+      .lg-frame-sidebar {
+        display: none;
+      }
+      @media (min-width: 960px) {
+        .lg-frame-tabbar {
+          display: none;
+        }
+        .lg-frame-sidebar {
+          display: flex;
+        }
+        .lg-content {
+          padding: var(--mt-space-6) 0;
+        }
+      }
+      .lg-overlay {
+        position: absolute;
+        inset: 0;
+        background: var(--mt-color-overlay);
+      }
+      .lg-sheet {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 80%;
+        overflow: auto;
+        border-radius: var(--mt-radius-lg) var(--mt-radius-lg) 0 0;
+      }
+      @media (min-width: 960px) {
+        .lg-sheet {
+          left: calc(
+            var(--mt-sidebar-width) + (100% - var(--mt-sidebar-width) - var(--mt-content-narrow)) /
+              2 + var(--mt-space-4)
+          );
+          right: auto;
+          bottom: auto;
+          top: 192px;
+          width: calc(var(--mt-content-narrow) - 2 * var(--mt-space-4));
+          border-radius: var(--mt-radius-lg);
+        }
+      }
+      .ds-screen__label {
+        max-width: var(--mt-content-wide);
+        margin: var(--mt-space-6) auto 0;
+        padding: var(--mt-space-2) var(--mt-space-4);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-index a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        min-width: var(--mt-touch-min);
+        color: var(--mt-color-accent-text);
+      }
+      .ds-index ol {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--mt-space-3);
+        list-style: none;
+        padding: 0;
+        font-size: var(--mt-text-sm);
+      }
+      .ds-notes table {
+        border-collapse: collapse;
+        margin-top: var(--mt-space-2);
+      }
+      .ds-notes th,
+      .ds-notes td {
+        text-align: left;
+        vertical-align: top;
+        padding: var(--mt-space-2);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+
+      .rs-page {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: var(--mt-space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      .rs-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--mt-space-3);
+      }
+      .rs-grid {
+        display: grid;
+        gap: var(--mt-space-5);
+      }
+      @media (min-width: 960px) {
+        .rs-page {
+          padding: 0 var(--mt-space-6);
+        }
+        .rs-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          align-items: start;
+        }
+        .rs-wide {
+          grid-column: 1 / -1;
+        }
+      }
+      .rs-filterbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--mt-space-2);
+      }
+      .mt-segmented--4 {
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .rs-sheet {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 90%;
+        overflow: auto;
+        border-radius: var(--mt-radius-lg) var(--mt-radius-lg) 0 0;
+      }
+      @media (min-width: 960px) {
+        .rs-sheet {
+          left: 50%;
+          right: auto;
+          bottom: auto;
+          top: var(--mt-space-10);
+          width: 480px;
+          transform: translateX(-50%);
+          border-radius: var(--mt-radius-lg);
+        }
+      }
+      .rs-form {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+        padding: var(--mt-space-4);
+      }
+      .mt-alert .mt-button--tertiary {
+        padding-left: 0;
+      }
+      .rs-swipe {
+        display: block;
+      }
+      @media (min-width: 960px) {
+        .rs-swipe {
+          display: none;
+        }
+      }
+      .mt-table a {
+        color: var(--mt-color-accent-text);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: var(--mt-touch-min);
+        min-width: var(--mt-touch-min);
+        padding: 0 var(--mt-space-2);
+      }
+    </style>
+  </head>
+  <body>
+    <a class="mt-skip-link" href="#main">Skip to content</a>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+      <symbol id="i-equal" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14" /></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7.5v5.5M12 16.5v.01" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5.5M12 7.5v.01" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="5" y="11" width="14" height="10" rx="2" />
+        <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+      </symbol>
+      <symbol id="i-log" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="16" rx="3" />
+        <path d="M12 8v8M8 12h8" />
+      </symbol>
+      <symbol id="i-results" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" /></symbol>
+      <symbol id="i-decks" viewBox="0 0 24 24">
+        <rect x="7" y="3" width="12" height="16" rx="2" />
+        <path d="M4 7v12a2 2 0 0 0 2 2h9" />
+      </symbol>
+      <symbol id="i-team" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+        <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24">
+        <path d="M3 12V4h8l10 10-8 8z" />
+        <circle cx="7.5" cy="8.5" r="1.5" />
+      </symbol>
+    </svg>
+    <header class="ds-header">
+      <div>
+        <h1>Results page (#43)</h1>
+        <p>
+          Every state of <code>/results</code>. Each block is one full screen; screenshots are in
+          <code>design/screenshots/43-results-*</code>.
+        </p>
+        <nav class="ds-index" aria-label="States in this mockup">
+          <ol>
+            <li><a href="#s-loading">Loading</a></li>
+            <li><a href="#s-empty">Empty</a></li>
+            <li><a href="#s-my">My results (default)</a></li>
+            <li><a href="#s-my-help">My results</a></li>
+            <li><a href="#s-my-no-decisive">No decisive matches</a></li>
+            <li><a href="#s-filters-open">Filters sheet</a></li>
+            <li><a href="#s-my-filtered">Filters applied</a></li>
+            <li><a href="#s-filtered-empty">Filters match nothing</a></li>
+            <li><a href="#s-team">Team results</a></li>
+            <li><a href="#s-error">Load failed</a></li>
+            <li><a href="#notes">Notes</a></li>
+          </ol>
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <section id="s-loading" data-shot="loading">
+        <p class="ds-screen__label">Loading</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (loading)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="rs-page">
+              <div class="rs-head">
+                <h2 class="mt-page-title">Results</h2>
+                <div
+                  class="mt-segmented"
+                  role="radiogroup"
+                  aria-label="Whose results"
+                  style="min-width: 240px"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    My results
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Team results
+                  </button>
+                </div>
+              </div>
+              <div class="rs-filterbar">
+                <button class="mt-button mt-button--secondary" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  >Filters</button
+                ><span class="mt-help">All formats, all decks</span>
+              </div>
+              <div class="ds-stack" role="status" aria-busy="true" aria-label="Loading results">
+                <span class="mt-skeleton" style="width: 100%; height: 190px"></span
+                ><span class="mt-skeleton" style="width: 100%; height: 160px"></span
+                ><span class="mt-skeleton" style="width: 100%; height: 160px"></span>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (loading)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-empty" data-shot="empty">
+        <p class="ds-screen__label">Empty: no matches logged yet</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (empty)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="rs-page">
+              <div class="rs-head">
+                <h2 class="mt-page-title">Results</h2>
+                <div
+                  class="mt-segmented"
+                  role="radiogroup"
+                  aria-label="Whose results"
+                  style="min-width: 240px"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    My results
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Team results
+                  </button>
+                </div>
+              </div>
+              <div class="rs-filterbar">
+                <button class="mt-button mt-button--secondary" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  >Filters</button
+                ><span class="mt-help">All formats, all decks</span>
+              </div>
+              <div class="mt-alert mt-alert--info">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">No matches yet</span
+                  ><span>Results appear after you log your first match.</span>
+                  <span><a href="#">Log a match</a></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (empty)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-my" data-shot="my">
+        <p class="ds-screen__label">
+          My results (default): summary, grouped tables, recent matches
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (my)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="rs-page">
+              <div class="rs-head">
+                <h2 class="mt-page-title">Results</h2>
+                <div
+                  class="mt-segmented"
+                  role="radiogroup"
+                  aria-label="Whose results"
+                  style="min-width: 240px"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    My results
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Team results
+                  </button>
+                </div>
+              </div>
+              <div class="rs-filterbar">
+                <button class="mt-button mt-button--secondary" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  >Filters</button
+                ><span class="mt-help">All formats, all decks</span>
+              </div>
+              <section class="mt-stat">
+                <h3 class="mt-stat__label" id="st-my">My win rate · all formats</h3>
+                <p class="mt-stat__value">66.7%</p>
+                <p class="mt-stat__ci">
+                  <abbr title="95% confidence interval">95% CI</abbr> <strong>35.4% – 87.9%</strong>
+                </p>
+                <div aria-hidden="true">
+                  <div class="mt-ci-bar">
+                    <span class="mt-ci-bar__mid"></span>
+                    <span class="mt-ci-bar__range" style="left: 35.4%; right: 12.1%"></span>
+                    <span class="mt-ci-bar__point" style="left: 66.7%"></span>
+                  </div>
+                  <div class="mt-ci-scale"><span>0%</span><span>50%</span><span>100%</span></div>
+                </div>
+                <p class="mt-record">
+                  <span><strong>6–3–1</strong> W–L–D</span><span><strong>10</strong> matches</span
+                  ><span><strong>9</strong> decisive</span>
+                </p>
+                <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="help-my"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>How to read
+                  these numbers
+                </button>
+                <div id="help-my" hidden></div>
+              </section>
+              <div class="mt-segmented" role="radiogroup" aria-label="Group my results by">
+                <button class="mt-segmented__option" type="button" role="radio" aria-checked="true">
+                  By saved deck
+                </button>
+                <button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  By own archetype
+                </button>
+              </div>
+              <div class="rs-grid">
+                <div
+                  class="mt-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="By saved deck (my)"
+                >
+                  <table class="mt-table">
+                    <caption>
+                      By saved deck<span>My results · all formats</span>
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Deck</th>
+                        <th scope="col">W–L–D</th>
+                        <th scope="col" aria-sort="descending">
+                          <button class="mt-sort" type="button">
+                            Win %<svg class="mt-icon" aria-hidden="true">
+                              <use href="#i-chevron" />
+                            </svg>
+                          </button>
+                        </th>
+                        <th scope="col">Decisive</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">Rakdos Midrange</th>
+                        <td>4–2–1</td>
+                        <td>66.7%</td>
+                        <td>6</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Boros Energy</th>
+                        <td>2–1–0</td>
+                        <td>66.7%</td>
+                        <td>3</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div
+                  class="mt-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="By opposing archetype (my)"
+                >
+                  <table class="mt-table">
+                    <caption>
+                      By opposing archetype<span>My results · all formats</span>
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Opponent</th>
+                        <th scope="col">W–L–D</th>
+                        <th scope="col" aria-sort="descending">
+                          <button class="mt-sort" type="button">
+                            Win %<svg class="mt-icon" aria-hidden="true">
+                              <use href="#i-chevron" />
+                            </svg>
+                          </button>
+                        </th>
+                        <th scope="col">Decisive</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">Izzet Phoenix</th>
+                        <td>3–1–0</td>
+                        <td>75.0%</td>
+                        <td>4</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Azorius Control</th>
+                        <td>2–1–0</td>
+                        <td>66.7%</td>
+                        <td>3</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Abzan Greasefang</th>
+                        <td>1–1–0</td>
+                        <td>50.0%</td>
+                        <td>2</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Unknown archetype</th>
+                        <td>0–0–1</td>
+                        <td>
+                          <span class="mt-muted" aria-hidden="true">—</span
+                          ><span class="mt-sr-only">No decisive matches</span>
+                        </td>
+                        <td>0</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div
+                  class="mt-table-wrap rs-wide"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Recent matches (my)"
+                >
+                  <table class="mt-table">
+                    <caption>
+                      Recent matches<span class="rs-swipe">Swipe sideways for more columns.</span
+                      ><span>Newest first. Tap View for details.</span>
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Logged</th>
+                        <th scope="col">Deck</th>
+                        <th scope="col">Opponent</th>
+                        <th scope="col">Result</th>
+                        <th scope="col"><span class="mt-sr-only">Actions</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">2 Dec, 20:10</th>
+                        <td>Rakdos Midrange</td>
+                        <td>Izzet Phoenix</td>
+                        <td>
+                          <span class="mt-outcome--win" style="font-weight: 600">W · Win 2–1</span>
+                        </td>
+                        <td>
+                          <a href="#"
+                            >View<span class="mt-sr-only"> match from 2 Dec, 20:10</span></a
+                          >
+                          ·
+                          <a href="#"
+                            >Edit<span class="mt-sr-only"> match from 2 Dec, 20:10</span></a
+                          >
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">2 Dec, 19:05</th>
+                        <td>Rakdos Midrange</td>
+                        <td>Unknown archetype</td>
+                        <td>
+                          <span class="mt-outcome--draw" style="font-weight: 600"
+                            >D · Draw 1–1</span
+                          >
+                        </td>
+                        <td>
+                          <a href="#"
+                            >View<span class="mt-sr-only"> match from 2 Dec, 19:05</span></a
+                          >
+                          ·
+                          <a href="#"
+                            >Edit<span class="mt-sr-only"> match from 2 Dec, 19:05</span></a
+                          >
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">1 Dec, 20:55</th>
+                        <td>Boros Energy</td>
+                        <td>Azorius Control</td>
+                        <td>
+                          <span class="mt-outcome--loss" style="font-weight: 600"
+                            >L · Loss 0–2</span
+                          >
+                        </td>
+                        <td>
+                          <a href="#"
+                            >View<span class="mt-sr-only"> match from 1 Dec, 20:55</span></a
+                          >
+                          ·
+                          <a href="#"
+                            >Edit<span class="mt-sr-only"> match from 1 Dec, 20:55</span></a
+                          >
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (my)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-my-help" data-shot="my-help">
+        <p class="ds-screen__label">My results: “How to read these numbers” expanded</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (my-help)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="rs-page">
+              <div class="rs-head">
+                <h2 class="mt-page-title">Results</h2>
+                <div
+                  class="mt-segmented"
+                  role="radiogroup"
+                  aria-label="Whose results"
+                  style="min-width: 240px"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    My results
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Team results
+                  </button>
+                </div>
+              </div>
+              <div class="rs-filterbar">
+                <button class="mt-button mt-button--secondary" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  >Filters</button
+                ><span class="mt-help">All formats, all decks</span>
+              </div>
+              <section class="mt-stat">
+                <h3 class="mt-stat__label" id="st-my-help">My win rate · all formats</h3>
+                <p class="mt-stat__value">66.7%</p>
+                <p class="mt-stat__ci">
+                  <abbr title="95% confidence interval">95% CI</abbr> <strong>35.4% – 87.9%</strong>
+                </p>
+                <div aria-hidden="true">
+                  <div class="mt-ci-bar">
+                    <span class="mt-ci-bar__mid"></span>
+                    <span class="mt-ci-bar__range" style="left: 35.4%; right: 12.1%"></span>
+                    <span class="mt-ci-bar__point" style="left: 66.7%"></span>
+                  </div>
+                  <div class="mt-ci-scale"><span>0%</span><span>50%</span><span>100%</span></div>
+                </div>
+                <p class="mt-record">
+                  <span><strong>6–3–1</strong> W–L–D</span><span><strong>10</strong> matches</span
+                  ><span><strong>9</strong> decisive</span>
+                </p>
+                <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="true"
+                  aria-controls="help-my-help"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-up" /></svg>How to read
+                  these numbers
+                </button>
+                <div class="ds-notes" id="help-my-help">
+                  <ul>
+                    <li>
+                      <strong>Win %</strong> is wins ÷ (wins + losses). Draws are shown in the
+                      record but left out of win %.
+                    </li>
+                    <li>
+                      <strong>95% CI</strong> is a Wilson interval from decisive matches only. It
+                      describes this sample. It does not allow for repeat opponents, deck or player
+                      differences, or teammates' mirrored reports, so it can't prove one deck or
+                      player is better.
+                    </li>
+                    <li>
+                      <strong>Team totals</strong> are player reports. A match between two teammates
+                      is logged by each of them, so it can count twice.
+                    </li>
+                    <li>Results reflect what the team chose to test, not the wider metagame.</li>
+                  </ul>
+                </div>
+              </section>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (my-help)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-my-no-decisive" data-shot="my-no-decisive">
+        <p class="ds-screen__label">No decisive matches: record shown, no win % or interval</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (my-no-decisive)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="rs-page">
+              <div class="rs-head">
+                <h2 class="mt-page-title">Results</h2>
+                <div
+                  class="mt-segmented"
+                  role="radiogroup"
+                  aria-label="Whose results"
+                  style="min-width: 240px"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    My results
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Team results
+                  </button>
+                </div>
+              </div>
+              <div class="rs-filterbar">
+                <button class="mt-button mt-button--secondary" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>Filters (1)
+                </button>
+                <span class="mt-help" role="status">Showing Standard</span>
+                <button class="mt-button mt-button--tertiary" type="button">Clear filters</button>
+              </div>
+              <section class="mt-stat">
+                <h3 class="mt-stat__label" id="st-my-no-decisive">My win rate · Standard</h3>
+                <p class="mt-stat__value mt-stat__value--none">No win % yet</p>
+                <p class="mt-help">Win % appears after the first win or loss.</p>
+                <p class="mt-record">
+                  <span><strong>0–0–2</strong> W–L–D</span><span><strong>2</strong> matches</span
+                  ><span><strong>0</strong> decisive</span>
+                </p>
+                <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="help-my-no-decisive"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>How to read
+                  these numbers
+                </button>
+                <div id="help-my-no-decisive" hidden></div>
+              </section>
+              <div class="rs-grid">
+                <div
+                  class="mt-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="By opposing archetype (my-no-decisive)"
+                >
+                  <table class="mt-table">
+                    <caption>
+                      By opposing archetype<span>My results · Standard</span>
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Opponent</th>
+                        <th scope="col">W–L–D</th>
+                        <th scope="col" aria-sort="descending">
+                          <button class="mt-sort" type="button">
+                            Win %<svg class="mt-icon" aria-hidden="true">
+                              <use href="#i-chevron" />
+                            </svg>
+                          </button>
+                        </th>
+                        <th scope="col">Decisive</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">Domain Ramp</th>
+                        <td>0–0–1</td>
+                        <td>
+                          <span class="mt-muted" aria-hidden="true">—</span
+                          ><span class="mt-sr-only">No decisive matches</span>
+                        </td>
+                        <td>0</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Esper Control</th>
+                        <td>0–0–1</td>
+                        <td>
+                          <span class="mt-muted" aria-hidden="true">—</span
+                          ><span class="mt-sr-only">No decisive matches</span>
+                        </td>
+                        <td>0</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (my-no-decisive)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-filters-open" data-shot="filters-open">
+        <p class="ds-screen__label">Filters sheet</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (filters-open)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="rs-page">
+              <div class="rs-head">
+                <h2 class="mt-page-title">Results</h2>
+                <div
+                  class="mt-segmented"
+                  role="radiogroup"
+                  aria-label="Whose results"
+                  style="min-width: 240px"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    My results
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Team results
+                  </button>
+                </div>
+              </div>
+              <div class="rs-filterbar">
+                <button class="mt-button mt-button--secondary" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  >Filters</button
+                ><span class="mt-help">All formats, all decks</span>
+              </div>
+              <section class="mt-stat">
+                <h3 class="mt-stat__label" id="st-filters-open">My win rate · all formats</h3>
+                <p class="mt-stat__value">66.7%</p>
+                <p class="mt-stat__ci">
+                  <abbr title="95% confidence interval">95% CI</abbr> <strong>35.4% – 87.9%</strong>
+                </p>
+                <div aria-hidden="true">
+                  <div class="mt-ci-bar">
+                    <span class="mt-ci-bar__mid"></span>
+                    <span class="mt-ci-bar__range" style="left: 35.4%; right: 12.1%"></span>
+                    <span class="mt-ci-bar__point" style="left: 66.7%"></span>
+                  </div>
+                  <div class="mt-ci-scale"><span>0%</span><span>50%</span><span>100%</span></div>
+                </div>
+                <p class="mt-record">
+                  <span><strong>6–3–1</strong> W–L–D</span><span><strong>10</strong> matches</span
+                  ><span><strong>9</strong> decisive</span>
+                </p>
+                <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="help-filters-open"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>How to read
+                  these numbers
+                </button>
+                <div id="help-filters-open" hidden></div>
+              </section>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (filters-open)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+          <div class="lg-overlay"></div>
+          <div
+            class="mt-sheet rs-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="flt-filters-open"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="flt-filters-open">Filters</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <form class="rs-form" onsubmit="return false">
+              <div class="mt-field">
+                <span class="mt-label" id="f-fmt-filters-open">Format</span>
+                <div
+                  class="mt-segmented mt-segmented--4"
+                  role="radiogroup"
+                  aria-labelledby="f-fmt-filters-open"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    All
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Modern
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Standard
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    Pioneer
+                  </button>
+                </div>
+              </div>
+              <div class="mt-field" role="group" aria-labelledby="f-deck-filters-open">
+                <span class="mt-label" id="f-deck-filters-open">Saved deck</span>
+                <div class="mt-selection">
+                  <span class="mt-selection__text">Rakdos Midrange</span>
+                  <button class="mt-icon-button" type="button" aria-label="Clear saved deck">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="mt-field">
+                <label class="mt-label" for="f-own-filters-open">Own archetype</label>
+                <div class="mt-input-wrap">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  ><input
+                    class="mt-input"
+                    id="f-own-filters-open"
+                    role="combobox"
+                    aria-expanded="false"
+                    aria-autocomplete="list"
+                    aria-controls="f-own-l-filters-open"
+                    placeholder="All archetypes"
+                  />
+                </div>
+              </div>
+              <div class="mt-field">
+                <label class="mt-label" for="f-opp-filters-open">Opposing archetype</label>
+                <div class="mt-input-wrap">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  ><input
+                    class="mt-input"
+                    id="f-opp-filters-open"
+                    role="combobox"
+                    aria-expanded="false"
+                    aria-autocomplete="list"
+                    aria-controls="f-opp-l-filters-open"
+                    placeholder="All archetypes, including Unknown"
+                  />
+                </div>
+              </div>
+              <p class="mt-help">
+                Team results also have a Player filter. Choices only list what exists in the
+                selected format.
+              </p>
+              <button class="mt-button mt-button--primary mt-button--block" type="submit">
+                Show results
+              </button>
+              <button class="mt-button mt-button--tertiary" type="button">Clear all filters</button>
+            </form>
+          </div>
+        </div>
+      </section>
+      <section id="s-my-filtered" data-shot="my-filtered">
+        <p class="ds-screen__label">Filters applied: Pioneer · Rakdos Midrange</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (my-filtered)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="rs-page">
+              <div class="rs-head">
+                <h2 class="mt-page-title">Results</h2>
+                <div
+                  class="mt-segmented"
+                  role="radiogroup"
+                  aria-label="Whose results"
+                  style="min-width: 240px"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    My results
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Team results
+                  </button>
+                </div>
+              </div>
+              <div class="rs-filterbar">
+                <button class="mt-button mt-button--secondary" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>Filters (2)
+                </button>
+                <span class="mt-help" role="status">Showing Pioneer · Rakdos Midrange</span>
+                <button class="mt-button mt-button--tertiary" type="button">Clear filters</button>
+              </div>
+              <section class="mt-stat">
+                <h3 class="mt-stat__label" id="st-my-filtered">
+                  My win rate · Pioneer · Rakdos Midrange
+                </h3>
+                <p class="mt-stat__value">66.7%</p>
+                <p class="mt-stat__ci">
+                  <abbr title="95% confidence interval">95% CI</abbr> <strong>30.0% – 90.3%</strong>
+                </p>
+                <div aria-hidden="true">
+                  <div class="mt-ci-bar">
+                    <span class="mt-ci-bar__mid"></span>
+                    <span class="mt-ci-bar__range" style="left: 30%; right: 9.7%"></span>
+                    <span class="mt-ci-bar__point" style="left: 66.7%"></span>
+                  </div>
+                  <div class="mt-ci-scale"><span>0%</span><span>50%</span><span>100%</span></div>
+                </div>
+                <p class="mt-record">
+                  <span><strong>4–2–1</strong> W–L–D</span><span><strong>7</strong> matches</span
+                  ><span><strong>6</strong> decisive</span>
+                </p>
+                <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="help-my-filtered"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>How to read
+                  these numbers
+                </button>
+                <div id="help-my-filtered" hidden></div>
+              </section>
+              <div class="rs-grid">
+                <div
+                  class="mt-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="By opposing archetype (my-filtered)"
+                >
+                  <table class="mt-table">
+                    <caption>
+                      By opposing archetype<span>Pioneer · Rakdos Midrange</span>
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Opponent</th>
+                        <th scope="col">W–L–D</th>
+                        <th scope="col" aria-sort="descending">
+                          <button class="mt-sort" type="button">
+                            Win %<svg class="mt-icon" aria-hidden="true">
+                              <use href="#i-chevron" />
+                            </svg>
+                          </button>
+                        </th>
+                        <th scope="col">Decisive</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">Izzet Phoenix</th>
+                        <td>3–1–0</td>
+                        <td>75.0%</td>
+                        <td>4</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Abzan Greasefang</th>
+                        <td>1–1–0</td>
+                        <td>50.0%</td>
+                        <td>2</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Unknown archetype</th>
+                        <td>0–0–1</td>
+                        <td>
+                          <span class="mt-muted" aria-hidden="true">—</span
+                          ><span class="mt-sr-only">No decisive matches</span>
+                        </td>
+                        <td>0</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (my-filtered)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-filtered-empty" data-shot="filtered-empty">
+        <p class="ds-screen__label">Filters match nothing</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (filtered-empty)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="rs-page">
+              <div class="rs-head">
+                <h2 class="mt-page-title">Results</h2>
+                <div
+                  class="mt-segmented"
+                  role="radiogroup"
+                  aria-label="Whose results"
+                  style="min-width: 240px"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    My results
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Team results
+                  </button>
+                </div>
+              </div>
+              <div class="rs-filterbar">
+                <button class="mt-button mt-button--secondary" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>Filters (2)
+                </button>
+                <span class="mt-help" role="status">Showing Modern · Domain Ramp</span>
+                <button class="mt-button mt-button--tertiary" type="button">Clear filters</button>
+              </div>
+              <div class="mt-table-wrap">
+                <div class="mt-table__empty">
+                  <strong>No matches for these filters</strong
+                  ><span class="mt-help">Try another deck or format.</span>
+                  <button class="mt-button mt-button--secondary" type="button">
+                    Clear filters
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (filtered-empty)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-team" data-shot="team">
+        <p class="ds-screen__label">
+          Team results: player reports, players with intervals, former member marked
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (team)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="rs-page">
+              <div class="rs-head">
+                <h2 class="mt-page-title">Results</h2>
+                <div
+                  class="mt-segmented"
+                  role="radiogroup"
+                  aria-label="Whose results"
+                  style="min-width: 240px"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    My results
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    Team results
+                  </button>
+                </div>
+              </div>
+              <div class="rs-filterbar">
+                <button class="mt-button mt-button--secondary" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  >Filters</button
+                ><span class="mt-help">All formats, all decks</span>
+              </div>
+              <section class="mt-stat">
+                <h3 class="mt-stat__label" id="st-team">Team win rate · all formats</h3>
+                <p class="mt-stat__value">54.2%</p>
+                <p class="mt-stat__ci">
+                  <abbr title="95% confidence interval">95% CI</abbr> <strong>47.8% – 60.4%</strong>
+                </p>
+                <div aria-hidden="true">
+                  <div class="mt-ci-bar">
+                    <span class="mt-ci-bar__mid"></span>
+                    <span class="mt-ci-bar__range" style="left: 47.8%; right: 39.6%"></span>
+                    <span class="mt-ci-bar__point" style="left: 54.2%"></span>
+                  </div>
+                  <div class="mt-ci-scale"><span>0%</span><span>50%</span><span>100%</span></div>
+                </div>
+                <p class="mt-record">
+                  <span><strong>130–110–6</strong> W–L–D</span
+                  ><span><strong>246</strong> reports</span
+                  ><span><strong>240</strong> decisive</span>
+                </p>
+                <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
+                <div class="mt-alert mt-alert--info">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>
+                  <div class="mt-alert__body">
+                    <span
+                      >Counts player reports, not unique matches. A match between two teammates can
+                      appear twice, once from each side.</span
+                    >
+                  </div>
+                </div>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="help-team"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>How to read
+                  these numbers
+                </button>
+                <div id="help-team" hidden></div>
+              </section>
+              <div class="rs-grid">
+                <div class="mt-table-wrap" tabindex="0" role="region" aria-label="Players (team)">
+                  <table class="mt-table">
+                    <caption>
+                      Players<span>Player reports · all formats</span
+                      ><span class="rs-swipe">Swipe sideways for more columns.</span>
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Player</th>
+                        <th scope="col">W–L–D</th>
+                        <th scope="col" aria-sort="descending">
+                          <button class="mt-sort" type="button">
+                            Win %<svg class="mt-icon" aria-hidden="true">
+                              <use href="#i-chevron" />
+                            </svg>
+                          </button>
+                        </th>
+                        <th scope="col"><abbr title="95% confidence interval">95% CI</abbr></th>
+                        <th scope="col">Decisive</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">Alex Rivera</th>
+                        <td>30–20–2</td>
+                        <td>60.0%</td>
+                        <td>46.2–72.4%</td>
+                        <td>50</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Sam Okafor</th>
+                        <td>45–40–1</td>
+                        <td>52.9%</td>
+                        <td>42.4–63.2%</td>
+                        <td>85</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Priya Nair</th>
+                        <td>40–35–2</td>
+                        <td>53.3%</td>
+                        <td>42.2–64.2%</td>
+                        <td>75</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Jordan Lee <span class="mt-badge">Former member</span></th>
+                        <td>15–15–1</td>
+                        <td>50.0%</td>
+                        <td>33.2–66.8%</td>
+                        <td>30</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div
+                  class="mt-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="By opposing archetype (team)"
+                >
+                  <table class="mt-table">
+                    <caption>
+                      By opposing archetype<span>Team reports · all formats</span>
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Opponent</th>
+                        <th scope="col">W–L–D</th>
+                        <th scope="col" aria-sort="descending">
+                          <button class="mt-sort" type="button">
+                            Win %<svg class="mt-icon" aria-hidden="true">
+                              <use href="#i-chevron" />
+                            </svg>
+                          </button>
+                        </th>
+                        <th scope="col">Decisive</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">Izzet Phoenix</th>
+                        <td>38–30–2</td>
+                        <td>55.9%</td>
+                        <td>68</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Rakdos Midrange</th>
+                        <td>30–28–1</td>
+                        <td>51.7%</td>
+                        <td>58</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Azorius Control</th>
+                        <td>27–25–1</td>
+                        <td>51.9%</td>
+                        <td>52</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Boros Energy</th>
+                        <td>25–21–0</td>
+                        <td>54.3%</td>
+                        <td>46</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Unknown archetype</th>
+                        <td>10–6–2</td>
+                        <td>62.5%</td>
+                        <td>16</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div
+                  class="mt-table-wrap rs-wide"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Recent matches (team)"
+                >
+                  <table class="mt-table">
+                    <caption>
+                      Recent matches<span class="rs-swipe">Swipe sideways for more columns.</span
+                      ><span>Newest first. You can edit only your own reports.</span>
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Logged</th>
+                        <th scope="col">Player</th>
+                        <th scope="col">Deck</th>
+                        <th scope="col">Opponent</th>
+                        <th scope="col">Result</th>
+                        <th scope="col"><span class="mt-sr-only">Actions</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">2 Dec, 20:10</th>
+                        <td>Alex</td>
+                        <td>Rakdos Midrange</td>
+                        <td>Izzet Phoenix</td>
+                        <td>
+                          <span class="mt-outcome--win" style="font-weight: 600">W · Win 2–1</span>
+                        </td>
+                        <td>
+                          <a href="#"
+                            >View<span class="mt-sr-only"> match from 2 Dec, 20:10</span></a
+                          >
+                          ·
+                          <a href="#"
+                            >Edit<span class="mt-sr-only"> match from 2 Dec, 20:10</span></a
+                          >
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">2 Dec, 19:42</th>
+                        <td>Sam</td>
+                        <td>Izzet Phoenix</td>
+                        <td>Rakdos Midrange</td>
+                        <td>
+                          <span class="mt-outcome--loss" style="font-weight: 600"
+                            >L · Loss 1–2</span
+                          >
+                        </td>
+                        <td>
+                          <a href="#"
+                            >View<span class="mt-sr-only"> match from 2 Dec, 19:42</span></a
+                          >
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">2 Dec, 19:05</th>
+                        <td>Alex</td>
+                        <td>Rakdos Midrange</td>
+                        <td>Unknown archetype</td>
+                        <td>
+                          <span class="mt-outcome--draw" style="font-weight: 600"
+                            >D · Draw 1–1</span
+                          >
+                        </td>
+                        <td>
+                          <a href="#"
+                            >View<span class="mt-sr-only"> match from 2 Dec, 19:05</span></a
+                          >
+                          ·
+                          <a href="#"
+                            >Edit<span class="mt-sr-only"> match from 2 Dec, 19:05</span></a
+                          >
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">1 Dec, 21:30</th>
+                        <td>Jordan <span class="mt-badge">Former member</span></td>
+                        <td>Mono-Green Tron</td>
+                        <td>Boros Energy</td>
+                        <td>
+                          <span class="mt-outcome--win" style="font-weight: 600"
+                            >W · Win match only</span
+                          >
+                        </td>
+                        <td>
+                          <a href="#"
+                            >View<span class="mt-sr-only"> match from 1 Dec, 21:30</span></a
+                          >
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">1 Dec, 20:55</th>
+                        <td>Alex</td>
+                        <td>Boros Energy</td>
+                        <td>Azorius Control</td>
+                        <td>
+                          <span class="mt-outcome--loss" style="font-weight: 600"
+                            >L · Loss 0–2</span
+                          >
+                        </td>
+                        <td>
+                          <a href="#"
+                            >View<span class="mt-sr-only"> match from 1 Dec, 20:55</span></a
+                          >
+                          ·
+                          <a href="#"
+                            >Edit<span class="mt-sr-only"> match from 1 Dec, 20:55</span></a
+                          >
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (team)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-error" data-shot="error">
+        <p class="ds-screen__label">Load failed</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (error)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="rs-page">
+              <div class="rs-head">
+                <h2 class="mt-page-title">Results</h2>
+                <div
+                  class="mt-segmented"
+                  role="radiogroup"
+                  aria-label="Whose results"
+                  style="min-width: 240px"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    My results
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Team results
+                  </button>
+                </div>
+              </div>
+              <div class="rs-filterbar">
+                <button class="mt-button mt-button--secondary" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  >Filters</button
+                ><span class="mt-help">All formats, all decks</span>
+              </div>
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Couldn't load results</span
+                  ><span>Check your connection, then try again.</span>
+                  <span
+                    ><button class="mt-button mt-button--tertiary" type="button">
+                      Try again
+                    </button></span
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (error)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+    </main>
+    <section class="ds-main" id="notes" aria-labelledby="notes-title">
+      <h2 class="ds-section-title" id="notes-title">Notes for the frontend</h2>
+      <div class="ds-notes">
+        <ul>
+          <li>
+            <strong>Default and switch:</strong> /results opens on My results. The My/Team radio
+            group is right of the title on desktop and wraps under it on mobile. Switching keeps
+            compatible filters and drops ones that don't apply.
+          </li>
+          <li>
+            <strong>Numbers:</strong> win % and interval bounds use one decimal place (66.7%, 35.4%
+            – 87.9%). Records use an en dash (6–3–1). All counts and percentages come from the
+            server, and every percentage sits next to its record and decisive count. No decisive
+            matches: show “No win % yet” with no interval and no bar, and “—” in tables, announced
+            as “No decisive matches”. Never show 0%.
+          </li>
+          <li>
+            <strong>Intervals</strong> appear only on the summary (my or team) and on each Players
+            row in Team results. Deck and matchup cells never show an interval.
+          </li>
+          <li>
+            <strong>Team view</strong> counts “reports”, not matches, and always shows the
+            mirrored-report note. Former members keep their rows, marked with a badge.
+          </li>
+          <li>
+            <strong>Grouping:</strong> “By saved deck / By own archetype” switches the left table in
+            My results. The opposing-archetype table always includes Unknown as its own row.
+          </li>
+          <li>
+            <strong>Filters → URL:</strong>
+            <code
+              >?view=team&amp;format=pioneer&amp;deck=&lt;id&gt;&amp;ownArchetype=&lt;id&gt;&amp;opponent=&lt;id|unknown&gt;&amp;player=&lt;membershipId&gt;</code
+            >. Defaults are omitted. Back and refresh restore the view. The same normalized filter
+            drives the summary and every table, and a stale response must never overwrite a newer
+            selection. “Player” exists only in Team results; “Saved deck” lists your own decks in My
+            results and all team decks in Team results. Applying filters closes the sheet, moves
+            focus back to the Filters button, and announces “Showing …”
+            (<code>role="status"</code>).
+          </li>
+          <li>
+            <strong>Recent matches:</strong> newest first by logged-at time. Every row has “View”
+            (match detail). “Edit” appears only on the viewer's own reports, and is hidden, not
+            disabled, on teammates' rows. Link names include the row's time for screen readers.
+          </li>
+          <li>
+            <strong>Tables:</strong> native tables with a caption that includes the active filter,
+            <code>th scope="col"</code> headers, a <code>th scope="row"</code> first cell, and
+            sortable headers as buttons with <code>aria-sort</code>. Default sort is most decisive
+            first; the mockup shows Win % sorted. Each wrapper is a labelled, focusable region so
+            keyboard users can scroll it on narrow screens.
+          </li>
+          <li>
+            <strong>Focus order:</strong> skip link → My/Team radio group (arrows) → Filters → Clear
+            filters → summary “How to read these numbers” → each table's sort buttons → recent match
+            links → navigation.
+          </li>
+          <li>
+            <strong>Help text</strong> lives behind “How to read these numbers” (disclosure with
+            <code>aria-expanded</code>). The logger never shows statistical explanations.
+          </li>
+          <li>
+            No charts in P0: the CI bar is the design system's decorative bar. A chart would be a
+            new component and needs owner approval.
+          </li>
+        </ul>
+      </div>
+    </section>
+  </body>
+</html>
