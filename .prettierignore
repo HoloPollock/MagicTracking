@@ -1,0 +1,15 @@
+node_modules/
+bun.lock
+dist/
+.output/
+.nitro/
+.vite/
+.vercel/
+.cache/
+coverage/
+playwright-report/
+test-results/
+# Preserve the layout of the separately reviewed design documents.
+PRODUCT_DESIGN.md
+FRONTEND_ARCHITECTURE.md
+BACKEND_ARCHITECTURE.md

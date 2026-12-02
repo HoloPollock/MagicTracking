@@ -1,0 +1,48 @@
+{
+  "name": "magictracking",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Team Magic: The Gathering match tracker — workspace scaffold",
+  "packageManager": "bun@1.4.4",
+  "engines": {
+    "node": "24.x",
+    "bun": "1.4.x"
+  },
+  "scripts": {
+    "typecheck": "bun run typecheck:app && bun run typecheck:server && bun run typecheck:tools",
+    "typecheck:app": "vue-tsc --noEmit -p tsconfig.app.json",
+    "typecheck:server": "tsc --noEmit -p tsconfig.server.json",
+    "typecheck:tools": "tsc --noEmit -p tsconfig.tools.json",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:unit": "vitest run --passWithNoTests",
+    "check": "bun run typecheck && bun run lint && bun run format:check"
+  },
+  "dependencies": {
+    "vue": "3.5.45",
+    "vue-router": "4.6.5",
+    "zod": "4.6.7"
+  },
+  "overrides": {
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "11.0.8"
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.2",
+    "@vitejs/plugin-vue": "6.0.11",
+    "eslint": "10.15.0",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-vue": "10.12.1",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.2",
+    "vite": "8.3.8",
+    "vitest": "5.1.0",
+    "vue-tsc": "3.3.14"
+  }
+}
