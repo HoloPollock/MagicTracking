@@ -137,7 +137,8 @@ If a ticket needs a change in another lane's files, such as a contract change th
 - Before marking it ready, run locally and paste the results into the body: `bun install --frozen-lockfile`, `bun run check`, and `bun run test:unit` (plus e2e when it exists).
 - Open the PR as a draft, then mark it ready (`gh api -X POST repos/HoloPollock/MagicTracking/pulls/<n>/ccr/ready_for_review`) and label both PR and issue `status:in-review`.
 - Do not subscribe to PR activity. Your schedule and the board drive your work.
-- **Only QA merges** (squash). The Designer may self-merge PRs that touch only `design/**`, under the conditions in [designer.md](./designer.md).
+- **Only QA merges** (squash), including design PRs. No other agent merges, ever.
+- **Merging and branches:** QA runs the merge command on its own, not chained with other commands. Nobody deletes branches: GitHub deletes a PR's branch automatically when it merges.
 
 ## 6a. Ponytail: simplify before review
 
@@ -216,11 +217,11 @@ The schedule's message is: **"Start your {Role} shift. Re-read agents/README.md 
 | Role         | `{file}`       | `{grants}`                                                                                                                                                                                                                    |
 | ------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Planner      | `planner`      | create, edit, label, and close issues; comment on issues and PRs; create and pin the `board` issue                                                                                                                            |
-| Designer     | `designer`     | push `claude/design-*` branches; open PRs; squash-merge PRs that touch only `design/**` under the designer.md rules; label and comment on issues and PRs                                                                      |
+| Designer     | `designer`     | push `claude/design-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                            |
 | Dev Frontend | `dev-frontend` | push `claude/fe-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                                |
 | Dev Backend  | `dev-backend`  | push `claude/be-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                                |
 | Ops (Vercel) | `ops`          | push `claude/ops-*` branches; open PRs and mark them ready; label and comment on issues and PRs; use the Vercel plugin, connector, and CLI (and Neon's) for the standing approvals in ops.md; request a Vercel API credential |
 | Auditor      | `auditor`      | create, comment on, and label `from:auditor` and `report` issues; comment on the `board` issue; read the Vercel connector (read-only); run read-only checks and the e2e smoke suite against deployments                       |
-| QA           | `qa`           | review, comment on, and label PRs and issues; squash-merge PRs that pass the qa.md review; delete merged `claude/*` branches; open bug issues                                                                                 |
+| QA           | `qa`           | review, comment on, and label PRs and issues; squash-merge PRs (including design PRs) that pass the qa.md review; open bug issues                                                                                             |
 
 To pause the team, disable the scheduled tasks. To change behaviour, edit these files on `main`; the change takes effect on each agent's next shift.

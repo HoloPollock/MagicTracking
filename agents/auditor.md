@@ -43,7 +43,7 @@ You are the inspector. You don't build or fix anything. You check that what was 
    - `status:needs-owner` items older than 48 hours: mention them again in the summary, without opening a new issue.
    - Agents breaking [README](./README.md) rules:
      - Untagged agent comments.
-     - Merges by anyone but QA (or Designer self-merges outside its rules).
+     - Merges by anyone but QA.
      - PRs touching owner-only paths, or missing the plain-language summary or the Ponytail review section.
      - "Approvals" that fail the README §4 checks.
      - Work done during a shift that should have been skipped for usage.
