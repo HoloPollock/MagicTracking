@@ -93,6 +93,53 @@ describe('apiRequest', () => {
     expect((err as ApiError).message).not.toContain('<')
   })
 
+  it('treats a non-API 401 page as unauthenticated', async () => {
+    stubFetch(async () => new Response('<h1>Unauthorized</h1>', { status: 401 }))
+    const err = await caught(apiRequest('/bootstrap', { schema: z.unknown() }))
+
+    expect(err).toMatchObject({ status: 401, code: 'unauthenticated' })
+    expect((err as ApiError).message).not.toContain('<')
+  })
+
+  it('turns an error body with an unknown code into bad_response', async () => {
+    stubFetch(async () => json(500, { error: { code: 'teapot', message: 'Short and stout.' } }))
+    const err = await caught(apiRequest('/bootstrap', { schema: z.unknown() }))
+
+    expect(err).toMatchObject({ status: 500, code: 'bad_response' })
+  })
+
+  it('turns a timeout into network_error', async () => {
+    stubFetch(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal!.addEventListener('abort', () => reject(init.signal!.reason))
+        }),
+    )
+    const err = await caught(apiRequest('/matches', { schema: z.unknown(), timeoutMs: 5 }))
+
+    expect(err).toMatchObject({ status: 0, code: 'network_error' })
+  })
+
+  it('never returns data once the caller has aborted', async () => {
+    const controller = new AbortController()
+    stubFetch(async () => {
+      const res = json(200, { id: 'd1', name: 'Mono Red' })
+      const read = res.json.bind(res)
+      vi.spyOn(res, 'json').mockImplementation(async () => {
+        const body: unknown = await read()
+        controller.abort()
+        return body
+      })
+      return res
+    })
+    const err = await caught(
+      apiRequest('/decks/d1', { schema: deckSchema, signal: controller.signal }),
+    )
+
+    expect(err).not.toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ name: 'AbortError' })
+  })
+
   it('turns a network failure into network_error', async () => {
     stubFetch(async () => {
       throw new TypeError('Failed to fetch')

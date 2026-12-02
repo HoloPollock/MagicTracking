@@ -26,6 +26,8 @@ export interface ApiRequestOptions<S extends z.ZodType> {
   schema: S
   /** Aborting rejects with the platform's AbortError, never an ApiError. */
   signal?: AbortSignal
+  /** Gives up after this many milliseconds with `network_error`, so a hung request can't hold a pending state forever. */
+  timeoutMs?: number
 }
 
 const badResponse = (status: number) =>
@@ -34,8 +36,10 @@ const badResponse = (status: number) =>
 /** Same-origin JSON request to `/api/v1<path>`. Throws ApiError on any failure except an abort. */
 export async function apiRequest<S extends z.ZodType>(
   path: string,
-  { method = 'GET', body, schema, signal }: ApiRequestOptions<S>,
+  { method = 'GET', body, schema, signal, timeoutMs }: ApiRequestOptions<S>,
 ): Promise<z.infer<S>> {
+  const timeout = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs)
+  const fetchSignal = timeout && signal ? AbortSignal.any([signal, timeout]) : (timeout ?? signal)
   let json: unknown
   let res: Response
   try {
@@ -47,11 +51,11 @@ export async function apiRequest<S extends z.ZodType>(
         ...(body !== undefined && { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? null : JSON.stringify(body),
-      signal: signal ?? null,
+      signal: fetchSignal ?? null,
     })
     // Empty or non-JSON bodies (an HTML error page, a 204) leave json undefined.
     json = await res.json().catch((e: unknown) => {
-      if (signal?.aborted) throw e
+      if (fetchSignal?.aborted) throw e
       return undefined
     })
   } catch (e) {
@@ -62,9 +66,15 @@ export async function apiRequest<S extends z.ZodType>(
       "Couldn't reach the server. Check your connection and try again.",
     )
   }
+  // A caller that aborted after the body arrived must still never get data.
+  signal?.throwIfAborted()
 
   if (!res.ok) {
     const parsed = errorBodySchema.safeParse(json)
+    // An edge layer can answer an expired session with a non-API 401 page.
+    if (!parsed.success && res.status === 401) {
+      throw new ApiError(401, 'unauthenticated', 'Sign in to continue.')
+    }
     if (!parsed.success) throw badResponse(res.status)
     const { code, message, requestId, fieldErrors } = parsed.data.error
     throw new ApiError(res.status, code, message, requestId, fieldErrors)
