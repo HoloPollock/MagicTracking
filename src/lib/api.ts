@@ -1,0 +1,76 @@
+import type { z } from 'zod'
+import { errorBodySchema, type ErrorCode, type FieldErrors } from '../../shared/contracts/errors'
+
+/** Client-side failures that never came from the API's error format. */
+export type ClientErrorCode = 'network_error' | 'bad_response'
+
+export class ApiError extends Error {
+  override name = 'ApiError'
+
+  constructor(
+    /** HTTP status, or 0 when no response arrived. */
+    readonly status: number,
+    readonly code: ErrorCode | ClientErrorCode,
+    message: string,
+    readonly requestId?: string,
+    readonly fieldErrors?: FieldErrors,
+  ) {
+    super(message)
+  }
+}
+
+export interface ApiRequestOptions<S extends z.ZodType> {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  body?: unknown
+  /** Validates a successful response body. */
+  schema: S
+  /** Aborting rejects with the platform's AbortError, never an ApiError. */
+  signal?: AbortSignal
+}
+
+const badResponse = (status: number) =>
+  new ApiError(status, 'bad_response', 'The server sent an unexpected response. Try again.')
+
+/** Same-origin JSON request to `/api/v1<path>`. Throws ApiError on any failure except an abort. */
+export async function apiRequest<S extends z.ZodType>(
+  path: string,
+  { method = 'GET', body, schema, signal }: ApiRequestOptions<S>,
+): Promise<z.infer<S>> {
+  let json: unknown
+  let res: Response
+  try {
+    res = await fetch(`/api/v1${path}`, {
+      method,
+      credentials: 'same-origin',
+      headers: {
+        Accept: 'application/json',
+        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? null : JSON.stringify(body),
+      signal: signal ?? null,
+    })
+    // Empty or non-JSON bodies (an HTML error page, a 204) leave json undefined.
+    json = await res.json().catch((e: unknown) => {
+      if (signal?.aborted) throw e
+      return undefined
+    })
+  } catch (e) {
+    if (signal?.aborted) throw e
+    throw new ApiError(
+      0,
+      'network_error',
+      "Couldn't reach the server. Check your connection and try again.",
+    )
+  }
+
+  if (!res.ok) {
+    const parsed = errorBodySchema.safeParse(json)
+    if (!parsed.success) throw badResponse(res.status)
+    const { code, message, requestId, fieldErrors } = parsed.data.error
+    throw new ApiError(res.status, code, message, requestId, fieldErrors)
+  }
+
+  const parsed = schema.safeParse(json)
+  if (!parsed.success) throw badResponse(res.status)
+  return parsed.data
+}
