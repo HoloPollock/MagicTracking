@@ -69,12 +69,34 @@ describe('app navigation shell', () => {
     wrapper.unmount()
   })
 
-  it('tells screen readers that More holds the current page on /team', async () => {
-    const wrapper = await mountAt('/team')
+  it.each(['/team', '/admin/archetypes'])('tells screen readers More holds %s', async (path) => {
+    const wrapper = await mountAt(path)
     const more = wrapper.get('button[aria-controls="more-menu"]')
     expect(more.text()).toBe('More (current page)')
+  })
+
+  it('shows plain More on a primary destination', async () => {
     const onResults = await mountAt('/results')
     expect(onResults.get('button[aria-controls="more-menu"]').text()).toBe('More')
+  })
+
+  it('closes More when a link in it is chosen, even for the current page', async () => {
+    const wrapper = await mountAt('/team')
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    await more.trigger('click')
+    await wrapper.get('#more-menu a').trigger('click')
+    expect(more.attributes('aria-expanded')).toBe('false')
+  })
+
+  it('closes More when focus leaves it', async () => {
+    const wrapper = await mountAt('/', { attachTo: document.body })
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    await more.trigger('click')
+    await wrapper
+      .get('#more-menu a')
+      .trigger('focusout', { relatedTarget: wrapper.get('main').element })
+    expect(more.attributes('aria-expanded')).toBe('false')
+    wrapper.unmount()
   })
 
   it.each(['/login', '/join/abc', '/access-required'])(

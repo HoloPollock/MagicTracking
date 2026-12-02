@@ -29,6 +29,11 @@ function onPointerDown(event: PointerEvent) {
   if (!moreWrap.value?.contains(event.target as Node)) closeMore(false)
 }
 
+function onFocusOut(event: FocusEvent) {
+  const next = event.relatedTarget as Node | null
+  if (next && !moreWrap.value?.contains(next)) closeMore(false)
+}
+
 watch(moreOpen, (open) => {
   if (open) document.addEventListener('pointerdown', onPointerDown)
   else document.removeEventListener('pointerdown', onPointerDown)
@@ -83,7 +88,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
         <svg class="icon icon--lg" aria-hidden="true"><use :href="`#${item.icon}`" /></svg
         >{{ item.label }}
       </RouterLink>
-      <div ref="moreWrap" class="tabbar__more" @keydown.escape="closeMore(true)">
+      <div
+        ref="moreWrap"
+        class="tabbar__more"
+        @keydown.escape="closeMore(true)"
+        @focusout="onFocusOut"
+      >
         <button
           ref="moreButton"
           type="button"
@@ -102,12 +112,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
         </button>
         <ul v-if="moreOpen" id="more-menu" class="more-menu">
           <li>
-            <RouterLink to="/team" class="sidebar__link">
+            <RouterLink to="/team" class="sidebar__link" @click="closeMore(false)">
               <svg class="icon" aria-hidden="true"><use href="#i-team" /></svg>Team
             </RouterLink>
           </li>
           <li>
-            <RouterLink to="/admin/archetypes" class="sidebar__link">
+            <RouterLink to="/admin/archetypes" class="sidebar__link" @click="closeMore(false)">
               <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes
             </RouterLink>
           </li>
