@@ -1,0 +1,248 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+
+const primary = [
+  { to: '/', label: 'Log', icon: 'i-log' },
+  { to: '/results', label: 'Results', icon: 'i-results' },
+  { to: '/decks', label: 'Decks', icon: 'i-decks' },
+]
+
+const route = useRoute()
+const moreOpen = ref(false)
+const inTeam = computed(() => route.name === 'team' || route.name === 'admin-archetypes')
+watch(
+  () => route.fullPath,
+  () => (moreOpen.value = false),
+)
+</script>
+
+<template>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-log" viewBox="0 0 24 24">
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <path d="M12 8v8M8 12h8" />
+    </symbol>
+    <symbol id="i-results" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" /></symbol>
+    <symbol id="i-decks" viewBox="0 0 24 24">
+      <rect x="7" y="3" width="12" height="16" rx="2" />
+      <path d="M4 7v12a2 2 0 0 0 2 2h9" />
+    </symbol>
+    <symbol id="i-team" viewBox="0 0 24 24">
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
+    </symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24">
+      <path d="M3 12V4h8l10 10-8 8z" />
+      <circle cx="7.5" cy="8.5" r="1.5" />
+    </symbol>
+  </svg>
+
+  <div class="shell">
+    <nav class="sidebar" aria-label="Main">
+      <div class="sidebar__brand">MagicTracking</div>
+      <RouterLink v-for="item in primary" :key="item.to" :to="item.to" class="sidebar__link">
+        <svg class="icon" aria-hidden="true"><use :href="`#${item.icon}`" /></svg>{{ item.label }}
+      </RouterLink>
+      <span class="sidebar__group">Team</span>
+      <RouterLink to="/team" class="sidebar__link">
+        <svg class="icon" aria-hidden="true"><use href="#i-team" /></svg>Members
+      </RouterLink>
+      <RouterLink to="/admin/archetypes" class="sidebar__link">
+        <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes
+      </RouterLink>
+    </nav>
+
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+
+    <nav class="tabbar" aria-label="Main">
+      <RouterLink v-for="item in primary" :key="item.to" :to="item.to" class="tabbar__item">
+        <svg class="icon icon--lg" aria-hidden="true"><use :href="`#${item.icon}`" /></svg
+        >{{ item.label }}
+      </RouterLink>
+      <div class="tabbar__more">
+        <button
+          type="button"
+          class="tabbar__item"
+          :class="{ 'tabbar__item--current': inTeam }"
+          aria-controls="more-menu"
+          :aria-expanded="moreOpen"
+          @click="moreOpen = !moreOpen"
+        >
+          <svg class="icon icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+        </button>
+        <ul v-if="moreOpen" id="more-menu" class="more-menu">
+          <li>
+            <RouterLink to="/team" class="sidebar__link">
+              <svg class="icon" aria-hidden="true"><use href="#i-team" /></svg>Team
+            </RouterLink>
+          </li>
+          <li>
+            <RouterLink to="/admin/archetypes" class="sidebar__link">
+              <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes
+            </RouterLink>
+          </li>
+        </ul>
+      </div>
+    </nav>
+  </div>
+</template>
+
+<style scoped>
+.sprite {
+  display: none;
+}
+.icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icon--lg {
+  width: 24px;
+  height: 24px;
+}
+main {
+  padding: var(--mt-space-4);
+  padding-bottom: calc(var(--mt-nav-height) + env(safe-area-inset-bottom) + var(--mt-space-4));
+}
+main:focus {
+  outline: none;
+}
+
+/* Mobile: bottom tab bar */
+.sidebar {
+  display: none;
+}
+.tabbar {
+  position: fixed;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: calc(var(--mt-nav-height) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--mt-color-surface);
+  border-top: var(--mt-border-width) solid var(--mt-color-border);
+}
+.tabbar__more {
+  position: relative;
+  display: grid;
+}
+.tabbar__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  position: relative;
+  border: 0;
+  background: none;
+  color: var(--mt-color-text-muted);
+  text-decoration: none;
+  font-size: var(--mt-text-xs);
+  font-weight: var(--mt-weight-semibold);
+  cursor: pointer;
+}
+.tabbar__item[aria-current='page'],
+.tabbar__item--current {
+  color: var(--mt-color-accent-text);
+  font-weight: var(--mt-weight-bold);
+}
+.tabbar__item[aria-current='page']::before,
+.tabbar__item--current::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 25%;
+  right: 25%;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--mt-color-accent);
+}
+.more-menu {
+  position: absolute;
+  right: var(--mt-space-2);
+  bottom: calc(100% + var(--mt-space-2));
+  min-width: 200px;
+  margin: 0;
+  padding: var(--mt-space-2);
+  list-style: none;
+  background: var(--mt-color-surface);
+  border: var(--mt-border-width) solid var(--mt-color-border);
+  border-radius: var(--mt-radius-md);
+}
+
+/* Desktop: left sidebar */
+@media (min-width: 960px) {
+  .shell {
+    display: grid;
+    grid-template-columns: var(--mt-sidebar-width) 1fr;
+    min-height: 100vh;
+  }
+  .tabbar {
+    display: none;
+  }
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: var(--mt-space-1);
+    padding: var(--mt-space-4) var(--mt-space-3);
+    background: var(--mt-color-surface);
+    border-right: var(--mt-border-width) solid var(--mt-color-border);
+  }
+  main {
+    padding: var(--mt-space-6);
+  }
+}
+.sidebar__brand {
+  padding: 0 var(--mt-space-3) var(--mt-space-4);
+  font-weight: var(--mt-weight-bold);
+  font-size: var(--mt-text-lg);
+  line-height: var(--mt-leading-tight);
+}
+.sidebar__link {
+  display: flex;
+  align-items: center;
+  gap: var(--mt-space-3);
+  min-height: var(--mt-touch-min);
+  padding: 0 var(--mt-space-3);
+  border-radius: var(--mt-radius-md);
+  color: var(--mt-color-text-muted);
+  text-decoration: none;
+  font-weight: var(--mt-weight-semibold);
+}
+.sidebar__link[aria-current='page'] {
+  background: var(--mt-color-accent-soft);
+  color: var(--mt-color-accent-text);
+  box-shadow: inset 3px 0 0 var(--mt-color-accent);
+}
+.sidebar__group {
+  margin: var(--mt-space-4) var(--mt-space-3) var(--mt-space-1);
+  font-size: var(--mt-text-xs);
+  font-weight: var(--mt-weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mt-color-text-subtle);
+}
+
+@media (forced-colors: active) {
+  .tabbar__item[aria-current='page'],
+  .tabbar__item--current,
+  .sidebar__link[aria-current='page'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+</style>

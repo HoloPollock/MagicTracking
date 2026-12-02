@@ -1,0 +1,54 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
+import App from '../../../src/App.vue'
+import { createAppRouter } from '../../../src/router'
+
+async function mountAt(path: string) {
+  const router = createAppRouter(createMemoryHistory())
+  await router.push(path)
+  await router.isReady()
+  return mount(App, { global: { plugins: [router] } })
+}
+
+describe('app navigation shell', () => {
+  it('shows Log, Results, and Decks in both navs', async () => {
+    const wrapper = await mountAt('/')
+    const navs = wrapper.findAll('nav[aria-label="Main"]')
+    expect(navs).toHaveLength(2)
+    for (const nav of navs) {
+      const labels = nav.findAll('a').map((a) => a.text())
+      expect(labels.slice(0, 3)).toEqual(['Log', 'Results', 'Decks'])
+    }
+  })
+
+  it('marks only the current destination with aria-current', async () => {
+    const wrapper = await mountAt('/results')
+    const current = wrapper.findAll('a[aria-current="page"]').map((a) => a.text())
+    expect(current).toEqual(['Results', 'Results'])
+  })
+
+  it('reaches Team and Archetypes through More on mobile', async () => {
+    const wrapper = await mountAt('/')
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    expect(more.attributes('aria-expanded')).toBe('false')
+    await more.trigger('click')
+    expect(more.attributes('aria-expanded')).toBe('true')
+    expect(
+      wrapper
+        .get('#more-menu')
+        .findAll('a')
+        .map((a) => a.text()),
+    ).toEqual(['Team', 'Archetypes'])
+  })
+
+  it.each(['/login', '/join/abc', '/access-required'])(
+    'renders %s without navigation',
+    async (path) => {
+      const wrapper = await mountAt(path)
+      expect(wrapper.find('nav').exists()).toBe(false)
+      expect(wrapper.find('main#main').exists()).toBe(true)
+    },
+  )
+})
