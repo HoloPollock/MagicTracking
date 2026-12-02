@@ -3,7 +3,7 @@
 Status: **proposal, awaiting owner approval.** Until the owner approves it, nothing here is binding and no screen mockups build on it.
 
 - Tokens: [`tokens.css`](./tokens.css) (the frontend imports this file; components use only these custom properties).
-- Living reference: [`mockups/2-design-system.html`](./mockups/design-system.html), with every component and its states.
+- Living reference: [`mockups/2-design-system.html`](./mockups/2-design-system.html), with every component and its states.
 - Screenshots: [`screenshots/2-design-system-*`](./screenshots/).
 
 Product rules in [PRODUCT_DESIGN.md](../PRODUCT_DESIGN.md) take precedence over anything here.
