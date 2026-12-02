@@ -12,6 +12,9 @@ export const archetypeSchema = z.strictObject({
 })
 export type Archetype = z.infer<typeof archetypeSchema>
 
+/** How decks and matches name an archetype. */
+export const archetypeRefSchema = z.strictObject({ id: idSchema, displayName: z.string() })
+
 /** `POST /archetypes`: inline creation from the logger or deck form. */
 export const createArchetypeRequestSchema = z.strictObject({
   format: formatSchema,

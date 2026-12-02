@@ -198,6 +198,32 @@ describe('names', () => {
   })
 })
 
+describe('bootstrap response', () => {
+  it('rejects private or extra viewer fields such as email', () => {
+    const valid = {
+      viewer: { membershipId: 'm1', displayName: 'Sam', role: 'member' },
+      capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
+      formats: [],
+      decks: [],
+      rememberedDeckId: null,
+      archetypes: [],
+    }
+    ok(bootstrapResponseSchema, valid)
+    bad(bootstrapResponseSchema, {
+      ...valid,
+      viewer: { ...valid.viewer, email: 'sam@example.test' },
+    })
+    bad(bootstrapResponseSchema, { ...valid, providerToken: 'x' })
+  })
+})
+
+describe('notes', () => {
+  it('treat a blank note as no note', () => {
+    expect(createMatchRequestSchema.parse({ ...createMatch, note: '   ' }).note).toBeUndefined()
+    expect(createMatchRequestSchema.parse({ ...createMatch, note: ' gg ' }).note).toBe('gg')
+  })
+})
+
 describe('summary response', () => {
   it('accepts all-null or all-number rate and bounds, nothing in between', () => {
     const counts = { wins: 0, losses: 0, draws: 2, total: 2, decisive: 0 }

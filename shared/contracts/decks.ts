@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { archetypeRefSchema } from './archetypes'
 import {
   formatSchema,
   idSchema,
@@ -30,7 +31,7 @@ export const deckSchema = z.strictObject({
   id: idSchema,
   name: z.string(),
   format: formatSchema,
-  archetype: z.strictObject({ id: idSchema, displayName: z.string() }),
+  archetype: archetypeRefSchema,
   owner: memberRefSchema,
   archivedAt: timestampSchema.nullable(),
   hasMatches: z.boolean(),
