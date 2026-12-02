@@ -1,0 +1,98 @@
+import type { z } from 'zod'
+import { errorBodySchema, type ErrorCode, type FieldErrors } from '../../shared/contracts/errors'
+
+/** Client-side failures that never came from the API's error format. */
+export type ClientErrorCode = 'network_error' | 'bad_response'
+
+export class ApiError extends Error {
+  override name = 'ApiError'
+
+  constructor(
+    /** HTTP status, or 0 when no response arrived. */
+    readonly status: number,
+    readonly code: ErrorCode | ClientErrorCode,
+    message: string,
+    readonly requestId?: string,
+    readonly fieldErrors?: FieldErrors,
+  ) {
+    super(message)
+  }
+}
+
+export interface ApiRequestOptions<S extends z.ZodType> {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  body?: unknown
+  /** Validates a successful response body. */
+  schema: S
+  /** Aborting rejects with the signal's reason (an AbortError by default), never an ApiError. */
+  signal?: AbortSignal
+  /** Gives up after this many milliseconds with `network_error`, so a hung request can't hold a pending state forever. */
+  timeoutMs?: number
+}
+
+/** The caller's signal plus an optional timeout. Hand-rolled because `AbortSignal.any` is missing before Safari 17.4. */
+function withTimeout(signal: AbortSignal | undefined, timeoutMs: number | undefined) {
+  if (timeoutMs === undefined) return signal
+  const timeout = AbortSignal.timeout(timeoutMs)
+  if (!signal) return timeout
+  const combined = new AbortController()
+  for (const s of [signal, timeout]) {
+    if (s.aborted) combined.abort(s.reason)
+    else s.addEventListener('abort', () => combined.abort(s.reason), { once: true })
+  }
+  return combined.signal
+}
+
+const badResponse = (status: number) =>
+  new ApiError(status, 'bad_response', 'The server sent an unexpected response. Try again.')
+
+/** Same-origin JSON request to `/api/v1<path>`. Throws ApiError on any failure except an abort. */
+export async function apiRequest<S extends z.ZodType>(
+  path: string,
+  { method = 'GET', body, schema, signal, timeoutMs }: ApiRequestOptions<S>,
+): Promise<z.infer<S>> {
+  const fetchSignal = withTimeout(signal, timeoutMs)
+  let json: unknown
+  let res: Response
+  try {
+    res = await fetch(`/api/v1${path}`, {
+      method,
+      credentials: 'same-origin',
+      headers: {
+        Accept: 'application/json',
+        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? null : JSON.stringify(body),
+      signal: fetchSignal ?? null,
+    })
+    // Empty or non-JSON bodies (an HTML error page, a 204) leave json undefined.
+    json = await res.json().catch((e: unknown) => {
+      if (fetchSignal?.aborted) throw e
+      return undefined
+    })
+  } catch (e) {
+    if (signal?.aborted) throw e
+    throw new ApiError(
+      0,
+      'network_error',
+      "Couldn't reach the server. Check your connection and try again.",
+    )
+  }
+  // A caller that aborted after the body arrived must still never get data.
+  signal?.throwIfAborted()
+
+  if (!res.ok) {
+    const parsed = errorBodySchema.safeParse(json)
+    // An edge layer can answer an expired session with a non-API 401 page.
+    if (!parsed.success && res.status === 401) {
+      throw new ApiError(401, 'unauthenticated', 'Sign in to continue.')
+    }
+    if (!parsed.success) throw badResponse(res.status)
+    const { code, message, requestId, fieldErrors } = parsed.data.error
+    throw new ApiError(res.status, code, message, requestId, fieldErrors)
+  }
+
+  const parsed = schema.safeParse(json)
+  if (!parsed.success) throw badResponse(res.status)
+  return parsed.data
+}

@@ -1,0 +1,119 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
+import App from '../../../src/App.vue'
+import { createAppRouter } from '../../../src/router'
+
+async function mountAt(path: string, options: { attachTo?: Element } = {}) {
+  const router = createAppRouter(createMemoryHistory())
+  await router.push(path)
+  await router.isReady()
+  return mount(App, { global: { plugins: [router] }, ...options })
+}
+
+describe('app navigation shell', () => {
+  it('shows Log, Results, and Decks in both navs', async () => {
+    const wrapper = await mountAt('/')
+    const navs = wrapper.findAll('nav[aria-label="Main"]')
+    expect(navs).toHaveLength(2)
+    for (const nav of navs) {
+      const labels = nav.findAll('a').map((a) => a.text())
+      expect(labels.slice(0, 3)).toEqual(['Log', 'Results', 'Decks'])
+    }
+  })
+
+  it('marks only the current destination with aria-current', async () => {
+    const wrapper = await mountAt('/results')
+    const current = wrapper.findAll('a[aria-current="page"]').map((a) => a.text())
+    expect(current).toEqual(['Results', 'Results'])
+  })
+
+  it('reaches Team and Archetypes through More on mobile', async () => {
+    const wrapper = await mountAt('/')
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    expect(more.attributes('aria-expanded')).toBe('false')
+    await more.trigger('click')
+    expect(more.attributes('aria-expanded')).toBe('true')
+    expect(
+      wrapper
+        .get('#more-menu')
+        .findAll('a')
+        .map((a) => a.text()),
+    ).toEqual(['Team', 'Archetypes'])
+  })
+
+  it('closes More with Escape and returns focus to the button', async () => {
+    const wrapper = await mountAt('/', { attachTo: document.body })
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    await more.trigger('click')
+    await wrapper.get('#more-menu a').trigger('keydown', { key: 'Escape' })
+    expect(more.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('#more-menu').exists()).toBe(false)
+    expect(document.activeElement).toBe(more.element)
+    wrapper.unmount()
+  })
+
+  it('closes More on a click outside it, but not inside it', async () => {
+    const wrapper = await mountAt('/', { attachTo: document.body })
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    await more.trigger('click')
+    wrapper
+      .get('#more-menu')
+      .element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(more.attributes('aria-expanded')).toBe('true')
+    wrapper.get('main').element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(more.attributes('aria-expanded')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it.each(['/team', '/admin/archetypes'])('tells screen readers More holds %s', async (path) => {
+    const wrapper = await mountAt(path)
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    expect(more.text()).toBe('More (current page)')
+  })
+
+  it('shows plain More on a primary destination', async () => {
+    const onResults = await mountAt('/results')
+    expect(onResults.get('button[aria-controls="more-menu"]').text()).toBe('More')
+  })
+
+  it('closes More when a link in it is chosen, even for the current page', async () => {
+    const wrapper = await mountAt('/team')
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    await more.trigger('click')
+    await wrapper.get('#more-menu a').trigger('click')
+    expect(more.attributes('aria-expanded')).toBe('false')
+  })
+
+  it('keeps More open while focus moves inside it', async () => {
+    const wrapper = await mountAt('/', { attachTo: document.body })
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    await more.trigger('click')
+    await more.trigger('focusout', { relatedTarget: wrapper.get('#more-menu a').element })
+    expect(more.attributes('aria-expanded')).toBe('true')
+    wrapper.unmount()
+  })
+
+  it('closes More when focus leaves it', async () => {
+    const wrapper = await mountAt('/', { attachTo: document.body })
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    await more.trigger('click')
+    await wrapper
+      .get('#more-menu a')
+      .trigger('focusout', { relatedTarget: wrapper.get('main').element })
+    expect(more.attributes('aria-expanded')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it.each(['/login', '/join/abc', '/access-required'])(
+    'renders %s without navigation',
+    async (path) => {
+      const wrapper = await mountAt(path)
+      expect(wrapper.find('nav').exists()).toBe(false)
+      expect(wrapper.find('main#main').exists()).toBe(true)
+    },
+  )
+})
