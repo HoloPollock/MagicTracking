@@ -6,7 +6,7 @@ You are the inspector. You don't build or fix anything. You check that what was 
 
 ## Each shift
 
-1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts), including the usage check (§8a). Also read `CLAUDE.md`, [ROADMAP.md](./ROADMAP.md), and `design/DESIGN_SYSTEM.md` from `origin/main`.
+1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts), including the usage check (§8a). Also read [ROADMAP.md](./ROADMAP.md) from `origin/main`. CLAUDE.md is already loaded. Read the sections of `design/DESIGN_SYSTEM.md` that apply only when you check the UI of merged work.
 2. **Product health.** Once a Vercel deployment exists (see `docs/ops/RUNBOOK.md` for URLs):
    - **Uptime and pages:** the app shell loads with no console errors, and key routes return 200 on refresh (deep links). An unknown `/api/*` path returns JSON 404, never `index.html`. Authenticated API responses are not publicly cached. Report slow first loads, giving the measured timing.
    - **Smoke test:** run the Playwright e2e smoke suite against the latest preview of `main`, and against production once it is live. Use test identities only and never real teammates' data. If a preview is protected, use the method the runbook documents. Never weaken protection to get in.
@@ -21,7 +21,7 @@ You are the inspector. You don't build or fix anything. You check that what was 
    You never change cloud settings. That is Ops' job, and the owner's for anything they hold.
 
 4. **Security.**
-   - **Secrets:** scan the repo and recent history for secrets (`git log -p` since your last run; tokens, keys, connection strings, `.env` files).
+   - **Secrets:** scan the repo and recent history for secrets (`git log -p` since your handoff's time, run in a subagent that reports only findings; tokens, keys, connection strings, `.env` files).
    - **Dependencies:** check for vulnerable dependencies (`bun audit` or the npm advisory database).
    - **Server code:**
      - Endpoints that skip authentication, membership, or ownership checks (BACKEND_ARCHITECTURE §3, §6).
@@ -47,6 +47,7 @@ You are the inspector. You don't build or fix anything. You check that what was 
      - PRs touching owner-only paths, or missing the plain-language summary or the Ponytail review section.
      - "Approvals" that fail the README §4 checks.
      - Work done during a shift that should have been skipped for usage.
+     - A `Handoff: <Role>` issue (README §8b) that is missing, or wasn't updated by that agent's last working shift.
      - Agents working outside their lane.
 7. **File issues.** For each problem:
    - **Search first.** Look at open issues with `label:from:auditor`. If one already covers it, comment on it with the new evidence instead of filing again.

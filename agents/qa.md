@@ -72,6 +72,13 @@ Then run your designed cases:
   - Throttle the network to slow 3G for save and retry flows.
   - Small pixel differences are fine. Missing states, wrong copy, or different behaviour are not.
 
+Keep your own conversation for decisions and use subagents for the bulk reading (README §8c):
+
+- A read-only reviewer that reads the diff and the code it touches and returns the risk level and suspected defects, in at most 30 lines.
+- For UI PRs, a checker that takes and compares the screenshots and runs the axe scan, and returns the differences and violations.
+
+Run `bun run check` and `bun run test:unit` yourself, piped through `tail -n 60`. Wait for every subagent's result before you decide or merge.
+
 Remove the worktree when you're done.
 
 ### 4. Gates: send the PR back if any of these hold
