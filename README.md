@@ -29,14 +29,17 @@ No environment variables or database are required to run the scaffold checks. Wh
 
 ## Commands available now
 
-| Command                | Purpose                                           |
-| ---------------------- | ------------------------------------------------- |
-| `bun run check`        | Run type checking, linting, and formatting checks |
-| `bun run typecheck`    | Check frontend, server, and tooling types         |
-| `bun run lint`         | Run ESLint                                        |
-| `bun run format`       | Format workspace files                            |
-| `bun run format:check` | Check formatting                                  |
-| `bun run test:unit`    | Run Vitest; currently allows an empty test suite  |
+| Command                | Purpose                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `bun run dev`          | Serve the SPA and `/api` from one Vite + Nitro dev server                         |
+| `bun run build`        | Build the SPA and server into `.output/`                                          |
+| `bun run start`        | Serve the built `.output/` locally (`PORT` sets the port)                         |
+| `bun run check`        | Run type checking, linting, and formatting checks                                 |
+| `bun run typecheck`    | Check frontend, server, and tooling types                                         |
+| `bun run lint`         | Run ESLint                                                                        |
+| `bun run format`       | Format workspace files                                                            |
+| `bun run format:check` | Check formatting                                                                  |
+| `bun run test:unit`    | Run Vitest unit and integration tests (the integration test builds the app first) |
 
 Commit `bun.lock` when dependency versions change. Use `bun add --exact` or `bun add --dev --exact` to add dependencies, then run the checks. Use `bun install --frozen-lockfile` for reproducible installs; there is no npm lockfile to maintain in parallel. Do not use `bun test` for this project's Vitest suite; use the package script above.
 
@@ -62,5 +65,7 @@ Directories are reserved with README files or `.gitkeep` markers; they are not s
 On November 15, 2026, npm resolved the `nitro` package's latest tag to the prerelease `3.0.261103-rc`, while the stable `nitropack` line was `2.13.6`. The [documented Vite + Nitro plugin](https://vercel.com/docs/frameworks/full-stack/vite-with-nitro) uses the former package. The runtime dependency is therefore not installed in this tooling-only workspace.
 
 At the first implementation slice, verify stable runtime availability and the chosen packaging together with same-origin cookies, API precedence, SPA deep links, Vercel build output, and transactional Postgres access. Choose the concrete backend packaging then rather than silently committing this scaffold to a release candidate. TypeScript remains the selected backend language.
+
+**Decision (2026-12-02, #3):** the owner chose the `nitro` 3 release candidate with its Vite plugin, Vercel's documented Vite + Nitro path. It is pinned at `3.0.261103-rc` in `package.json`; API handlers live in `api/` and are served under `/api`.
 
 The first application slice should establish the app shell and server integration, then authentication/membership, saved decks, one idempotent match save, and a personal summary. Add meaningful tests alongside those behaviors. Cloud provisioning and deployment come after the local integration is reviewable.
