@@ -112,12 +112,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
         </button>
         <ul v-if="moreOpen" id="more-menu" class="more-menu">
           <li>
-            <RouterLink to="/team" class="sidebar__link" @click="closeMore(false)">
+            <RouterLink to="/team" class="sidebar__link" @click="closeMore(true)">
               <svg class="icon" aria-hidden="true"><use href="#i-team" /></svg>Team
             </RouterLink>
           </li>
           <li>
-            <RouterLink to="/admin/archetypes" class="sidebar__link" @click="closeMore(false)">
+            <RouterLink to="/admin/archetypes" class="sidebar__link" @click="closeMore(true)">
               <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes
             </RouterLink>
           </li>
@@ -171,7 +171,7 @@ main:focus {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   height: calc(var(--mt-nav-height) + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--mt-color-surface);
   border-top: var(--mt-border-width) solid var(--mt-color-border);
 }

@@ -88,6 +88,15 @@ describe('app navigation shell', () => {
     expect(more.attributes('aria-expanded')).toBe('false')
   })
 
+  it('keeps More open while focus moves inside it', async () => {
+    const wrapper = await mountAt('/', { attachTo: document.body })
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    await more.trigger('click')
+    await more.trigger('focusout', { relatedTarget: wrapper.get('#more-menu a').element })
+    expect(more.attributes('aria-expanded')).toBe('true')
+    wrapper.unmount()
+  })
+
   it('closes More when focus leaves it', async () => {
     const wrapper = await mountAt('/', { attachTo: document.body })
     const more = wrapper.get('button[aria-controls="more-menu"]')

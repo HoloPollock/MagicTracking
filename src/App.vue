@@ -24,10 +24,14 @@ const route = useRoute()
 html {
   -webkit-text-size-adjust: 100%;
   /* Keep focused elements clear of the fixed mobile tab bar (WCAG 2.4.11). */
-  scroll-padding-bottom: calc(var(--mt-nav-height) + var(--mt-space-4));
+  scroll-padding-bottom: calc(
+    var(--mt-nav-height) + env(safe-area-inset-bottom) + var(--mt-space-4)
+  );
 }
 body {
   margin: 0;
+  /* viewport-fit=cover: keep content clear of a landscape notch. */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   background: var(--mt-color-bg);
   color: var(--mt-color-text);
   font-family: var(--mt-font-sans);
