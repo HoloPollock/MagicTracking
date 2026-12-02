@@ -1,0 +1,213 @@
+/*
+ * MagicTracking design tokens.
+ * Source of truth: design/DESIGN_SYSTEM.md. Changing any value here needs owner approval.
+ *
+ * Theme: light by default, dark from the OS setting, and either one forced with
+ * <html data-theme="light|dark">. Components use only the semantic tokens below.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Typography: system fonts only, no web font downloads. */
+  --mt-font-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif;
+  --mt-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+  --mt-text-xs: 0.75rem; /* 12px: table meta, badges */
+  --mt-text-sm: 0.875rem; /* 14px: help text, secondary labels */
+  --mt-text-md: 1rem; /* 16px: body and every input (stops iOS zoom) */
+  --mt-text-lg: 1.125rem; /* 18px: control labels, section titles */
+  --mt-text-xl: 1.375rem; /* 22px: page titles */
+  --mt-text-2xl: 1.75rem; /* 28px: score preview */
+  --mt-text-3xl: 2.25rem; /* 36px: summary win % */
+
+  --mt-leading-tight: 1.2;
+  --mt-leading-normal: 1.5;
+
+  --mt-weight-regular: 400;
+  --mt-weight-medium: 500;
+  --mt-weight-semibold: 600;
+  --mt-weight-bold: 700;
+
+  /* Spacing: 4px base. */
+  --mt-space-1: 0.25rem;
+  --mt-space-2: 0.5rem;
+  --mt-space-3: 0.75rem;
+  --mt-space-4: 1rem;
+  --mt-space-5: 1.25rem;
+  --mt-space-6: 1.5rem;
+  --mt-space-8: 2rem;
+  --mt-space-10: 2.5rem;
+  --mt-space-12: 3rem;
+
+  /* Sizing. */
+  --mt-touch-min: 44px; /* every interactive target */
+  --mt-control-height: 48px; /* inputs, pickers, secondary buttons */
+  --mt-result-height: 64px; /* Win / Loss / Draw buttons */
+  --mt-save-height: 56px; /* primary Save */
+  --mt-nav-height: 64px; /* mobile bottom bar, excluding safe area */
+  --mt-sidebar-width: 232px; /* desktop navigation */
+  --mt-content-narrow: 560px; /* logger and forms */
+  --mt-content-wide: 1120px; /* results and tables */
+  --mt-breakpoint-desktop: 960px; /* reference only; CSS media queries need the literal */
+
+  /* Shape. */
+  --mt-radius-sm: 6px;
+  --mt-radius-md: 10px;
+  --mt-radius-lg: 14px;
+  --mt-radius-pill: 999px;
+  --mt-border-width: 1px;
+  --mt-border-width-strong: 2px;
+  --mt-focus-width: 3px;
+  --mt-focus-offset: 2px;
+
+  /* Motion. Zeroed under prefers-reduced-motion below. */
+  --mt-duration-fast: 120ms;
+  --mt-duration-normal: 200ms;
+  --mt-easing: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Layering. */
+  --mt-z-nav: 10;
+  --mt-z-sheet: 20;
+  --mt-z-toast: 30;
+
+  /* ---------- Colour: light ---------- */
+  --mt-color-bg: #f5f6f8;
+  --mt-color-surface: #ffffff;
+  --mt-color-surface-sunken: #eceef2;
+  --mt-color-surface-raised: #ffffff;
+  --mt-color-border: #d3d8e0;
+  --mt-color-border-strong: #737c8c; /* control outlines: ≥3:1 on surface */
+  --mt-color-text: #151922;
+  --mt-color-text-muted: #485061;
+  --mt-color-text-subtle: #5c6474;
+  --mt-color-overlay: rgb(15 18 24 / 0.45);
+  --mt-shadow-raised: 0 1px 2px rgb(15 18 24 / 0.08), 0 4px 12px rgb(15 18 24 / 0.08);
+
+  --mt-color-accent: #2c4ec2;
+  --mt-color-accent-hover: #213d9e;
+  --mt-color-on-accent: #ffffff;
+  --mt-color-accent-soft: #e7ecfb;
+  --mt-color-accent-text: #2541a8;
+  --mt-color-focus: #2c4ec2;
+
+  /* Results. Colour is never the only signal: always pair with the W/L/D letter and icon. */
+  --mt-color-win: #17713a;
+  --mt-color-on-win: #ffffff;
+  --mt-color-win-soft: #e2f2e7;
+  --mt-color-win-text: #115a2c;
+
+  --mt-color-loss: #b3261e;
+  --mt-color-on-loss: #ffffff;
+  --mt-color-loss-soft: #fbe8e7;
+  --mt-color-loss-text: #8c1d17;
+
+  --mt-color-draw: #85570a;
+  --mt-color-on-draw: #ffffff;
+  --mt-color-draw-soft: #f9efda;
+  --mt-color-draw-text: #6b4508;
+
+  /* Status (save feedback, validation). */
+  --mt-color-success: var(--mt-color-win);
+  --mt-color-success-soft: var(--mt-color-win-soft);
+  --mt-color-success-text: var(--mt-color-win-text);
+  --mt-color-danger: var(--mt-color-loss);
+  --mt-color-danger-soft: var(--mt-color-loss-soft);
+  --mt-color-danger-text: var(--mt-color-loss-text);
+  --mt-color-warning-soft: var(--mt-color-draw-soft);
+  --mt-color-warning-text: var(--mt-color-draw-text);
+}
+
+/* ---------- Colour: dark ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --mt-color-bg: #0e1116;
+    --mt-color-surface: #161a22;
+    --mt-color-surface-sunken: #0b0d12;
+    --mt-color-surface-raised: #1e232d;
+    --mt-color-border: #2c323e;
+    --mt-color-border-strong: #737c8e;
+    --mt-color-text: #e7eaf0;
+    --mt-color-text-muted: #b2b8c5;
+    --mt-color-text-subtle: #9aa1af;
+    --mt-color-overlay: rgb(0 0 0 / 0.6);
+    --mt-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px rgb(0 0 0 / 0.35);
+
+    --mt-color-accent: #8fa3ff;
+    --mt-color-accent-hover: #aebcff;
+    --mt-color-on-accent: #0e1116;
+    --mt-color-accent-soft: #1e2645;
+    --mt-color-accent-text: #a9b8ff;
+    --mt-color-focus: #a9b8ff;
+
+    --mt-color-win: #5fcf8a;
+    --mt-color-on-win: #07190e;
+    --mt-color-win-soft: #11301e;
+    --mt-color-win-text: #84dea6;
+
+    --mt-color-loss: #ff8a80;
+    --mt-color-on-loss: #2a0907;
+    --mt-color-loss-soft: #3a1514;
+    --mt-color-loss-text: #ffaca5;
+
+    --mt-color-draw: #f0c25a;
+    --mt-color-on-draw: #261a00;
+    --mt-color-draw-soft: #33280e;
+    --mt-color-draw-text: #f4cf7c;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --mt-color-bg: #0e1116;
+  --mt-color-surface: #161a22;
+  --mt-color-surface-sunken: #0b0d12;
+  --mt-color-surface-raised: #1e232d;
+  --mt-color-border: #2c323e;
+  --mt-color-border-strong: #737c8e;
+  --mt-color-text: #e7eaf0;
+  --mt-color-text-muted: #b2b8c5;
+  --mt-color-text-subtle: #9aa1af;
+  --mt-color-overlay: rgb(0 0 0 / 0.6);
+  --mt-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px rgb(0 0 0 / 0.35);
+
+  --mt-color-accent: #8fa3ff;
+  --mt-color-accent-hover: #aebcff;
+  --mt-color-on-accent: #0e1116;
+  --mt-color-accent-soft: #1e2645;
+  --mt-color-accent-text: #a9b8ff;
+  --mt-color-focus: #a9b8ff;
+
+  --mt-color-win: #5fcf8a;
+  --mt-color-on-win: #07190e;
+  --mt-color-win-soft: #11301e;
+  --mt-color-win-text: #84dea6;
+
+  --mt-color-loss: #ff8a80;
+  --mt-color-on-loss: #2a0907;
+  --mt-color-loss-soft: #3a1514;
+  --mt-color-loss-text: #ffaca5;
+
+  --mt-color-draw: #f0c25a;
+  --mt-color-on-draw: #261a00;
+  --mt-color-draw-soft: #33280e;
+  --mt-color-draw-text: #f4cf7c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --mt-duration-fast: 0ms;
+    --mt-duration-normal: 0ms;
+  }
+}
+
+/* Users who ask for more contrast: decorative borders become control-strength and subtle text
+   becomes muted text. */
+@media (prefers-contrast: more) {
+  :root {
+    --mt-color-border: var(--mt-color-border-strong);
+    --mt-color-text-subtle: var(--mt-color-text-muted);
+  }
+}

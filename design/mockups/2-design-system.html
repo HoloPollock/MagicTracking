@@ -1,0 +1,2512 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>MagicTracking design system</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <!--
+      Design-system proposal: every core component with its states.
+      Classes prefixed `mt-` are the component specification the frontend implements.
+      Classes prefixed `ds-` are scaffolding for this page only (cards, captions, notes).
+      Interaction rules are in each card's "Notes" panel and in design/DESIGN_SYSTEM.md.
+    -->
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--mt-color-bg);
+        color: var(--mt-color-text);
+        font-family: var(--mt-font-sans);
+        font-size: var(--mt-text-md);
+        line-height: var(--mt-leading-normal);
+      }
+      h1,
+      h2,
+      h3,
+      h4,
+      p {
+        margin: 0;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      .mt-sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      .mt-icon {
+        width: 20px;
+        height: 20px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .mt-icon--lg {
+        width: 24px;
+        height: 24px;
+      }
+      html {
+        /* Keep focused elements clear of the fixed mobile tab bar (WCAG 2.4.11). */
+        scroll-padding-bottom: calc(var(--mt-nav-height) + var(--mt-space-4));
+      }
+      .mt-skip-link {
+        position: absolute;
+        left: var(--mt-space-4);
+        top: var(--mt-space-2);
+        z-index: var(--mt-z-toast);
+        padding: var(--mt-space-3) var(--mt-space-4);
+        border-radius: var(--mt-radius-md);
+        background: var(--mt-color-accent);
+        color: var(--mt-color-on-accent);
+        font-weight: var(--mt-weight-semibold);
+        transform: translateY(-200%);
+      }
+      .mt-skip-link:focus {
+        transform: none;
+      }
+      :focus-visible {
+        outline: var(--mt-focus-width) solid var(--mt-color-focus);
+        outline-offset: var(--mt-focus-offset);
+      }
+
+      /* ================= Page scaffolding (ds-) ================= */
+      .ds-header {
+        padding: var(--mt-space-6) var(--mt-space-4) var(--mt-space-4);
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-4);
+        align-items: end;
+        justify-content: space-between;
+      }
+      .ds-header h1 {
+        font-size: var(--mt-text-xl);
+        line-height: var(--mt-leading-tight);
+      }
+      .ds-header p {
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-sm);
+        margin-top: var(--mt-space-1);
+        max-width: 60ch;
+      }
+      .ds-main {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: 0 var(--mt-space-4) var(--mt-space-12);
+      }
+      .ds-section-title {
+        font-size: var(--mt-text-lg);
+        margin: var(--mt-space-8) 0 var(--mt-space-3);
+        padding-bottom: var(--mt-space-2);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .ds-grid {
+        display: grid;
+        gap: var(--mt-space-4);
+        grid-template-columns: 1fr;
+      }
+      @media (min-width: 960px) {
+        .ds-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .ds-grid--3 {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .ds-span-2 {
+          grid-column: span 2;
+        }
+      }
+      .ds-card {
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        padding: var(--mt-space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+        min-width: 0;
+      }
+      .ds-state {
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-notes {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+        background: var(--mt-color-surface-sunken);
+        border-radius: var(--mt-radius-md);
+        padding: var(--mt-space-3) var(--mt-space-4);
+      }
+      .ds-notes strong {
+        color: var(--mt-color-text);
+      }
+      .ds-notes ul {
+        margin: var(--mt-space-1) 0 0;
+        padding-left: var(--mt-space-5);
+      }
+      .ds-swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: var(--mt-space-2);
+      }
+      .ds-swatch {
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+        overflow: hidden;
+        font-size: var(--mt-text-xs);
+      }
+      .ds-swatch span {
+        display: block;
+        height: 40px;
+      }
+      .ds-swatch code {
+        display: block;
+        padding: var(--mt-space-1) var(--mt-space-2);
+        font-family: var(--mt-font-mono);
+        color: var(--mt-color-text-muted);
+        overflow-wrap: anywhere;
+      }
+      .ds-type-row {
+        display: flex;
+        gap: var(--mt-space-3);
+        align-items: baseline;
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+        padding-bottom: var(--mt-space-2);
+      }
+      .ds-type-row code {
+        width: 96px;
+        flex: none;
+        font-family: var(--mt-font-mono);
+        font-size: var(--mt-text-xs);
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-frame {
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+        overflow: hidden;
+        background: var(--mt-color-bg);
+      }
+      .ds-stack {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-4);
+      }
+      .ds-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-2);
+        align-items: center;
+      }
+
+      /* ================= Components (mt-) ================= */
+
+      /* Field */
+      .mt-field {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .mt-label {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text);
+      }
+      .mt-help {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-error {
+        display: flex;
+        gap: var(--mt-space-2);
+        align-items: flex-start;
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-medium);
+        color: var(--mt-color-danger-text);
+      }
+      .mt-error .mt-icon {
+        width: 18px;
+        height: 18px;
+        margin-top: 1px;
+      }
+
+      /* Buttons */
+      .mt-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-control-height);
+        min-width: var(--mt-touch-min);
+        padding: 0 var(--mt-space-5);
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid transparent;
+        font-weight: var(--mt-weight-semibold);
+        cursor: pointer;
+        text-decoration: none;
+        transition: background-color var(--mt-duration-fast) var(--mt-easing);
+      }
+      .mt-button--primary {
+        background: var(--mt-color-accent);
+        color: var(--mt-color-on-accent);
+      }
+      .mt-button--primary:hover {
+        background: var(--mt-color-accent-hover);
+      }
+      .mt-button--secondary {
+        background: var(--mt-color-surface);
+        color: var(--mt-color-text);
+        border-color: var(--mt-color-border-strong);
+      }
+      .mt-button--tertiary {
+        background: transparent;
+        color: var(--mt-color-accent-text);
+        padding: 0 var(--mt-space-3);
+      }
+      .mt-button--danger {
+        background: var(--mt-color-surface);
+        color: var(--mt-color-danger-text);
+        border-color: var(--mt-color-danger);
+      }
+      .mt-button--block {
+        width: 100%;
+      }
+      .mt-button--save {
+        min-height: var(--mt-save-height);
+        font-size: var(--mt-text-lg);
+      }
+      .mt-button[disabled],
+      .mt-button[aria-disabled='true'] {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border);
+        cursor: not-allowed;
+      }
+      .mt-button--pending[aria-disabled='true'] {
+        background: var(--mt-color-accent);
+        color: var(--mt-color-on-accent);
+        opacity: 0.8;
+        cursor: progress;
+      }
+      .mt-spinner {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: 3px solid currentColor;
+        border-right-color: transparent;
+        animation: mt-spin 0.8s linear infinite;
+      }
+      @keyframes mt-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .mt-spinner {
+          animation-duration: 2.4s;
+        }
+      }
+
+      /* Badge */
+      .mt-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--mt-space-1);
+        padding: 2px var(--mt-space-2);
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+        white-space: nowrap;
+      }
+
+      /* Deck picker */
+      .mt-deck-picker {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        width: 100%;
+        min-height: 60px;
+        padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        border-radius: var(--mt-radius-md);
+        text-align: left;
+        cursor: pointer;
+      }
+      .mt-deck-picker__body {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-deck-picker__name {
+        display: block;
+        font-weight: var(--mt-weight-semibold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mt-deck-picker__meta {
+        display: flex;
+        gap: var(--mt-space-2);
+        align-items: center;
+        margin-top: var(--mt-space-1);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-deck-picker__action {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-accent-text);
+      }
+      .mt-deck-picker--empty {
+        border-style: dashed;
+        border-width: var(--mt-border-width-strong);
+      }
+      .mt-deck-picker--invalid,
+      .mt-input--invalid {
+        border-color: var(--mt-color-danger) !important;
+        border-width: var(--mt-border-width-strong) !important;
+      }
+
+      /* Sheet / popover with an option list */
+      .mt-sheet {
+        background: var(--mt-color-surface-raised);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        box-shadow: var(--mt-shadow-raised);
+        overflow: hidden;
+      }
+      .mt-sheet__header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--mt-space-2) var(--mt-space-2) var(--mt-space-2) var(--mt-space-4);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sheet__title {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-sheet__search {
+        padding: var(--mt-space-3) var(--mt-space-4);
+      }
+      .mt-sheet__footer {
+        padding: var(--mt-space-1) var(--mt-space-2);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-listbox {
+        list-style: none;
+        margin: 0;
+        padding: var(--mt-space-1) 0;
+      }
+      .mt-option {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-2) var(--mt-space-4);
+        cursor: pointer;
+      }
+      .mt-option__text {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-option__sub {
+        display: block;
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-option[aria-selected='true'] {
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-option--active {
+        background: var(--mt-color-accent-soft);
+        box-shadow: inset 3px 0 0 var(--mt-color-accent);
+      }
+      .mt-option__check {
+        color: var(--mt-color-accent-text);
+      }
+      .mt-option--create {
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-semibold);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-listbox__empty {
+        padding: var(--mt-space-3) var(--mt-space-4) var(--mt-space-1);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      mark {
+        background: none;
+        color: inherit;
+        font-weight: var(--mt-weight-bold);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      /* Input */
+      .mt-input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+      .mt-input-wrap > .mt-icon {
+        position: absolute;
+        left: var(--mt-space-3);
+        color: var(--mt-color-text-subtle);
+        pointer-events: none;
+      }
+      .mt-input {
+        width: 100%;
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) var(--mt-space-10);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        border-radius: var(--mt-radius-md);
+        font-size: var(--mt-text-md);
+      }
+      .mt-input--focused {
+        border-color: var(--mt-color-accent);
+        box-shadow: 0 0 0 1px var(--mt-color-accent);
+      }
+      .mt-input::placeholder,
+      .mt-textarea::placeholder {
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-textarea {
+        width: 100%;
+        min-height: 96px;
+        padding: var(--mt-space-3);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        border-radius: var(--mt-radius-md);
+        font-size: var(--mt-text-md);
+        resize: vertical;
+      }
+
+      /* Selected opponent chip */
+      .mt-selection {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-1) var(--mt-space-1) var(--mt-space-1) var(--mt-space-4);
+        background: var(--mt-color-accent-soft);
+        border: var(--mt-border-width) solid var(--mt-color-accent);
+        border-radius: var(--mt-radius-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-selection__text {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-selection--unknown {
+        background: var(--mt-color-surface-sunken);
+        border-style: dashed;
+        border-color: var(--mt-color-border-strong);
+      }
+      .mt-icon-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--mt-touch-min);
+        height: var(--mt-touch-min);
+        border: 0;
+        border-radius: var(--mt-radius-sm);
+        background: transparent;
+        color: var(--mt-color-text-muted);
+        cursor: pointer;
+      }
+      .mt-unknown-link {
+        align-self: flex-start;
+      }
+
+      /* Segmented control (entry mode) */
+      .mt-segmented {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        padding: 3px;
+        gap: 3px;
+        background: var(--mt-color-surface-sunken);
+        border-radius: var(--mt-radius-md);
+      }
+      .mt-segmented__option {
+        min-height: var(--mt-touch-min);
+        border: 0;
+        border-radius: calc(var(--mt-radius-md) - 3px);
+        background: transparent;
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+        cursor: pointer;
+      }
+      .mt-segmented__option[aria-checked='true'] {
+        background: var(--mt-color-surface-raised);
+        color: var(--mt-color-text);
+        box-shadow: var(--mt-shadow-raised);
+      }
+
+      /* Game sequence */
+      .mt-sequence {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-2);
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .mt-game {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 56px;
+        height: 56px;
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        font-weight: var(--mt-weight-bold);
+        line-height: 1;
+      }
+      .mt-game small {
+        font-size: 11px;
+        font-weight: var(--mt-weight-semibold);
+        margin-bottom: 4px;
+      }
+      .mt-game__value {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        font-size: var(--mt-text-lg);
+      }
+      .mt-game__value .mt-icon {
+        width: 16px;
+        height: 16px;
+        stroke-width: 3;
+      }
+      .mt-game--win {
+        background: var(--mt-color-win-soft);
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-game--loss {
+        background: var(--mt-color-loss-soft);
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-game--draw {
+        background: var(--mt-color-draw-soft);
+        color: var(--mt-color-draw-text);
+        border-color: var(--mt-color-draw);
+        border-style: dashed;
+      }
+      .mt-game--next {
+        background: transparent;
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border-strong);
+        border-style: dashed;
+      }
+      .mt-score {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--mt-space-3);
+      }
+      .mt-score__value {
+        font-size: var(--mt-text-2xl);
+        font-weight: var(--mt-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-score__outcome {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-outcome--win {
+        color: var(--mt-color-win-text);
+      }
+      .mt-outcome--loss {
+        color: var(--mt-color-loss-text);
+      }
+      .mt-outcome--draw {
+        color: var(--mt-color-draw-text);
+      }
+      .mt-outcome--pending {
+        color: var(--mt-color-text-muted);
+        font-weight: var(--mt-weight-regular);
+      }
+
+      /* Win / Loss / Draw buttons */
+      .mt-results {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--mt-space-2);
+      }
+      .mt-result {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: var(--mt-result-height);
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        background: var(--mt-color-surface);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        cursor: pointer;
+        position: relative;
+        transition:
+          background-color var(--mt-duration-fast) var(--mt-easing),
+          transform var(--mt-duration-fast) var(--mt-easing);
+      }
+      .mt-result:active {
+        transform: scale(0.97);
+      }
+      .mt-result .mt-icon {
+        stroke-width: 3;
+      }
+      .mt-result--win {
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-result--loss {
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-result--draw {
+        color: var(--mt-color-draw-text);
+        border-color: var(--mt-color-draw);
+        border-style: dashed;
+      }
+      .mt-result--win[aria-checked='true'] {
+        background: var(--mt-color-win);
+        color: var(--mt-color-on-win);
+      }
+      .mt-result--loss[aria-checked='true'] {
+        background: var(--mt-color-loss);
+        color: var(--mt-color-on-loss);
+      }
+      .mt-result--draw[aria-checked='true'] {
+        background: var(--mt-color-draw);
+        color: var(--mt-color-on-draw);
+        border-style: solid;
+      }
+      .mt-result[aria-checked='true']::after {
+        content: '';
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .mt-result[disabled] {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border);
+        border-style: solid;
+        cursor: not-allowed;
+        transform: none;
+      }
+
+      /* Alerts and status messages */
+      .mt-alert {
+        display: flex;
+        gap: var(--mt-space-3);
+        align-items: flex-start;
+        padding: var(--mt-space-3) var(--mt-space-4);
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width) solid;
+        border-left-width: 4px;
+        font-size: var(--mt-text-sm);
+      }
+      .mt-alert__body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-1);
+      }
+      .mt-alert__title {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-alert--success {
+        background: var(--mt-color-success-soft);
+        color: var(--mt-color-success-text);
+        border-color: var(--mt-color-success);
+      }
+      .mt-alert--danger {
+        background: var(--mt-color-danger-soft);
+        color: var(--mt-color-danger-text);
+        border-color: var(--mt-color-danger);
+      }
+      .mt-alert--warning {
+        background: var(--mt-color-warning-soft);
+        color: var(--mt-color-warning-text);
+        border-color: var(--mt-color-draw);
+      }
+      .mt-alert--info {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text);
+        border-color: var(--mt-color-border-strong);
+      }
+      .mt-alert a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-alert a,
+      .mt-alert .mt-button--tertiary {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .mt-check {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text);
+        cursor: pointer;
+      }
+      .mt-check input {
+        width: 24px;
+        height: 24px;
+        margin: 0;
+        accent-color: var(--mt-color-accent);
+      }
+
+      /* Note disclosure */
+      .mt-disclosure {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-1);
+        border: 0;
+        background: transparent;
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-semibold);
+        cursor: pointer;
+      }
+      .mt-disclosure .mt-help {
+        font-weight: var(--mt-weight-regular);
+      }
+
+      /* Logger layout */
+      .mt-logger {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+        max-width: var(--mt-content-narrow);
+        margin: 0 auto;
+        padding: var(--mt-space-4);
+      }
+      /* Pending save: the fields wrapper gets the `inert` attribute (no focus, no clicks, hidden
+         from assistive tech as interactive) plus this dimming. Disabled content is exempt from
+         contrast rules, but the Save button and status stay at full contrast. */
+      .mt-logger__fields[inert] {
+        opacity: 0.6;
+      }
+      .mt-logger__fields {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      .mt-page-title {
+        font-size: var(--mt-text-xl);
+        font-weight: var(--mt-weight-bold);
+        line-height: var(--mt-leading-tight);
+      }
+
+      /* Summary stat */
+      .mt-stat {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+        padding: var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+      }
+      .mt-stat__label {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-stat__value {
+        font-size: var(--mt-text-3xl);
+        font-weight: var(--mt-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+      }
+      .mt-stat__value--none {
+        font-size: var(--mt-text-xl);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-stat__ci {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-stat__ci strong {
+        color: var(--mt-color-text);
+      }
+      .mt-ci-bar {
+        position: relative;
+        height: 12px;
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-surface-sunken);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-ci-bar__range {
+        position: absolute;
+        top: 1px;
+        bottom: 1px;
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-accent-soft);
+        border: var(--mt-border-width) solid var(--mt-color-accent);
+      }
+      .mt-ci-bar__point {
+        position: absolute;
+        top: -4px;
+        width: 4px;
+        height: 18px;
+        margin-left: -2px;
+        border-radius: 2px;
+        background: var(--mt-color-accent);
+      }
+      .mt-ci-bar__mid {
+        position: absolute;
+        left: 50%;
+        top: -3px;
+        bottom: -3px;
+        width: 1px;
+        background: var(--mt-color-border-strong);
+      }
+      .mt-ci-scale {
+        display: flex;
+        justify-content: space-between;
+        font-size: var(--mt-text-xs);
+        color: var(--mt-color-text-subtle);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-record {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-1) var(--mt-space-4);
+        font-variant-numeric: tabular-nums;
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-record strong {
+        color: var(--mt-color-text);
+        font-size: var(--mt-text-md);
+      }
+      .mt-skeleton {
+        display: block;
+        border-radius: var(--mt-radius-sm);
+        background: var(--mt-color-surface-sunken);
+      }
+
+      /* Data table */
+      .mt-table-wrap {
+        overflow-x: auto;
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        background: var(--mt-color-surface);
+      }
+      .mt-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--mt-text-sm);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-table caption {
+        text-align: left;
+        padding: var(--mt-space-3) var(--mt-space-4);
+        font-weight: var(--mt-weight-semibold);
+        font-size: var(--mt-text-md);
+      }
+      .mt-table caption span {
+        display: block;
+        font-weight: var(--mt-weight-regular);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-table th,
+      .mt-table td {
+        padding: var(--mt-space-3);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        text-align: right;
+        white-space: nowrap;
+      }
+      .mt-table th:first-child,
+      .mt-table td:first-child {
+        text-align: left;
+        white-space: normal;
+        padding-left: var(--mt-space-4);
+        min-width: 128px;
+      }
+      .mt-table thead th {
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+        background: var(--mt-color-surface-sunken);
+      }
+      .mt-sort {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        min-height: var(--mt-touch-min);
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font-weight: inherit;
+        cursor: pointer;
+      }
+      .mt-sort .mt-icon {
+        width: 14px;
+        height: 14px;
+      }
+      .mt-table tbody tr:hover {
+        background: var(--mt-color-surface-sunken);
+      }
+      .mt-table td:first-child {
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-table .mt-muted {
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-table__empty {
+        padding: var(--mt-space-8) var(--mt-space-4);
+        text-align: center;
+        color: var(--mt-color-text-muted);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--mt-space-2);
+      }
+
+      /* Navigation */
+      .mt-tabbar {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        height: var(--mt-nav-height);
+        background: var(--mt-color-surface);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-tabbar a {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        position: relative;
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-tabbar a[aria-current='page'] {
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-bold);
+      }
+      .mt-tabbar a[aria-current='page']::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 25%;
+        right: 25%;
+        height: 3px;
+        border-radius: 0 0 3px 3px;
+        background: var(--mt-color-accent);
+      }
+      .mt-sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-1);
+        width: var(--mt-sidebar-width);
+        padding: var(--mt-space-4) var(--mt-space-3);
+        background: var(--mt-color-surface);
+        border-right: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sidebar__brand {
+        padding: 0 var(--mt-space-3) var(--mt-space-4);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-sidebar__brand span {
+        display: block;
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-regular);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-sidebar a {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-3);
+        border-radius: var(--mt-radius-md);
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-sidebar a[aria-current='page'] {
+        background: var(--mt-color-accent-soft);
+        color: var(--mt-color-accent-text);
+        box-shadow: inset 3px 0 0 var(--mt-color-accent);
+      }
+      .mt-sidebar__group {
+        margin: var(--mt-space-4) var(--mt-space-3) var(--mt-space-1);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-sidebar__footer {
+        margin-top: auto;
+        padding: var(--mt-space-3);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      /* Windows High Contrast / forced colours: selection and current-page states must not rely
+         on author backgrounds, which the browser replaces with system colours. */
+      @media (forced-colors: active) {
+        .mt-result[aria-checked='true'],
+        .mt-segmented__option[aria-checked='true'],
+        .mt-option--active,
+        .mt-tabbar a[aria-current='page'],
+        .mt-sidebar a[aria-current='page'] {
+          forced-color-adjust: none;
+          background: Highlight;
+          color: HighlightText;
+          border-color: Highlight;
+        }
+        .mt-result[aria-checked='true']::after {
+          background: HighlightText;
+        }
+        .mt-result[disabled] {
+          color: GrayText;
+          border-color: GrayText;
+        }
+        .mt-segmented,
+        .mt-game,
+        .mt-ci-bar {
+          border: 1px solid CanvasText;
+        }
+        .mt-ci-bar__range {
+          border-color: CanvasText;
+        }
+        .mt-ci-bar__point,
+        .mt-ci-bar__mid {
+          background: CanvasText;
+        }
+      }
+      .ds-desktop-shell {
+        display: flex;
+        min-height: 360px;
+      }
+      .ds-desktop-shell__content {
+        flex: 1;
+        padding: var(--mt-space-6);
+        min-width: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <a class="mt-skip-link" href="#main">Skip to content</a>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+      <symbol id="i-equal" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14" /></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7.5v5.5M12 16.5v.01" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5.5M12 7.5v.01" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="5" y="11" width="14" height="10" rx="2" />
+        <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+      </symbol>
+      <symbol id="i-log" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="16" rx="3" />
+        <path d="M12 8v8M8 12h8" />
+      </symbol>
+      <symbol id="i-results" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" /></symbol>
+      <symbol id="i-decks" viewBox="0 0 24 24">
+        <rect x="7" y="3" width="12" height="16" rx="2" />
+        <path d="M4 7v12a2 2 0 0 0 2 2h9" />
+      </symbol>
+      <symbol id="i-team" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+        <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24">
+        <path d="M3 12V4h8l10 10-8 8z" />
+        <circle cx="7.5" cy="8.5" r="1.5" />
+      </symbol>
+    </svg>
+
+    <header class="ds-header">
+      <div>
+        <h1>MagicTracking design system</h1>
+        <p>
+          Proposal for owner approval. Mobile-first, system fonts, one blue accent, and Win / Loss /
+          Draw that read without colour. Every component below uses only
+          <code>design/tokens.css</code>.
+        </p>
+      </div>
+      <div class="mt-segmented" role="radiogroup" aria-label="Theme preview" style="width: 220px">
+        <button
+          class="mt-segmented__option"
+          role="radio"
+          aria-checked="true"
+          data-theme-choice="light"
+        >
+          Light
+        </button>
+        <button
+          class="mt-segmented__option"
+          role="radio"
+          aria-checked="false"
+          data-theme-choice="dark"
+        >
+          Dark
+        </button>
+      </div>
+    </header>
+
+    <main class="ds-main" id="main" tabindex="-1">
+      <!-- ============ 1. Assembled logger ============ -->
+      <h2 class="ds-section-title">1. The logger, assembled (typical state)</h2>
+      <div class="ds-grid">
+        <div class="ds-card">
+          <p class="ds-state">Typical: remembered deck, opponent chosen, two games entered</p>
+          <div class="ds-frame">
+            <form class="mt-logger" aria-labelledby="log-title" onsubmit="return false">
+              <!-- In the app this is the page <h1>; h3 here keeps this page's outline valid. -->
+              <h3 class="mt-page-title" id="log-title">Log a match</h3>
+              <div class="mt-logger__fields">
+                <div class="mt-field">
+                  <span class="mt-label" id="deck-label-1">Your deck</span>
+                  <button
+                    class="mt-deck-picker"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-labelledby="deck-label-1 d1"
+                  >
+                    <span class="mt-deck-picker__body" id="d1">
+                      <span class="mt-deck-picker__name">Rakdos Midrange</span>
+                      <span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
+                      >
+                    </span>
+                    <span class="mt-deck-picker__action">Change</span>
+                  </button>
+                </div>
+
+                <div class="mt-field" role="group" aria-labelledby="opp-label-1">
+                  <span class="mt-label" id="opp-label-1">Opponent archetype</span>
+                  <div class="mt-selection">
+                    <span class="mt-selection__text">Izzet Phoenix</span>
+                    <button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                      <svg class="mt-icon"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="mt-field" role="group" aria-labelledby="res-label-1">
+                  <span class="mt-label" id="res-label-1">Result</span>
+                  <p class="mt-sr-only" aria-live="polite" aria-atomic="true">
+                    Game 2: Loss. Score 1–1.
+                  </p>
+                  <div class="mt-segmented" role="radiogroup" aria-labelledby="res-label-1">
+                    <button class="mt-segmented__option" role="radio" aria-checked="true">
+                      Games
+                    </button>
+                    <button class="mt-segmented__option" role="radio" aria-checked="false">
+                      Match only
+                    </button>
+                  </div>
+                  <div class="mt-score">
+                    <ol class="mt-sequence" aria-label="Games entered">
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 1: Win</span
+                        ><small aria-hidden="true">G1</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--loss">
+                        <span class="mt-sr-only">Game 2: Loss</span
+                        ><small aria-hidden="true">G2</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--next" aria-hidden="true">
+                        <small>G3</small><span class="mt-game__value">?</span>
+                      </li>
+                    </ol>
+                    <span class="mt-score__value">1–1</span>
+                  </div>
+                  <div class="mt-results" role="group" aria-label="Add game 3 result">
+                    <button class="mt-result mt-result--win" type="button">
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-check" /></svg
+                      >Win
+                    </button>
+                    <button class="mt-result mt-result--loss" type="button">
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                      >Loss
+                    </button>
+                    <button class="mt-result mt-result--draw" type="button">
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-equal" /></svg
+                      >Draw
+                    </button>
+                  </div>
+                  <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game 2
+                  </button>
+                </div>
+
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="note-1"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
+                  <span class="mt-help">(optional)</span>
+                </button>
+                <div id="note-1" hidden></div>
+              </div>
+              <button class="mt-button mt-button--primary mt-button--block mt-button--save">
+                Save match
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div class="ds-card">
+          <p class="ds-state">Direction</p>
+          <div class="ds-notes">
+            <strong>Why it looks like this</strong>
+            <ul>
+              <li>
+                One column, top to bottom in the order of the flow: deck → opponent → result → save.
+                The save button is always the last thing and always full width.
+              </li>
+              <li>
+                A routine entry is <strong>4–5 taps</strong>: opponent, 2–3 results, Save. The deck
+                is remembered and nothing needs typing.
+              </li>
+              <li>
+                Win / Loss / Draw are the biggest targets on the screen (64px). Each one carries a
+                letter, an icon (✓ ✕ =) and a border style (Draw is dashed), so they work in
+                greyscale and for colour-blind players.
+              </li>
+              <li>
+                Neutral greys, one blue accent for actions and selection, and green / red / amber
+                reserved for results and status. No card-game art or mana colours.
+              </li>
+              <li>
+                System fonts only (no downloads). 16px minimum on inputs so iOS does not zoom.
+              </li>
+              <li>Light and dark follow the OS setting. Use the toggle above to preview both.</li>
+            </ul>
+          </div>
+          <div class="ds-notes">
+            <strong>Layout</strong>
+            <ul>
+              <li>
+                Mobile (&lt; 960px): single column, 16px side gutters, bottom tab bar. The logger is
+                capped at 560px wide.
+              </li>
+              <li>
+                Desktop (≥ 960px): left sidebar navigation. The logger stays a 560px column; Results
+                uses up to 1120px.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 2. Foundations ============ -->
+      <h2 class="ds-section-title">2. Foundations</h2>
+      <div class="ds-grid">
+        <div class="ds-card">
+          <p class="ds-state">Colour (switch theme to compare)</p>
+          <div class="ds-swatches">
+            <div class="ds-swatch">
+              <span style="background: var(--mt-color-bg)"></span><code>bg</code>
+            </div>
+            <div class="ds-swatch">
+              <span style="background: var(--mt-color-surface)"></span><code>surface</code>
+            </div>
+            <div class="ds-swatch">
+              <span style="background: var(--mt-color-surface-sunken)"></span
+              ><code>surface-sunken</code>
+            </div>
+            <div class="ds-swatch">
+              <span style="background: var(--mt-color-border-strong)"></span
+              ><code>border-strong</code>
+            </div>
+            <div class="ds-swatch">
+              <span style="background: var(--mt-color-text)"></span><code>text</code>
+            </div>
+            <div class="ds-swatch">
+              <span style="background: var(--mt-color-text-muted)"></span><code>text-muted</code>
+            </div>
+            <div class="ds-swatch">
+              <span style="background: var(--mt-color-accent)"></span><code>accent</code>
+            </div>
+            <div class="ds-swatch">
+              <span style="background: var(--mt-color-accent-soft)"></span><code>accent-soft</code>
+            </div>
+            <div class="ds-swatch">
+              <span style="background: var(--mt-color-win)"></span><code>win</code>
+            </div>
+            <div class="ds-swatch">
+              <span style="background: var(--mt-color-loss)"></span><code>loss</code>
+            </div>
+            <div class="ds-swatch">
+              <span style="background: var(--mt-color-draw)"></span><code>draw</code>
+            </div>
+            <div class="ds-swatch">
+              <span style="background: var(--mt-color-win-soft)"></span><code>win-soft</code>
+            </div>
+          </div>
+          <div class="ds-notes">
+            Every text pair is ≥ 4.5:1 and every control outline ≥ 3:1 in both themes (WCAG AA).
+            Ratios are listed in DESIGN_SYSTEM.md.
+          </div>
+        </div>
+        <div class="ds-card">
+          <p class="ds-state">Type scale (system-ui)</p>
+          <div class="ds-type-row">
+            <code>3xl 36 bold</code
+            ><span style="font-size: var(--mt-text-3xl); font-weight: 700">66.7%</span>
+          </div>
+          <div class="ds-type-row">
+            <code>2xl 28 bold</code
+            ><span style="font-size: var(--mt-text-2xl); font-weight: 700">2–1</span>
+          </div>
+          <div class="ds-type-row">
+            <code>xl 22 bold</code
+            ><span style="font-size: var(--mt-text-xl); font-weight: 700">Log a match</span>
+          </div>
+          <div class="ds-type-row">
+            <code>lg 18 semi</code
+            ><span style="font-size: var(--mt-text-lg); font-weight: 600">Rakdos Midrange</span>
+          </div>
+          <div class="ds-type-row"><code>md 16</code><span>Body text and every input</span></div>
+          <div class="ds-type-row">
+            <code>sm 14</code
+            ><span style="font-size: var(--mt-text-sm)">Labels, help text, table cells</span>
+          </div>
+          <div class="ds-type-row">
+            <code>xs 12 semi</code
+            ><span style="font-size: var(--mt-text-xs); font-weight: 600"
+              >Badges, table headers, tab labels</span
+            >
+          </div>
+          <p class="mt-help">
+            Numbers in scores, stats and tables use <code>tabular-nums</code> so columns line up.
+          </p>
+        </div>
+        <div class="ds-card ds-span-2">
+          <p class="ds-state">Buttons</p>
+          <div class="ds-row">
+            <button class="mt-button mt-button--primary">Primary</button>
+            <button class="mt-button mt-button--secondary">Secondary</button>
+            <button class="mt-button mt-button--tertiary">Tertiary</button>
+            <button class="mt-button mt-button--danger">Delete match</button>
+            <button class="mt-button mt-button--primary" disabled>Disabled</button>
+            <button class="mt-icon-button" aria-label="Clear opponent">
+              <svg class="mt-icon"><use href="#i-x" /></svg>
+            </button>
+          </div>
+          <div class="ds-notes">
+            <ul>
+              <li>
+                Heights: 48px standard, 56px for Save, 64px for results. Nothing interactive is
+                smaller than 44 × 44px; icon-only buttons are 44px squares and always have an
+                <code>aria-label</code>.
+              </li>
+              <li>
+                One primary button per screen. Destructive actions use the outlined danger style and
+                a confirm step; they are never primary.
+              </li>
+              <li>
+                Focus ring: 3px accent outline with 2px offset on <code>:focus-visible</code>, on
+                every interactive element.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 3. Deck picker ============ -->
+      <h2 class="ds-section-title">3. Deck picker</h2>
+      <div class="ds-grid ds-grid--3">
+        <div class="ds-card">
+          <p class="ds-state">Remembered deck (typical)</p>
+          <div class="mt-field">
+            <span class="mt-label">Your deck</span>
+            <button class="mt-deck-picker" type="button" aria-haspopup="dialog">
+              <span class="mt-deck-picker__body">
+                <span class="mt-deck-picker__name">Rakdos Midrange</span>
+                <span class="mt-deck-picker__meta"
+                  ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
+                >
+              </span>
+              <span class="mt-deck-picker__action">Change</span>
+            </button>
+          </div>
+          <p class="ds-state">Long name</p>
+          <button class="mt-deck-picker" type="button" aria-haspopup="dialog">
+            <span class="mt-deck-picker__body">
+              <span class="mt-deck-picker__name"
+                >Sam's Boros Energy with the Ranger-Class Package (v2)</span
+              >
+              <span class="mt-deck-picker__meta"
+                ><span class="mt-badge">Modern</span> Boros Energy</span
+              >
+            </span>
+            <span class="mt-deck-picker__action">Change</span>
+          </button>
+          <p class="ds-state">Remembered deck archived</p>
+          <div class="mt-field">
+            <span class="mt-label">Your deck</span>
+            <button
+              class="mt-deck-picker mt-deck-picker--empty"
+              type="button"
+              aria-haspopup="dialog"
+            >
+              <span class="mt-deck-picker__body">
+                <span class="mt-deck-picker__name">Choose a deck</span>
+                <span class="mt-deck-picker__meta">Your last deck was archived.</span>
+              </span>
+              <span class="mt-deck-picker__action">Choose</span>
+            </button>
+          </div>
+          <p class="ds-state">Validation error</p>
+          <div class="mt-field">
+            <span class="mt-label">Your deck</span>
+            <button
+              class="mt-deck-picker mt-deck-picker--empty mt-deck-picker--invalid"
+              type="button"
+              aria-haspopup="dialog"
+              aria-invalid="true"
+              aria-describedby="deck-err"
+            >
+              <span class="mt-deck-picker__body">
+                <span class="mt-deck-picker__name">Choose a deck</span>
+              </span>
+              <span class="mt-deck-picker__action">Choose</span>
+            </button>
+            <p class="mt-error" id="deck-err">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>Choose the deck
+              you played.
+            </p>
+          </div>
+        </div>
+
+        <div class="ds-card">
+          <p class="ds-state">Open: sheet (mobile) / popover (desktop)</p>
+          <div class="mt-sheet" role="dialog" aria-label="Choose your deck">
+            <div class="mt-sheet__header">
+              <span class="mt-sheet__title">Choose your deck</span>
+              <button class="mt-icon-button" aria-label="Close">
+                <svg class="mt-icon"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <div class="mt-sheet__search">
+              <div class="mt-input-wrap">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>
+                <input class="mt-input" placeholder="Search your decks" aria-label="Search decks" />
+              </div>
+            </div>
+            <ul class="mt-listbox" role="listbox" aria-label="Your active decks">
+              <li class="mt-option mt-option--active" role="option" aria-selected="true">
+                <span class="mt-option__text"
+                  >Rakdos Midrange<span class="mt-option__sub">Rakdos Midrange</span></span
+                >
+                <span class="mt-badge">Pioneer</span>
+                <svg class="mt-icon mt-option__check" aria-hidden="true">
+                  <use href="#i-check" />
+                </svg>
+              </li>
+              <li class="mt-option" role="option" aria-selected="false">
+                <span class="mt-option__text"
+                  >Boros Energy<span class="mt-option__sub">Boros Energy</span></span
+                >
+                <span class="mt-badge">Modern</span>
+              </li>
+              <li class="mt-option" role="option" aria-selected="false">
+                <span class="mt-option__text"
+                  >Domain Ramp<span class="mt-option__sub">Domain Ramp</span></span
+                >
+                <span class="mt-badge">Standard</span>
+              </li>
+              <li class="mt-option" role="option" aria-selected="false">
+                <span class="mt-option__text"
+                  >Amalia Combo<span class="mt-option__sub">Lotus Field Combo</span></span
+                >
+                <span class="mt-badge">Pioneer</span>
+              </li>
+            </ul>
+            <div class="mt-sheet__footer">
+              <a class="mt-button mt-button--tertiary" href="#">Manage decks</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="ds-card">
+          <p class="ds-state">No active decks</p>
+          <div class="mt-alert mt-alert--info">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>
+            <div class="mt-alert__body">
+              <span class="mt-alert__title">Add a deck to start logging</span>
+              <span>A deck is just a name, a format and an archetype. No card list needed.</span>
+              <span><a href="#">Create a deck</a></span>
+            </div>
+          </div>
+          <div class="ds-notes">
+            <strong>Notes</strong>
+            <ul>
+              <li>
+                Shows the remembered deck on load. Never auto-pick another deck when it is archived
+                or missing; show “Choose a deck”.
+              </li>
+              <li>
+                Lists only the player's own <em>active</em> decks, most recently used first. Show
+                the search field only when there are more than 6 decks.
+              </li>
+              <li>
+                Picking a deck in another format clears the opponent (it belongs to the old format)
+                and keeps results and note.
+              </li>
+              <li>
+                Mobile: bottom sheet, full width, max 80% height. Desktop: popover under the button,
+                same width. Esc or the close button returns focus to the picker.
+              </li>
+              <li>
+                Long names truncate with an ellipsis on one line; the full name is in the list.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 4. Archetype picker ============ -->
+      <h2 class="ds-section-title">4. Opponent archetype picker</h2>
+      <div class="ds-grid ds-grid--3">
+        <div class="ds-card">
+          <p class="ds-state">Empty</p>
+          <div class="mt-field">
+            <label class="mt-label" for="opp-empty">Opponent archetype</label>
+            <div class="mt-input-wrap">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>
+              <input
+                class="mt-input"
+                id="opp-empty"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-controls="opp-empty-list"
+                aria-expanded="false"
+                placeholder="Search Pioneer archetypes"
+              />
+            </div>
+            <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+              Don't know? Mark as Unknown
+            </button>
+          </div>
+          <p class="ds-state">Selected</p>
+          <div class="mt-field">
+            <span class="mt-label">Opponent archetype</span>
+            <div class="mt-selection">
+              <span class="mt-selection__text">Izzet Phoenix</span>
+              <button class="mt-icon-button" aria-label="Clear opponent">
+                <svg class="mt-icon"><use href="#i-x" /></svg>
+              </button>
+            </div>
+          </div>
+          <p class="ds-state">Unknown selected</p>
+          <div class="mt-field">
+            <span class="mt-label">Opponent archetype</span>
+            <div class="mt-selection mt-selection--unknown">
+              <span class="mt-selection__text">Unknown archetype</span>
+              <button class="mt-icon-button" aria-label="Clear opponent">
+                <svg class="mt-icon"><use href="#i-x" /></svg>
+              </button>
+            </div>
+          </div>
+          <p class="ds-state">Validation error</p>
+          <div class="mt-field">
+            <label class="mt-label" for="opp-err">Opponent archetype</label>
+            <div class="mt-input-wrap">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>
+              <input
+                class="mt-input mt-input--invalid"
+                id="opp-err"
+                aria-invalid="true"
+                aria-describedby="opp-err-msg"
+                placeholder="Search Pioneer archetypes"
+              />
+            </div>
+            <p class="mt-error" id="opp-err-msg">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>Choose the
+              opponent's archetype, or mark it as Unknown.
+            </p>
+            <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+              Don't know? Mark as Unknown
+            </button>
+          </div>
+        </div>
+
+        <div class="ds-card">
+          <p class="ds-state">Focused, no text: all archetypes in the format</p>
+          <div class="mt-field">
+            <label class="mt-label" for="opp-open">Opponent archetype</label>
+            <div class="mt-input-wrap">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>
+              <input
+                class="mt-input mt-input--focused"
+                id="opp-open"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-controls="opp-open-list"
+                aria-activedescendant="opp-open-1"
+                aria-expanded="true"
+                placeholder="Search Pioneer archetypes"
+              />
+            </div>
+            <div class="mt-sheet">
+              <ul
+                class="mt-listbox"
+                id="opp-open-list"
+                role="listbox"
+                aria-label="Pioneer archetypes"
+              >
+                <li class="mt-option mt-option--active" role="option" id="opp-open-1">
+                  Izzet Phoenix
+                </li>
+                <li class="mt-option" role="option" id="opp-open-2">Rakdos Midrange</li>
+                <li class="mt-option" role="option" id="opp-open-3">Azorius Control</li>
+                <li class="mt-option" role="option" id="opp-open-4">Lotus Field Combo</li>
+                <li class="mt-option" role="option" id="opp-open-5">Abzan Greasefang</li>
+              </ul>
+            </div>
+          </div>
+          <p class="ds-state">Typing: filtered suggestions</p>
+          <div class="mt-field">
+            <div class="mt-input-wrap">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>
+              <input
+                class="mt-input mt-input--focused"
+                role="combobox"
+                aria-label="Opponent archetype"
+                aria-autocomplete="list"
+                aria-controls="opp-azor-list"
+                aria-activedescendant="opp-azor-1"
+                aria-expanded="true"
+                value="azor"
+              />
+            </div>
+            <div class="mt-sheet">
+              <ul
+                class="mt-listbox"
+                id="opp-azor-list"
+                role="listbox"
+                aria-label="Archetypes matching azor"
+              >
+                <li class="mt-option mt-option--active" role="option" id="opp-azor-1">
+                  <span><mark>Azor</mark>ius Control</span>
+                </li>
+                <li class="mt-option" role="option">
+                  <span><mark>Azor</mark>ius Spirits</span>
+                </li>
+                <li class="mt-option mt-option--create" role="option">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>
+                  <span>Create “azor” in Pioneer</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="ds-card">
+          <p class="ds-state">No match: create inline</p>
+          <div class="mt-field">
+            <div class="mt-input-wrap">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>
+              <input
+                class="mt-input mt-input--focused"
+                role="combobox"
+                aria-label="Opponent archetype"
+                aria-autocomplete="list"
+                aria-controls="opp-new-list"
+                aria-activedescendant="opp-new-create"
+                aria-expanded="true"
+                aria-describedby="opp-new-empty"
+                value="Boros Convoke"
+              />
+            </div>
+            <div class="mt-sheet">
+              <p class="mt-listbox__empty" id="opp-new-empty">
+                No Pioneer archetype matches “Boros Convoke”.
+              </p>
+              <ul
+                class="mt-listbox"
+                id="opp-new-list"
+                role="listbox"
+                aria-label="Create an archetype"
+              >
+                <li
+                  class="mt-option mt-option--create mt-option--active"
+                  role="option"
+                  id="opp-new-create"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>
+                  <span class="mt-option__text"
+                    >Create “Boros Convoke”<span class="mt-option__sub"
+                      >Adds it to Pioneer for the whole team</span
+                    ></span
+                  >
+                </li>
+              </ul>
+            </div>
+          </div>
+          <p class="ds-state">Creating (pending)</p>
+          <div class="mt-selection">
+            <span class="mt-selection__text">Boros Convoke</span>
+            <span class="mt-spinner" role="status" aria-label="Creating archetype"></span>
+            <span style="width: 12px"></span>
+          </div>
+          <p class="ds-state">Create failed</p>
+          <div class="mt-field">
+            <div class="mt-input-wrap">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>
+              <input
+                class="mt-input mt-input--invalid"
+                aria-label="Opponent archetype"
+                value="Boros Convoke"
+              />
+            </div>
+            <p class="mt-error">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>Couldn't create
+              “Boros Convoke”. Check your connection and try again.
+            </p>
+          </div>
+          <div class="ds-notes">
+            <strong>Notes</strong>
+            <ul>
+              <li>
+                Nothing is preselected. Focusing shows every archetype in the deck's format, most
+                logged by the team first, so no typing is needed. Typing filters (case-insensitive,
+                matches anywhere in the name).
+              </li>
+              <li>
+                “Create …” is always the last row and only appears when the text is not an exact
+                match. An exact-name conflict on the server selects the existing archetype.
+              </li>
+              <li>Unknown is a separate text button under the field, never a list option.</li>
+              <li>Keyboard: ↑/↓ move, Enter selects, Esc closes. ARIA combobox with listbox.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 5. Result entry ============ -->
+      <h2 class="ds-section-title">5. Result entry: ordered games and match only</h2>
+      <div class="ds-grid ds-grid--3">
+        <div class="ds-card">
+          <p class="ds-state">Games: empty</p>
+          <div class="mt-segmented" role="radiogroup" aria-label="Result entry mode">
+            <button class="mt-segmented__option" role="radio" aria-checked="true">Games</button>
+            <button class="mt-segmented__option" role="radio" aria-checked="false">
+              Match only
+            </button>
+          </div>
+          <div class="mt-score">
+            <ol class="mt-sequence" aria-label="Games entered">
+              <li class="mt-game mt-game--next" aria-hidden="true">
+                <small>G1</small><span class="mt-game__value">?</span>
+              </li>
+            </ol>
+            <span class="mt-score__outcome mt-outcome--pending">Tap game 1's result</span>
+          </div>
+          <div class="mt-results" role="group" aria-label="Add game 1 result">
+            <button class="mt-result mt-result--win">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-check" /></svg>Win
+            </button>
+            <button class="mt-result mt-result--loss">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg>Loss
+            </button>
+            <button class="mt-result mt-result--draw">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-equal" /></svg>Draw
+            </button>
+          </div>
+
+          <p class="ds-state">Games: complete 2–1 (buttons locked)</p>
+          <div class="mt-score">
+            <ol class="mt-sequence" aria-label="Games entered">
+              <li class="mt-game mt-game--win">
+                <span class="mt-sr-only">Game 1: Win</span><small aria-hidden="true">G1</small
+                ><span class="mt-game__value" aria-hidden="true"
+                  >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                ></span>
+              </li>
+              <li class="mt-game mt-game--loss">
+                <span class="mt-sr-only">Game 2: Loss</span><small aria-hidden="true">G2</small
+                ><span class="mt-game__value" aria-hidden="true"
+                  >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                ></span>
+              </li>
+              <li class="mt-game mt-game--win">
+                <span class="mt-sr-only">Game 3: Win</span><small aria-hidden="true">G3</small
+                ><span class="mt-game__value" aria-hidden="true"
+                  >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                ></span>
+              </li>
+            </ol>
+            <span>
+              <span class="mt-score__value">2–1</span>
+              <span class="mt-score__outcome mt-outcome--win"> Win</span>
+            </span>
+          </div>
+          <div class="mt-results" role="group" aria-label="Add game result">
+            <button class="mt-result mt-result--win" disabled>
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-check" /></svg>Win
+            </button>
+            <button class="mt-result mt-result--loss" disabled>
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg>Loss
+            </button>
+            <button class="mt-result mt-result--draw" disabled>
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-equal" /></svg>Draw
+            </button>
+          </div>
+          <p class="mt-help">Match over: a side has 2 game wins. Undo to change a game.</p>
+          <button class="mt-button mt-button--tertiary mt-unknown-link">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game 3
+          </button>
+        </div>
+
+        <div class="ds-card">
+          <p class="ds-state">Games: a drawn game adds a slot; 1–0 is a valid win</p>
+          <div class="mt-score">
+            <ol class="mt-sequence" aria-label="Games entered">
+              <li class="mt-game mt-game--draw">
+                <span class="mt-sr-only">Game 1: Draw</span><small aria-hidden="true">G1</small
+                ><span class="mt-game__value" aria-hidden="true"
+                  >D<svg class="mt-icon" aria-hidden="true"><use href="#i-equal" /></svg
+                ></span>
+              </li>
+              <li class="mt-game mt-game--win">
+                <span class="mt-sr-only">Game 2: Win</span><small aria-hidden="true">G2</small
+                ><span class="mt-game__value" aria-hidden="true"
+                  >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                ></span>
+              </li>
+              <li class="mt-game mt-game--next" aria-hidden="true">
+                <small>G3</small><span class="mt-game__value">?</span>
+              </li>
+            </ol>
+            <span>
+              <span class="mt-score__value">1–0</span>
+              <span class="mt-score__outcome mt-outcome--win"> Win</span>
+            </span>
+          </div>
+          <p class="mt-help">
+            1–0 can be saved as a win (for example, time was called). Add game 3 if it was played.
+          </p>
+
+          <p class="ds-state">Games: tied sequence needs draw confirmation</p>
+          <div class="mt-score">
+            <ol class="mt-sequence" aria-label="Games entered">
+              <li class="mt-game mt-game--win">
+                <span class="mt-sr-only">Game 1: Win</span><small aria-hidden="true">G1</small
+                ><span class="mt-game__value" aria-hidden="true"
+                  >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                ></span>
+              </li>
+              <li class="mt-game mt-game--loss">
+                <span class="mt-sr-only">Game 2: Loss</span><small aria-hidden="true">G2</small
+                ><span class="mt-game__value" aria-hidden="true"
+                  >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                ></span>
+              </li>
+              <li class="mt-game mt-game--draw">
+                <span class="mt-sr-only">Game 3: Draw</span><small aria-hidden="true">G3</small
+                ><span class="mt-game__value" aria-hidden="true"
+                  >D<svg class="mt-icon" aria-hidden="true"><use href="#i-equal" /></svg
+                ></span>
+              </li>
+            </ol>
+            <span>
+              <span class="mt-score__value">1–1</span>
+              <span class="mt-score__outcome mt-outcome--pending"> tied</span>
+            </span>
+          </div>
+          <div class="mt-alert mt-alert--warning" role="group" aria-labelledby="tie-title">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-equal" /></svg>
+            <div class="mt-alert__body">
+              <span class="mt-alert__title" id="tie-title">Game wins are tied 1–1</span>
+              <span>Did the match end in a draw? If a game is missing, add it instead.</span>
+              <label class="mt-check"
+                ><input type="checkbox" /> Yes, the match ended in a draw</label
+              >
+            </div>
+          </div>
+          <p class="ds-state">Tied, Save tapped without confirming</p>
+          <p class="mt-error">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>Confirm the draw,
+            or add the missing game.
+          </p>
+        </div>
+
+        <div class="ds-card">
+          <p class="ds-state">Match only: nothing chosen</p>
+          <div class="mt-segmented" role="radiogroup" aria-label="Result entry mode">
+            <button class="mt-segmented__option" role="radio" aria-checked="false">Games</button>
+            <button class="mt-segmented__option" role="radio" aria-checked="true">
+              Match only
+            </button>
+          </div>
+          <p class="mt-help">Record just the match result. No game results are saved.</p>
+          <div class="mt-results" role="radiogroup" aria-label="Match result">
+            <button class="mt-result mt-result--win" role="radio" aria-checked="false">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-check" /></svg>Win
+            </button>
+            <button class="mt-result mt-result--loss" role="radio" aria-checked="false">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg>Loss
+            </button>
+            <button class="mt-result mt-result--draw" role="radio" aria-checked="false">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-equal" /></svg>Draw
+            </button>
+          </div>
+          <p class="ds-state">Match only: Loss selected</p>
+          <div class="mt-results" role="radiogroup" aria-label="Match result">
+            <button class="mt-result mt-result--win" role="radio" aria-checked="false">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-check" /></svg>Win
+            </button>
+            <button class="mt-result mt-result--loss" role="radio" aria-checked="true">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg>Loss
+            </button>
+            <button class="mt-result mt-result--draw" role="radio" aria-checked="false">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-equal" /></svg>Draw
+            </button>
+          </div>
+          <p class="ds-state">Validation error (no result)</p>
+          <p class="mt-error">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>Enter at least one
+            game result, or switch to Match only.
+          </p>
+          <div class="ds-notes">
+            <strong>Notes</strong>
+            <ul>
+              <li>
+                Games mode: each tap appends the next game. The chip row reads in order (G1, G2…)
+                and the score updates live. “Undo game N” removes only the last game.
+              </li>
+              <li>
+                Result buttons are disabled as soon as either side has 2 game wins. Draws never end
+                the sequence, so G4+ are allowed.
+              </li>
+              <li>
+                Equal game wins (including 0–0 with only draws) show the draw confirmation. Save is
+                refused until it is ticked or another game is added.
+              </li>
+              <li>
+                Switching mode keeps what was entered in the other mode until save, so switching
+                back loses nothing. Only the active mode is saved.
+              </li>
+              <li>Each new game announces via a polite live region: “Game 2: Loss. Score 1–1.”</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 6. Note + save ============ -->
+      <h2 class="ds-section-title">6. Note and save</h2>
+      <div class="ds-grid ds-grid--3">
+        <div class="ds-card">
+          <p class="ds-state">Note: collapsed (default)</p>
+          <button class="mt-disclosure" type="button" aria-expanded="false">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
+            <span class="mt-help">(optional)</span>
+          </button>
+          <p class="ds-state">Note: expanded</p>
+          <div class="mt-field">
+            <button class="mt-disclosure" type="button" aria-expanded="true" aria-controls="note-2">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-up" /></svg>Note
+              <span class="mt-help">(optional)</span>
+            </button>
+            <textarea
+              class="mt-textarea"
+              id="note-2"
+              aria-label="Note"
+              aria-describedby="note-2-help"
+              placeholder="Sideboarding, key plays, anything worth remembering"
+            ></textarea>
+            <p class="mt-help" id="note-2-help">
+              Teammates can read notes. Only you can edit them.
+            </p>
+          </div>
+          <p class="ds-state">Note: collapsed with text</p>
+          <button class="mt-disclosure" type="button" aria-expanded="false">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>Note
+            <span class="mt-help">· “Boarded in 2 Duress, they had…”</span>
+          </button>
+        </div>
+
+        <div class="ds-card">
+          <p class="ds-state">Save: ready</p>
+          <button class="mt-button mt-button--primary mt-button--block mt-button--save">
+            Save match
+          </button>
+          <p class="ds-state">Save: missing fields</p>
+          <div class="mt-alert mt-alert--danger" role="alert">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+            <div class="mt-alert__body">
+              <span class="mt-alert__title">Almost there</span>
+              <span>Choose the opponent's archetype and enter a result.</span>
+            </div>
+          </div>
+          <button class="mt-button mt-button--primary mt-button--block mt-button--save">
+            Save match
+          </button>
+          <p class="ds-state">Save: pending (form locked)</p>
+          <button
+            class="mt-button mt-button--primary mt-button--block mt-button--save mt-button--pending"
+            aria-disabled="true"
+            aria-busy="true"
+          >
+            <span class="mt-spinner" aria-hidden="true"></span>Saving…
+          </button>
+        </div>
+
+        <div class="ds-card">
+          <p class="ds-state">Save: succeeded (fields cleared, deck kept)</p>
+          <div class="mt-alert mt-alert--success" role="status">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg>
+            <div class="mt-alert__body">
+              <span class="mt-alert__title">Saved: Win 2–1 vs Izzet Phoenix</span>
+              <span>Rakdos Midrange · Pioneer · <a href="#">View match</a></span>
+            </div>
+          </div>
+          <p class="ds-state">Save: failed (entry kept)</p>
+          <div class="mt-alert mt-alert--danger" role="alert">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+            <div class="mt-alert__body">
+              <span class="mt-alert__title">Couldn't save the match</span>
+              <span>Your entry is still here. Check your connection and try again.</span>
+            </div>
+          </div>
+          <button class="mt-button mt-button--primary mt-button--block mt-button--save">
+            Try again
+          </button>
+          <div class="ds-notes">
+            <strong>Notes</strong>
+            <ul>
+              <li>
+                Save is never disabled for missing fields. Tapping it shows the summary above the
+                button, marks each field, and moves focus to the first invalid one.
+              </li>
+              <li>
+                Pending: Save shows “Saving…”, ignores taps, and all fields are locked at 60%
+                opacity until the server answers.
+              </li>
+              <li>
+                Success banner sits at the top of the logger, is announced (role=status), and stays
+                until the player starts the next entry; it never disappears on a timer. Focus moves
+                to the opponent field.
+              </li>
+              <li>
+                Failure keeps every field. The button reads “Try again” and resends the same
+                submission ID until the entry changes.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 7. Summary stat ============ -->
+      <h2 class="ds-section-title">7. Summary stat with confidence interval</h2>
+      <div class="ds-grid ds-grid--3">
+        <div class="ds-card">
+          <p class="ds-state">Typical (6–3–1)</p>
+          <section class="mt-stat" aria-labelledby="stat-1">
+            <h3 class="mt-stat__label" id="stat-1">My win rate · Pioneer</h3>
+            <p class="mt-stat__value">66.7%</p>
+            <p class="mt-stat__ci">
+              <abbr title="95% confidence interval">95% CI</abbr> <strong>35.4% – 87.9%</strong>
+            </p>
+            <div aria-hidden="true">
+              <div class="mt-ci-bar">
+                <span class="mt-ci-bar__mid"></span>
+                <span class="mt-ci-bar__range" style="left: 35.4%; right: 12.1%"></span>
+                <span class="mt-ci-bar__point" style="left: 66.7%"></span>
+              </div>
+              <div class="mt-ci-scale"><span>0%</span><span>50%</span><span>100%</span></div>
+            </div>
+            <p class="mt-record">
+              <span><strong>6–3–1</strong> W–L–D</span>
+              <span><strong>10</strong> matches</span>
+              <span><strong>9</strong> decisive</span>
+            </p>
+            <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
+            <a class="mt-button mt-button--tertiary mt-unknown-link" href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>How to read
+              this</a
+            >
+          </section>
+        </div>
+        <div class="ds-card">
+          <p class="ds-state">No decisive matches</p>
+          <section class="mt-stat" aria-labelledby="stat-2">
+            <h3 class="mt-stat__label" id="stat-2">My win rate · Standard</h3>
+            <p class="mt-stat__value mt-stat__value--none">No win % yet</p>
+            <p class="mt-help">Win % appears after your first win or loss.</p>
+            <p class="mt-record">
+              <span><strong>0–0–2</strong> W–L–D</span>
+              <span><strong>2</strong> matches</span>
+              <span><strong>0</strong> decisive</span>
+            </p>
+          </section>
+          <p class="ds-state">Team view</p>
+          <section class="mt-stat" aria-labelledby="stat-3">
+            <h3 class="mt-stat__label" id="stat-3">Team win rate · Modern</h3>
+            <p class="mt-stat__value">54.2%</p>
+            <p class="mt-stat__ci">
+              <abbr title="95% confidence interval">95% CI</abbr> <strong>47.8% – 60.4%</strong>
+            </p>
+            <p class="mt-record">
+              <span><strong>130–110–6</strong> W–L–D</span>
+              <span><strong>246</strong> reports</span>
+              <span><strong>240</strong> decisive</span>
+            </p>
+            <div class="mt-alert mt-alert--info">
+              <svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>
+              <div class="mt-alert__body">
+                <span
+                  >Counts player reports. A match between two teammates can appear twice, once from
+                  each side.</span
+                >
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="ds-card">
+          <p class="ds-state">Loading</p>
+          <section class="mt-stat" aria-busy="true" aria-label="Loading win rate">
+            <span class="mt-skeleton" style="width: 45%; height: 14px"></span>
+            <span class="mt-skeleton" style="width: 35%; height: 36px"></span>
+            <span class="mt-skeleton" style="width: 60%; height: 14px"></span>
+            <span class="mt-skeleton" style="width: 100%; height: 12px"></span>
+            <span class="mt-skeleton" style="width: 80%; height: 14px"></span>
+          </section>
+          <div class="ds-notes">
+            <strong>Notes</strong>
+            <ul>
+              <li>Win %, CI bounds and counts come from the server. One decimal place for both.</li>
+              <li>
+                The CI bar is decorative (aria-hidden); the numbers are the accessible content. The
+                tick marks 50%.
+              </li>
+              <li>Zero decisive matches: no percentage, no CI, no bar. Never show 0%.</li>
+              <li>
+                Team view says “reports”, not “matches”, and always shows the mirrored-entry note.
+              </li>
+              <li>CI appears only on player and team summaries, never in table cells.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 8. Data table ============ -->
+      <h2 class="ds-section-title">8. Data table</h2>
+      <div class="ds-grid">
+        <div class="ds-card">
+          <p class="ds-state">Typical, with long name and a no-decisive row</p>
+          <div class="mt-table-wrap">
+            <table class="mt-table">
+              <caption>
+                By opposing archetype
+                <span>Rakdos Midrange · Pioneer · my results</span>
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Opponent</th>
+                  <th scope="col">W–L–D</th>
+                  <th scope="col" aria-sort="descending">
+                    <button class="mt-sort">
+                      Win %<svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+                    </button>
+                  </th>
+                  <th scope="col">Decisive</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Azorius Control</td>
+                  <td>4–1–0</td>
+                  <td>80.0%</td>
+                  <td>5</td>
+                </tr>
+                <tr>
+                  <td>Izzet Phoenix</td>
+                  <td>5–3–1</td>
+                  <td>62.5%</td>
+                  <td>8</td>
+                </tr>
+                <tr>
+                  <td>Abzan Greasefang Reanimator Combo</td>
+                  <td>1–2–0</td>
+                  <td>33.3%</td>
+                  <td>3</td>
+                </tr>
+                <tr>
+                  <td>Unknown archetype</td>
+                  <td>0–0–1</td>
+                  <td>
+                    <span class="mt-muted" aria-hidden="true">—</span
+                    ><span class="mt-sr-only">No decisive matches</span>
+                  </td>
+                  <td>0</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="ds-card">
+          <p class="ds-state">Empty (filters match nothing)</p>
+          <div class="mt-table-wrap">
+            <div class="mt-table__empty">
+              <strong>No matches for these filters</strong>
+              <span class="mt-help">Try another deck or format.</span>
+              <button class="mt-button mt-button--secondary">Clear filters</button>
+            </div>
+          </div>
+          <p class="ds-state">Load failed</p>
+          <div class="mt-alert mt-alert--danger" role="alert">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+            <div class="mt-alert__body">
+              <span class="mt-alert__title">Couldn't load results</span>
+              <span><button class="mt-button mt-button--tertiary">Retry</button></span>
+            </div>
+          </div>
+          <div class="ds-notes">
+            <strong>Notes</strong>
+            <ul>
+              <li>
+                Text columns left-aligned, numbers right-aligned with tabular figures. First column
+                wraps; the rest never wrap. On narrow screens the wrapper scrolls horizontally
+                rather than squashing columns.
+              </li>
+              <li>
+                Sortable headers are buttons inside <code>th</code> with <code>aria-sort</code>.
+                Default sort: most decisive matches first.
+              </li>
+              <li>No decisive matches: “—” in Win %, read as “No decisive matches”.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 9. Navigation + app states ============ -->
+      <h2 class="ds-section-title">9. Navigation and app-level states</h2>
+      <div class="ds-grid">
+        <div class="ds-card">
+          <p class="ds-state">Mobile: bottom tab bar (Log active)</p>
+          <div class="ds-frame">
+            <nav class="mt-tabbar" aria-label="Main (mobile example)">
+              <a href="#" aria-current="page"
+                ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg
+                >Log</a
+              >
+              <a href="#"
+                ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+                >Results</a
+              >
+              <a href="#"
+                ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+                >Decks</a
+              >
+              <a href="#"
+                ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+                >More</a
+              >
+            </nav>
+          </div>
+          <div class="ds-notes">
+            Fixed to the bottom with <code>env(safe-area-inset-bottom)</code> padding. Icons always
+            have visible labels. “More” opens Team, Archetypes (admins), and Sign out.
+          </div>
+
+          <p class="ds-state">App loading (bootstrap)</p>
+          <div class="ds-frame">
+            <div
+              class="ds-stack"
+              style="align-items: center; padding: var(--mt-space-10)"
+              role="status"
+            >
+              <span class="mt-spinner" style="color: var(--mt-color-accent)"></span>
+              <span class="mt-help">Loading your team…</span>
+            </div>
+          </div>
+
+          <p class="ds-state">No permission (read-only teammate match)</p>
+          <div class="mt-alert mt-alert--info">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-lock" /></svg>
+            <div class="mt-alert__body">
+              <span class="mt-alert__title">Logged by Sam (read-only)</span>
+              <span>Only Sam can edit or delete this match.</span>
+            </div>
+          </div>
+          <p class="ds-state">No team access</p>
+          <div class="mt-alert mt-alert--info">
+            <svg class="mt-icon" aria-hidden="true"><use href="#i-lock" /></svg>
+            <div class="mt-alert__body">
+              <span class="mt-alert__title">You're signed in, but not on the team yet</span>
+              <span>Ask a teammate for an invite link, then open it on this device.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ds-card">
+          <p class="ds-state">Desktop: sidebar (Results active, admin)</p>
+          <div class="ds-frame">
+            <div class="ds-desktop-shell">
+              <nav class="mt-sidebar" aria-label="Main (desktop example)">
+                <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+                <a href="#"
+                  ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+                >
+                <a href="#" aria-current="page"
+                  ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+                >
+                <a href="#"
+                  ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+                >
+                <span class="mt-sidebar__group">Team</span>
+                <a href="#"
+                  ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+                >
+                <a href="#"
+                  ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+                >
+                <div class="mt-sidebar__footer">
+                  Alex Rivera
+                  <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+                </div>
+              </nav>
+              <div class="ds-desktop-shell__content">
+                <span class="mt-skeleton" style="width: 40%; height: 22px"></span>
+                <span
+                  class="mt-skeleton"
+                  style="width: 100%; height: 120px; margin-top: var(--mt-space-4)"
+                ></span>
+              </div>
+            </div>
+          </div>
+          <div class="ds-notes">
+            <strong>Notes</strong>
+            <ul>
+              <li>Desktop (≥ 960px) replaces the tab bar with this 232px sidebar.</li>
+              <li>
+                Archetypes shows only for admins; Members shows for everyone (roster), with invite
+                tools only for sharers and admins.
+              </li>
+              <li>
+                Active item: accent-soft background, accent text, 3px left bar, and
+                <code>aria-current="page"</code>.
+              </li>
+              <li>Skip link “Skip to content” is the first focusable element on every page.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script>
+      // Mockup-only theme preview. The app follows the OS setting via tokens.css.
+      const root = document.documentElement
+      const options = document.querySelectorAll('[data-theme-choice]')
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+      const set = (theme) => {
+        root.dataset.theme = theme
+        options.forEach((o) => {
+          const on = o.dataset.themeChoice === theme
+          o.setAttribute('aria-checked', String(on))
+          o.tabIndex = on ? 0 : -1
+        })
+      }
+      set(new URLSearchParams(location.search).get('theme') || (prefersDark ? 'dark' : 'light'))
+      options.forEach((o, i) => {
+        o.addEventListener('click', () => set(o.dataset.themeChoice))
+        o.addEventListener('keydown', (e) => {
+          if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+          e.preventDefault()
+          const next = options[(i + 1) % options.length]
+          set(next.dataset.themeChoice)
+          next.focus()
+        })
+      })
+    </script>
+  </body>
+</html>
