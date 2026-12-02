@@ -1,5 +1,9 @@
 🤖 [Role]
 
+## Summary
+
+<!-- For the owner, in plain language, 2–5 short sentences: what someone can now do (or what was fixed/designed), why it matters, and anything the owner should know or decide. No file paths or jargon. Keep it up to date if the PR changes. -->
+
 Closes #
 
 ## What changed

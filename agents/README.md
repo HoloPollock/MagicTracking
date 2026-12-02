@@ -122,6 +122,10 @@ If a ticket needs a change in another lane's files, such as a contract change th
 
 - One ticket per PR. Keep PRs small: aim for under ~400 changed lines excluding lockfiles, and ask the Planner to split anything larger.
 - Title: `<area>: <what>` ("logger: ordered game editor"). Body follows [the PR template](../.github/pull_request_template.md), starts with the tag, and contains `Closes #<issue>`.
+- **Human summary first.** Directly under the tag line, before anything else, write a `## Summary` the owner can understand on a phone without reading the code:
+  - 2–5 short, plain-language sentences: what someone can now do (or what was fixed, decided, or designed), why it matters, and anything the owner should know or decide.
+  - No file paths, function names, or jargon unless unavoidable. Technical detail belongs in the sections below it.
+  - Keep it true. If you push more changes, for example after QA feedback, update the summary so it still describes the whole PR.
 - Before marking it ready, run locally and paste the results into the body: `bun install --frozen-lockfile`, `bun run check`, and `bun run test:unit` (plus e2e when it exists).
 - Open the PR as a draft, then mark it ready (`gh api -X POST repos/HoloPollock/MagicTracking/pulls/<n>/ccr/ready_for_review`) and label both PR and issue `status:in-review`.
 - Do not subscribe to PR activity. Your schedule and the board drive your work.
