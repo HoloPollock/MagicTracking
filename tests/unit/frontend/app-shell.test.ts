@@ -5,11 +5,11 @@ import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
 import { createAppRouter } from '../../../src/router'
 
-async function mountAt(path: string) {
+async function mountAt(path: string, options: { attachTo?: Element } = {}) {
   const router = createAppRouter(createMemoryHistory())
   await router.push(path)
   await router.isReady()
-  return mount(App, { global: { plugins: [router] } })
+  return mount(App, { global: { plugins: [router] }, ...options })
 }
 
 describe('app navigation shell', () => {
@@ -41,6 +41,40 @@ describe('app navigation shell', () => {
         .findAll('a')
         .map((a) => a.text()),
     ).toEqual(['Team', 'Archetypes'])
+  })
+
+  it('closes More with Escape and returns focus to the button', async () => {
+    const wrapper = await mountAt('/', { attachTo: document.body })
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    await more.trigger('click')
+    await wrapper.get('#more-menu a').trigger('keydown', { key: 'Escape' })
+    expect(more.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('#more-menu').exists()).toBe(false)
+    expect(document.activeElement).toBe(more.element)
+    wrapper.unmount()
+  })
+
+  it('closes More on a click outside it, but not inside it', async () => {
+    const wrapper = await mountAt('/', { attachTo: document.body })
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    await more.trigger('click')
+    wrapper
+      .get('#more-menu')
+      .element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(more.attributes('aria-expanded')).toBe('true')
+    wrapper.get('main').element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+    expect(more.attributes('aria-expanded')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('tells screen readers that More holds the current page on /team', async () => {
+    const wrapper = await mountAt('/team')
+    const more = wrapper.get('button[aria-controls="more-menu"]')
+    expect(more.text()).toBe('More (current page)')
+    const onResults = await mountAt('/results')
+    expect(onResults.get('button[aria-controls="more-menu"]').text()).toBe('More')
   })
 
   it.each(['/login', '/join/abc', '/access-required'])(

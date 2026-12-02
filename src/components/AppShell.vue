@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 const primary = [
@@ -15,6 +15,25 @@ watch(
   () => route.fullPath,
   () => (moreOpen.value = false),
 )
+
+const moreWrap = ref<HTMLElement | null>(null)
+const moreButton = ref<HTMLButtonElement | null>(null)
+
+function closeMore(refocus: boolean) {
+  if (!moreOpen.value) return
+  moreOpen.value = false
+  if (refocus) moreButton.value?.focus()
+}
+
+function onPointerDown(event: PointerEvent) {
+  if (!moreWrap.value?.contains(event.target as Node)) closeMore(false)
+}
+
+watch(moreOpen, (open) => {
+  if (open) document.addEventListener('pointerdown', onPointerDown)
+  else document.removeEventListener('pointerdown', onPointerDown)
+})
+onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown))
 </script>
 
 <template>
@@ -64,8 +83,9 @@ watch(
         <svg class="icon icon--lg" aria-hidden="true"><use :href="`#${item.icon}`" /></svg
         >{{ item.label }}
       </RouterLink>
-      <div class="tabbar__more">
+      <div ref="moreWrap" class="tabbar__more" @keydown.escape="closeMore(true)">
         <button
+          ref="moreButton"
           type="button"
           class="tabbar__item"
           :class="{ 'tabbar__item--current': inTeam }"
@@ -73,7 +93,12 @@ watch(
           :aria-expanded="moreOpen"
           @click="moreOpen = !moreOpen"
         >
-          <svg class="icon icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+          <svg class="icon icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More<span
+            v-if="inTeam"
+            class="visually-hidden"
+          >
+            (current page)</span
+          >
         </button>
         <ul v-if="moreOpen" id="more-menu" class="more-menu">
           <li>
@@ -93,6 +118,14 @@ watch(
 </template>
 
 <style scoped>
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .sprite {
   display: none;
 }
