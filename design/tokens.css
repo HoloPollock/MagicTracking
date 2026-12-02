@@ -202,3 +202,12 @@
     --mt-duration-normal: 0ms;
   }
 }
+
+/* Users who ask for more contrast: decorative borders become control-strength and subtle text
+   becomes muted text. */
+@media (prefers-contrast: more) {
+  :root {
+    --mt-color-border: var(--mt-color-border-strong);
+    --mt-color-text-subtle: var(--mt-color-text-muted);
+  }
+}

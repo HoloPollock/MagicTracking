@@ -132,8 +132,8 @@ Collapsed tertiary disclosure, “+ Add note (optional)”, with `aria-expanded`
 ### Save and feedback
 
 - Save is never disabled for missing fields. Pressing it shows an error summary above it, marks each field, and moves focus to the first invalid field.
-- Pending: “Saving…” with a spinner, `aria-busy`, presses ignored, fields locked at 60% opacity.
-- Success: a success alert at the top of the logger (`role="status"`): “Saved: Win 2–1 vs Izzet Phoenix”, the deck and format, and a View match link. Deck kept; opponent, results and note cleared; focus to the opponent field.
+- Pending: “Saving…” with a spinner, `aria-busy`, presses ignored, the fields wrapper made `inert` (no focus or input) and dimmed to 60%. Save and the status message stay at full contrast.
+- Success: a success alert at the top of the logger (`role="status"`): “Saved: Win 2–1 vs Izzet Phoenix”, the deck and format, and a View match link. Deck kept; opponent, results and note cleared; focus to the opponent field. The alert stays until the player starts the next entry; it never disappears on a timer.
 - Failure: a danger alert (`role="alert"`), “Couldn't save the match. Your entry is still here…”, and the button reads “Try again”.
 
 ### Alerts
@@ -162,14 +162,61 @@ Small centred spinner with text for app bootstrap (“Loading your team…”). 
 
 ## 7. Accessibility rules
 
-- WCAG 2.1 AA contrast (section 2). Never use colour as the only signal.
-- Visible focus on every interactive element: 3px `--mt-color-focus` outline, 2px offset, `:focus-visible`.
-- A “Skip to content” link is the first focusable element. Focus order follows visual order.
-- Every input has a visible label. Errors use `aria-invalid` and `aria-describedby`, and the text says how to fix the problem.
-- Icon-only buttons have an `aria-label`. Decorative SVGs are `aria-hidden`.
-- Result changes are announced through a polite live region (“Game 2: Loss. Score 1–1.”).
-- Sheets and popovers trap focus while open, close on Esc, and return focus to their trigger.
-- Respect `prefers-reduced-motion` and `prefers-color-scheme`. Layouts work at 200% zoom and at 320px wide.
+**Target: WCAG 2.2 level AA**, checked on every mockup before its PR, not only on this one. These rules are requirements for screens, not suggestions.
+
+### Perceivable
+
+- Contrast: text ≥ 4.5:1, large text (≥ 24px, or ≥ 18.5px bold) ≥ 3:1, and control boundaries, focus rings and meaningful icons ≥ 3:1, in **both** themes (section 2). Never lower contrast with `opacity` on text; use a token instead.
+- Never use colour as the only signal. Results carry a letter or word and an icon, and Draw uses a dashed border. Selection adds a fill change and a marker. Errors add an icon and text.
+- **Forced colours** (Windows High Contrast): selected, current and disabled states use system colours (`Highlight`, `HighlightText`, `GrayText`, `CanvasText`) under `@media (forced-colors: active)`, because author backgrounds are removed there.
+- `prefers-contrast: more` makes decorative borders control-strength and subtle text muted (`tokens.css`).
+- Text sizes are in `rem`, so they follow the browser font size. Layouts reflow with no horizontal page scroll at 320 CSS px (equivalent to 400% zoom); only data tables may scroll sideways, inside their own wrapper.
+- Visible text is a real label: placeholders are hints, never the only label. Abbreviations are expanded for assistive tech (`<abbr title="95% confidence interval">95% CI</abbr>`).
+- Decorative SVGs and visuals (the CI bar, empty game slots) are `aria-hidden`; the numbers next to them are the accessible content.
+
+### Operable
+
+- Everything works by keyboard alone, in visual order, with no keyboard traps outside open dialogs.
+- Visible focus on every interactive element: 3px `--mt-color-focus` outline, 2px offset, `:focus-visible`. Focus is never hidden behind the fixed tab bar (`scroll-padding-bottom`, WCAG 2.4.11).
+- A “Skip to content” link is the first focusable element on every page, targeting `<main id="main" tabindex="-1">`.
+- Targets are ≥ 44 × 44px, including links inside alerts and sortable table headers. This is stricter than the 24px WCAG 2.2 minimum.
+- No time limits: status and success messages never disappear on a timer, and sessions don't expire mid-entry without warning.
+- Motion: only press feedback, sheets and spinners animate, and durations become 0 under `prefers-reduced-motion`. Nothing flashes.
+
+### Understandable
+
+- One `<h1>` per page (its title), then `h2`/`h3` in order. `<html lang="en">`, and the document `<title>` names the page (“Log a match · MagicTracking”).
+- Every field has a visible label, associated in code (`<label for>`, or `role="group"` with `aria-labelledby` for button groups).
+- Errors: on Save, an error summary (`role="alert"`) lists what is missing, each field gets `aria-invalid="true"` and `aria-describedby` pointing to its message, and focus moves to the first invalid field. Messages say how to fix the problem.
+- Destructive actions (delete match, remove member, revoke invite) need confirmation, and the dialog names what will be lost.
+- Consistent navigation: the same destinations, in the same order, with the same names on every page.
+
+### Robust: component patterns
+
+Use native elements first (`button`, `a`, `input`, `table`, `dialog`). When ARIA is needed, follow the WAI-ARIA Authoring Practices pattern exactly:
+
+| Component                     | Pattern                                                                            | Required details                                                                                                                                                                 |
+| ----------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deck picker                   | Button opening a modal dialog (sheet) or popover                                   | `aria-haspopup="dialog"`, focus moves into the sheet, Esc closes, focus returns to the button                                                                                    |
+| Archetype picker              | Combobox with listbox popup                                                        | `role="combobox"`, `aria-expanded`, `aria-controls`, `aria-autocomplete="list"`, `aria-activedescendant` on the input; every listbox has a name; options have ids; ↑/↓/Enter/Esc |
+| Unknown, Undo, Add note       | Buttons                                                                            | Note disclosure has `aria-expanded` and `aria-controls`                                                                                                                          |
+| Entry mode, match-only result | Radio group                                                                        | `role="radiogroup"` with a name; one tab stop; arrow keys move and select                                                                                                        |
+| Game result buttons           | Buttons in a named group                                                           | Group name gives context (“Add game 3 result”); disabled with the native `disabled` attribute                                                                                    |
+| Game chips                    | Ordered list                                                                       | Each chip's accessible text is “Game 1: Win”; the visible “G1 W” is `aria-hidden`                                                                                                |
+| Score and game changes        | Polite live region                                                                 | “Game 2: Loss. Score 1–1.” and “Match over: Win 2–1.”                                                                                                                            |
+| Save feedback                 | `role="status"` for success, `role="alert"` for failure and the validation summary | Pending Save sets `aria-busy="true"` and `aria-disabled="true"` (it stays focusable)                                                                                             |
+| Data table                    | Native `table`                                                                     | `caption`, `th scope`, sortable headers are buttons inside `th` with `aria-sort`, and “—” cells have hidden text “No decisive matches”                                           |
+| Navigation                    | `nav` landmark with a name                                                         | `aria-current="page"` on the current item; icons always paired with visible text                                                                                                 |
+
+### How each mockup is checked
+
+1. axe-core (`wcag2a`, `wcag2aa`, `wcag21aa`, `wcag22aa`, `best-practice`): **0 violations** at 390px, 1280px and 320px, in light and dark.
+2. A script finds every visible interactive element smaller than 44 × 44px; there must be none.
+3. Keyboard pass: tab through the whole page and confirm order, visible focus and no traps.
+4. Contrast ratios for any new colour pair are computed and recorded in section 2.
+5. The PR body states the results of 1–4.
+
+QA repeats steps 1–3 on the built screen. Developers should also smoke-test the logger with VoiceOver (iOS) or TalkBack (Android) before P0 acceptance.
 
 ## 8. Copy
 

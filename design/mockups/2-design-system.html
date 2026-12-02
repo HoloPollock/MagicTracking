@@ -66,6 +66,25 @@
         width: 24px;
         height: 24px;
       }
+      html {
+        /* Keep focused elements clear of the fixed mobile tab bar (WCAG 2.4.11). */
+        scroll-padding-bottom: calc(var(--mt-nav-height) + var(--mt-space-4));
+      }
+      .mt-skip-link {
+        position: absolute;
+        left: var(--mt-space-4);
+        top: var(--mt-space-2);
+        z-index: var(--mt-z-toast);
+        padding: var(--mt-space-3) var(--mt-space-4);
+        border-radius: var(--mt-radius-md);
+        background: var(--mt-color-accent);
+        color: var(--mt-color-on-accent);
+        font-weight: var(--mt-weight-semibold);
+        transform: translateY(-200%);
+      }
+      .mt-skip-link:focus {
+        transform: none;
+      }
       :focus-visible {
         outline: var(--mt-focus-width) solid var(--mt-color-focus);
         outline-offset: var(--mt-focus-offset);
@@ -578,7 +597,6 @@
         font-size: 11px;
         font-weight: var(--mt-weight-semibold);
         margin-bottom: 4px;
-        opacity: 0.85;
       }
       .mt-game__value {
         display: inline-flex;
@@ -709,9 +727,6 @@
         border-radius: 50%;
         background: currentColor;
       }
-      .mt-result[aria-checked='false'] {
-        opacity: 0.85;
-      }
       .mt-result[disabled] {
         background: var(--mt-color-surface-sunken);
         color: var(--mt-color-text-subtle);
@@ -762,6 +777,12 @@
         color: var(--mt-color-text);
         border-color: var(--mt-color-border-strong);
       }
+      .mt-alert a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        font-weight: var(--mt-weight-semibold);
+      }
       .mt-alert a,
       .mt-alert .mt-button--tertiary {
         color: inherit;
@@ -810,9 +831,11 @@
         margin: 0 auto;
         padding: var(--mt-space-4);
       }
-      .mt-logger--locked .mt-logger__fields {
+      /* Pending save: the fields wrapper gets the `inert` attribute (no focus, no clicks, hidden
+         from assistive tech as interactive) plus this dimming. Disabled content is exempt from
+         contrast rules, but the Save button and status stay at full contrast. */
+      .mt-logger__fields[inert] {
         opacity: 0.6;
-        pointer-events: none;
       }
       .mt-logger__fields {
         display: flex;
@@ -964,7 +987,7 @@
         display: inline-flex;
         align-items: center;
         gap: 2px;
-        min-height: 32px;
+        min-height: var(--mt-touch-min);
         padding: 0;
         border: 0;
         background: none;
@@ -1081,6 +1104,39 @@
         font-size: var(--mt-text-sm);
         color: var(--mt-color-text-muted);
       }
+      /* Windows High Contrast / forced colours: selection and current-page states must not rely
+         on author backgrounds, which the browser replaces with system colours. */
+      @media (forced-colors: active) {
+        .mt-result[aria-checked='true'],
+        .mt-segmented__option[aria-checked='true'],
+        .mt-option--active,
+        .mt-tabbar a[aria-current='page'],
+        .mt-sidebar a[aria-current='page'] {
+          forced-color-adjust: none;
+          background: Highlight;
+          color: HighlightText;
+          border-color: Highlight;
+        }
+        .mt-result[aria-checked='true']::after {
+          background: HighlightText;
+        }
+        .mt-result[disabled] {
+          color: GrayText;
+          border-color: GrayText;
+        }
+        .mt-segmented,
+        .mt-game,
+        .mt-ci-bar {
+          border: 1px solid CanvasText;
+        }
+        .mt-ci-bar__range {
+          border-color: CanvasText;
+        }
+        .mt-ci-bar__point,
+        .mt-ci-bar__mid {
+          background: CanvasText;
+        }
+      }
       .ds-desktop-shell {
         display: flex;
         min-height: 360px;
@@ -1093,6 +1149,7 @@
     </style>
   </head>
   <body>
+    <a class="mt-skip-link" href="#main">Skip to content</a>
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
       <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5" /></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
@@ -1170,7 +1227,7 @@
       </div>
     </header>
 
-    <main class="ds-main">
+    <main class="ds-main" id="main" tabindex="-1">
       <!-- ============ 1. Assembled logger ============ -->
       <h2 class="ds-section-title">1. The logger, assembled (typical state)</h2>
       <div class="ds-grid">
@@ -1178,11 +1235,17 @@
           <p class="ds-state">Typical: remembered deck, opponent chosen, two games entered</p>
           <div class="ds-frame">
             <form class="mt-logger" aria-labelledby="log-title" onsubmit="return false">
-              <h1 class="mt-page-title" id="log-title">Log a match</h1>
+              <!-- In the app this is the page <h1>; h3 here keeps this page's outline valid. -->
+              <h3 class="mt-page-title" id="log-title">Log a match</h3>
               <div class="mt-logger__fields">
                 <div class="mt-field">
                   <span class="mt-label" id="deck-label-1">Your deck</span>
-                  <button class="mt-deck-picker" type="button" aria-labelledby="deck-label-1 d1">
+                  <button
+                    class="mt-deck-picker"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-labelledby="deck-label-1 d1"
+                  >
                     <span class="mt-deck-picker__body" id="d1">
                       <span class="mt-deck-picker__name">Rakdos Midrange</span>
                       <span class="mt-deck-picker__meta"
@@ -1193,8 +1256,8 @@
                   </button>
                 </div>
 
-                <div class="mt-field">
-                  <span class="mt-label">Opponent archetype</span>
+                <div class="mt-field" role="group" aria-labelledby="opp-label-1">
+                  <span class="mt-label" id="opp-label-1">Opponent archetype</span>
                   <div class="mt-selection">
                     <span class="mt-selection__text">Izzet Phoenix</span>
                     <button class="mt-icon-button" type="button" aria-label="Clear opponent">
@@ -1203,8 +1266,11 @@
                   </div>
                 </div>
 
-                <div class="mt-field">
+                <div class="mt-field" role="group" aria-labelledby="res-label-1">
                   <span class="mt-label" id="res-label-1">Result</span>
+                  <p class="mt-sr-only" aria-live="polite" aria-atomic="true">
+                    Game 2: Loss. Score 1–1.
+                  </p>
                   <div class="mt-segmented" role="radiogroup" aria-labelledby="res-label-1">
                     <button class="mt-segmented__option" role="radio" aria-checked="true">
                       Games
@@ -1216,14 +1282,16 @@
                   <div class="mt-score">
                     <ol class="mt-sequence" aria-label="Games entered">
                       <li class="mt-game mt-game--win">
-                        <small>G1</small
-                        ><span class="mt-game__value"
+                        <span class="mt-sr-only">Game 1: Win</span
+                        ><small aria-hidden="true">G1</small
+                        ><span class="mt-game__value" aria-hidden="true"
                           >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
                         ></span>
                       </li>
                       <li class="mt-game mt-game--loss">
-                        <small>G2</small
-                        ><span class="mt-game__value"
+                        <span class="mt-sr-only">Game 2: Loss</span
+                        ><small aria-hidden="true">G2</small
+                        ><span class="mt-game__value" aria-hidden="true"
                           >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
                         ></span>
                       </li>
@@ -1254,10 +1322,16 @@
                   </button>
                 </div>
 
-                <button class="mt-disclosure" type="button" aria-expanded="false">
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="note-1"
+                >
                   <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
                   <span class="mt-help">(optional)</span>
                 </button>
+                <div id="note-1" hidden></div>
               </div>
               <button class="mt-button mt-button--primary mt-button--block mt-button--save">
                 Save match
@@ -1432,7 +1506,7 @@
           <p class="ds-state">Remembered deck (typical)</p>
           <div class="mt-field">
             <span class="mt-label">Your deck</span>
-            <button class="mt-deck-picker" type="button">
+            <button class="mt-deck-picker" type="button" aria-haspopup="dialog">
               <span class="mt-deck-picker__body">
                 <span class="mt-deck-picker__name">Rakdos Midrange</span>
                 <span class="mt-deck-picker__meta"
@@ -1443,7 +1517,7 @@
             </button>
           </div>
           <p class="ds-state">Long name</p>
-          <button class="mt-deck-picker" type="button">
+          <button class="mt-deck-picker" type="button" aria-haspopup="dialog">
             <span class="mt-deck-picker__body">
               <span class="mt-deck-picker__name"
                 >Sam's Boros Energy with the Ranger-Class Package (v2)</span
@@ -1457,7 +1531,11 @@
           <p class="ds-state">Remembered deck archived</p>
           <div class="mt-field">
             <span class="mt-label">Your deck</span>
-            <button class="mt-deck-picker mt-deck-picker--empty" type="button">
+            <button
+              class="mt-deck-picker mt-deck-picker--empty"
+              type="button"
+              aria-haspopup="dialog"
+            >
               <span class="mt-deck-picker__body">
                 <span class="mt-deck-picker__name">Choose a deck</span>
                 <span class="mt-deck-picker__meta">Your last deck was archived.</span>
@@ -1468,13 +1546,19 @@
           <p class="ds-state">Validation error</p>
           <div class="mt-field">
             <span class="mt-label">Your deck</span>
-            <button class="mt-deck-picker mt-deck-picker--empty mt-deck-picker--invalid">
+            <button
+              class="mt-deck-picker mt-deck-picker--empty mt-deck-picker--invalid"
+              type="button"
+              aria-haspopup="dialog"
+              aria-invalid="true"
+              aria-describedby="deck-err"
+            >
               <span class="mt-deck-picker__body">
                 <span class="mt-deck-picker__name">Choose a deck</span>
               </span>
               <span class="mt-deck-picker__action">Choose</span>
             </button>
-            <p class="mt-error">
+            <p class="mt-error" id="deck-err">
               <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>Choose the deck
               you played.
             </p>
@@ -1581,6 +1665,8 @@
                 class="mt-input"
                 id="opp-empty"
                 role="combobox"
+                aria-autocomplete="list"
+                aria-controls="opp-empty-list"
                 aria-expanded="false"
                 placeholder="Search Pioneer archetypes"
               />
@@ -1642,17 +1728,27 @@
                 class="mt-input mt-input--focused"
                 id="opp-open"
                 role="combobox"
+                aria-autocomplete="list"
+                aria-controls="opp-open-list"
+                aria-activedescendant="opp-open-1"
                 aria-expanded="true"
                 placeholder="Search Pioneer archetypes"
               />
             </div>
             <div class="mt-sheet">
-              <ul class="mt-listbox" role="listbox" aria-label="Pioneer archetypes">
-                <li class="mt-option mt-option--active" role="option">Izzet Phoenix</li>
-                <li class="mt-option" role="option">Rakdos Midrange</li>
-                <li class="mt-option" role="option">Azorius Control</li>
-                <li class="mt-option" role="option">Lotus Field Combo</li>
-                <li class="mt-option" role="option">Abzan Greasefang</li>
+              <ul
+                class="mt-listbox"
+                id="opp-open-list"
+                role="listbox"
+                aria-label="Pioneer archetypes"
+              >
+                <li class="mt-option mt-option--active" role="option" id="opp-open-1">
+                  Izzet Phoenix
+                </li>
+                <li class="mt-option" role="option" id="opp-open-2">Rakdos Midrange</li>
+                <li class="mt-option" role="option" id="opp-open-3">Azorius Control</li>
+                <li class="mt-option" role="option" id="opp-open-4">Lotus Field Combo</li>
+                <li class="mt-option" role="option" id="opp-open-5">Abzan Greasefang</li>
               </ul>
             </div>
           </div>
@@ -1662,13 +1758,23 @@
               <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>
               <input
                 class="mt-input mt-input--focused"
+                role="combobox"
                 aria-label="Opponent archetype"
+                aria-autocomplete="list"
+                aria-controls="opp-azor-list"
+                aria-activedescendant="opp-azor-1"
+                aria-expanded="true"
                 value="azor"
               />
             </div>
             <div class="mt-sheet">
-              <ul class="mt-listbox" role="listbox">
-                <li class="mt-option mt-option--active" role="option">
+              <ul
+                class="mt-listbox"
+                id="opp-azor-list"
+                role="listbox"
+                aria-label="Archetypes matching azor"
+              >
+                <li class="mt-option mt-option--active" role="option" id="opp-azor-1">
                   <span><mark>Azor</mark>ius Control</span>
                 </li>
                 <li class="mt-option" role="option">
@@ -1690,14 +1796,31 @@
               <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg>
               <input
                 class="mt-input mt-input--focused"
+                role="combobox"
                 aria-label="Opponent archetype"
+                aria-autocomplete="list"
+                aria-controls="opp-new-list"
+                aria-activedescendant="opp-new-create"
+                aria-expanded="true"
+                aria-describedby="opp-new-empty"
                 value="Boros Convoke"
               />
             </div>
             <div class="mt-sheet">
-              <p class="mt-listbox__empty">No Pioneer archetype matches “Boros Convoke”.</p>
-              <ul class="mt-listbox" role="listbox">
-                <li class="mt-option mt-option--create mt-option--active" role="option">
+              <p class="mt-listbox__empty" id="opp-new-empty">
+                No Pioneer archetype matches “Boros Convoke”.
+              </p>
+              <ul
+                class="mt-listbox"
+                id="opp-new-list"
+                role="listbox"
+                aria-label="Create an archetype"
+              >
+                <li
+                  class="mt-option mt-option--create mt-option--active"
+                  role="option"
+                  id="opp-new-create"
+                >
                   <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>
                   <span class="mt-option__text"
                     >Create “Boros Convoke”<span class="mt-option__sub"
@@ -1761,7 +1884,7 @@
           </div>
           <div class="mt-score">
             <ol class="mt-sequence" aria-label="Games entered">
-              <li class="mt-game mt-game--next">
+              <li class="mt-game mt-game--next" aria-hidden="true">
                 <small>G1</small><span class="mt-game__value">?</span>
               </li>
             </ol>
@@ -1783,20 +1906,20 @@
           <div class="mt-score">
             <ol class="mt-sequence" aria-label="Games entered">
               <li class="mt-game mt-game--win">
-                <small>G1</small
-                ><span class="mt-game__value"
+                <span class="mt-sr-only">Game 1: Win</span><small aria-hidden="true">G1</small
+                ><span class="mt-game__value" aria-hidden="true"
                   >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
                 ></span>
               </li>
               <li class="mt-game mt-game--loss">
-                <small>G2</small
-                ><span class="mt-game__value"
+                <span class="mt-sr-only">Game 2: Loss</span><small aria-hidden="true">G2</small
+                ><span class="mt-game__value" aria-hidden="true"
                   >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
                 ></span>
               </li>
               <li class="mt-game mt-game--win">
-                <small>G3</small
-                ><span class="mt-game__value"
+                <span class="mt-sr-only">Game 3: Win</span><small aria-hidden="true">G3</small
+                ><span class="mt-game__value" aria-hidden="true"
                   >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
                 ></span>
               </li>
@@ -1828,14 +1951,14 @@
           <div class="mt-score">
             <ol class="mt-sequence" aria-label="Games entered">
               <li class="mt-game mt-game--draw">
-                <small>G1</small
-                ><span class="mt-game__value"
+                <span class="mt-sr-only">Game 1: Draw</span><small aria-hidden="true">G1</small
+                ><span class="mt-game__value" aria-hidden="true"
                   >D<svg class="mt-icon" aria-hidden="true"><use href="#i-equal" /></svg
                 ></span>
               </li>
               <li class="mt-game mt-game--win">
-                <small>G2</small
-                ><span class="mt-game__value"
+                <span class="mt-sr-only">Game 2: Win</span><small aria-hidden="true">G2</small
+                ><span class="mt-game__value" aria-hidden="true"
                   >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
                 ></span>
               </li>
@@ -1856,20 +1979,20 @@
           <div class="mt-score">
             <ol class="mt-sequence" aria-label="Games entered">
               <li class="mt-game mt-game--win">
-                <small>G1</small
-                ><span class="mt-game__value"
+                <span class="mt-sr-only">Game 1: Win</span><small aria-hidden="true">G1</small
+                ><span class="mt-game__value" aria-hidden="true"
                   >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
                 ></span>
               </li>
               <li class="mt-game mt-game--loss">
-                <small>G2</small
-                ><span class="mt-game__value"
+                <span class="mt-sr-only">Game 2: Loss</span><small aria-hidden="true">G2</small
+                ><span class="mt-game__value" aria-hidden="true"
                   >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
                 ></span>
               </li>
               <li class="mt-game mt-game--draw">
-                <small>G3</small
-                ><span class="mt-game__value"
+                <span class="mt-sr-only">Game 3: Draw</span><small aria-hidden="true">G3</small
+                ><span class="mt-game__value" aria-hidden="true"
                   >D<svg class="mt-icon" aria-hidden="true"><use href="#i-equal" /></svg
                 ></span>
               </li>
@@ -1969,16 +2092,20 @@
           </button>
           <p class="ds-state">Note: expanded</p>
           <div class="mt-field">
-            <button class="mt-disclosure" type="button" aria-expanded="true">
+            <button class="mt-disclosure" type="button" aria-expanded="true" aria-controls="note-2">
               <svg class="mt-icon" aria-hidden="true"><use href="#i-up" /></svg>Note
               <span class="mt-help">(optional)</span>
             </button>
             <textarea
               class="mt-textarea"
+              id="note-2"
               aria-label="Note"
+              aria-describedby="note-2-help"
               placeholder="Sideboarding, key plays, anything worth remembering"
             ></textarea>
-            <p class="mt-help">Teammates can read notes. Only you can edit them.</p>
+            <p class="mt-help" id="note-2-help">
+              Teammates can read notes. Only you can edit them.
+            </p>
           </div>
           <p class="ds-state">Note: collapsed with text</p>
           <button class="mt-disclosure" type="button" aria-expanded="false">
@@ -2046,8 +2173,8 @@
               </li>
               <li>
                 Success banner sits at the top of the logger, is announced (role=status), and stays
-                until the next tap on a result or 6 seconds, whichever is later. Focus moves to the
-                opponent field.
+                until the player starts the next entry; it never disappears on a timer. Focus moves
+                to the opponent field.
               </li>
               <li>
                 Failure keeps every field. The button reads “Try again” and resends the same
@@ -2066,7 +2193,9 @@
           <section class="mt-stat" aria-labelledby="stat-1">
             <h3 class="mt-stat__label" id="stat-1">My win rate · Pioneer</h3>
             <p class="mt-stat__value">66.7%</p>
-            <p class="mt-stat__ci">95% CI <strong>35.4% – 87.9%</strong></p>
+            <p class="mt-stat__ci">
+              <abbr title="95% confidence interval">95% CI</abbr> <strong>35.4% – 87.9%</strong>
+            </p>
             <div aria-hidden="true">
               <div class="mt-ci-bar">
                 <span class="mt-ci-bar__mid"></span>
@@ -2103,7 +2232,9 @@
           <section class="mt-stat" aria-labelledby="stat-3">
             <h3 class="mt-stat__label" id="stat-3">Team win rate · Modern</h3>
             <p class="mt-stat__value">54.2%</p>
-            <p class="mt-stat__ci">95% CI <strong>47.8% – 60.4%</strong></p>
+            <p class="mt-stat__ci">
+              <abbr title="95% confidence interval">95% CI</abbr> <strong>47.8% – 60.4%</strong>
+            </p>
             <p class="mt-record">
               <span><strong>130–110–6</strong> W–L–D</span>
               <span><strong>246</strong> reports</span>
@@ -2243,7 +2374,7 @@
         <div class="ds-card">
           <p class="ds-state">Mobile: bottom tab bar (Log active)</p>
           <div class="ds-frame">
-            <nav class="mt-tabbar" aria-label="Main">
+            <nav class="mt-tabbar" aria-label="Main (mobile example)">
               <a href="#" aria-current="page"
                 ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg
                 >Log</a
@@ -2301,7 +2432,7 @@
           <p class="ds-state">Desktop: sidebar (Results active, admin)</p>
           <div class="ds-frame">
             <div class="ds-desktop-shell">
-              <nav class="mt-sidebar" aria-label="Main">
+              <nav class="mt-sidebar" aria-label="Main (desktop example)">
                 <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
                 <a href="#"
                   ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
@@ -2319,7 +2450,10 @@
                 <a href="#"
                   ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
                 >
-                <div class="mt-sidebar__footer">Alex Rivera · Sign out</div>
+                <div class="mt-sidebar__footer">
+                  Alex Rivera
+                  <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+                </div>
               </nav>
               <div class="ds-desktop-shell__content">
                 <span class="mt-skeleton" style="width: 40%; height: 22px"></span>
@@ -2356,12 +2490,23 @@
       const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
       const set = (theme) => {
         root.dataset.theme = theme
-        options.forEach((o) =>
-          o.setAttribute('aria-checked', String(o.dataset.themeChoice === theme)),
-        )
+        options.forEach((o) => {
+          const on = o.dataset.themeChoice === theme
+          o.setAttribute('aria-checked', String(on))
+          o.tabIndex = on ? 0 : -1
+        })
       }
       set(new URLSearchParams(location.search).get('theme') || (prefersDark ? 'dark' : 'light'))
-      options.forEach((o) => o.addEventListener('click', () => set(o.dataset.themeChoice)))
+      options.forEach((o, i) => {
+        o.addEventListener('click', () => set(o.dataset.themeChoice))
+        o.addEventListener('keydown', (e) => {
+          if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+          e.preventDefault()
+          const next = options[(i + 1) % options.length]
+          set(next.dataset.themeChoice)
+          next.focus()
+        })
+      })
     </script>
   </body>
 </html>
