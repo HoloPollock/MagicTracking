@@ -60,27 +60,23 @@ export function validateMatchResult(input: MatchResultInput): MatchResultValidat
   const fieldErrors: FieldErrors = {}
   let wins = 0
   let losses = 0
-  let decidedReported = false
-  games.forEach((game, i) => {
+  for (const [i, game] of games.entries()) {
     if (wins === 2 || losses === 2) {
       // Only the first entry after the deciding game is reported.
-      if (!decidedReported) {
-        fieldErrors[`games.${i}`] = [
-          { code: C.gamesAfterMatchDecided, message: 'The match was already decided.' },
-        ]
-        decidedReported = true
-      }
-      return
+      fieldErrors[`games.${i}`] = [
+        { code: C.gamesAfterMatchDecided, message: 'The match was already decided.' },
+      ]
+      break
     }
     if (!isResult(game)) {
       fieldErrors[`games.${i}`] = [
         { code: C.invalidGameResult, message: 'Choose Win, Loss, or Draw.' },
       ]
-      return
+      continue
     }
     if (game === 'W') wins++
     if (game === 'L') losses++
-  })
+  }
   if (Object.keys(fieldErrors).length > 0) return { ok: false, fieldErrors }
 
   if (wins === losses && input.drawConfirmed !== true) {
