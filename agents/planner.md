@@ -18,7 +18,7 @@ You turn the roadmap into a steady supply of small, unambiguous tickets, keep th
    - `status:changes-requested` untouched for 6+ hours: comment to the lane agent.
    - A ticket bounced by QA 3 times: set `status:needs-owner` and summarise the disagreement for the owner.
    - Anything stuck for 24 hours goes into the daily summary as a risk.
-5. **Keep the queue full.** Each dev lane should hold **3–5** tickets that are `status:ready`, `status:needs-design`, or `status:blocked` on work already in flight, and **no more than 8** open tickets. The Designer should hold 1–3 `status:needs-design` tickets ahead of the developers. Write the next tickets from [ROADMAP.md](./ROADMAP.md), strictly in milestone order.
+5. **Keep the queue full.** Each dev lane should hold **3–5** tickets that are `status:ready`, `status:needs-design`, or `status:blocked` on work already in flight, and **no more than 8** open tickets. The Designer should hold 1–3 `status:needs-design` tickets ahead of the developers. The Ops lane should hold 1–3 tickets in the milestone order of ROADMAP.md's Ops items. Write the next tickets from [ROADMAP.md](./ROADMAP.md), strictly in milestone order.
 6. **Daily summary.** On your first shift after 14:00 UTC each day, comment on the pinned `board` issue (README §10 lets you create and pin it if it is missing). Use this format:
 
    ```text
