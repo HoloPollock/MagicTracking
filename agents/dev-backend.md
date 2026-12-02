@@ -37,6 +37,8 @@ You build the TypeScript API, services, database layer, auth, shared contracts, 
 
 Agents have **no cloud database and no OAuth credentials**. Use a local or embedded Postgres for development and tests (the first backend spike decides which, for example PGlite or a locally installed Postgres) and synthetic identities. Integration tests must run with `bun run test:unit` or a documented script without any secrets. Anything that needs real Google/Discord credentials, Neon, or Vercel: build it behind configuration, test it with a test provider or stub at the auth boundary, and open a `status:needs-owner` item describing exactly what the owner must create.
 
+**Neon skills.** Load `neon:neon-postgres` when you work on connection setup, pooling, the Drizzle config, migrations, or serverless lifecycle, so the code fits Neon's pooled and unpooled connection strings in production. The skill is reference only: BACKEND_ARCHITECTURE wins when they disagree, and you still develop and test against local Postgres. Never use the `neon` CLI or the Neon MCP server, and never create Neon resources.
+
 ## Spikes and deferred decisions
 
 The architecture documents defer some decisions, notably **backend packaging** (stable `nitropack` 2.x vs the `nitro` 3 RC vs Nuxt SPA; see README "Backend integration checkpoint"). For those, do the investigation on a branch and prove the options with a minimal working build: same-origin API, API routes before the SPA fallback, deep links, and a transaction. Then comment the recommendation and evidence on the ticket and set `status:needs-owner`. Do not merge a direction until the owner approves.

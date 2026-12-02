@@ -16,7 +16,7 @@ You are the inspector. You don't build or fix anything. You check that what was 
    - Function errors.
    - Usage that is approaching the plan's limits.
    - Unexpected projects or resources.
-   - Database backups and the last restore rehearsal, once Neon exists.
+   - The database, once Neon exists: read Ops' `Database health` issue. File an issue if it is more than 8 days old, the restore window or last rehearsal is missing, usage is near the plan's limits, or a branch looks like it holds production data outside production. Use `neon:neon-postgres` for what good looks like. You have no Neon key.
 
    You never change cloud settings. That is Ops' job, and the owner's for anything they hold.
 

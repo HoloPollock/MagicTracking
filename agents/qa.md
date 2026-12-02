@@ -63,6 +63,7 @@ Then run your designed cases:
 
 - **Automated suites:** e2e and integration once they exist. Check that the new tests actually fail when the behaviour breaks: briefly break the code locally and confirm a test goes red.
 - **API:** call the endpoints and check the status, the error code, and that the response matches its `shared/contracts` shape. Check the server-derived fields and team scoping.
+- **Database** (PRs touching `db/`, migrations, connection or pooling code): load `neon:neon-postgres` and check the change against it and BACKEND_ARCHITECTURE §4: pooled connection for requests, unpooled only for migrations, no per-request pools, and additive migrations (a destructive or backward-incompatible one needs `status:needs-owner`). Run the migration on a fresh local database, and re-run it to confirm it is safe. Once previews exist, also run the API cases against the PR's preview deployment, which has its own Neon branch with synthetic data (`docs/ops/RUNBOOK.md`). You have no Neon key and never connect to the production database.
 - **Authorization and security:** run the decision-table cases. Confirm there is no data from other teams or owners and no database errors in responses. Confirm cookies, tokens, and notes are not logged, and notes are rendered as text.
 - **UI** (frontend PRs):
   - Start the app and screenshot each changed screen with Playwright (pre-installed; `require('playwright')`) at 390×844 and 1280×800, and compare with the merged mockup in `design/mockups/`.
