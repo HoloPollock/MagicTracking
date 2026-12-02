@@ -1,6 +1,6 @@
 # MagicTracking: guidance for Claude
 
-A team Magic: The Gathering match tracker. Read [README.md](./README.md), [PRODUCT_DESIGN.md](./PRODUCT_DESIGN.md), [FRONTEND_ARCHITECTURE.md](./FRONTEND_ARCHITECTURE.md), and [BACKEND_ARCHITECTURE.md](./BACKEND_ARCHITECTURE.md) before changing code. They are the source of truth.
+A team Magic: The Gathering match tracker. [README.md](./README.md), [PRODUCT_DESIGN.md](./PRODUCT_DESIGN.md), [FRONTEND_ARCHITECTURE.md](./FRONTEND_ARCHITECTURE.md), and [BACKEND_ARCHITECTURE.md](./BACKEND_ARCHITECTURE.md) are the source of truth. Before changing code, read the sections that cover what you are changing, not the whole documents.
 
 ## If you are a team agent
 
