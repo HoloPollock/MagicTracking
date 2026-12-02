@@ -14,6 +14,8 @@ export default defineConfig({
         { route: '/api/**', middleware: true, handler: './server/utils/request-id-middleware.ts' },
       ],
       errorHandler: './server/utils/error-handler.ts',
+      // API JSON is private: never cached by shared caches or CDNs (FRONTEND_ARCHITECTURE §4).
+      routeRules: { '/api/**': { headers: { 'cache-control': 'private, no-store' } } },
     }),
   ],
 })

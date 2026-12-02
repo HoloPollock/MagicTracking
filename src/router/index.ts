@@ -1,0 +1,44 @@
+import {
+  createRouter,
+  createWebHistory,
+  type RouteRecordRaw,
+  type Router,
+  type RouterHistory,
+} from 'vue-router'
+import LoggerPage from '../pages/LoggerPage.vue'
+import LoginPage from '../pages/LoginPage.vue'
+
+// The logger and login screens are the entry points, so they ship in the main
+// bundle. Every other page is a separate chunk loaded on first visit.
+export const routes: RouteRecordRaw[] = [
+  { path: '/', name: 'logger', component: LoggerPage },
+  { path: '/login', name: 'login', component: LoginPage },
+  { path: '/join/:token', name: 'join', component: () => import('../pages/JoinPage.vue') },
+  {
+    path: '/access-required',
+    name: 'access-required',
+    component: () => import('../pages/AccessRequiredPage.vue'),
+  },
+  { path: '/results', name: 'results', component: () => import('../pages/ResultsPage.vue') },
+  {
+    path: '/matches/:id',
+    name: 'match',
+    component: () => import('../pages/MatchPage.vue'),
+  },
+  { path: '/decks', name: 'decks', component: () => import('../pages/DecksPage.vue') },
+  { path: '/team', name: 'team', component: () => import('../pages/TeamPage.vue') },
+  {
+    path: '/admin/archetypes',
+    name: 'admin-archetypes',
+    component: () => import('../pages/AdminArchetypesPage.vue'),
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: () => import('../pages/NotFoundPage.vue'),
+  },
+]
+
+export function createAppRouter(history: RouterHistory = createWebHistory()): Router {
+  return createRouter({ history, routes })
+}

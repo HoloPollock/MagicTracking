@@ -46,6 +46,7 @@ describe('built server', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toMatch(/^application\/json/)
     expect(res.headers.get('x-request-id')).toMatch(/^[A-Za-z0-9_-]{22}$/)
+    expect(res.headers.get('cache-control')).toBe('private, no-store')
     expect(await res.json()).toEqual({ status: 'ok' })
   })
 
@@ -56,6 +57,7 @@ describe('built server', () => {
       expect(res.status).toBe(404)
       expect(res.headers.get('content-type')).toMatch(/^application\/json/)
       const requestId = res.headers.get('x-request-id')
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
       expect(await res.json()).toEqual({
         error: { code: 'not_found', message: 'No such API route', requestId },
       })
