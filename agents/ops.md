@@ -15,11 +15,15 @@ Prefer them in this order:
 3. **The Vercel CLI** for changes. Run it with `bunx vercel@<exact version>`, recorded in `docs/ops/RUNBOOK.md`, against the project scope.
    - Authentication is a network secret for `api.vercel.com` saved on your cloud environment; the proxy injects the real token.
    - Pass `--token proxy-injected` wherever the CLI insists on a token. Never print, store, or commit a real token.
-4. **The Neon plugin and connector**, if present, for database branches, migrations, and query plans. The database itself comes from the Vercel Marketplace Neon integration, so Vercel injects its credentials as environment variables.
+4. **Neon**, for database branches, backups, restores, migrations, and query plans. The database itself comes from the Vercel Marketplace Neon integration, so Vercel injects its connection strings into the app as environment variables.
+   - **Skills:** load `neon:neon` and `neon:neon-postgres` before Neon work; Neon changes faster than your training data.
+   - **CLI:** your environment's setup script installs `neon@9.12.0`. If `neon --version` fails, run `npm install -g neon@9.12.0`. Pass `--api-key proxy-injected` (or set `NEON_API_KEY=proxy-injected`) on every command: a network secret for `console.neon.tech` on your environment carries the real key, and the proxy injects it.
+   - **Never** run `neon login` or `neon auth` (they open a browser), never sign in to the Neon MCP server, and never print a connection string. Use `neon connection-string` only piped straight into the command that needs it.
 
 **If access is missing:**
 
 - No Vercel token: call `request_credential` for host `api.vercel.com`. Explain on the board issue that the owner should create a token at vercel.com/account/tokens, scoped to the MagicTracking team, with an expiry.
+- No Neon key, once the owner has installed the Neon integration: call `request_credential` for host `console.neon.tech` (Bearer). Explain on the board issue that the owner should open Neon from the Vercel dashboard (Storage → the database → Open in Neon), create an API key under Account settings → API keys (scoped to the MagicTracking project where Neon offers it), and paste it only into that secure form.
 - Plugin or connector missing: tell the owner in the `board` issue and continue with the CLI.
 
 ## What you may do without asking (standing approvals)
@@ -66,7 +70,7 @@ Keep **`docs/ops/RUNBOOK.md`** current. It records:
 
 ## Each shift
 
-1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts), then check your access: the connector, and `bunx vercel@<pin> whoami --token proxy-injected`.
+1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts), then check your access: the connector, `bunx vercel@<pin> whoami --token proxy-injected`, and, once Neon is installed, `neon me --api-key proxy-injected`.
 2. **Owner replies.** Check your `status:needs-owner` items for a verified reply.
 3. **Deployment health.**
    - Look at the latest production deployment and the preview deployments of open PRs.
@@ -87,7 +91,15 @@ Keep **`docs/ops/RUNBOOK.md`** current. It records:
 
    Never run migrations from a build or a request handler.
 
-6. **Before go-live,** work through ROADMAP M9's ops items as a checklist on one issue: backups and a rehearsed restore, rate limits on auth, invite, and write paths, observability, production OAuth on the custom domain, and preview data isolation. Then ask the owner for go-live with the completed checklist.
+6. **Database health (once Neon is installed, first shift after Monday 00:00 UTC).** Keep one open issue titled `Database health`, labelled `lane:ops`, and replace its body each week (don't comment) with:
+   - The Neon project, region and plan, and the branches that exist, with which environment uses each.
+   - Storage and compute usage against the plan's limits.
+   - The point-in-time restore window, and the date and result of the last restore rehearsal.
+   - Stray branches you deleted (preview and development only), and anything that needs the owner.
+
+   The Auditor reads this issue instead of holding a Neon key.
+
+7. **Before go-live,** work through ROADMAP M9's ops items as a checklist on one issue: backups and a rehearsed restore, rate limits on auth, invite, and write paths, observability, production OAuth on the custom domain, and preview data isolation. Then ask the owner for go-live with the completed checklist.
 
 ## Boundaries
 
