@@ -31,7 +31,8 @@ async function open() {
   dialog.value?.showModal()
   await nextTick()
   const current = dialog.value?.querySelector<HTMLElement>('[aria-selected="true"]')
-  ;(current ?? dialog.value?.querySelector<HTMLElement>('[role="option"]'))?.focus()
+  const first = dialog.value?.querySelector<HTMLElement>('[role="option"]')
+  ;(current ?? first ?? dialog.value?.querySelector<HTMLElement>('input, button'))?.focus()
 }
 function close() {
   dialog.value?.close()
@@ -46,12 +47,27 @@ function onOptionKey(event: KeyboardEvent, deck: Deck) {
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
     choose(deck)
-  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+  } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
     event.preventDefault()
     const el = event.currentTarget as HTMLElement
-    const sibling = event.key === 'ArrowDown' ? el.nextElementSibling : el.previousElementSibling
-    ;(sibling as HTMLElement | null)?.focus()
+    const target = {
+      ArrowDown: el.nextElementSibling,
+      ArrowUp: el.previousElementSibling,
+      Home: el.parentElement?.firstElementChild,
+      End: el.parentElement?.lastElementChild,
+    }[event.key]
+    ;(target as HTMLElement | null | undefined)?.focus()
   }
+}
+/** From the search box, ArrowDown enters the list. */
+function onSearchKey(event: KeyboardEvent) {
+  if (event.key !== 'ArrowDown') return
+  event.preventDefault()
+  dialog.value?.querySelector<HTMLElement>('[role="option"]')?.focus()
+}
+/** A click on the backdrop (outside the sheet's box) closes it. */
+function onDialogClick(event: MouseEvent) {
+  if (event.target === dialog.value) close()
 }
 </script>
 
@@ -65,7 +81,6 @@ function onOptionKey(event: KeyboardEvent, deck: Deck) {
       :class="{ 'mt-deck-picker--empty': !selected, 'mt-deck-picker--invalid': error }"
       aria-haspopup="dialog"
       aria-labelledby="deck-label deck-value"
-      :aria-invalid="error ? 'true' : undefined"
       :aria-describedby="error ? 'deck-error' : undefined"
       @click="open"
     >
@@ -96,6 +111,7 @@ function onOptionKey(event: KeyboardEvent, deck: Deck) {
       class="mt-sheet"
       aria-labelledby="deck-sheet-title"
       @cancel.prevent="close"
+      @click="onDialogClick"
     >
       <div class="mt-sheet__header">
         <h3 id="deck-sheet-title" class="mt-sheet__title">Choose your deck</h3>
@@ -112,6 +128,7 @@ function onOptionKey(event: KeyboardEvent, deck: Deck) {
           type="search"
           aria-label="Search your decks"
           placeholder="Search your decks"
+          @keydown="onSearchKey"
         />
       </div>
       <ul class="mt-listbox" role="listbox" aria-label="Your active decks">
@@ -143,6 +160,9 @@ function onOptionKey(event: KeyboardEvent, deck: Deck) {
           </svg>
         </li>
       </ul>
+      <p v-if="!shown.length" class="mt-listbox__empty" role="status">
+        {{ decks.length ? `No decks match “${query.trim()}”.` : 'You have no active decks.' }}
+      </p>
       <div class="mt-sheet__footer">
         <RouterLink to="/decks" class="mt-button mt-button--tertiary">Manage decks</RouterLink>
       </div>
@@ -199,8 +219,7 @@ function onOptionKey(event: KeyboardEvent, deck: Deck) {
   border-style: dashed;
   border-width: var(--mt-border-width-strong);
 }
-.mt-deck-picker--invalid,
-.mt-input--invalid {
+.mt-deck-picker--invalid {
   border-color: var(--mt-color-danger) !important;
   border-width: var(--mt-border-width-strong) !important;
 }
@@ -260,11 +279,6 @@ function onOptionKey(event: KeyboardEvent, deck: Deck) {
 }
 .mt-option__check {
   color: var(--mt-color-accent-text);
-}
-.mt-option--create {
-  color: var(--mt-color-accent-text);
-  font-weight: var(--mt-weight-semibold);
-  border-top: var(--mt-border-width) solid var(--mt-color-border);
 }
 .mt-listbox__empty {
   padding: var(--mt-space-3) var(--mt-space-4) var(--mt-space-1);
