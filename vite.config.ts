@@ -7,8 +7,9 @@ export default defineConfig({
   plugins: [
     vue(),
     nitro({
-      // The repo root, so `api/**` files become `/api/**` routes (BACKEND_ARCHITECTURE §3).
-      serverDir: './',
+      // Route files live in server/api/** and serve /api/**. Never a root api/ folder: Vercel
+      // would also build it as standalone functions that shadow Nitro's (#62).
+      serverDir: './server',
       compatibilityDate: '2026-11-01',
       handlers: [
         { route: '/api/**', middleware: true, handler: './server/utils/request-id-middleware.ts' },

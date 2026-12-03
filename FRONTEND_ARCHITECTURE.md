@@ -205,7 +205,7 @@ src/
 shared/
   contracts/             # Request/response validation schemas and public types
   domain/                # Pure match-result rules; no DB or framework imports
-api/                     # Nitro route adapters; backend document owns details
+server/api/              # Nitro route adapters; backend document owns details
 server/                  # Backend services, auth configuration, DB, policies
 db/
   migrations/            # Versioned SQL alongside the application changes

@@ -21,9 +21,11 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:unit": "vitest run",
+    "test:e2e": "playwright test --trace off",
     "check": "bun run typecheck && bun run lint && bun run format:check"
   },
   "dependencies": {
+    "better-auth": "1.7.29",
     "drizzle-orm": "0.45.4",
     "nitro": "3.0.261103-rc",
     "pg": "8.23.1",
@@ -36,6 +38,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
     "@types/node": "24.19.2",
     "@types/pg": "8.23.1",
     "@vitejs/plugin-vue": "6.0.11",
