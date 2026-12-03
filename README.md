@@ -40,6 +40,7 @@ No environment variables or database are required to run the scaffold checks. Wh
 | `bun run format`       | Format workspace files                                                            |
 | `bun run format:check` | Check formatting                                                                  |
 | `bun run test:unit`    | Run Vitest unit and integration tests (the integration test builds the app first) |
+| `bun run test:e2e`     | Build and serve the app, then run the Playwright suite (mobile and desktop)       |
 
 Commit `bun.lock` when dependency versions change. Use `bun add --exact` or `bun add --dev --exact` to add dependencies, then run the checks. Use `bun install --frozen-lockfile` for reproducible installs; there is no npm lockfile to maintain in parallel. Do not use `bun test` for this project's Vitest suite; use the package script above.
 
