@@ -253,7 +253,7 @@ function onOutcomeKey(event: KeyboardEvent) {
         </button>
       </div>
     </template>
-    <p v-if="error" id="result-error" class="mt-error">{{ error }}</p>
+    <FieldError v-if="error" id="result-error">{{ error }}</FieldError>
   </div>
 </template>
 
