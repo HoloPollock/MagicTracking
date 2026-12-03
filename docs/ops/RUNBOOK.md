@@ -88,7 +88,7 @@ To do: written with the auth tickets.
 - [x] Vercel team chosen: Goodbyte.
 - [x] Vercel GitHub app installed on `HoloPollock/MagicTracking`; Vercel's GitHub login reconnected.
 - [x] Team-scoped Vercel API token saved through the Ops secure form.
-- [x] Two-factor authentication on the Vercel account (owner, 2026-12-03).
+- [x] Two-factor authentication on the Vercel account and required for the Neon organization (owner, 2026-12-03).
 - [x] Neon installed from the Vercel Marketplace (`neon-erin-island`, Free, `pdx1`) and connected to `magictracking`.
 - [ ] Later: Google and Discord OAuth apps for staging and production. Ops will send the exact callback URLs.
 - [ ] Later: custom domain and DNS.
