@@ -63,6 +63,7 @@ describe('error code → HTTP status', () => {
     invalid_result: 422,
     stale_edit: 409,
     idempotency_conflict: 409,
+    in_use: 409,
     rate_limited: 429,
     unavailable: 503,
     internal: 500,

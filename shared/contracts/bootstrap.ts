@@ -28,6 +28,6 @@ export const bootstrapResponseSchema = z.strictObject({
 })
 export type BootstrapResponse = z.infer<typeof bootstrapResponseSchema>
 
-/** `PATCH /me/preferences`. */
+/** `PATCH /me/preferences`: 204 with no body. The deck must be the viewer's own. */
 export const preferencesRequestSchema = z.strictObject({ lastDeckId: idSchema })
 export type PreferencesRequest = z.infer<typeof preferencesRequestSchema>
