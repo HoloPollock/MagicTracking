@@ -5,6 +5,7 @@ import { createServer } from 'node:net'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
+import { matchSchema } from '../../shared/contracts/matches'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -196,6 +197,90 @@ describe('built server', () => {
       expect(body.viewer).toMatchObject({ displayName: 'Test Member', role: 'member' })
       expect(body).toMatchObject({ decks: [], rememberedDeckId: null, archetypes: [] })
       expect(text).not.toMatch(/@|users\.invalid|token/i)
+    })
+  })
+
+  describe('POST /api/v1/matches (#122)', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    const archetypeId = randomUUID()
+    const deckId = randomUUID()
+    let userId = ''
+    afterAll(async () => {
+      await pool.query(
+        'DELETE FROM idempotency_record WHERE actor_membership_id IN (SELECT id FROM membership WHERE team_id = $1)',
+        [teamId],
+      )
+      for (const table of ['match', 'deck', 'archetype', 'membership']) {
+        await pool.query(`DELETE FROM ${table} WHERE team_id = $1`, [teamId])
+      }
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = $1', [userId])
+      await pool.end()
+    })
+
+    const post = (body: unknown, cookie = '') =>
+      fetch(`${base}/api/v1/matches`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify(body),
+      })
+    const body = {
+      deckId,
+      opponent: { kind: 'unknown' },
+      result: { mode: 'games', games: ['W', 'W'] },
+      idempotencyKey: randomUUID(),
+    }
+
+    it('no session → 401', async () => {
+      expect((await post(body)).status).toBe(401)
+    })
+
+    it('saves once with 201, replays the same 201, and rejects a missing opponent', async () => {
+      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      userId = ((await signIn.json()) as { userId: string }).userId
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Matches e2e'])
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO membership (team_id, user_id, display_name) VALUES ($1, $2, 'Test Logger') RETURNING id`,
+        [teamId, userId],
+      )
+      await pool.query(
+        `INSERT INTO archetype (id, team_id, format, display_name, normalized_name, canonical_id)
+         VALUES ($1, $2, 'pioneer', 'Rakdos', 'rakdos', $1)`,
+        [archetypeId, teamId],
+      )
+      await pool.query(
+        `INSERT INTO deck (id, team_id, owner_membership_id, name, format, archetype_id)
+         VALUES ($1, $2, $3, 'Rakdos', 'pioneer', $4)`,
+        [deckId, teamId, rows[0]?.id, archetypeId],
+      )
+      const first = await post(body, cookie)
+      expect(first.status).toBe(201)
+      expect(first.headers.get('cache-control')).toBe('private, no-store')
+      const saved = matchSchema.parse(await first.json())
+      expect(saved).toMatchObject({
+        format: 'pioneer',
+        outcome: 'W',
+        opponent: { kind: 'unknown' },
+      })
+      const again = await post(body, cookie)
+      expect(again.status).toBe(201)
+      expect(((await again.json()) as { id: string }).id).toBe(saved.id)
+      // Server-derived fields from the client are refused, and so is a missing opponent.
+      for (const bad of [
+        { ...body, format: 'modern' },
+        { ...body, opponent: undefined },
+      ]) {
+        const res = await post(bad, cookie)
+        expect(res.status).toBe(422)
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          'validation_failed',
+        )
+      }
     })
   })
 
