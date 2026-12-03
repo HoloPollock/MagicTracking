@@ -181,21 +181,15 @@ If you have nothing to do, end the shift quickly. Do not invent work outside the
 
 ## 8a. Usage limit: skip work at 90%
 
-The owner shares one Claude usage allowance with all the agents and wants to keep headroom for themselves. Every agent checks it with its own session tools:
+The owner shares one Claude usage allowance with all the agents and wants to keep headroom for themselves. Every agent checks it with the same script:
 
-1. Load the tools once per shift with ToolSearch: `select:mcp__claude-code-remote__get_session,mcp__claude-code-remote__list_events`.
-2. Call `get_session` with no arguments to get your own session id.
-3. Call `list_events` for that id with `kinds: ["rate_limit_event"]` and `limit: 30`. Take the newest event (the last one) and read `rate_limit_info.unifiedWindows`:
-   - `five_hour.utilization` is the 5-hour window.
-   - `seven_day.utilization` is the weekly window.
-
-   Both are fractions, so 0.9 means 90%. If the page holds no rate-limit event, page back with `before_id`, up to three times. If there is still none, treat usage as unknown and continue.
-
-4. **If either window is at 0.90 or above, skip.**
+1. **Read usage** by running `scripts/agents/usage.sh` from the repository root. It prints one line, `5h=<x> 7d=<y> resets=<UTC time>`, or `unknown`. The numbers are fractions of the account-wide allowance (0.9 means 90%): `5h` is the 5-hour window and `7d` the weekly window. The script sends one tiny request, so run it only at the points this section names, never in a loop.
+2. **If it prints `unknown`,** continue and follow your role file's rule for unknown usage, if it has one.
+3. **If either window is at 0.90 or above, skip.**
    - Do no other work and post nothing.
-   - End the turn with one line: `Skipped shift: usage <five_hour>% (5h) / <seven_day>% (7d); 5h window resets <resetsAt as UTC time>.`
+   - End the turn with one line: `Skipped shift: usage <5h>% (5h) / <7d>% (7d); 5h window resets <resets>.`
    - The next scheduled shift checks again.
-5. **Check again mid-shift.** Developers check before starting each new ticket. QA checks before each PR review. Everyone checks before any long task. Run these checks in a subagent so the event dump stays out of your context: start a `general-purpose` agent with model `haiku`, in the foreground, with the prompt "Load `mcp__claude-code-remote__get_session` and `mcp__claude-code-remote__list_events` with ToolSearch, then do agents/README.md §8a steps 2–3 for this session. Reply with exactly one line: `5h=<x> 7d=<y> resets=<UTC time>`, or `unknown`." If it replies `unknown` because it can't load the tools, do the check yourself. If usage has reached 0.90:
+4. **Check again mid-shift** by running the script again. Developers check before starting each new ticket. QA checks before each PR review. Everyone checks before any long task. If usage has reached 0.90:
    - Stop starting new work.
    - Push any work in progress to its branch.
    - Leave a short progress comment on the issue and make the labels accurate.
