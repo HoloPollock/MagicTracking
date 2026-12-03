@@ -27,6 +27,7 @@ labels=(
   "board|0e8a16|Pinned owner summary issue"
   "handoff|bfdadc|Per-agent handoff note (README §8b)"
   "from:auditor|5319e7|Problem found by the Auditor agent"
+  "from:security|b60205|Finding or open question from the Security Auditor agent"
   "report|c5def5|Auditor weekly report"
   "escaped-defect|b60205|Bug found in code QA had already merged"
 )

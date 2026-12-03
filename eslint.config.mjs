@@ -18,6 +18,8 @@ export default defineConfig([
       'coverage/**',
       'playwright-report/**',
       'test-results/**',
+      // Vendored third-party skill, kept byte-for-byte (see its VENDORED.md).
+      '.claude/skills/security-audit/**',
     ],
   },
   js.configs.recommended,
