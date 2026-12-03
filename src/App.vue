@@ -31,7 +31,9 @@ async function retry() {
   <a class="skip-link" href="#main">Skip to content</a>
   <main v-if="gate" id="main" tabindex="-1">
     <AuthLayout>
-      <h1 class="mt-sr-only">MagicTracking</h1>
+      <h1 class="mt-sr-only">
+        {{ gate === 'loading' ? 'Loading your team' : "Couldn't load MagicTracking" }}
+      </h1>
       <div v-if="gate === 'loading'" class="mt-auth__status" role="status">
         <span class="mt-spinner mt-spinner--lg" aria-hidden="true"></span>
         <p class="mt-help">Loading your team…</p>

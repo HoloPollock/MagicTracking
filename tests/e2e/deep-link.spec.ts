@@ -41,6 +41,15 @@ test('a signed-out visitor to a nested route lands on sign-in with a return path
   expect(new URL(page.url()).searchParams.get('next')).toBe('/matches/abc')
 })
 
+test('a failed bootstrap offers Try again instead of the page', async ({ page }) => {
+  await page.route('**/api/v1/bootstrap', (route) => route.fulfill({ status: 502, body: 'down' }))
+  await page.goto('/matches/abc')
+
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+})
+
 test('a missing API route returns a JSON 404, not the app shell', async ({ page }) => {
   // A browser navigation sends `Accept: text/html`, the case an SPA fallback would answer.
   const res = await page.goto('/api/v1/does-not-exist')

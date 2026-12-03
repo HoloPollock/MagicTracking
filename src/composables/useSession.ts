@@ -24,12 +24,12 @@ export function loadSession(): Promise<SessionStatus> {
     timeoutMs: BOOTSTRAP_TIMEOUT_MS,
   }).then(
     (data) => {
-      if (started !== generation) return status.value
+      if (started !== generation) return request ?? status.value // a newer load decides
       bootstrap.value = data
       return (status.value = 'ready')
     },
     (error: unknown) => {
-      if (started !== generation) return status.value
+      if (started !== generation) return request ?? status.value
       if (error instanceof ApiError && error.code === 'unauthenticated') {
         return (status.value = 'unauthenticated')
       }
@@ -67,7 +67,7 @@ export async function signOut() {
 
 /** Re-runs the bootstrap after a failed load. */
 export function retrySession() {
-  status.value = 'loading'
+  if (status.value === 'failed') status.value = 'loading'
   return loadSession()
 }
 

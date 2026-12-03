@@ -53,13 +53,17 @@ describe('session bootstrap', () => {
   })
 
   it('gives the bootstrap a time limit and treats a timeout as a failed load', async () => {
-    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
-      expect(init.signal).toBeInstanceOf(AbortSignal)
-      throw new DOMException('The operation timed out.', 'TimeoutError')
-    })
-    vi.stubGlobal('fetch', fetch)
+    let signal: AbortSignal | null | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        signal = init.signal
+        throw new DOMException('The operation timed out.', 'TimeoutError')
+      }),
+    )
 
     expect(await loadSession()).toBe('failed')
+    expect(signal).toBeInstanceOf(AbortSignal) // the wrapper's timeout signal (tested in api.test.ts)
     expect(BOOTSTRAP_TIMEOUT_MS).toBeGreaterThan(0)
   })
 
@@ -142,6 +146,24 @@ describe('after sign-out', () => {
 
     expect(useSession().status.value).toBe('unauthenticated')
     expect(useSession().bootstrap.value).toBeNull()
+  })
+
+  it('lets a newer load decide when an old one answers late', async () => {
+    const answers: ((res: Response) => void)[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((r) => answers.push(r))),
+    )
+    const old = loadSession()
+    clearPrivateState('unauthenticated')
+    const fresh = loadSession()
+
+    answers[0]!(apiError(500, 'internal')) // the stale one fails late
+    answers[1]!(json(200, bootstrap))
+
+    expect(await old).toBe('ready')
+    expect(await fresh).toBe('ready')
+    expect(useSession().status.value).toBe('ready')
   })
 
   it('sends a signed-in member away from login to the return path', async () => {
