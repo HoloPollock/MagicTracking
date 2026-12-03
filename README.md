@@ -40,6 +40,7 @@ No environment variables or database are required to run the scaffold checks. Wh
 | `bun run format`       | Format workspace files                                                            |
 | `bun run format:check` | Check formatting                                                                  |
 | `bun run test:unit`    | Run Vitest unit and integration tests (the integration test builds the app first) |
+| `bun run test:e2e`     | Build and serve the app, then run the Playwright suite (mobile and desktop)       |
 
 Commit `bun.lock` when dependency versions change. Use `bun add --exact` or `bun add --dev --exact` to add dependencies, then run the checks. Use `bun install --frozen-lockfile` for reproducible installs; there is no npm lockfile to maintain in parallel. Do not use `bun test` for this project's Vitest suite; use the package script above.
 
@@ -47,13 +48,12 @@ GitHub Actions is configured to run the same checks and unit-test command after 
 
 The package manifest overrides every `minimatch` to `11.0.8`. Without it, TypeScript ESLint's parser and `@vue/test-utils` (through `js-beautify`, `glob`, and `editorconfig`) pull `minimatch@10.2.6`, which is affected by [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4), and no fixed 10.x exists. Recheck it when upgrading those packages, and remove it once they accept a patched version. Workspace checks are run against the overridden dependency tree.
 
-`bun audit` reports one accepted advisory: `glob@13.0.7` ([GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c), moderate), which comes from `@vue/test-utils` through `js-beautify`. `js-beautify` requires `glob ^13.0.6`, and the fix exists only in 14.0.6 and later, so no fixed version is in range. It is test tooling only; recheck when `js-beautify` updates.
+Two more scoped overrides keep `bun audit` clean: `js-beautify` (via `@vue/test-utils`) gets `glob@14.0.7`, because its `^13` range has no fix for [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c), and `@esbuild-kit/core-utils` (a transitive dependency of `drizzle-kit`) gets `esbuild@0.25.12` instead of 0.18.20 ([GHSA-67mh-4wv8-2f99](https://github.com/advisories/GHSA-67mh-4wv8-2f99)). Both are dev tooling; `drizzle-kit generate`/`check` and `js-beautify` were checked on the overridden versions. Remove them once those packages accept patched versions.
 
 ## Directory layout
 
 ```text
 src/                     Frontend pages, components, router, composables, and adapters
-api/                     Future TypeScript HTTP handlers
 server/                  Future services, auth, policies, and database access
 shared/                  Public contracts and pure domain rules
 db/migrations/           Future versioned SQL migrations
@@ -68,6 +68,6 @@ On November 15, 2026, npm resolved the `nitro` package's latest tag to the prere
 
 At the first implementation slice, verify stable runtime availability and the chosen packaging together with same-origin cookies, API precedence, SPA deep links, Vercel build output, and transactional Postgres access. Choose the concrete backend packaging then rather than silently committing this scaffold to a release candidate. TypeScript remains the selected backend language.
 
-**Decision (2026-12-02, #3):** the owner chose the `nitro` 3 release candidate with its Vite plugin, Vercel's documented Vite + Nitro path. It is pinned at `3.0.261103-rc` in `package.json`; API handlers live in `api/` and are served under `/api`.
+**Decision (2026-12-02, #3):** the owner chose the `nitro` 3 release candidate with its Vite plugin, Vercel's documented Vite + Nitro path. It is pinned at `3.0.261103-rc` in `package.json`; API handlers live in `server/api/` and are served under `/api`. There must be no root `api/` folder: Vercel would build it as standalone functions alongside Nitro (#62).
 
 The first application slice should establish the app shell and server integration, then authentication/membership, saved decks, one idempotent match save, and a personal summary. Add meaningful tests alongside those behaviors. Cloud provisioning and deployment come after the local integration is reviewable.

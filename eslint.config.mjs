@@ -18,6 +18,8 @@ export default defineConfig([
       'coverage/**',
       'playwright-report/**',
       'test-results/**',
+      // Vendored third-party skill, kept byte-for-byte (see its VENDORED.md).
+      '.claude/skills/security-audit/**',
     ],
   },
   js.configs.recommended,
@@ -41,7 +43,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['api/**/*.ts', 'server/**/*.ts', 'tests/**/*.ts', '*.config.{ts,mjs}'],
+    files: ['server/**/*.ts', 'tests/**/*.ts', '*.config.{ts,mjs}'],
     languageOptions: { globals: globals.node },
   },
   {

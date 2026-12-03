@@ -13,3 +13,5 @@ test-results/
 PRODUCT_DESIGN.md
 FRONTEND_ARCHITECTURE.md
 BACKEND_ARCHITECTURE.md
+# Vendored third-party skill, kept byte-for-byte (see its VENDORED.md).
+.claude/skills/security-audit/

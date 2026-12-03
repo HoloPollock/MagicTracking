@@ -1,4 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -41,6 +42,10 @@ afterAll(() => {
 })
 
 describe('built server', () => {
+  it('has no root api/ folder, which Vercel would build as separate functions (#62)', () => {
+    expect(existsSync('api')).toBe(false)
+  })
+
   it('GET /api/v1/health returns 200 JSON with a request ID header', async () => {
     const res = await fetch(`${base}/api/v1/health`)
     expect(res.status).toBe(200)
