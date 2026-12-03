@@ -18,14 +18,18 @@ export interface AuthEnv {
   GOOGLE_CLIENT_SECRET?: string | undefined
   DISCORD_CLIENT_ID?: string | undefined
   DISCORD_CLIENT_SECRET?: string | undefined
-  /** `1` enables test-mode sign-in, unless NODE_ENV is production. */
+  /** `1` enables test-mode sign-in, unless NODE_ENV is production or this is a Vercel deployment. */
   AUTH_TEST_MODE?: string | undefined
   NODE_ENV?: string | undefined
+  VERCEL_ENV?: string | undefined
 }
 
-/** Test-mode sign-in needs the explicit flag and a non-production environment. */
+/** A short or guessable key would let stored `@hash.invalid` values be brute-forced to emails. */
+export const MIN_HMAC_KEY_LENGTH = 32
+
+/** Test-mode sign-in needs the explicit flag, a non-production NODE_ENV, and no Vercel deployment. */
 export function isTestModeEnabled(env: AuthEnv): boolean {
-  return env.AUTH_TEST_MODE === '1' && env.NODE_ENV !== 'production'
+  return env.AUTH_TEST_MODE === '1' && env.NODE_ENV !== 'production' && !env.VERCEL_ENV
 }
 
 /** Plain-http local development is the only place cookies may drop `Secure`. */
@@ -61,7 +65,9 @@ export function createAuth(
   providerOverrides: { google?: object; discord?: object } = {},
 ) {
   const hmacKey = env.AUTH_EMAIL_HMAC_KEY
-  if (!hmacKey) throw new Error('AUTH_EMAIL_HMAC_KEY is not set')
+  if (!hmacKey || hmacKey.length < MIN_HMAC_KEY_LENGTH) {
+    throw new Error(`AUTH_EMAIL_HMAC_KEY must be set to at least ${MIN_HMAC_KEY_LENGTH} characters`)
+  }
 
   // A provider with missing variables is left out instead of crashing startup.
   const socialProviders: SocialProviders = {}

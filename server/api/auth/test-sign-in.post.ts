@@ -25,7 +25,8 @@ export default defineHandler(async (event) => {
       c.httpOnly !== false && 'HttpOnly',
       c.secure && 'Secure',
       `SameSite=${c.sameSite ?? 'Lax'}`,
-      c.expires && `Expires=${new Date(c.expires).toUTCString()}`,
+      // testUtils gives `expires` in epoch seconds.
+      c.expires && `Expires=${new Date(c.expires * 1000).toUTCString()}`,
     ]
     event.res.headers.append('set-cookie', attributes.filter(Boolean).join('; '))
   }

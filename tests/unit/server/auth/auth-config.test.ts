@@ -21,5 +21,8 @@ describe('isTestModeEnabled', () => {
     expect(isTestModeEnabled({ AUTH_TEST_MODE: '1', NODE_ENV: 'production' })).toBe(false)
     expect(isTestModeEnabled({ AUTH_TEST_MODE: 'true', NODE_ENV: 'test' })).toBe(false)
     expect(isTestModeEnabled({ NODE_ENV: 'test' })).toBe(false)
+    expect(
+      isTestModeEnabled({ AUTH_TEST_MODE: '1', NODE_ENV: 'test', VERCEL_ENV: 'preview' }),
+    ).toBe(false)
   })
 })

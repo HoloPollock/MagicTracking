@@ -135,6 +135,10 @@ describe('test-mode sign-in and the current-user helper', () => {
     expect(await auth.api.getSession({ headers: new Headers() })).toBeNull()
   })
 
+  it('refuses a short HMAC key', () => {
+    expect(() => createAuth(db, { ...env, AUTH_EMAIL_HMAC_KEY: 'short' })).toThrow(/at least 32/)
+  })
+
   it('is off without the flag and always off in production', () => {
     expect(isTestModeEnabled({ ...env, AUTH_TEST_MODE: undefined })).toBe(false)
     expect(isTestModeEnabled({ ...env, NODE_ENV: 'production' })).toBe(false)

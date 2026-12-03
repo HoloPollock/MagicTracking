@@ -91,12 +91,27 @@ describe('built server', () => {
     expect(session).toMatch(/SameSite=Lax/)
     // The test server runs on plain-http 127.0.0.1, the one place Secure may be off.
     expect(session).not.toMatch(/Secure/)
+    const expires = /Expires=([^;]+)/.exec(session ?? '')?.[1]
+    expect(Date.parse(expires ?? '')).toBeGreaterThan(Date.now())
     const cookie = cookies.map((c) => c.split(';')[0]).join('; ')
     const me = await fetch(`${base}/api/auth/get-session`, { headers: { cookie } })
     expect(((await me.json()) as { user?: { id: string } }).user?.id).toBe(userId)
     const anonymous = await fetch(`${base}/api/auth/get-session`)
     expect(await anonymous.json()).toBeNull()
   })
+
+  it.each(['/api/auth/update-user', '/api/auth/link-social', '/api/auth/sign-up/email'])(
+    'Better Auth routes the app does not use are a JSON 404: %s',
+    async (path) => {
+      const res = await fetch(base + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Real Name' }),
+      })
+      expect(res.status).toBe(404)
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe('not_found')
+    },
+  )
 
   it('refreshing a nested SPA route returns the app shell', async () => {
     const res = await fetch(`${base}/matches/abc`, { headers: { accept: 'text/html' } })
