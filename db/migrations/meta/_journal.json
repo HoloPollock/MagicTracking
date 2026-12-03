@@ -22,6 +22,13 @@
       "when": 1796285886123,
       "tag": "0002_auth_minimal_data",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796322130288,
+      "tag": "0003_match_deck_index",
+      "breakpoints": true
     }
   ]
 }

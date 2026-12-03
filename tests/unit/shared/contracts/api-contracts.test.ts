@@ -3,17 +3,25 @@ import { describe, expect, it } from 'vitest'
 import {
   archetypeSchema,
   createArchetypeRequestSchema,
+  createArchetypeResponseSchema,
+  listArchetypesQuerySchema,
+  listArchetypesResponseSchema,
 } from '../../../../shared/contracts/archetypes'
 import {
   bootstrapResponseSchema,
   preferencesRequestSchema,
 } from '../../../../shared/contracts/bootstrap'
 import { FORMATS, formatSchema } from '../../../../shared/contracts/common'
+import { ERROR_STATUS, errorBodySchema } from '../../../../shared/contracts/errors'
 import {
+  DECK_HAS_MATCHES,
   DECK_NAME_MAX,
   createDeckRequestSchema,
+  archiveDeckRequestSchema,
   deckSchema,
   editDeckRequestSchema,
+  listDecksResponseSchema,
+  patchDeckRequestSchema,
 } from '../../../../shared/contracts/decks'
 import {
   NOTE_MAX,
@@ -144,6 +152,73 @@ describe('server-derived fields are not accepted from the client', () => {
     bad(editMatchRequestSchema, { ...editMatch, deckId: 'd2' })
     bad(createDeckRequestSchema, { name: 'x', format: 'modern', archetypeId: 'a1', ownerId: 'm2' })
     bad(editDeckRequestSchema, { name: 'x', archetypeId: 'a1', version: 1, format: 'pioneer' })
+  })
+})
+
+describe('decks and archetypes contracts (#120)', () => {
+  const teamDeck = { ...deck, owner: { ...deck.owner, formerMember: false } }
+
+  it('valid examples parse', () => {
+    ok(listDecksResponseSchema, { decks: [] })
+    ok(listDecksResponseSchema, {
+      decks: [
+        teamDeck,
+        { ...teamDeck, id: 'd2', archivedAt: ts, owner: { ...teamDeck.owner, formerMember: true } },
+      ],
+    })
+    ok(archiveDeckRequestSchema, { archived: true, version: 3 })
+    ok(patchDeckRequestSchema, { archived: false, version: 3 })
+    ok(patchDeckRequestSchema, { name: 'Boros Burn v2', archetypeId: 'a1', version: 3 })
+    ok(listArchetypesQuerySchema, { format: 'pioneer' })
+    ok(listArchetypesResponseSchema, { archetypes: [archetype] })
+    ok(createArchetypeResponseSchema, { archetype, created: false })
+  })
+
+  it('reject extra keys', () => {
+    bad(listDecksResponseSchema, { decks: [teamDeck], total: 1 })
+    bad(listDecksResponseSchema, {
+      decks: [{ ...teamDeck, owner: { ...teamDeck.owner, email: 'x' } }],
+    })
+    bad(archiveDeckRequestSchema, { archived: true, version: 3, ownerId: 'm2' })
+    bad(listArchetypesQuerySchema, { format: 'modern', teamId: 't2' })
+    bad(listArchetypesResponseSchema, { archetypes: [{ ...archetype, teamId: 't1' }] })
+    bad(createArchetypeResponseSchema, { archetype, created: true, conflict: false })
+  })
+
+  it('needs formerMember on listed owners and a version on every PATCH', () => {
+    bad(listDecksResponseSchema, { decks: [deck] })
+    bad(patchDeckRequestSchema, { archived: true })
+    bad(patchDeckRequestSchema, { name: 'x', archetypeId: 'a1' })
+  })
+
+  it('never mixes an edit and an archive change in one PATCH', () => {
+    bad(patchDeckRequestSchema, { name: 'x', archetypeId: 'a1', archived: true, version: 3 })
+    bad(patchDeckRequestSchema, { name: 'x', archived: true, version: 3 })
+  })
+
+  it('a deck with matches cannot be deleted: 409 in_use with a field error on id', () => {
+    expect(ERROR_STATUS.in_use).toBe(409)
+    ok(errorBodySchema, {
+      error: {
+        code: 'in_use',
+        message: 'This deck has matches. Archive it instead.',
+        requestId: 'r1',
+        fieldErrors: { id: [{ code: DECK_HAS_MATCHES, message: 'Archive it instead.' }] },
+      },
+    })
+  })
+
+  it('requires typed created and formerMember flags', () => {
+    bad(createArchetypeResponseSchema, { archetype })
+    bad(listDecksResponseSchema, {
+      decks: [{ ...teamDeck, owner: { ...teamDeck.owner, formerMember: 'no' } }],
+    })
+  })
+
+  it('accepts only the three format keys', () => {
+    for (const format of ['legacy', 'Modern', '', undefined]) {
+      bad(listArchetypesQuerySchema, { format })
+    }
   })
 })
 
