@@ -86,6 +86,20 @@ describe('opponent picker', () => {
     wrapper.unmount()
   })
 
+  it('stays closed when the page moves focus here, and opens on a click', async () => {
+    const wrapper = mount(OpponentPicker, {
+      props: { archetypes: catalog, formatLabel: 'Pioneer', value: null },
+      attachTo: document.body,
+    })
+    ;(wrapper.vm as unknown as { focus: () => void }).focus()
+    const input = wrapper.get('input')
+    expect(document.activeElement).toBe(input.element)
+    expect(input.attributes('aria-expanded')).toBe('false')
+    await input.trigger('click')
+    expect(input.attributes('aria-expanded')).toBe('true')
+    wrapper.unmount()
+  })
+
   it('says when nothing matches', async () => {
     const wrapper = setup()
     await wrapper.get('input').setValue('Mono Green')
