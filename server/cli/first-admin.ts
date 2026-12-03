@@ -1,0 +1,54 @@
+import { and, eq, sql } from 'drizzle-orm'
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
+import { account } from '../db/schema/auth'
+import { membership, team } from '../db/schema/team'
+
+/*
+ * First-admin bootstrap (BACKEND_ARCHITECTURE §6 "Initial admin"), run by an operator. Not a
+ * route: Nitro only serves server/api/**, so nothing here is reachable over HTTP.
+ *
+ *   bun run admin:bootstrap -- <provider> <provider-account-id> "<display name>" "<team name>"
+ *
+ * The person signs in once first, so their provider identity exists; this ties the admin to that
+ * expected identity instead of making the first visitor an admin.
+ */
+
+export type FirstAdminInput = {
+  providerId: 'google' | 'discord'
+  accountId: string
+  displayName: string
+  teamName: string
+}
+
+/** Creates the team and its admin in one transaction; refuses once any membership exists. */
+export async function bootstrapFirstAdmin(db: NodePgDatabase, input: FirstAdminInput) {
+  const displayName = input.displayName.trim()
+  const teamName = input.teamName.trim()
+  if (!displayName || !teamName) throw new Error('Display name and team name are required.')
+
+  return db.transaction(async (tx) => {
+    // Serialize concurrent bootstraps so two operators cannot both pass the "no members" check.
+    await tx.execute(sql`LOCK TABLE membership IN SHARE ROW EXCLUSIVE MODE`)
+    const [existing] = await tx.select({ id: membership.id }).from(membership).limit(1)
+    if (existing) throw new Error('Refusing: the team already has members. Bootstrap runs once.')
+
+    const [identity] = await tx
+      .select({ userId: account.userId })
+      .from(account)
+      .where(and(eq(account.providerId, input.providerId), eq(account.accountId, input.accountId)))
+    if (!identity) {
+      throw new Error(
+        `No ${input.providerId} sign-in found for that account id. Sign in once first.`,
+      )
+    }
+
+    const [newTeam] = await tx.insert(team).values({ name: teamName }).returning({ id: team.id })
+    if (!newTeam) throw new Error('Team insert returned no row.')
+    const [admin] = await tx
+      .insert(membership)
+      .values({ teamId: newTeam.id, userId: identity.userId, displayName, role: 'admin' })
+      .returning({ id: membership.id })
+    if (!admin) throw new Error('Membership insert returned no row.')
+    return { teamId: newTeam.id, membershipId: admin.id }
+  })
+}
