@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, describe, expect, inject, it } from 'vitest'
@@ -26,6 +27,43 @@ describe('readDatabaseHealth', () => {
         createdAt: new Date(latest.when).toISOString(),
       },
     })
+  })
+
+  it('reports unavailable for a reachable database with no applied migrations', async () => {
+    const name = `health_${Math.random().toString(36).slice(2, 8)}`
+    const admin = drizzle(pool)
+    await admin.execute(sql.raw(`CREATE DATABASE ${name}`))
+    const url = new URL(inject('databaseUrl'))
+    url.pathname = `/${name}`
+    const empty = new pg.Pool({ connectionString: url.toString(), max: 1 })
+    try {
+      const db = drizzle(empty)
+      // No migrations table at all, then an empty one.
+      expect(await readDatabaseHealth(db).catch((e: unknown) => (e as AppError).code)).toBe(
+        'unavailable',
+      )
+      await db.execute(sql`CREATE SCHEMA drizzle`)
+      await db.execute(
+        sql`CREATE TABLE drizzle.__drizzle_migrations (id serial, hash text, created_at bigint)`,
+      )
+      expect(await readDatabaseHealth(db).catch((e: unknown) => (e as AppError).code)).toBe(
+        'unavailable',
+      )
+    } finally {
+      await empty.end()
+      await admin.execute(sql.raw(`DROP DATABASE IF EXISTS ${name}`))
+    }
+  })
+
+  it('reports unavailable instead of hanging when the database is slow', async () => {
+    const slow = { execute: () => new Promise(() => {}) } as unknown as Parameters<
+      typeof readDatabaseHealth
+    >[0]
+    const started = Date.now()
+    expect(await readDatabaseHealth(slow, 50).catch((e: unknown) => (e as AppError).code)).toBe(
+      'unavailable',
+    )
+    expect(Date.now() - started).toBeLessThan(1000)
   })
 
   it('becomes a generic 503 when the database is unreachable', async () => {
