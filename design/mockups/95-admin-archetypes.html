@@ -1,0 +1,2544 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Admin archetypes · MagicTracking design</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <!--
+      Mockup for #95. Primitives come from ../components.css; the page CSS below is the design system's
+      non-primitive component CSS (from mockups/2-design-system.html) plus page layout. Only existing
+      tokens and components are used. In the app the screen title is the page's <h1>.
+    -->
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--mt-color-bg);
+        color: var(--mt-color-text);
+        font-family: var(--mt-font-sans);
+        font-size: var(--mt-text-md);
+        line-height: var(--mt-leading-normal);
+      }
+      h1,
+      h2,
+      h3,
+      h4,
+      p {
+        margin: 0;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      html {
+        /* Keep focused elements clear of the fixed mobile tab bar (WCAG 2.4.11). */
+        scroll-padding-bottom: calc(var(--mt-nav-height) + var(--mt-space-4));
+      }
+
+      /* ================= Page scaffolding (ds-) ================= */
+      .ds-header {
+        padding: var(--mt-space-6) var(--mt-space-4) var(--mt-space-4);
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-4);
+        align-items: end;
+        justify-content: space-between;
+      }
+      .ds-header h1 {
+        font-size: var(--mt-text-xl);
+        line-height: var(--mt-leading-tight);
+      }
+      .ds-header p {
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-sm);
+        margin-top: var(--mt-space-1);
+        max-width: 60ch;
+      }
+      .ds-main {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: 0 var(--mt-space-4) var(--mt-space-12);
+      }
+      .ds-section-title {
+        font-size: var(--mt-text-lg);
+        margin: var(--mt-space-8) 0 var(--mt-space-3);
+        padding-bottom: var(--mt-space-2);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .ds-grid {
+        display: grid;
+        gap: var(--mt-space-4);
+        grid-template-columns: 1fr;
+      }
+      @media (min-width: 960px) {
+        .ds-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .ds-grid--3 {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .ds-span-2 {
+          grid-column: span 2;
+        }
+      }
+      .ds-card {
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        padding: var(--mt-space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+        min-width: 0;
+      }
+      .ds-state {
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-notes {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+        background: var(--mt-color-surface-sunken);
+        border-radius: var(--mt-radius-md);
+        padding: var(--mt-space-3) var(--mt-space-4);
+      }
+      .ds-notes strong {
+        color: var(--mt-color-text);
+      }
+      .ds-notes ul {
+        margin: var(--mt-space-1) 0 0;
+        padding-left: var(--mt-space-5);
+      }
+      .ds-swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: var(--mt-space-2);
+      }
+      .ds-swatch {
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+        overflow: hidden;
+        font-size: var(--mt-text-xs);
+      }
+      .ds-swatch span {
+        display: block;
+        height: 40px;
+      }
+      .ds-swatch code {
+        display: block;
+        padding: var(--mt-space-1) var(--mt-space-2);
+        font-family: var(--mt-font-mono);
+        color: var(--mt-color-text-muted);
+        overflow-wrap: anywhere;
+      }
+      .ds-type-row {
+        display: flex;
+        gap: var(--mt-space-3);
+        align-items: baseline;
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+        padding-bottom: var(--mt-space-2);
+      }
+      .ds-type-row code {
+        width: 96px;
+        flex: none;
+        font-family: var(--mt-font-mono);
+        font-size: var(--mt-text-xs);
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-frame {
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+        overflow: hidden;
+        background: var(--mt-color-bg);
+      }
+      .ds-stack {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-4);
+      }
+      .ds-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-2);
+        align-items: center;
+      }
+
+      /* ================= Components (mt-) ================= */
+
+      /* Field */
+      .mt-field {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+
+      /* Deck picker */
+      .mt-deck-picker {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        width: 100%;
+        min-height: 60px;
+        padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        border-radius: var(--mt-radius-md);
+        text-align: left;
+        cursor: pointer;
+      }
+      .mt-deck-picker__body {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-deck-picker__name {
+        display: block;
+        font-weight: var(--mt-weight-semibold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mt-deck-picker__meta {
+        display: flex;
+        gap: var(--mt-space-2);
+        align-items: center;
+        margin-top: var(--mt-space-1);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-deck-picker__action {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-accent-text);
+      }
+      .mt-deck-picker--empty {
+        border-style: dashed;
+        border-width: var(--mt-border-width-strong);
+      }
+      .mt-deck-picker--invalid,
+      .mt-input--invalid {
+        border-color: var(--mt-color-danger) !important;
+        border-width: var(--mt-border-width-strong) !important;
+      }
+
+      /* Sheet / popover with an option list */
+      .mt-sheet {
+        background: var(--mt-color-surface-raised);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        box-shadow: var(--mt-shadow-raised);
+        overflow: hidden;
+      }
+      .mt-sheet__header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--mt-space-2) var(--mt-space-2) var(--mt-space-2) var(--mt-space-4);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sheet__title {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-sheet__search {
+        padding: var(--mt-space-3) var(--mt-space-4);
+      }
+      .mt-sheet__footer {
+        padding: var(--mt-space-1) var(--mt-space-2);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-listbox {
+        list-style: none;
+        margin: 0;
+        padding: var(--mt-space-1) 0;
+      }
+      .mt-option {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-2) var(--mt-space-4);
+        cursor: pointer;
+      }
+      .mt-option__text {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-option__sub {
+        display: block;
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-option[aria-selected='true'] {
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-option--active {
+        background: var(--mt-color-accent-soft);
+        box-shadow: inset 3px 0 0 var(--mt-color-accent);
+      }
+      .mt-option__check {
+        color: var(--mt-color-accent-text);
+      }
+      .mt-option--create {
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-semibold);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-listbox__empty {
+        padding: var(--mt-space-3) var(--mt-space-4) var(--mt-space-1);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      mark {
+        background: none;
+        color: inherit;
+        font-weight: var(--mt-weight-bold);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      /* Selected opponent chip */
+      .mt-selection {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-1) var(--mt-space-1) var(--mt-space-1) var(--mt-space-4);
+        background: var(--mt-color-accent-soft);
+        border: var(--mt-border-width) solid var(--mt-color-accent);
+        border-radius: var(--mt-radius-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-selection__text {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-selection--unknown {
+        background: var(--mt-color-surface-sunken);
+        border-style: dashed;
+        border-color: var(--mt-color-border-strong);
+      }
+      .mt-unknown-link {
+        align-self: flex-start;
+      }
+
+      /* Game sequence */
+      .mt-sequence {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-2);
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .mt-game {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 56px;
+        height: 56px;
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        font-weight: var(--mt-weight-bold);
+        line-height: 1;
+      }
+      .mt-game small {
+        font-size: 11px;
+        font-weight: var(--mt-weight-semibold);
+        margin-bottom: 4px;
+      }
+      .mt-game__value {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        font-size: var(--mt-text-lg);
+      }
+      .mt-game__value .mt-icon {
+        width: 16px;
+        height: 16px;
+        stroke-width: 3;
+      }
+      .mt-game--win {
+        background: var(--mt-color-win-soft);
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-game--loss {
+        background: var(--mt-color-loss-soft);
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-game--draw {
+        background: var(--mt-color-draw-soft);
+        color: var(--mt-color-draw-text);
+        border-color: var(--mt-color-draw);
+        border-style: dashed;
+      }
+      .mt-game--next {
+        background: transparent;
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border-strong);
+        border-style: dashed;
+      }
+      .mt-score {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--mt-space-3);
+      }
+      .mt-score__value {
+        font-size: var(--mt-text-2xl);
+        font-weight: var(--mt-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-score__outcome {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-outcome--win {
+        color: var(--mt-color-win-text);
+      }
+      .mt-outcome--loss {
+        color: var(--mt-color-loss-text);
+      }
+      .mt-outcome--draw {
+        color: var(--mt-color-draw-text);
+      }
+      .mt-outcome--pending {
+        color: var(--mt-color-text-muted);
+        font-weight: var(--mt-weight-regular);
+      }
+
+      /* Win / Loss / Draw buttons */
+      .mt-results {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--mt-space-2);
+      }
+      .mt-result {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: var(--mt-result-height);
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        background: var(--mt-color-surface);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        cursor: pointer;
+        position: relative;
+        transition:
+          background-color var(--mt-duration-fast) var(--mt-easing),
+          transform var(--mt-duration-fast) var(--mt-easing);
+      }
+      .mt-result:active {
+        transform: scale(0.97);
+      }
+      .mt-result .mt-icon {
+        stroke-width: 3;
+      }
+      .mt-result--win {
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-result--loss {
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-result--draw {
+        color: var(--mt-color-draw-text);
+        border-color: var(--mt-color-draw);
+        border-style: dashed;
+      }
+      .mt-result--win[aria-checked='true'] {
+        background: var(--mt-color-win);
+        color: var(--mt-color-on-win);
+      }
+      .mt-result--loss[aria-checked='true'] {
+        background: var(--mt-color-loss);
+        color: var(--mt-color-on-loss);
+      }
+      .mt-result--draw[aria-checked='true'] {
+        background: var(--mt-color-draw);
+        color: var(--mt-color-on-draw);
+        border-style: solid;
+      }
+      .mt-result[aria-checked='true']::after {
+        content: '';
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .mt-result[disabled] {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border);
+        border-style: solid;
+        cursor: not-allowed;
+        transform: none;
+      }
+      .mt-check {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text);
+        cursor: pointer;
+      }
+      .mt-check input {
+        width: 24px;
+        height: 24px;
+        margin: 0;
+        accent-color: var(--mt-color-accent);
+      }
+
+      /* Note disclosure */
+      .mt-disclosure {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-1);
+        border: 0;
+        background: transparent;
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-semibold);
+        cursor: pointer;
+      }
+      .mt-disclosure .mt-help {
+        font-weight: var(--mt-weight-regular);
+      }
+
+      /* Logger layout */
+      .mt-logger {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+        max-width: var(--mt-content-narrow);
+        margin: 0 auto;
+        padding: var(--mt-space-4);
+      }
+      /* Pending save: the fields wrapper gets the `inert` attribute (no focus, no clicks, hidden
+         from assistive tech as interactive) plus this dimming. Disabled content is exempt from
+         contrast rules, but the Save button and status stay at full contrast. */
+      .mt-logger__fields[inert] {
+        opacity: 0.6;
+      }
+      .mt-logger__fields {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+
+      /* Summary stat */
+      .mt-stat {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+        padding: var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+      }
+      .mt-stat__label {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-stat__value {
+        font-size: var(--mt-text-3xl);
+        font-weight: var(--mt-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+      }
+      .mt-stat__value--none {
+        font-size: var(--mt-text-xl);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-stat__ci {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-stat__ci strong {
+        color: var(--mt-color-text);
+      }
+      .mt-ci-bar {
+        position: relative;
+        height: 12px;
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-surface-sunken);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-ci-bar__range {
+        position: absolute;
+        top: 1px;
+        bottom: 1px;
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-accent-soft);
+        border: var(--mt-border-width) solid var(--mt-color-accent);
+      }
+      .mt-ci-bar__point {
+        position: absolute;
+        top: -4px;
+        width: 4px;
+        height: 18px;
+        margin-left: -2px;
+        border-radius: 2px;
+        background: var(--mt-color-accent);
+      }
+      .mt-ci-bar__mid {
+        position: absolute;
+        left: 50%;
+        top: -3px;
+        bottom: -3px;
+        width: 1px;
+        background: var(--mt-color-border-strong);
+      }
+      .mt-ci-scale {
+        display: flex;
+        justify-content: space-between;
+        font-size: var(--mt-text-xs);
+        color: var(--mt-color-text-subtle);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-record {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-1) var(--mt-space-4);
+        font-variant-numeric: tabular-nums;
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-record strong {
+        color: var(--mt-color-text);
+        font-size: var(--mt-text-md);
+      }
+
+      /* Data table */
+      .mt-table-wrap {
+        overflow-x: auto;
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        background: var(--mt-color-surface);
+      }
+      .mt-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--mt-text-sm);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-table caption {
+        text-align: left;
+        padding: var(--mt-space-3) var(--mt-space-4);
+        font-weight: var(--mt-weight-semibold);
+        font-size: var(--mt-text-md);
+      }
+      .mt-table caption span {
+        display: block;
+        font-weight: var(--mt-weight-regular);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-table th,
+      .mt-table td {
+        padding: var(--mt-space-3);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        text-align: right;
+        white-space: nowrap;
+      }
+      .mt-table th:first-child,
+      .mt-table td:first-child {
+        text-align: left;
+        white-space: normal;
+        padding-left: var(--mt-space-4);
+        min-width: 128px;
+      }
+      .mt-table thead th {
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+        background: var(--mt-color-surface-sunken);
+      }
+      .mt-sort {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        min-height: var(--mt-touch-min);
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font-weight: inherit;
+        cursor: pointer;
+      }
+      .mt-sort .mt-icon {
+        width: 14px;
+        height: 14px;
+      }
+      .mt-table tbody tr:hover {
+        background: var(--mt-color-surface-sunken);
+      }
+      .mt-table td:first-child {
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-table .mt-muted {
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-table__empty {
+        padding: var(--mt-space-8) var(--mt-space-4);
+        text-align: center;
+        color: var(--mt-color-text-muted);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--mt-space-2);
+      }
+
+      /* Navigation */
+      .mt-tabbar {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        height: var(--mt-nav-height);
+        background: var(--mt-color-surface);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-tabbar a {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        position: relative;
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-tabbar a[aria-current='page'] {
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-bold);
+      }
+      .mt-tabbar a[aria-current='page']::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 25%;
+        right: 25%;
+        height: 3px;
+        border-radius: 0 0 3px 3px;
+        background: var(--mt-color-accent);
+      }
+      .mt-sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-1);
+        width: var(--mt-sidebar-width);
+        padding: var(--mt-space-4) var(--mt-space-3);
+        background: var(--mt-color-surface);
+        border-right: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sidebar__brand {
+        padding: 0 var(--mt-space-3) var(--mt-space-4);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-sidebar__brand span {
+        display: block;
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-regular);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-sidebar a {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-3);
+        border-radius: var(--mt-radius-md);
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-sidebar a[aria-current='page'] {
+        background: var(--mt-color-accent-soft);
+        color: var(--mt-color-accent-text);
+        box-shadow: inset 3px 0 0 var(--mt-color-accent);
+      }
+      .mt-sidebar__group {
+        margin: var(--mt-space-4) var(--mt-space-3) var(--mt-space-1);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-sidebar__footer {
+        margin-top: auto;
+        padding: var(--mt-space-3);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      /* Windows High Contrast / forced colours: selection and current-page states must not rely
+         on author backgrounds, which the browser replaces with system colours. */
+      @media (forced-colors: active) {
+        .mt-result[aria-checked='true'],
+        .mt-segmented__option[aria-checked='true'],
+        .mt-option--active,
+        .mt-tabbar a[aria-current='page'],
+        .mt-sidebar a[aria-current='page'] {
+          forced-color-adjust: none;
+          background: Highlight;
+          color: HighlightText;
+          border-color: Highlight;
+        }
+        .mt-result[aria-checked='true']::after {
+          background: HighlightText;
+        }
+        .mt-result[disabled] {
+          color: GrayText;
+          border-color: GrayText;
+        }
+        .mt-segmented,
+        .mt-game,
+        .mt-ci-bar {
+          border: 1px solid CanvasText;
+        }
+        .mt-ci-bar__range {
+          border-color: CanvasText;
+        }
+        .mt-ci-bar__point,
+        .mt-ci-bar__mid {
+          background: CanvasText;
+        }
+      }
+      .ds-desktop-shell {
+        display: flex;
+        min-height: 360px;
+      }
+      .ds-desktop-shell__content {
+        flex: 1;
+        padding: var(--mt-space-6);
+        min-width: 0;
+      }
+
+      /* ---------- App shell around the logger (existing nav components) ---------- */
+      .ds-frame {
+        position: relative;
+        min-height: 760px;
+        overflow: hidden;
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        background: var(--mt-color-bg);
+        display: flex;
+      }
+      .lg-content {
+        flex: 1;
+        min-width: 0;
+        padding-bottom: calc(var(--mt-nav-height) + var(--mt-space-4));
+      }
+      .lg-frame-tabbar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+      }
+      .lg-frame-sidebar {
+        display: none;
+      }
+      @media (min-width: 960px) {
+        .lg-frame-tabbar {
+          display: none;
+        }
+        .lg-frame-sidebar {
+          display: flex;
+        }
+        .lg-content {
+          padding: var(--mt-space-6) 0;
+        }
+      }
+      .lg-overlay {
+        position: absolute;
+        inset: 0;
+        background: var(--mt-color-overlay);
+      }
+      .lg-sheet {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 80%;
+        overflow: auto;
+        border-radius: var(--mt-radius-lg) var(--mt-radius-lg) 0 0;
+      }
+      @media (min-width: 960px) {
+        .lg-sheet {
+          left: calc(
+            var(--mt-sidebar-width) + (100% - var(--mt-sidebar-width) - var(--mt-content-narrow)) /
+              2 + var(--mt-space-4)
+          );
+          right: auto;
+          bottom: auto;
+          top: 192px;
+          width: calc(var(--mt-content-narrow) - 2 * var(--mt-space-4));
+          border-radius: var(--mt-radius-lg);
+        }
+      }
+      .ds-screen__label {
+        max-width: var(--mt-content-wide);
+        margin: var(--mt-space-6) auto 0;
+        padding: var(--mt-space-2) var(--mt-space-4);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-index a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        min-width: var(--mt-touch-min);
+        color: var(--mt-color-accent-text);
+      }
+      .ds-index ol {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--mt-space-3);
+        list-style: none;
+        padding: 0;
+        font-size: var(--mt-text-sm);
+      }
+      .ds-notes table {
+        border-collapse: collapse;
+        margin-top: var(--mt-space-2);
+      }
+      .ds-notes th,
+      .ds-notes td {
+        text-align: left;
+        vertical-align: top;
+        padding: var(--mt-space-2);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+
+      .tm-page {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: var(--mt-space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      @media (min-width: 960px) {
+        .tm-page {
+          padding: 0 var(--mt-space-6);
+        }
+      }
+      .tm-section {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .tm-section h3 {
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+      }
+      .tm-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--mt-space-3);
+      }
+      .tm-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .tm-row {
+        flex-wrap: wrap;
+      }
+      .tm-row .mt-deck-picker__body {
+        min-width: 160px;
+      }
+      .tm-row-actions {
+        display: flex;
+        gap: var(--mt-space-1);
+      }
+      .tm-form {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-4);
+        padding: var(--mt-space-4);
+      }
+      .tm-sheet-desktop-center {
+        max-height: 92%;
+      }
+      @media (min-width: 960px) {
+        .lg-sheet {
+          left: calc(var(--mt-sidebar-width) + (100% - var(--mt-sidebar-width) - 480px) / 2);
+          width: 480px;
+          top: var(--mt-space-10);
+        }
+      }
+      .ds-frame:has(.lg-sheet) {
+        max-height: 100vh;
+      }
+      @media (max-width: 599px) {
+        .tm-row .mt-deck-picker__body {
+          flex-basis: 100%;
+        }
+      }
+      .tm-actions-cell {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+      }
+      .tm-link {
+        font-family: var(--mt-font-mono);
+        font-size: var(--mt-text-sm);
+        padding-left: var(--mt-space-3);
+      }
+    </style>
+  </head>
+  <body>
+    <a class="mt-skip-link" href="#main">Skip to content</a>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+      <symbol id="i-equal" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14" /></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7.5v5.5M12 16.5v.01" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5.5M12 7.5v.01" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="5" y="11" width="14" height="10" rx="2" />
+        <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+      </symbol>
+      <symbol id="i-log" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="16" rx="3" />
+        <path d="M12 8v8M8 12h8" />
+      </symbol>
+      <symbol id="i-results" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" /></symbol>
+      <symbol id="i-decks" viewBox="0 0 24 24">
+        <rect x="7" y="3" width="12" height="16" rx="2" />
+        <path d="M4 7v12a2 2 0 0 0 2 2h9" />
+      </symbol>
+      <symbol id="i-team" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+        <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24">
+        <path d="M3 12V4h8l10 10-8 8z" />
+        <circle cx="7.5" cy="8.5" r="1.5" />
+      </symbol>
+    </svg>
+    <header class="ds-header">
+      <div>
+        <h1>Admin archetypes page (#95)</h1>
+        <p>
+          Every state. Each block is one full screen; screenshots are in
+          <code>design/screenshots/95-admin-archetypes-*</code>.
+        </p>
+        <nav class="ds-index" aria-label="States in this mockup">
+          <ol>
+            <li><a href="#s-loading">Loading</a></li>
+            <li><a href="#s-catalog">Catalog per format with usage counts</a></li>
+            <li><a href="#s-rename">Rename (duplicate name error)</a></li>
+            <li><a href="#s-merge">Merge</a></li>
+            <li><a href="#s-merge-cross-format">Merge</a></li>
+            <li><a href="#s-merged">After merging</a></li>
+            <li><a href="#s-empty">Empty</a></li>
+            <li><a href="#s-no-access">Not an admin</a></li>
+            <li><a href="#s-error">Load failed</a></li>
+            <li><a href="#notes">Notes</a></li>
+          </ol>
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <section id="s-loading" data-shot="loading">
+        <p class="ds-screen__label">Loading</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (loading)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Archetypes</h2>
+              <div class="ds-stack" role="status" aria-busy="true" aria-label="Loading archetypes">
+                <span class="mt-skeleton" style="width: 100%; height: 48px"></span
+                ><span class="mt-skeleton" style="width: 100%; height: 300px"></span>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (loading)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-catalog" data-shot="catalog">
+        <p class="ds-screen__label">Catalog per format with usage counts</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (catalog)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Archetypes</h2>
+              <p class="mt-help">
+                Admins can rename an archetype or merge duplicates. Players create archetypes while
+                logging.
+              </p>
+              <div
+                class="mt-segmented mt-segmented--3"
+                role="radiogroup"
+                aria-label="Format"
+                style="grid-template-columns: repeat(3, 1fr)"
+              >
+                <button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Modern</button
+                ><button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Standard</button
+                ><button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="true"
+                >
+                  Pioneer
+                </button>
+              </div>
+              <div
+                class="mt-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Pioneer archetypes (catalog)"
+              >
+                <table class="mt-table">
+                  <caption>
+                    Pioneer archetypes<span
+                      >Counts use each archetype as logged. Merged names count toward their
+                      target.</span
+                    >
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Archetype</th>
+                      <th scope="col">Used in</th>
+                      <th scope="col"><span class="mt-sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Izzet Phoenix</th>
+                      <td>8 decks<br />41 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Izzet Phoenix"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Izzet Phoenix into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Rakdos Midrange</th>
+                      <td>6 decks<br />37 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Rakdos Midrange"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Rakdos Midrange into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Azorius Control</th>
+                      <td>4 decks<br />22 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Azorius Control"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Azorius Control into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Izzet Pheonix</th>
+                      <td>1 deck<br />3 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Izzet Pheonix"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Izzet Pheonix into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        Lotus Field Combo<span
+                          class="mt-help"
+                          style="display: block; font-weight: 400"
+                          >Also reported for: Lotus Combo</span
+                        >
+                      </th>
+                      <td>2 decks<br />9 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Lotus Field Combo"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Lotus Field Combo into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (catalog)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-rename" data-shot="rename">
+        <p class="ds-screen__label">Rename (duplicate name error)</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (rename)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Archetypes</h2>
+              <p class="mt-help">
+                Admins can rename an archetype or merge duplicates. Players create archetypes while
+                logging.
+              </p>
+              <div
+                class="mt-segmented mt-segmented--3"
+                role="radiogroup"
+                aria-label="Format"
+                style="grid-template-columns: repeat(3, 1fr)"
+              >
+                <button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Modern</button
+                ><button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Standard</button
+                ><button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="true"
+                >
+                  Pioneer
+                </button>
+              </div>
+              <div
+                class="mt-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Pioneer archetypes (rename)"
+              >
+                <table class="mt-table">
+                  <caption>
+                    Pioneer archetypes<span
+                      >Counts use each archetype as logged. Merged names count toward their
+                      target.</span
+                    >
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Archetype</th>
+                      <th scope="col">Used in</th>
+                      <th scope="col"><span class="mt-sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Izzet Phoenix</th>
+                      <td>8 decks<br />41 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Izzet Phoenix"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Izzet Phoenix into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Rakdos Midrange</th>
+                      <td>6 decks<br />37 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Rakdos Midrange"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Rakdos Midrange into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Azorius Control</th>
+                      <td>4 decks<br />22 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Azorius Control"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Azorius Control into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Izzet Pheonix</th>
+                      <td>1 deck<br />3 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Izzet Pheonix"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Izzet Pheonix into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        Lotus Field Combo<span
+                          class="mt-help"
+                          style="display: block; font-weight: 400"
+                          >Also reported for: Lotus Combo</span
+                        >
+                      </th>
+                      <td>2 decks<br />9 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Lotus Field Combo"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Lotus Field Combo into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (rename)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+          <div class="lg-overlay"></div>
+          <div
+            class="mt-sheet lg-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sh-t-rename"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="sh-t-rename">Rename “Izzet Pheonix”</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <div class="tm-form">
+              <div class="mt-field">
+                <label class="mt-label" for="rn-rename">New name</label>
+                <input
+                  class="mt-input mt-input--invalid"
+                  style="padding-left: var(--mt-space-3)"
+                  id="rn-rename"
+                  value="Izzet Phoenix"
+                  aria-invalid="true"
+                  aria-describedby="rn-e-rename"
+                />
+                <p class="mt-error" id="rn-e-rename">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>Pioneer
+                  already has an archetype called “Izzet Phoenix”. Merge them instead.
+                </p>
+              </div>
+              <p class="mt-help">
+                Renaming changes the name everywhere, including past matches and reports.
+              </p>
+              <button class="mt-button mt-button--primary mt-button--block" type="button">
+                Save name
+              </button>
+              <button class="mt-button mt-button--secondary mt-button--block" type="button">
+                Merge instead
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-merge" data-shot="merge">
+        <p class="ds-screen__label">Merge: target in the same format, with a preview</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (merge)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Archetypes</h2>
+              <p class="mt-help">
+                Admins can rename an archetype or merge duplicates. Players create archetypes while
+                logging.
+              </p>
+              <div
+                class="mt-segmented mt-segmented--3"
+                role="radiogroup"
+                aria-label="Format"
+                style="grid-template-columns: repeat(3, 1fr)"
+              >
+                <button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Modern</button
+                ><button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Standard</button
+                ><button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="true"
+                >
+                  Pioneer
+                </button>
+              </div>
+              <div
+                class="mt-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Pioneer archetypes (merge)"
+              >
+                <table class="mt-table">
+                  <caption>
+                    Pioneer archetypes<span
+                      >Counts use each archetype as logged. Merged names count toward their
+                      target.</span
+                    >
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Archetype</th>
+                      <th scope="col">Used in</th>
+                      <th scope="col"><span class="mt-sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Izzet Phoenix</th>
+                      <td>8 decks<br />41 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Izzet Phoenix"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Izzet Phoenix into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Rakdos Midrange</th>
+                      <td>6 decks<br />37 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Rakdos Midrange"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Rakdos Midrange into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Azorius Control</th>
+                      <td>4 decks<br />22 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Azorius Control"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Azorius Control into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Izzet Pheonix</th>
+                      <td>1 deck<br />3 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Izzet Pheonix"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Izzet Pheonix into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        Lotus Field Combo<span
+                          class="mt-help"
+                          style="display: block; font-weight: 400"
+                          >Also reported for: Lotus Combo</span
+                        >
+                      </th>
+                      <td>2 decks<br />9 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Lotus Field Combo"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Lotus Field Combo into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (merge)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+          <div class="lg-overlay"></div>
+          <div
+            class="mt-sheet lg-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sh-t-merge"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="sh-t-merge">Merge “Izzet Pheonix”</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <div class="tm-form">
+              <div class="mt-field" role="group" aria-labelledby="mt-l-merge">
+                <span class="mt-label" id="mt-l-merge">Merge into</span>
+                <div class="mt-selection">
+                  <span class="mt-selection__text">Izzet Phoenix</span
+                  ><button class="mt-icon-button" type="button" aria-label="Clear merge target">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                  </button>
+                </div>
+                <p class="mt-help">
+                  Only Pioneer archetypes are listed. Archetypes in different formats can't be
+                  merged.
+                </p>
+              </div>
+              <div class="mt-alert mt-alert--info">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">What happens</span>
+                  <span
+                    >“Izzet Pheonix” (1 deck, 3 matches) will be reported as “Izzet Phoenix” (8
+                    decks, 41 matches → 9 decks, 44 matches).</span
+                  >
+                  <span
+                    >History is kept: every deck and match keeps its original record, and reports
+                    combine them under “Izzet Phoenix”. “Izzet Pheonix” disappears from
+                    suggestions.</span
+                  >
+                </div>
+              </div>
+              <button class="mt-button mt-button--primary mt-button--block" type="button">
+                Merge archetypes
+              </button>
+              <button class="mt-button mt-button--secondary mt-button--block" type="button">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-merge-cross-format" data-shot="merge-cross-format">
+        <p class="ds-screen__label">Merge: another format is not offered</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (merge-cross-format)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Archetypes</h2>
+              <p class="mt-help">
+                Admins can rename an archetype or merge duplicates. Players create archetypes while
+                logging.
+              </p>
+              <div
+                class="mt-segmented mt-segmented--3"
+                role="radiogroup"
+                aria-label="Format"
+                style="grid-template-columns: repeat(3, 1fr)"
+              >
+                <button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Modern</button
+                ><button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Standard</button
+                ><button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="true"
+                >
+                  Pioneer
+                </button>
+              </div>
+              <div
+                class="mt-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Pioneer archetypes (merge-cross-format)"
+              >
+                <table class="mt-table">
+                  <caption>
+                    Pioneer archetypes<span
+                      >Counts use each archetype as logged. Merged names count toward their
+                      target.</span
+                    >
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Archetype</th>
+                      <th scope="col">Used in</th>
+                      <th scope="col"><span class="mt-sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Izzet Phoenix</th>
+                      <td>8 decks<br />41 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Izzet Phoenix"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Izzet Phoenix into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Rakdos Midrange</th>
+                      <td>6 decks<br />37 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Rakdos Midrange"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Rakdos Midrange into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Azorius Control</th>
+                      <td>4 decks<br />22 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Azorius Control"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Azorius Control into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Izzet Pheonix</th>
+                      <td>1 deck<br />3 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Izzet Pheonix"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Izzet Pheonix into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        Lotus Field Combo<span
+                          class="mt-help"
+                          style="display: block; font-weight: 400"
+                          >Also reported for: Lotus Combo</span
+                        >
+                      </th>
+                      <td>2 decks<br />9 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Lotus Field Combo"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Lotus Field Combo into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (merge-cross-format)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+          <div class="lg-overlay"></div>
+          <div
+            class="mt-sheet lg-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sh-t-merge-cross-format"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="sh-t-merge-cross-format">Merge “Izzet Pheonix”</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <div class="tm-form">
+              <div class="mt-field">
+                <label class="mt-label" for="mg-merge-cross-format">Merge into</label>
+                <div class="mt-input-wrap">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  ><input
+                    class="mt-input mt-input--focused"
+                    id="mg-merge-cross-format"
+                    role="combobox"
+                    aria-expanded="true"
+                    aria-autocomplete="list"
+                    aria-controls="mg-l-merge-cross-format"
+                    aria-describedby="mg-n-merge-cross-format"
+                    value="Boros Energy"
+                  />
+                </div>
+                <div class="mt-sheet">
+                  <p class="mt-listbox__empty" id="mg-n-merge-cross-format">
+                    “Boros Energy” is a Modern archetype. You can only merge archetypes in the same
+                    format (Pioneer).
+                  </p>
+                  <ul
+                    class="mt-listbox"
+                    id="mg-l-merge-cross-format"
+                    role="listbox"
+                    aria-label="Pioneer archetypes matching Boros Energy"
+                  ></ul>
+                </div>
+              </div>
+              <button class="mt-button mt-button--secondary mt-button--block" type="button">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-merged" data-shot="merged">
+        <p class="ds-screen__label">After merging</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (merged)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Archetypes</h2>
+              <p class="mt-help">
+                Admins can rename an archetype or merge duplicates. Players create archetypes while
+                logging.
+              </p>
+              <div class="mt-alert mt-alert--success" role="status">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Merged into Izzet Phoenix</span
+                  ><span>Reports now combine both names. Original records are unchanged.</span>
+                </div>
+              </div>
+              <div
+                class="mt-segmented mt-segmented--3"
+                role="radiogroup"
+                aria-label="Format"
+                style="grid-template-columns: repeat(3, 1fr)"
+              >
+                <button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Modern</button
+                ><button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Standard</button
+                ><button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="true"
+                >
+                  Pioneer
+                </button>
+              </div>
+              <div
+                class="mt-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Pioneer archetypes (merged)"
+              >
+                <table class="mt-table">
+                  <caption>
+                    Pioneer archetypes<span
+                      >Counts use each archetype as logged. Merged names count toward their
+                      target.</span
+                    >
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Archetype</th>
+                      <th scope="col">Used in</th>
+                      <th scope="col"><span class="mt-sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">
+                        Izzet Phoenix<span class="mt-help" style="display: block; font-weight: 400"
+                          >Also reported for: Izzet Pheonix</span
+                        >
+                      </th>
+                      <td>9 decks<br />44 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Izzet Phoenix"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Izzet Phoenix into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Rakdos Midrange</th>
+                      <td>6 decks<br />37 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Rakdos Midrange"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Rakdos Midrange into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Azorius Control</th>
+                      <td>4 decks<br />22 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Azorius Control"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Azorius Control into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        Lotus Field Combo<span
+                          class="mt-help"
+                          style="display: block; font-weight: 400"
+                          >Also reported for: Lotus Combo</span
+                        >
+                      </th>
+                      <td>2 decks<br />9 matches</td>
+                      <td class="tm-actions-cell">
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Rename Lotus Field Combo"
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="mt-button mt-button--tertiary"
+                          type="button"
+                          aria-label="Merge Lotus Field Combo into another archetype"
+                        >
+                          Merge
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (merged)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-empty" data-shot="empty">
+        <p class="ds-screen__label">Empty: no archetypes in this format yet</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (empty)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Archetypes</h2>
+              <p class="mt-help">
+                Admins can rename an archetype or merge duplicates. Players create archetypes while
+                logging.
+              </p>
+              <div
+                class="mt-segmented mt-segmented--3"
+                role="radiogroup"
+                aria-label="Format"
+                style="grid-template-columns: repeat(3, 1fr)"
+              >
+                <button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Modern</button
+                ><button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="true"
+                >
+                  Standard</button
+                ><button
+                  class="mt-segmented__option"
+                  type="button"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  Pioneer
+                </button>
+              </div>
+              <div class="mt-table-wrap">
+                <div class="mt-table__empty">
+                  <strong>No Standard archetypes yet</strong
+                  ><span class="mt-help"
+                    >They appear here when players create them while logging.</span
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (empty)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-no-access" data-shot="no-access">
+        <p class="ds-screen__label">Not an admin</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (no-access)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Mina Torres
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Archetypes</h2>
+              <div class="mt-alert mt-alert--info">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-lock" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Only admins can manage archetypes</span
+                  ><span>Ask an admin if two archetypes should be renamed or merged.</span>
+                </div>
+              </div>
+              <a class="mt-button mt-button--primary mt-button--block" href="#">Back to logging</a>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (no-access)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-error" data-shot="error">
+        <p class="ds-screen__label">Load failed</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (error)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Archetypes</h2>
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Couldn't load archetypes</span
+                  ><span>Check your connection, then try again.</span>
+                </div>
+              </div>
+              <button class="mt-button mt-button--primary mt-button--block" type="button">
+                Try again
+              </button>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (error)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+    </main>
+    <section class="ds-main" id="notes" aria-labelledby="notes-title">
+      <h2 class="ds-section-title" id="notes-title">Notes for the frontend</h2>
+      <div class="ds-notes">
+        <ul>
+          <li>
+            <strong>Route:</strong> <code>/admin/archetypes</code>, admins only. The sidebar shows
+            Archetypes only to admins. A non-admin who opens the URL sees the no-access screen; the
+            server refuses every request regardless.
+          </li>
+          <li>
+            <strong>Format switch</strong> (radio group) shows one format's catalog at a time,
+            matching how archetypes belong to one format. Counts are current decks and logged
+            matches, from the server. After a merge, a merged name is listed under its target as
+            “Also reported for: …”.
+          </li>
+          <li>
+            <strong>Rename</strong> changes the display name everywhere. An exact duplicate
+            (ignoring case and spacing) in the same format is refused with “Merge them instead”,
+            which opens Merge with this archetype preselected.
+          </li>
+          <li>
+            <strong>Merge</strong> offers only archetypes in the same format (combobox). Typing an
+            archetype from another format explains why it isn't offered. The preview names both
+            sides with their counts and states that history is kept and reports combine
+            (BACKEND_ARCHITECTURE §5). After merging, the source disappears from logging
+            suggestions.
+          </li>
+          <li>
+            <strong>Focus order:</strong> title → format radio group → table (each row: Rename,
+            Merge). Each row action's name includes the archetype (“Rename Izzet Pheonix”). The
+            table is native, with a caption and scoped headers.
+          </li>
+        </ul>
+      </div>
+    </section>
+  </body>
+</html>
