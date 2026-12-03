@@ -4,7 +4,7 @@ A team Magic: The Gathering match tracker. [README.md](./README.md), [PRODUCT_DE
 
 ## If you are a team agent
 
-If your session says you are the Planner, Designer, Dev Frontend, Dev Backend, QA, Ops, or Auditor agent, your standing instructions are [agents/README.md](./agents/README.md) and your role file in `agents/`. Read both from `origin/main` at the start of every shift.
+If your session says you are the Planner, Designer, Dev Frontend, Dev Backend, QA, Ops, Auditor, or Security Auditor agent, your standing instructions are [agents/README.md](./agents/README.md) and your role file in `agents/`. Read both from `origin/main` at the start of every shift.
 
 ## Commands
 
@@ -19,7 +19,8 @@ Add dependencies with `bun add --exact` (or `--dev --exact`) and commit `bun.loc
 
 ## Rules that are easy to miss
 
-- `src/` never imports from `server/` or `api/`; `shared/` has no framework, DB, or env imports.
+- `src/` never imports from `server/`; `shared/` has no framework, DB, or env imports.
+- API routes live in `server/api/`. Never create a top-level `api/` folder: Vercel builds it a second time as separate functions, and that broken copy answers every request (#62).
 - The server derives player, team, format, and logged-at time. It never trusts the client for them.
 - Win% excludes draws, and no decisive matches means no estimate (never 0%).
 - No secrets in the repo or in `VITE_*` variables. No cloud resources or deploys from agent sessions, except the Ops agent within `agents/ops.md`.

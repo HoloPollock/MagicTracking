@@ -40,6 +40,7 @@ No environment variables or database are required to run the scaffold checks. Wh
 | `bun run format`       | Format workspace files                                                            |
 | `bun run format:check` | Check formatting                                                                  |
 | `bun run test:unit`    | Run Vitest unit and integration tests (the integration test builds the app first) |
+| `bun run test:e2e`     | Build and serve the app, then run the Playwright suite (mobile and desktop)       |
 
 Commit `bun.lock` when dependency versions change. Use `bun add --exact` or `bun add --dev --exact` to add dependencies, then run the checks. Use `bun install --frozen-lockfile` for reproducible installs; there is no npm lockfile to maintain in parallel. Do not use `bun test` for this project's Vitest suite; use the package script above.
 
@@ -53,7 +54,6 @@ Two more scoped overrides keep `bun audit` clean: `js-beautify` (via `@vue/test-
 
 ```text
 src/                     Frontend pages, components, router, composables, and adapters
-api/                     Future TypeScript HTTP handlers
 server/                  Future services, auth, policies, and database access
 shared/                  Public contracts and pure domain rules
 db/migrations/           Future versioned SQL migrations
@@ -68,6 +68,6 @@ On November 15, 2026, npm resolved the `nitro` package's latest tag to the prere
 
 At the first implementation slice, verify stable runtime availability and the chosen packaging together with same-origin cookies, API precedence, SPA deep links, Vercel build output, and transactional Postgres access. Choose the concrete backend packaging then rather than silently committing this scaffold to a release candidate. TypeScript remains the selected backend language.
 
-**Decision (2026-12-02, #3):** the owner chose the `nitro` 3 release candidate with its Vite plugin, Vercel's documented Vite + Nitro path. It is pinned at `3.0.261103-rc` in `package.json`; API handlers live in `api/` and are served under `/api`.
+**Decision (2026-12-02, #3):** the owner chose the `nitro` 3 release candidate with its Vite plugin, Vercel's documented Vite + Nitro path. It is pinned at `3.0.261103-rc` in `package.json`; API handlers live in `server/api/` and are served under `/api`. There must be no root `api/` folder: Vercel would build it as standalone functions alongside Nitro (#62).
 
 The first application slice should establish the app shell and server integration, then authentication/membership, saved decks, one idempotent match save, and a personal summary. Add meaningful tests alongside those behaviors. Cloud provisioning and deployment come after the local integration is reviewable.

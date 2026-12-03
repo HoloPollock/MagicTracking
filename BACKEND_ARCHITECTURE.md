@@ -27,10 +27,10 @@ Keep the proposed single-origin Vercel deployment and verify its exact build/run
 ## 3. Module boundaries
 
 ```text
-api/
-  auth/                  # Better Auth handler
-  v1/                    # Thin JSON HTTP handlers
 server/
+  api/                   # Nitro routes, served under /api (never a root api/ folder: Vercel builds that separately)
+    auth/                # Better Auth handler
+    v1/                  # Thin JSON HTTP handlers
   auth/                  # Auth configuration and session-to-viewer lookup
   services/              # Matches, decks, archetypes, membership, invites, reports
   db/

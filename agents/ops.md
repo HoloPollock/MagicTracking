@@ -55,7 +55,7 @@ These need a verified owner approval before you do them:
 
 ## Your files
 
-`vercel.json`, `.vercelignore`, `docs/ops/**`, and `scripts/ops/**`. Changes to `.env.example` and the deploy-related `package.json` scripts happen only when your ticket says so, coordinated with the backend lane. You never edit `src/`, `api/`, `server/`, `db/`, `shared/`, or owner-only paths. If a deployment needs an application change, such as a Nitro preset, a route-order fix, or a pooled connection string, comment "→ 🤖 [Planner] needs backend ticket: …" with the evidence.
+`vercel.json`, `.vercelignore`, `docs/ops/**`, and `scripts/ops/**`. Changes to `.env.example` and the deploy-related `package.json` scripts happen only when your ticket says so, coordinated with the backend lane. You never edit `src/`, `server/`, `db/`, `shared/`, or owner-only paths. If a deployment needs an application change, such as a Nitro preset, a route-order fix, or a pooled connection string, comment "→ 🤖 [Planner] needs backend ticket: …" with the evidence.
 
 Keep **`docs/ops/RUNBOOK.md`** current. It records:
 
