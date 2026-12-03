@@ -1,0 +1,267 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SAVE_TIMEOUT_MS, useMatchDraft } from '../../../src/composables/useMatchDraft'
+
+const pioneer = { id: 'd1', format: 'pioneer' as const }
+const modern = { id: 'd2', format: 'modern' as const }
+const boros = { kind: 'known' as const, archetype: { id: 'a1', displayName: 'Boros Convoke' } }
+
+const savedMatch = {
+  id: 'm1',
+  reporter: { membershipId: 'p1', displayName: 'Sam' },
+  deck: { id: 'd1', name: 'Rakdos' },
+  format: 'pioneer',
+  ownArchetype: { id: 'a0', displayName: 'Rakdos Midrange' },
+  opponent: { kind: 'known', archetype: { id: 'a1', displayName: 'Boros Convoke' } },
+  mode: 'games',
+  games: ['W', 'W'],
+  outcome: 'W',
+  note: null,
+  loggedAt: '2026-12-03T06:00:00Z',
+  updatedAt: '2026-12-03T06:00:00Z',
+  version: 0,
+}
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+function stubSaves(...responses: (() => Response)[]) {
+  const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
+    responses.shift()!(),
+  )
+  vi.stubGlobal('fetch', fetch)
+  const keys = () =>
+    fetch.mock.calls.map(([, init]) => JSON.parse(init.body as string).idempotencyKey as string)
+  return { fetch, keys }
+}
+
+function readyDraft() {
+  const draft = useMatchDraft()
+  draft.selectDeck(pioneer)
+  draft.selectOpponent(boros)
+  draft.addGame('W')
+  draft.addGame('W')
+  return draft
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('match draft', () => {
+  it('stops adding games once either side has two wins', () => {
+    const draft = useMatchDraft()
+    draft.addGame('W')
+    draft.addGame('L')
+    draft.addGame('L')
+    expect(draft.canAdd.value).toBe(false)
+    draft.addGame('W')
+    expect(draft.games.value).toEqual(['W', 'L', 'L'])
+    expect(draft.preview.value).toMatchObject({ ok: true, outcome: 'L' })
+  })
+
+  it('allows draws past three games', () => {
+    const draft = useMatchDraft()
+    for (const g of ['W', 'D', 'L', 'D'] as const) draft.addGame(g)
+    expect(draft.games.value).toHaveLength(4)
+    expect(draft.canAdd.value).toBe(true)
+  })
+
+  it('blocks a tied sequence until the draw is confirmed, and an edit asks again', async () => {
+    stubSaves()
+    const draft = useMatchDraft()
+    draft.selectDeck(pioneer)
+    draft.selectOpponent(boros)
+    draft.addGame('W')
+    draft.addGame('L')
+
+    expect(draft.needsDrawConfirmation.value).toBe(true)
+    expect(await draft.save()).toBeNull()
+    expect(draft.fieldErrors.value).toHaveProperty('drawConfirmed')
+
+    draft.confirmDraw()
+    expect(draft.preview.value).toMatchObject({ ok: true, outcome: 'D' })
+    draft.addGame('D')
+    expect(draft.drawConfirmed.value).toBe(false)
+  })
+
+  it('clears the opponent when the deck changes format, and keeps results and note', () => {
+    const draft = readyDraft()
+    draft.setNote('mulled to 5')
+    draft.selectDeck({ id: 'd3', format: 'pioneer' })
+    expect(draft.opponent.value).toEqual(boros)
+
+    draft.selectDeck(modern)
+    expect(draft.opponent.value).toBeNull()
+    expect(draft.games.value).toEqual(['W', 'W'])
+    expect(draft.note.value).toBe('mulled to 5')
+  })
+
+  it('asks for deck and opponent before saving', async () => {
+    const { fetch } = stubSaves()
+    const draft = useMatchDraft()
+    draft.addGame('W')
+    expect(await draft.save()).toBeNull()
+    expect(Object.keys(draft.fieldErrors.value).sort()).toEqual(['deckId', 'opponent'])
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('keeps the draft on failure and retries with the same submission id', async () => {
+    const { keys } = stubSaves(
+      () => {
+        throw new TypeError('offline')
+      },
+      () => json(201, savedMatch),
+    )
+    const draft = readyDraft()
+
+    expect(await draft.save()).toBeNull()
+    expect(draft.failed.value).toMatchObject({ code: 'network_error' })
+    expect(draft.games.value).toEqual(['W', 'W'])
+    expect(draft.opponent.value).toEqual(boros)
+
+    expect(await draft.save()).toMatchObject({ id: 'm1' })
+    expect(keys()[0]).toBe(keys()[1])
+    expect(keys()[0]).toMatch(/^[0-9a-f-]{36}$/)
+  })
+
+  it('ends a stalled save as a retryable failure with the same submission id', async () => {
+    const signals: (AbortSignal | null | undefined)[] = []
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+      signals.push(init.signal)
+      throw new DOMException('The operation timed out.', 'TimeoutError')
+    })
+    vi.stubGlobal('fetch', fetch)
+    const draft = readyDraft()
+
+    expect(await draft.save()).toBeNull()
+    expect(draft.pending.value).toBe(false)
+    expect(draft.failed.value).toMatchObject({ code: 'network_error' })
+    expect(signals[0]).toBeInstanceOf(AbortSignal)
+    expect(SAVE_TIMEOUT_MS).toBe(15_000)
+
+    await draft.save()
+    const keys = fetch.mock.calls.map(([, init]) => JSON.parse(init.body as string).idempotencyKey)
+    expect(keys[0]).toBe(keys[1])
+  })
+
+  it('clears a field error once that field is edited, and only that one', async () => {
+    stubSaves()
+    const draft = useMatchDraft()
+    draft.addGame('W')
+    await draft.save()
+    expect(Object.keys(draft.fieldErrors.value).sort()).toEqual(['deckId', 'opponent'])
+
+    draft.selectOpponent(boros)
+    expect(Object.keys(draft.fieldErrors.value)).toEqual(['deckId'])
+  })
+
+  it('asks for draw confirmation again after a game is removed', () => {
+    const draft = useMatchDraft()
+    for (const g of ['W', 'L', 'D'] as const) draft.addGame(g)
+    draft.confirmDraw()
+    draft.removeGame(2)
+    expect(draft.drawConfirmed.value).toBe(false)
+    expect(draft.needsDrawConfirmation.value).toBe(true)
+  })
+
+  it('keeps an opponent chosen before the first deck', () => {
+    const draft = useMatchDraft()
+    draft.selectOpponent(boros)
+    draft.selectDeck(modern)
+    expect(draft.opponent.value).toEqual(boros)
+  })
+
+  it('uses a new submission id after the draft is edited', async () => {
+    const { keys } = stubSaves(
+      () => json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } }),
+      () => json(201, savedMatch),
+    )
+    const draft = readyDraft()
+    await draft.save()
+    draft.setNote('edited after the failure')
+    await draft.save()
+
+    expect(keys()[0]).not.toBe(keys()[1])
+  })
+
+  it('on success keeps the deck and clears opponent, results, confirmation, and note', async () => {
+    const { keys } = stubSaves(
+      () => json(201, savedMatch),
+      () => json(201, savedMatch),
+    )
+    const draft = readyDraft()
+    draft.setNote('good game')
+
+    expect(await draft.save()).toMatchObject({ id: 'm1' })
+    expect(draft.deck.value).toEqual(pioneer)
+    expect(draft.opponent.value).toBeNull()
+    expect(draft.games.value).toEqual([])
+    expect(draft.drawConfirmed.value).toBe(false)
+    expect(draft.note.value).toBe('')
+    expect(draft.mode.value).toBe('games')
+    expect(draft.isEmpty.value).toBe(true)
+
+    // An identical next match is a new match, so it must not reuse the first one's id.
+    draft.selectOpponent(boros)
+    draft.addGame('W')
+    draft.addGame('W')
+    await draft.save()
+    expect(keys()[1]).not.toBe(keys()[0])
+  })
+
+  it('locks the draft and ignores repeat saves while pending', async () => {
+    let answer!: (res: Response) => void
+    const fetch = vi.fn(() => new Promise<Response>((r) => (answer = r)))
+    vi.stubGlobal('fetch', fetch)
+    const draft = readyDraft()
+    draft.setNote('before save')
+
+    const first = draft.save()
+    expect(draft.pending.value).toBe(true)
+    expect(await draft.save()).toBeNull()
+    draft.setNote('typed while saving')
+    draft.addGame('L')
+    draft.removeGame(0)
+    draft.selectOpponent({ kind: 'unknown' })
+    draft.selectDeck(modern)
+    draft.setMode('match_only')
+    const untouched = {
+      deck: pioneer,
+      opponent: boros,
+      games: ['W', 'W'],
+      note: 'before save',
+      mode: 'games',
+    }
+    const snapshot = () => ({
+      deck: draft.deck.value,
+      opponent: draft.opponent.value,
+      games: draft.games.value,
+      note: draft.note.value,
+      mode: draft.mode.value,
+    })
+    expect(snapshot()).toEqual(untouched)
+
+    // A failure keeps the draft, so any edit that slipped past the lock would show here.
+    answer(json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } }))
+    expect(await first).toBeNull()
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(draft.pending.value).toBe(false)
+    expect(snapshot()).toEqual(untouched)
+  })
+
+  it('sends Unknown and match-only results in the contract shape', async () => {
+    const { fetch } = stubSaves(() => json(201, { ...savedMatch, mode: 'match_only', games: [] }))
+    const draft = useMatchDraft()
+    draft.selectDeck(pioneer)
+    draft.selectOpponent({ kind: 'unknown' })
+    draft.setMode('match_only')
+    draft.setOutcome('L')
+    await draft.save()
+
+    const body = JSON.parse(fetch.mock.calls[0]![1].body as string)
+    expect(body).toMatchObject({
+      deckId: 'd1',
+      opponent: { kind: 'unknown' },
+      result: { mode: 'match_only', outcome: 'L' },
+    })
+    expect(body).not.toHaveProperty('note')
+  })
+})
