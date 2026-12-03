@@ -2,19 +2,21 @@
 
 Maintained by the Ops agent (`agents/ops.md`). It records how MagicTracking runs on Vercel. **Variable names only: never values, tokens, or connection strings.**
 
-Status (2026-12-02): access is ready; no Vercel project exists yet. The project is created in #16 once the app is runnable (#6, #7).
+Status (2026-12-03): the `magictracking` Vercel project is live on previews and builds production from `main` (#16). Production is **not live**: nobody uses it until the owner approves go-live.
 
 ## Vercel account
 
-| Item            | Value                                                                                                      |
-| --------------- | ---------------------------------------------------------------------------------------------------------- |
-| Team            | **Goodbyte** (slug `goodbyte`), confirmed by the owner on #10, 2026-12-02                                  |
-| Planned project | `magictracking` (the only MagicTracking project; a second one needs the owner)                             |
-| Git repository  | `HoloPollock/MagicTracking`, production branch `main`                                                      |
-| Planned region  | `iad1` (Washington, D.C.), to sit next to a Neon database in AWS `us-east-1`. Final once Neon is installed |
-| Node.js         | `24.x`, matching `.nvmrc` and `package.json` `engines`                                                     |
-| Install command | `bun install --frozen-lockfile`                                                                            |
-| Build settings  | Set in #16 from the scripts chosen in #3 / #7                                                              |
+| Item                  | Value                                                                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Team                  | **Goodbyte** (slug `goodbyte`), confirmed by the owner on #10, 2026-12-02                                                                                        |
+| Project               | `magictracking` (`prj_lXBCGket20WGxJudIJDGGFf0J3Qc`), the only MagicTracking project; a second one needs the owner                                               |
+| Git repository        | `HoloPollock/MagicTracking`, production branch `main`                                                                                                            |
+| Function region       | `pdx1` (Portland, Oregon), next to the Neon store in the same region. Moved from `iad1` with owner approval on #63 (2026-12-02)                                  |
+| Node.js               | `24.x`, matching `.nvmrc` and `package.json` `engines`                                                                                                           |
+| Install command       | `bun install --frozen-lockfile`                                                                                                                                  |
+| Framework preset      | `nitro` (Nitro 3 RC Vite plugin, #3 option b). On Vercel, Nitro emits `.vercel/output` (Build Output API v3)                                                     |
+| Build command         | `bun run build` (`vite build`)                                                                                                                                   |
+| Deployment protection | Vercel Authentication on all deployments except custom domains (`all_except_custom_domains`), so previews and `*.vercel.app` production URLs need a Vercel login |
 
 The Goodbyte team also hosts unrelated live sites. Ops touches only the `magictracking` project.
 
@@ -38,6 +40,15 @@ The Goodbyte team also hosts unrelated live sites. Ops touches only the `magictr
 
 Preview hostnames change, so they never get production OAuth callbacks (BACKEND_ARCHITECTURE §10). Auth is tested end-to-end on staging.
 
+### URLs
+
+| Environment          | URL                                                                                                              | Protection                       |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Production (`main`)  | `magictracking-goodbyte.vercel.app`, `magictracking.vercel.app`, `magictracking-git-main-goodbyte.vercel.app`    | Vercel Authentication (not live) |
+| Preview (per branch) | `magictracking-git-<branch>-goodbyte.vercel.app` and a per-deployment `magictracking-<hash>-goodbyte.vercel.app` | Vercel Authentication            |
+
+Agents check protected deployments through the Vercel connector's authenticated fetch (`web_fetch_vercel_url`), never by weakening protection.
+
 ### Variable names and scopes
 
 | Name                    | Production | Preview / Staging |       Development       | Source                                                     |
@@ -55,7 +66,19 @@ No secret ever uses a `VITE_` prefix.
 
 ## Database wiring
 
-To do (#16 and later): Neon is installed from the Vercel Marketplace by the owner. Preview and staging databases are Neon branches seeded with synthetic data. Record the branch-per-preview setting and which parent branch previews copy from.
+| Item              | Value                                                                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Store             | Neon `neon-erin-island` (`store_BHYY2Ef0XyishDMe`), Vercel Marketplace, **Free plan**, region `pdx1`. Installed and connected by the owner (#63)                           |
+| Connected project | `magictracking` only. Environments: Production and Preview                                                                                                                 |
+| Production        | The Neon project's default branch, through the integration's Production variables                                                                                          |
+| Preview           | "Create database branch for deployment" is **on for Preview only**: every preview deployment gets its own Neon branch, copied from the parent (default) branch at creation |
+| Development       | Not connected. Local Postgres per #4, never a cloud branch with real data                                                                                                  |
+
+Variables injected by the integration (names only; all `sensitive`, scoped Production + Preview): `DATABASE_URL` (pooled, for the app), `DATABASE_URL_UNPOOLED` (direct, migrations only), `NEON_PROJECT_ID`, `PGHOST`, `PGHOST_UNPOOLED`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `POSTGRES_URL`, `POSTGRES_URL_NON_POOLING`, `POSTGRES_URL_NO_SSL`, `POSTGRES_PRISMA_URL`, `POSTGRES_HOST`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DATABASE`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `VITE_NEON_AUTH_URL`. The app reads only `DATABASE_URL` and `DATABASE_URL_UNPOOLED`. `VITE_NEON_AUTH_URL` comes from the integration, and the app must not read it, because `VITE_*` values reach the browser.
+
+**Preview data isolation (open, #63).** Previews copy the parent branch. Today the database is empty, so nothing leaks. Before production holds real data, previews must branch from a synthetic `dev` branch, never from production. The owner deferred this to the go-live checklist (option A on #63, 2026-12-02): it must be done, without moving production off its branch, before real data goes in.
+
+**Reset a preview branch:** redeploy the preview. The integration creates a fresh branch per deployment, and Neon removes branches for deleted deployments. Manual cleanup of stray preview branches uses the Neon CLI (`neon@9.12.0`, `--api-key proxy-injected`). Never touch the production branch.
 
 ## Migration release step
 
@@ -63,7 +86,9 @@ To do: written when the first migration lands. Rule: migrations never run from a
 
 ## Rollback
 
-To do (#16): `vercel rollback` / promote of a previous preview deployment. Production rollback needs the owner until go-live.
+- **Preview:** push a fix to the branch (a new preview replaces the old one), or redeploy an earlier preview: `bunx vercel@68.2.0 redeploy <deployment-url> --scope goodbyte --token proxyinjected`. Ops may do this at any time.
+- **Production:** `bunx vercel@68.2.0 rollback <previous-production-deployment-url> --scope goodbyte --token proxyinjected` points the production aliases back at an earlier `main` deployment without rebuilding. List candidates with `bunx vercel@68.2.0 ls magictracking --environment production --scope goodbyte --token proxyinjected`. Before go-live, nobody uses production. After go-live, a production rollback needs a verified owner approval, unless it's undoing a broken deploy, which the owner should then be told about right away.
+- A rollback never reverts the database. Migrations are additive and backward compatible (see the migration step), so the previous app version keeps working on the newer schema.
 
 ## First admin bootstrap
 
@@ -74,8 +99,8 @@ To do: written with the auth tickets.
 - [x] Vercel team chosen: Goodbyte.
 - [x] Vercel GitHub app installed on `HoloPollock/MagicTracking`; Vercel's GitHub login reconnected.
 - [x] Team-scoped Vercel API token saved through the Ops secure form.
-- [ ] Turn on two-factor authentication on the Vercel account (vercel.com/account/settings/authentication). Recommended.
-- [ ] Later: install Neon from the Vercel Marketplace on the Goodbyte team, free plan. Ops will ask.
+- [x] Two-factor authentication on the Vercel account and required for the Neon organization (owner, 2026-12-03).
+- [x] Neon installed from the Vercel Marketplace (`neon-erin-island`, Free, `pdx1`) and connected to `magictracking`.
 - [ ] Later: Google and Discord OAuth apps for staging and production. Ops will send the exact callback URLs.
 - [ ] Later: custom domain and DNS.
 - [ ] Later: approve go-live.
