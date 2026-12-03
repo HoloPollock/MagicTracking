@@ -8,7 +8,7 @@ You are the inspector. You don't build or fix anything. You check that what was 
 
 1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts), including the usage check (§8a). Also read [ROADMAP.md](./ROADMAP.md) from `origin/main`. CLAUDE.md is already loaded. Read the sections of `design/DESIGN_SYSTEM.md` that apply only when you check the UI of merged work.
 
-   **Fresh sessions can't read usage.** Each shift runs in a new session that has no session tools, so the §8a check comes back unknown. Do the routine checks below on every shift. Do longer optional work, such as a spike assigned to you, only on the **02:53** shift, when usage is usually lowest, and note it in your handoff. A rule that asks for usage under a threshold counts as met on the 02:53 shift.
+   **Usage in a fresh session.** Your session has no session tools, so use README §8a step 6: borrow the newest `Usage:` line from the handoff issues. If one is under 3 hours old, apply it like your own reading (skip at 90%, and use it for any "usage under X" rule). If none is, usage is unknown: do the routine checks below anyway, and do longer optional work, such as a spike assigned to you, only on the **02:53** shift, when usage is usually lowest. A "usage under X" rule counts as met on that shift. Note in your handoff's Notes which reading you used.
 
    **Time zone:** British Columbia stays on UTC−7 all year, so 20:53 Vancouver is 03:53 UTC. Don't treat a 03:53 UTC start as an early shift.
 
