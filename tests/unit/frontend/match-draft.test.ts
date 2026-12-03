@@ -183,7 +183,7 @@ describe('match draft', () => {
   })
 
   it('on success keeps the deck and clears opponent, results, confirmation, and note', async () => {
-    stubSaves(
+    const { keys } = stubSaves(
       () => json(201, savedMatch),
       () => json(201, savedMatch),
     )
