@@ -1,5 +1,14 @@
 import { sql } from 'drizzle-orm'
-import { check, index, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import {
+  check,
+  foreignKey,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core'
 import { user } from './auth'
 
 export const team = pgTable('team', {
@@ -31,6 +40,8 @@ export const membership = pgTable(
   },
   (t) => [
     unique('membership_team_user_uq').on(t.teamId, t.userId),
+    // Target for composite FKs that keep owners, reporters, and invite creators in the same team.
+    unique('membership_id_team_uq').on(t.id, t.teamId),
     // Every protected request resolves the viewer's membership by user id (BACKEND_ARCHITECTURE §6).
     index('membership_user_id_idx').on(t.userId),
     check('membership_role_ck', sql`${t.role} in ('member', 'team_sharer', 'admin')`),
@@ -48,3 +59,27 @@ export const format = pgTable('format', {
   key: text('key').primaryKey(),
   label: text('label').notNull(),
 })
+
+/** Invite links store only a hash of the token (BACKEND_ARCHITECTURE §5); never the raw value. */
+export const invite = pgTable(
+  'invite',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    teamId: uuid('team_id')
+      .notNull()
+      .references(() => team.id, { onDelete: 'restrict' }),
+    creatorMembershipId: uuid('creator_membership_id').notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    /** Null means the link never expires. */
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'invite_creator_fk',
+      columns: [t.creatorMembershipId, t.teamId],
+      foreignColumns: [membership.id, membership.teamId],
+    }).onDelete('restrict'),
+  ],
+)
