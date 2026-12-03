@@ -33,6 +33,19 @@ describe('seed guard', () => {
     ).toBe('127.0.0.1')
   })
 
+  it('checks the host pg actually connects to, including a ?host= override', () => {
+    const dev = { SEED_TARGET: 'dev' }
+    expect(() =>
+      assertSeedAllowed({
+        ...dev,
+        DATABASE_URL: 'postgres://u@localhost/db?host=ep-prod.neon.tech',
+      }),
+    ).toThrow(/Refusing to seed ep-prod\.neon\.tech/)
+    expect(() =>
+      assertSeedAllowed({ ...dev, DATABASE_URL: 'postgres://u@/db?host=/var/run/postgresql' }),
+    ).toThrow(/no TCP host/)
+  })
+
   it('allows a marked dev or preview target', () => {
     expect(() =>
       assertSeedAllowed({

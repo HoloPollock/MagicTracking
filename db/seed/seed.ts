@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm'
+import { parse } from 'pg-connection-string'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { account, user } from '../../server/db/schema/auth'
 import { archetype, deck } from '../../server/db/schema/catalog'
@@ -20,7 +21,11 @@ export function assertSeedAllowed(env: Record<string, string | undefined>): stri
     throw new Error('Refusing to seed: this looks like production.')
   }
   if (!env.DATABASE_URL) throw new Error('Refusing to seed: DATABASE_URL is not set.')
-  const host = new URL(env.DATABASE_URL).hostname
+  // The same parser pg uses, so a `?host=` override is the host checked here (#106 review).
+  const host = parse(env.DATABASE_URL).host
+  if (!host || host.startsWith('/')) {
+    throw new Error('Refusing to seed: DATABASE_URL has no TCP host (empty or a socket path).')
+  }
   if (
     !['localhost', '127.0.0.1', '::1', '[::1]'].includes(host) &&
     host !== env.SEED_DATABASE_HOST
