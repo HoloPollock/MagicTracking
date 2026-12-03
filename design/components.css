@@ -341,3 +341,26 @@
   border-radius: var(--mt-radius-sm);
   background: var(--mt-color-surface-sunken);
 }
+
+/* Busy secondary button (e.g. sign-in provider "Opening Google…"), large spinner, and their
+   forced-colours states, from mockup 17 (#90). A busy primary button uses .mt-button--pending. */
+.mt-button--secondary[aria-busy='true'] {
+  background: var(--mt-color-surface);
+  color: var(--mt-color-text);
+  border-color: var(--mt-color-accent);
+  cursor: progress;
+}
+.mt-spinner--lg {
+  width: 32px;
+  height: 32px;
+  color: var(--mt-color-accent);
+}
+@media (forced-colors: active) {
+  .mt-button--secondary[aria-busy='true'] {
+    border-color: Highlight;
+  }
+  .mt-button[aria-disabled='true'] {
+    color: GrayText;
+    border-color: GrayText;
+  }
+}
