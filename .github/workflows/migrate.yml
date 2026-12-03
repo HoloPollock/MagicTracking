@@ -1,0 +1,66 @@
+# Database migrations: the single serialized release step (BACKEND_ARCHITECTURE §10, agents/ops.md).
+# - Push to main that changes db/migrations/** → migrates the synthetic `dev` Neon branch (previews branch from it).
+# - Manual run (Actions → Migrate database → Run workflow) → choose `dev` or `main`.
+#   `main` is production: it runs in the `production` environment, which the owner protects with a required reviewer.
+#   Production migrations need the owner's go-live approval first (agents/ops.md).
+# Migrations never run from a build or a request handler.
+name: Migrate database
+
+on:
+  push:
+    branches: [main]
+    paths: ['db/migrations/**']
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Neon branch to migrate
+        type: choice
+        options: [dev, main]
+        default: dev
+
+concurrency:
+  group: db-migrations
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NEON_PROJECT_ID: snowy-glade-83479529
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.target == 'main') && 'production' || 'preview-dev' }}
+    env:
+      TARGET: ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'dev' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: npm install -g neon@9.12.0
+
+      - name: Resolve connection string (masked, never printed)
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          url="$(neon connection-string "$TARGET" --project-id "$NEON_PROJECT_ID" --api-key "$NEON_API_KEY")"
+          echo "::add-mask::$url"
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+
+      - name: Apply migrations
+        run: bunx drizzle-kit migrate
+
+      - name: Evidence (applied migrations, file hashes, tables)
+        run: |
+          echo "## Neon branch: $TARGET" >> "$GITHUB_STEP_SUMMARY"
+          echo '### Applied migrations (drizzle.__drizzle_migrations)' >> "$GITHUB_STEP_SUMMARY"
+          psql "$DATABASE_URL" -At -F ' | ' -c 'select id, hash, created_at from drizzle.__drizzle_migrations order by id' | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+          echo '### Migration files on this commit (sha256)' >> "$GITHUB_STEP_SUMMARY"
+          for f in db/migrations/*.sql; do echo "    $(sha256sum "$f" | cut -d' ' -f1) | $(basename "$f")"; done >> "$GITHUB_STEP_SUMMARY"
+          echo '### Tables in public' >> "$GITHUB_STEP_SUMMARY"
+          psql "$DATABASE_URL" -At -c "select table_name from information_schema.tables where table_schema = 'public' order by 1" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
