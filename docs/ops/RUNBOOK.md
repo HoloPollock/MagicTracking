@@ -2,7 +2,7 @@
 
 Maintained by the Ops agent (`agents/ops.md`). It records how MagicTracking runs on Vercel. **Variable names only: never values, tokens, or connection strings.**
 
-Status (2026-12-02): the `magictracking` Vercel project exists and is linked to GitHub (#16). Production is **not live**: nobody uses it until the owner approves go-live.
+Status (2026-12-03): the `magictracking` Vercel project is live on previews and builds production from `main` (#16). Production is **not live**: nobody uses it until the owner approves go-live.
 
 ## Vercel account
 
@@ -39,6 +39,15 @@ The Goodbyte team also hosts unrelated live sites. Ops touches only the `magictr
 | Development | Local `bun run dev`                                                                     | Local / embedded Postgres (decided in #4)     | Developers                              |
 
 Preview hostnames change, so they never get production OAuth callbacks (BACKEND_ARCHITECTURE §10). Auth is tested end-to-end on staging.
+
+### URLs
+
+| Environment          | URL                                                                                                              | Protection                       |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Production (`main`)  | `magictracking-goodbyte.vercel.app`, `magictracking.vercel.app`, `magictracking-git-main-goodbyte.vercel.app`    | Vercel Authentication (not live) |
+| Preview (per branch) | `magictracking-git-<branch>-goodbyte.vercel.app` and a per-deployment `magictracking-<hash>-goodbyte.vercel.app` | Vercel Authentication            |
+
+Agents check protected deployments through the Vercel connector's authenticated fetch (`web_fetch_vercel_url`), never by weakening protection.
 
 ### Variable names and scopes
 
@@ -77,7 +86,9 @@ To do: written when the first migration lands. Rule: migrations never run from a
 
 ## Rollback
 
-To do (#16): `vercel rollback` / promote of a previous preview deployment. Production rollback needs the owner until go-live.
+- **Preview:** push a fix to the branch (a new preview replaces the old one), or redeploy an earlier preview: `bunx vercel@68.2.0 redeploy <deployment-url> --scope goodbyte --token proxyinjected`. Ops may do this at any time.
+- **Production:** `bunx vercel@68.2.0 rollback <previous-production-deployment-url> --scope goodbyte --token proxyinjected` points the production aliases back at an earlier `main` deployment without rebuilding. List candidates with `bunx vercel@68.2.0 ls magictracking --environment production --scope goodbyte --token proxyinjected`. Before go-live, nobody uses production. After go-live, a production rollback needs a verified owner approval, unless it's undoing a broken deploy, which the owner should then be told about right away.
+- A rollback never reverts the database. Migrations are additive and backward compatible (see the migration step), so the previous app version keeps working on the newer schema.
 
 ## First admin bootstrap
 
