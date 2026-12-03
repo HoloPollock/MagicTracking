@@ -22,7 +22,8 @@
     "format:check": "prettier --check .",
     "test:unit": "vitest run",
     "test:e2e": "playwright test --trace off",
-    "check": "bun run typecheck && bun run lint && bun run format:check"
+    "check": "bun run typecheck && bun run lint && bun run format:check",
+    "admin:bootstrap": "bun server/cli/first-admin.run.ts"
   },
   "dependencies": {
     "better-auth": "1.7.29",
