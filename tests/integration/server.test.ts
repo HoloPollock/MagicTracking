@@ -67,6 +67,19 @@ describe('built server', () => {
     expect(await res.json()).toEqual({ status: 'ok' })
   })
 
+  it('GET /api/v1/health/db reports the latest migration, privately, with no other data', async () => {
+    const res = await fetch(`${base}/api/v1/health/db`)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('private, no-store')
+    const body = (await res.json()) as Record<string, unknown>
+    expect(Object.keys(body).sort()).toEqual(['migration', 'status'])
+    expect(body.status).toBe('ok')
+    expect(body.migration).toEqual({
+      id: expect.stringMatching(/^[0-9a-f]{64}$/),
+      createdAt: expect.any(String),
+    })
+  })
+
   it.each(['/api/v1/does-not-exist', '/api/auth/nope/deep'])(
     'GET %s returns a JSON 404 in the error format, even when HTML is accepted',
     async (path) => {

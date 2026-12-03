@@ -428,9 +428,7 @@
                   in again won't add you.
                 </p>
               </div>
-              <p class="mt-auth__identity">
-                Signed in as <strong>alex.rivera@example.com</strong> with Google
-              </p>
+              <p class="mt-auth__identity">Signed in with <strong>Google</strong></p>
               <div class="mt-alert mt-alert--info">
                 <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
                 <div class="mt-alert__body">
@@ -462,9 +460,7 @@
                   new invite link.
                 </p>
               </div>
-              <p class="mt-auth__identity">
-                Signed in as <strong>alex.rivera@example.com</strong> with Google
-              </p>
+              <p class="mt-auth__identity">Signed in with <strong>Google</strong></p>
               <button class="mt-button mt-button--secondary mt-button--block" type="button">
                 Sign out
               </button>
@@ -520,9 +516,7 @@
                 <h2 class="mt-page-title">Join Team Thursday</h2>
                 <p>You've been invited to log matches with Team Thursday as a member.</p>
               </div>
-              <p class="mt-auth__identity">
-                Signed in as <strong>alex.rivera@example.com</strong> with Google
-              </p>
+              <p class="mt-auth__identity">Signed in with <strong>Google</strong></p>
               <button class="mt-button mt-button--primary mt-button--block" type="button">
                 Join team
               </button>
@@ -691,9 +685,10 @@
           <code>/access-required</code>.
         </li>
         <li>
-          <strong>Access required:</strong> show who is signed in (email and provider), so someone
-          who picked the wrong provider can tell. “Sign out” returns to /login and clears all
-          private client data.
+          <strong>Access required:</strong> show only which provider the player signed in with
+          (“Signed in with Google”), so someone who picked the wrong provider can tell. No email or
+          provider profile data is shown or stored (BACKEND_ARCHITECTURE §6, #79). “Sign out”
+          returns to /login and clears all private client data.
         </li>
         <li>
           <strong>Loading:</strong> the spinner region is <code>role="status"</code> with visible
