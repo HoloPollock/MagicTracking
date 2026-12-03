@@ -8,6 +8,8 @@ const props = defineProps<{
   draft: ReturnType<typeof useMatchDraft>
   /** The tie prompt also shows after a refused Save, not only after a drawn game (mockup 31). */
   saveAttempted: boolean
+  /** A missing or invalid result (games or match outcome), shown under the controls. */
+  error?: string | undefined
 }>()
 
 const RESULTS = [
@@ -167,6 +169,7 @@ function onOutcomeKey(event: KeyboardEvent) {
         class="mt-results"
         role="group"
         :aria-label="draft.canAdd.value ? `Add game ${next} result` : 'Add game result'"
+        :aria-describedby="error ? 'result-error' : undefined"
       >
         <button
           v-for="r in RESULTS"
@@ -224,7 +227,14 @@ function onOutcomeKey(event: KeyboardEvent) {
 
     <template v-else>
       <p class="mt-help">Record just the match result. No game results are saved.</p>
-      <div class="mt-results" role="radiogroup" aria-label="Match result" @keydown="onOutcomeKey">
+      <div
+        class="mt-results"
+        role="radiogroup"
+        aria-label="Match result"
+        :aria-invalid="error ? 'true' : undefined"
+        :aria-describedby="error ? 'result-error' : undefined"
+        @keydown="onOutcomeKey"
+      >
         <button
           v-for="r in RESULTS"
           :key="r.value"
@@ -243,6 +253,7 @@ function onOutcomeKey(event: KeyboardEvent) {
         </button>
       </div>
     </template>
+    <FieldError v-if="error" id="result-error">{{ error }}</FieldError>
   </div>
 </template>
 

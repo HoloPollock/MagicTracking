@@ -76,6 +76,7 @@ export function useMatchDraft() {
       deck.value = next
     })
   const selectOpponent = (next: DraftOpponent) => edit(['opponent'], () => (opponent.value = next))
+  const clearOpponent = () => edit(['opponent'], () => (opponent.value = null))
   const setMode = (next: 'games' | 'match_only') => edit(RESULT_FIELDS, () => (mode.value = next))
   const addGame = (result: GameResult) =>
     edit(RESULT_FIELDS, () => {
@@ -171,6 +172,7 @@ export function useMatchDraft() {
     isEmpty,
     selectDeck,
     selectOpponent,
+    clearOpponent,
     setMode,
     addGame,
     removeGame,
