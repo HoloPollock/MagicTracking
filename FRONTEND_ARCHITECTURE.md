@@ -219,6 +219,12 @@ Database schema types and auth secrets stay out of `shared/`. API contracts are 
 
 Keep the Vue app, TypeScript API, shared contracts, and migrations in this same repository. Add workspace packages or independent builds only when there is an actual second app, reuse boundary, or release need.
 
+### Styling
+
+The global layer is three stylesheets, imported once in `src/main.ts` in this order: `design/tokens.css` (every colour, space, type, and motion value, light and dark), `src/assets/base.css` (the base reset and page defaults), and `design/components.css` (design-owned `mt-*` primitives such as buttons, alerts, inputs, and spinners).
+
+Everything else goes in `<style scoped>` inside the Vue component that owns it, and reads only the tokens. A style starts scoped. It moves to the global layer only once a second, unrelated component needs it, under the `mt-` prefix and through a design PR to `design/components.css`. Changes to `design/components.css` are design PRs, and QA checks both the mockups and the app against them. No bare-element selectors outside the base reset.
+
 ## 9. Validation plan
 
 Use Vitest for meaningful pure-rule and component behavior, and Playwright for a small set of end-to-end flows. Test the actual mobile logger, keyboard-only use, save failure/retry without duplication, draw confirmation, remembered decks, expired invites, and owner-only editing. Verify account-to-account cache isolation and private API responses. Test direct navigation/refresh on nested routes, API-route precedence over the app-shell fallback, and startup/auth loading behavior on mobile connections.
