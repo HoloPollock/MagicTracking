@@ -43,12 +43,39 @@ describe('archetype catalogs', () => {
         ? json(201, { archetype: arch('m2', 'Rhinos'), created: true })
         : json(500, {}),
     )
+    const before = await loadCatalog('modern')
     expect(await createArchetype('modern', ' Rhinos ')).toMatchObject({ id: 'm2' })
-    expect((await loadCatalog('modern')).map((a) => a.id)).toEqual(['m1', 'm2'])
+    const after = await loadCatalog('modern')
+    expect(after.map((a) => a.id)).toEqual(['m1', 'm2'])
+    expect(after).not.toBe(before) // a new array, so renders update
 
     stub(() => json(200, { archetype: arch('m1', 'Murktide'), created: false }))
     expect(await createArchetype('modern', 'murktide')).toMatchObject({ id: 'm1' })
     expect((await loadCatalog('modern')).map((a) => a.id)).toEqual(['m1', 'm2'])
+  })
+
+  it('lets a failed load be retried', async () => {
+    clearPrivateState('unauthenticated')
+    stub(() => json(500, {}))
+    await expect(loadCatalog('modern')).rejects.toMatchObject({ code: 'bad_response' })
+    stub(() => json(200, { archetypes: [arch('m1', 'Murktide')] }))
+    expect((await loadCatalog('modern')).map((a) => a.id)).toEqual(['m1'])
+  })
+
+  it('keeps a load that finishes after sign-out out of the cache', async () => {
+    clearPrivateState('unauthenticated')
+    let answer!: (r: Response) => void
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((r) => (answer = r))),
+    )
+    const load = loadCatalog('standard')
+    clearPrivateState('unauthenticated')
+    answer(json(200, { archetypes: [arch('s1', 'Domain')] }))
+    await load
+    const fetch = stub(() => json(200, { archetypes: [] }))
+    await loadCatalog('standard')
+    expect(fetch).toHaveBeenCalledOnce() // nothing cached from the old session
   })
 
   it('forgets catalogs when private state is cleared', async () => {

@@ -10,6 +10,8 @@ const props = defineProps<{
   formatLabel: string
   value: DraftOpponent | null
   error?: string | undefined
+  /** An inline create is in flight: the typed name stays and Create can't be sent twice. */
+  creating?: boolean
 }>()
 const emit = defineEmits<{
   select: [opponent: DraftOpponent]
@@ -90,10 +92,10 @@ function choose(archetype: Archetype) {
   pick({ kind: 'known', archetype: { id: archetype.id, displayName: archetype.displayName } })
 }
 function create() {
-  refocus = true
-  emit('create', createName.value)
-  query.value = ''
+  if (props.creating) return
+  refocus = true // once the page selects the new archetype, focus moves to Clear
   expanded.value = false
+  emit('create', createName.value) // the query stays, so a failed create keeps the name
 }
 function onKey(event: KeyboardEvent) {
   const last = Math.max(optionCount.value - 1, 0)
@@ -170,6 +172,7 @@ defineExpose({
           :aria-expanded="expanded"
           :aria-activedescendant="expanded && optionCount ? optionId(active) : undefined"
           :aria-invalid="error ? 'true' : undefined"
+          :aria-busy="creating || undefined"
           :aria-describedby="error ? 'opp-error' : undefined"
           :placeholder="`Search ${formatLabel} archetypes`"
           @focus="onFocus"
@@ -222,7 +225,11 @@ defineExpose({
         </li>
       </ul>
     </div>
-    <p v-if="expanded && query.trim() && !matches.length" class="mt-listbox__empty" role="status">
+    <p
+      v-if="expanded && query.trim() && !matches.length"
+      class="mt-listbox__empty"
+      :role="showCreate ? undefined : 'status'"
+    >
       No {{ formatLabel }} archetype matches “{{ query.trim() }}”.
     </p>
     <FieldError v-if="error" id="opp-error">{{ error }}</FieldError>

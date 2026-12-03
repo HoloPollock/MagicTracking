@@ -114,12 +114,29 @@ describe('opponent picker', () => {
     expect(input.attributes('aria-activedescendant')).toBe(create.attributes('id'))
     await input.trigger('keydown', { key: 'Enter' })
     expect(wrapper.emitted('create')).toEqual([['Mono Green']])
+    expect((input.element as HTMLInputElement).value).toBe('Mono Green') // kept until it succeeds
+  })
+
+  it('sends Create only once while a create is in flight', async () => {
+    const wrapper = mount(OpponentPicker, {
+      props: { archetypes: catalog, formatLabel: 'Pioneer', value: null, creating: true },
+    })
+    const input = wrapper.get('input')
+    await input.setValue('Mono Green')
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('create')).toBeUndefined()
+    expect(input.attributes('aria-busy')).toBe('true')
   })
 
   it('says when nothing matches', async () => {
     const wrapper = setup()
     await wrapper.get('input').setValue('Mono Green')
-    expect(wrapper.get('[role="status"]').text()).toBe('No Pioneer archetype matches “Mono Green”.')
+    expect(wrapper.get('.mt-listbox__empty').text()).toBe(
+      'No Pioneer archetype matches “Mono Green”.',
+    )
+    // With Create offered, the line isn't announced as a dead end.
+    expect(wrapper.get('.mt-listbox__empty').attributes('role')).toBeUndefined()
   })
 
   it('marks the opponent as Unknown', async () => {

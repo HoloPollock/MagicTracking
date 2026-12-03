@@ -47,27 +47,40 @@ watch(
       if (selectedDeck.value?.format === format) catalog.value = list // ignore a superseded load
     } catch {
       opponentProblem.value =
-        "Couldn't load the archetypes. Try again, or mark the opponent as Unknown."
+        "Couldn't load the archetypes. Mark the opponent as Unknown, or reload the page to try again."
     }
   },
   { immediate: true },
 )
 
 /** Inline create (mockup 31): the server returns the existing archetype for a known name. */
+const creating = ref(false)
 async function createOpponent(displayName: string) {
   const format = selectedDeck.value?.format
-  if (!format || draft.pending.value) return
+  if (!format || draft.pending.value || creating.value) return
   opponentProblem.value = null
+  creating.value = true
   try {
     const archetype = await createArchetype(format, displayName)
-    catalog.value = await loadCatalog(format)
+    const list = await loadCatalog(format)
+    // The deck may have changed format meanwhile; never select another format's archetype.
+    if (selectedDeck.value?.format !== format) return
+    catalog.value = list
     draft.selectOpponent({
       kind: 'known',
       archetype: { id: archetype.id, displayName: archetype.displayName },
     })
   } catch {
-    opponentProblem.value = "Couldn't create the archetype. Check your connection and try again."
+    if (selectedDeck.value?.format === format) {
+      opponentProblem.value = "Couldn't create the archetype. Check your connection and try again."
+    }
+  } finally {
+    creating.value = false
   }
+}
+function selectOpponent(opponent: Parameters<typeof draft.selectOpponent>[0]) {
+  opponentProblem.value = null
+  draft.selectOpponent(opponent)
 }
 
 function chooseDeck(deck: Deck) {
@@ -254,7 +267,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
           :format-label="selectedDeck ? FORMATS[selectedDeck.format] : ''"
           :value="draft.opponent.value"
           :error="opponentError ?? opponentProblem ?? undefined"
-          @select="draft.selectOpponent"
+          :creating="creating"
+          @select="selectOpponent"
           @clear="draft.clearOpponent"
           @create="createOpponent"
         />

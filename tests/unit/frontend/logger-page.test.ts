@@ -238,6 +238,59 @@ describe('logger page', () => {
     expect(wrapper.get('.mt-selection').text()).toBe('Mono Green')
   })
 
+  it('keeps the typed name and explains when creating fails', async () => {
+    const { wrapper, fetch } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    fetch.mockImplementation(async (url: string, init?: RequestInit) =>
+      url.endsWith('/archetypes') && init?.method === 'POST'
+        ? (() => {
+            throw new TypeError('offline')
+          })()
+        : new Response(null, { status: 204 }),
+    )
+    const input = wrapper.get('input[role="combobox"]')
+    await input.setValue('Mono Green')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+
+    expect(wrapper.get('#opp-error').text()).toContain("Couldn't create the archetype")
+    expect((wrapper.get('input[role="combobox"]').element as HTMLInputElement).value).toBe(
+      'Mono Green',
+    )
+  })
+
+  it('never selects an archetype created for a format the deck no longer has', async () => {
+    const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
+    const { wrapper, fetch, button } = await setup({
+      decks: [deck, modern],
+      rememberedDeckId: 'd1',
+    })
+    let answer!: (r: Response) => void
+    fetch.mockImplementation((url: string, init?: RequestInit) =>
+      url.endsWith('/archetypes') && init?.method === 'POST'
+        ? new Promise<Response>((r) => (answer = r))
+        : Promise.resolve(json(200, { archetypes: [] })),
+    )
+    const input = wrapper.get('input[role="combobox"]')
+    await input.setValue('Mono Green')
+    await input.trigger('keydown', { key: 'Enter' })
+
+    await wrapper.get('button.mt-deck-picker').trigger('click')
+    await wrapper
+      .findAll('[role="option"]')
+      .find((o) => o.text().includes('Murktide'))!
+      .trigger('click')
+    answer(
+      json(201, {
+        archetype: { id: 'a9', format: 'pioneer', displayName: 'Mono Green', canonicalId: 'a9' },
+        created: true,
+      }),
+    )
+    await flushPromises()
+
+    expect(wrapper.find('.mt-selection').exists()).toBe(false)
+    expect(button).toBeDefined()
+  })
+
   it('asks before leaving a non-empty draft', async () => {
     const { router, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
     await button('Win').trigger('click')
