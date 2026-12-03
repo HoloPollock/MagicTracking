@@ -14,7 +14,11 @@ export const ERROR_CODES = [
   'invalid_result',
   'stale_edit',
   'idempotency_conflict',
+  /** The record is still referenced (for example a deck with matches); archive it instead. */
+  'in_use',
   'rate_limited',
+  /** A dependency such as the database is unreachable; retry later. */
+  'unavailable',
   'internal',
 ] as const
 
@@ -31,7 +35,9 @@ export const ERROR_STATUS = {
   invalid_result: 422,
   stale_edit: 409,
   idempotency_conflict: 409,
+  in_use: 409,
   rate_limited: 429,
+  unavailable: 503,
   internal: 500,
 } as const satisfies Record<ErrorCode, number>
 

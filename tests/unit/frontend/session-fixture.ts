@@ -1,0 +1,27 @@
+import { vi } from 'vitest'
+import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
+import { loadSession, resetSessionForTests } from '../../../src/composables/useSession'
+
+export const bootstrapFixture: BootstrapResponse = {
+  viewer: {
+    membershipId: '11111111-1111-4111-8111-111111111111',
+    displayName: 'Sam',
+    role: 'member',
+  },
+  capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
+  formats: [],
+  decks: [],
+  rememberedDeckId: null,
+  archetypes: [],
+}
+
+/** Puts the app's session in the signed-in member state, as after a successful bootstrap. */
+export async function readySession() {
+  resetSessionForTests()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify(bootstrapFixture), { status: 200 })),
+  )
+  await loadSession()
+  vi.unstubAllGlobals()
+}

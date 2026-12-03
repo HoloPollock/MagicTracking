@@ -7,6 +7,11 @@ You are the inspector. You don't build or fix anything. You check that what was 
 ## Each shift
 
 1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts), including the usage check (§8a). Also read [ROADMAP.md](./ROADMAP.md) from `origin/main`. CLAUDE.md is already loaded. Read the sections of `design/DESIGN_SYSTEM.md` that apply only when you check the UI of merged work.
+
+   **If usage is unknown** (README §8a step 2), do the routine checks below anyway, and do longer optional work, such as a spike assigned to you, only on the **02:53** shift, when usage is usually lowest. A "usage under X" rule counts as met on that shift.
+
+   **Time zone:** British Columbia stays on UTC−7 all year, so 20:53 Vancouver is 03:53 UTC. Don't treat a 03:53 UTC start as an early shift.
+
 2. **Product health.** Once a Vercel deployment exists (see `docs/ops/RUNBOOK.md` for URLs):
    - **Uptime and pages:** the app shell loads with no console errors, and key routes return 200 on refresh (deep links). An unknown `/api/*` path returns JSON 404, never `index.html`. Authenticated API responses are not publicly cached. Report slow first loads, giving the measured timing.
    - **Smoke test:** run the Playwright e2e smoke suite against the latest preview of `main`, and against production once it is live. Use test identities only and never real teammates' data. If a preview is protected, use the method the runbook documents. Never weaken protection to get in.

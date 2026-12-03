@@ -1,4 +1,5 @@
-import { boolean, index, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { boolean, check, index, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
 
 /*
  * Better Auth 1.7.29 core tables, written to match `getAuthTables()` from `better-auth/db` for
@@ -12,14 +13,24 @@ const timestamps = {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }
 
-export const user = pgTable('user', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  email: text('email').notNull().unique(),
-  emailVerified: boolean('email_verified').notNull().default(false),
-  image: text('image'),
-  ...timestamps,
-})
+/*
+ * Minimal login data (owner decision #79, BACKEND_ARCHITECTURE §6): the columns stay because
+ * Better Auth expects them, and CHECK constraints keep the personal ones empty.
+ */
+
+export const user = pgTable(
+  'user',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    /** A keyed hash `…@hash.invalid` or `<provider>-<subject>@users.invalid`; never readable. */
+    email: text('email').notNull().unique(),
+    emailVerified: boolean('email_verified').notNull().default(false),
+    image: text('image'),
+    ...timestamps,
+  },
+  (t) => [check('user_no_image_ck', sql`${t.image} is null`)],
+)
 
 export const session = pgTable(
   'session',
@@ -34,7 +45,10 @@ export const session = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     ...timestamps,
   },
-  (t) => [index('session_user_id_idx').on(t.userId)],
+  (t) => [
+    index('session_user_id_idx').on(t.userId),
+    check('session_no_tracking_ck', sql`${t.ipAddress} is null and ${t.userAgent} is null`),
+  ],
 )
 
 export const account = pgTable(
@@ -59,6 +73,11 @@ export const account = pgTable(
   (t) => [
     index('account_user_id_idx').on(t.userId),
     uniqueIndex('account_provider_subject_uq').on(t.providerId, t.accountId),
+    check('account_no_password_ck', sql`${t.password} is null`),
+    check(
+      'account_no_tokens_ck',
+      sql`${t.accessToken} is null and ${t.refreshToken} is null and ${t.idToken} is null and ${t.scope} is null and ${t.accessTokenExpiresAt} is null and ${t.refreshTokenExpiresAt} is null`,
+    ),
   ],
 )
 

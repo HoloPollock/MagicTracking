@@ -1,7 +1,10 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import pg from 'pg'
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -21,7 +24,18 @@ beforeAll(async () => {
   const port = await freePort()
   base = `http://127.0.0.1:${port}`
   server = spawn(process.execPath, ['.output/server/index.mjs'], {
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' },
+    env: {
+      ...process.env,
+      PORT: String(port),
+      HOST: '127.0.0.1',
+      // Auth needs a database and its keys; test values are generated per run, never committed.
+      DATABASE_URL: inject('databaseUrl'),
+      BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
+      BETTER_AUTH_URL: base,
+      AUTH_EMAIL_HMAC_KEY: randomBytes(32).toString('hex'),
+      AUTH_TEST_MODE: '1',
+      NODE_ENV: 'test',
+    },
     stdio: 'ignore',
   })
   for (let i = 0; i < 100; i++) {
@@ -55,6 +69,19 @@ describe('built server', () => {
     expect(await res.json()).toEqual({ status: 'ok' })
   })
 
+  it('GET /api/v1/health/db reports the latest migration, privately, with no other data', async () => {
+    const res = await fetch(`${base}/api/v1/health/db`)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('private, no-store')
+    const body = (await res.json()) as Record<string, unknown>
+    expect(Object.keys(body).sort()).toEqual(['migration', 'status'])
+    expect(body.status).toBe('ok')
+    expect(body.migration).toEqual({
+      id: expect.stringMatching(/^[0-9a-f]{64}$/),
+      createdAt: expect.any(String),
+    })
+  })
+
   it.each(['/api/v1/does-not-exist', '/api/auth/nope/deep'])(
     'GET %s returns a JSON 404 in the error format, even when HTML is accepted',
     async (path) => {
@@ -68,6 +95,109 @@ describe('built server', () => {
       })
     },
   )
+
+  it('test-mode sign-in sets an HttpOnly, SameSite session cookie that resolves the user', async () => {
+    const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+    expect(res.status).toBe(200)
+    const { userId } = (await res.json()) as { userId: string }
+    const cookies = res.headers.getSetCookie()
+    const session = cookies.find((c) => c.includes('session_token='))
+    expect(session).toMatch(/HttpOnly/)
+    expect(session).toMatch(/SameSite=Lax/)
+    // The test server runs on plain-http 127.0.0.1, the one place Secure may be off.
+    expect(session).not.toMatch(/Secure/)
+    const expires = /Expires=([^;]+)/.exec(session ?? '')?.[1]
+    expect(Date.parse(expires ?? '')).toBeGreaterThan(Date.now())
+    const cookie = cookies.map((c) => c.split(';')[0]).join('; ')
+    const me = await fetch(`${base}/api/auth/get-session`, { headers: { cookie } })
+    expect(((await me.json()) as { user?: { id: string } }).user?.id).toBe(userId)
+    const anonymous = await fetch(`${base}/api/auth/get-session`)
+    expect(await anonymous.json()).toBeNull()
+  })
+
+  it.each(['/api/auth/update-user', '/api/auth/link-social', '/api/auth/sign-up/email'])(
+    'Better Auth routes the app does not use are a JSON 404: %s',
+    async (path) => {
+      const res = await fetch(base + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Real Name' }),
+      })
+      expect(res.status).toBe(404)
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe('not_found')
+    },
+  )
+
+  describe('GET /api/v1/bootstrap', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    const userIds: string[] = []
+    afterAll(async () => {
+      await pool.query('DELETE FROM membership WHERE team_id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.end()
+    })
+
+    const signIn = async () => {
+      const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const { userId } = (await res.json()) as { userId: string }
+      userIds.push(userId)
+      const cookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      return { userId, get: () => fetch(`${base}/api/v1/bootstrap`, { headers: { cookie } }) }
+    }
+    const errorCode = async (res: Response) =>
+      ((await res.json()) as { error: { code: string } }).error.code
+
+    it('no session → 401 unauthenticated, not cacheable', async () => {
+      const res = await fetch(`${base}/api/v1/bootstrap`)
+      expect(res.status).toBe(401)
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      expect(await errorCode(res)).toBe('unauthenticated')
+    })
+
+    it('signed in with no membership, then a removed one → 403 access_removed', async () => {
+      const { userId, get } = await signIn()
+      let res = await get()
+      expect(res.status).toBe(403)
+      expect(await errorCode(res)).toBe('access_removed')
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+        teamId,
+        'Bootstrap e2e',
+      ])
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name, status, removed_at)
+         VALUES ($1, $2, 'Test Removed', 'removed', now())`,
+        [teamId, userId],
+      )
+      res = await get()
+      expect(res.status).toBe(403)
+      expect(await errorCode(res)).toBe('access_removed')
+    })
+
+    it('an active member gets their view, privately, with no email or provider data', async () => {
+      const { userId, get } = await signIn()
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+        teamId,
+        'Bootstrap e2e',
+      ])
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name) VALUES ($1, $2, 'Test Member')`,
+        [teamId, userId],
+      )
+      const res = await get()
+      expect(res.status).toBe(200)
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      const text = await res.text()
+      const body = bootstrapResponseSchema.parse(JSON.parse(text))
+      expect(body.viewer).toMatchObject({ displayName: 'Test Member', role: 'member' })
+      expect(body).toMatchObject({ decks: [], rememberedDeckId: null, archetypes: [] })
+      expect(text).not.toMatch(/@|users\.invalid|token/i)
+    })
+  })
 
   it('refreshing a nested SPA route returns the app shell', async () => {
     const res = await fetch(`${base}/matches/abc`, { headers: { accept: 'text/html' } })
