@@ -1,6 +1,6 @@
 import type { DeepReadonly } from 'vue'
 import { z } from 'zod'
-import type { BootstrapResponse } from '../../shared/contracts/bootstrap'
+import type { BootstrapResponse, PreferencesRequest } from '../../shared/contracts/bootstrap'
 import type { Deck } from '../../shared/contracts/decks'
 import { apiRequest } from '../lib/api'
 import { localStore } from '../lib/storage'
@@ -37,7 +37,7 @@ export function rememberDeck(bootstrap: Boot, deckId: string) {
   // shortcut: response schema not in the contracts yet (asked on #94); any 2xx is fine.
   void apiRequest('/me/preferences', {
     method: 'PATCH',
-    body: { lastDeckId: deckId },
+    body: { lastDeckId: deckId } satisfies PreferencesRequest,
     schema: z.unknown(),
   }).catch(() => undefined) // a lost preference only means picking the deck once more
 }

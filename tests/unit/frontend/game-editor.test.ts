@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import GameEditor from '../../../src/components/logger/GameEditor.vue'
 import { useMatchDraft } from '../../../src/composables/useMatchDraft'
 
 function setup(saveAttempted = false) {
   const draft = useMatchDraft()
-  const wrapper = mount(GameEditor, { props: { draft, saveAttempted } })
+  const wrapper = mount(GameEditor, { props: { draft, saveAttempted }, attachTo: document.body })
   const button = (name: string) => wrapper.findAll('button').find((b) => b.text() === name)!
   return { draft, wrapper, button }
 }
@@ -18,6 +18,7 @@ describe('game editor', () => {
 
     await button('Win').trigger('click')
     await button('Loss').trigger('click')
+    await flushPromises()
     expect(wrapper.get('.mt-score').text()).toContain('1–1 tied')
     expect(wrapper.get('[aria-live]').text()).toBe('Game 2: Loss. Score 1–1, tied.')
     expect(wrapper.findAll('.mt-sequence .mt-sr-only').map((s) => s.text())).toEqual([
@@ -37,10 +38,31 @@ describe('game editor', () => {
     ).toBe(true)
     expect(wrapper.text()).toContain('Match over: a side has 2 game wins. Undo to change a game.')
     expect(wrapper.get('[aria-live]').text()).toBe('Game 2: Win. Match over: Win 2–0.')
+    // The result buttons are disabled now, so focus moved to Undo instead of being lost.
+    expect(document.activeElement?.textContent).toContain('Undo game 2')
 
     await button('Undo game 2').trigger('click')
+    await flushPromises()
     expect(draft.games.value).toEqual(['W'])
+    expect(wrapper.get('[aria-live]').text()).toBe('Game 2 removed. Score 1–0.')
     expect(wrapper.text()).toContain('1–0 can be saved as a win')
+
+    await button('Undo game 1').trigger('click')
+    await flushPromises()
+    expect(document.activeElement?.textContent?.trim()).toBe('Win') // Undo is gone
+    wrapper.unmount()
+  })
+
+  it('announces a repeated message again after an undo', async () => {
+    const { wrapper, button } = setup()
+    await button('Win').trigger('click')
+    await flushPromises()
+    await button('Undo game 1').trigger('click')
+    await flushPromises()
+    await button('Win').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[aria-live]').text()).toBe('Game 1: Win. Score 1–0.')
+    wrapper.unmount()
   })
 
   it('asks to confirm a draw after a drawn game leaves wins tied, and the checkbox sets it', async () => {
@@ -75,8 +97,14 @@ describe('game editor', () => {
     expect(draft.mode.value).toBe('match_only')
     expect(wrapper.text()).toContain('Record just the match result.')
 
+    const group = wrapper.get('[aria-label="Match result"]')
+    expect(group.findAll('[tabindex="0"]').map((b) => b.text())).toEqual(['Win'])
     await button('Loss').trigger('click')
     expect(draft.outcome.value).toBe('L')
-    expect(wrapper.get('[aria-label="Match result"] [aria-checked="true"]').text()).toBe('Loss')
+    await group.trigger('keydown', { key: 'ArrowRight' })
+    expect(draft.outcome.value).toBe('D')
+    expect(group.get('[aria-checked="true"]').text()).toBe('Draw')
+    expect(group.findAll('[tabindex="0"]').map((b) => b.text())).toEqual(['Draw'])
+    wrapper.unmount()
   })
 })
