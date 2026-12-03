@@ -1,13 +1,49 @@
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AppShell from './components/AppShell.vue'
+import AuthLayout from './components/AuthLayout.vue'
+import { retrySession, useSession } from './composables/useSession'
 
 const route = useRoute()
+const router = useRouter()
+const { status } = useSession()
+
+// Private pages wait for the bootstrap; before the first navigation the route is not known yet.
+const gate = computed(() => {
+  if (route.matched.length === 0) return 'loading'
+  if (route.meta.bare) return null
+  return status.value === 'loading' || status.value === 'failed' ? status.value : null
+})
+
+async function retry() {
+  await retrySession()
+  await router.replace({ path: route.fullPath, force: true })
+}
 </script>
 
 <template>
   <a class="skip-link" href="#main">Skip to content</a>
-  <main v-if="route.meta.bare" id="main" tabindex="-1">
+  <main v-if="gate" id="main" tabindex="-1">
+    <AuthLayout>
+      <div v-if="gate === 'loading'" class="mt-auth__status" role="status">
+        <span class="mt-spinner mt-spinner--lg" aria-hidden="true"></span>
+        <p class="mt-help">Loading your team…</p>
+      </div>
+      <template v-else>
+        <div class="mt-alert mt-alert--danger" role="alert">
+          <div class="mt-alert__body">
+            <span class="mt-alert__title">Couldn't load MagicTracking</span>
+            <span>Check your connection, then try again.</span>
+          </div>
+        </div>
+        <button type="button" class="mt-button mt-button--primary mt-button--block" @click="retry">
+          Try again
+        </button>
+      </template>
+    </AuthLayout>
+  </main>
+  <main v-else-if="route.meta.bare" id="main" tabindex="-1">
     <RouterView />
   </main>
   <AppShell v-else>

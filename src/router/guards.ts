@@ -20,6 +20,10 @@ export function installSessionGuards(router: Router) {
     return true // ready, or failed: App shows the retry state instead of the page
   })
 
+  router.afterEach((to) => {
+    document.title = to.meta.title ? `${to.meta.title} · MagicTracking` : 'MagicTracking'
+  })
+
   const { status } = useSession()
   setAuthFailureHandler((code) => {
     // Only a session that was working; the bootstrap's own failure goes through the guard.

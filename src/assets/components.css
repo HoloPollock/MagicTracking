@@ -1,0 +1,193 @@
+/* Design-system components (design/DESIGN_SYSTEM.md §6) and the pre-access page layout,
+   as in design/mockups/17-sign-in.html. */
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+.mt-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mt-space-2);
+  min-height: var(--mt-control-height);
+  min-width: var(--mt-touch-min);
+  padding: 0 var(--mt-space-5);
+  border-radius: var(--mt-radius-md);
+  border: var(--mt-border-width-strong) solid transparent;
+  font-weight: var(--mt-weight-semibold);
+  text-decoration: none;
+  cursor: pointer;
+}
+.mt-button--primary {
+  background: var(--mt-color-accent);
+  color: var(--mt-color-on-accent);
+}
+.mt-button--secondary {
+  background: var(--mt-color-surface);
+  color: var(--mt-color-text);
+  border-color: var(--mt-color-border-strong);
+}
+.mt-button--tertiary {
+  background: transparent;
+  color: var(--mt-color-accent-text);
+  padding: 0 var(--mt-space-3);
+}
+.mt-button--block {
+  width: 100%;
+}
+.mt-button[aria-disabled='true'] {
+  background: var(--mt-color-surface-sunken);
+  color: var(--mt-color-text-subtle);
+  border-color: var(--mt-color-border);
+  cursor: not-allowed;
+}
+.mt-button[aria-busy='true'] {
+  background: var(--mt-color-surface);
+  color: var(--mt-color-text);
+  border-color: var(--mt-color-accent);
+  cursor: progress;
+}
+.mt-spinner {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 3px solid currentColor;
+  border-right-color: transparent;
+  animation: mt-spin 0.8s linear infinite;
+}
+.mt-spinner--lg {
+  width: 32px;
+  height: 32px;
+  color: var(--mt-color-accent);
+}
+@keyframes mt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mt-spinner {
+    animation-duration: 2.4s;
+  }
+}
+.mt-alert {
+  display: flex;
+  gap: var(--mt-space-3);
+  align-items: flex-start;
+  padding: var(--mt-space-3) var(--mt-space-4);
+  border-radius: var(--mt-radius-md);
+  border: var(--mt-border-width) solid;
+  border-left-width: 4px;
+  font-size: var(--mt-text-sm);
+}
+.mt-alert__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-1);
+}
+.mt-alert__title {
+  font-size: var(--mt-text-md);
+  font-weight: var(--mt-weight-semibold);
+}
+.mt-alert--danger {
+  background: var(--mt-color-danger-soft);
+  color: var(--mt-color-danger-text);
+  border-color: var(--mt-color-danger);
+}
+.mt-alert--success {
+  background: var(--mt-color-success-soft);
+  color: var(--mt-color-success-text);
+  border-color: var(--mt-color-success);
+}
+.mt-alert--info {
+  background: var(--mt-color-surface-sunken);
+  color: var(--mt-color-text);
+  border-color: var(--mt-color-border-strong);
+}
+.mt-help {
+  font-size: var(--mt-text-sm);
+  color: var(--mt-color-text-muted);
+}
+.mt-page-title {
+  font-size: var(--mt-text-xl);
+  font-weight: var(--mt-weight-bold);
+  line-height: var(--mt-leading-tight);
+}
+@media (forced-colors: active) {
+  .mt-button[aria-busy='true'] {
+    border-color: Highlight;
+  }
+  .mt-button[aria-disabled='true'] {
+    color: GrayText;
+    border-color: GrayText;
+  }
+}
+
+/* ---------- Pre-access page layout ----------
+   No app navigation on these routes. Mobile: content column with 16px gutters.
+   Desktop (>= 960px): the same column inside a bordered surface card, centred. */
+.mt-auth {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: var(--mt-space-10) var(--mt-space-4) var(--mt-space-8);
+}
+.mt-auth__panel {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-5);
+}
+.mt-auth__brand {
+  font-size: var(--mt-text-lg);
+  font-weight: var(--mt-weight-bold);
+  line-height: var(--mt-leading-tight);
+}
+.mt-auth__intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-2);
+}
+.mt-auth__intro p {
+  color: var(--mt-color-text-muted);
+}
+.mt-auth__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-3);
+}
+.mt-auth__status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mt-space-3);
+  padding: var(--mt-space-8) 0;
+  text-align: center;
+}
+.mt-auth__identity {
+  font-size: var(--mt-text-sm);
+  color: var(--mt-color-text-muted);
+  overflow-wrap: anywhere;
+}
+.mt-auth__identity strong {
+  color: var(--mt-color-text);
+}
+@media (min-width: 960px) {
+  .mt-auth {
+    justify-content: center;
+    padding-top: var(--mt-space-12);
+  }
+  .mt-auth__panel {
+    max-width: 440px;
+    padding: var(--mt-space-8);
+    background: var(--mt-color-surface);
+    border: var(--mt-border-width) solid var(--mt-color-border);
+    border-radius: var(--mt-radius-lg);
+  }
+}

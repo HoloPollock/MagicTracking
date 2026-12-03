@@ -1,6 +1,7 @@
 import { readonly, ref, shallowRef } from 'vue'
 import { bootstrapResponseSchema, type BootstrapResponse } from '../../shared/contracts/bootstrap'
 import { ApiError, apiRequest } from '../lib/api'
+import { authClient } from '../lib/auth'
 
 /** `no-access`: signed in, but without an active team membership. */
 export type SessionStatus = 'loading' | 'ready' | 'unauthenticated' | 'no-access' | 'failed'
@@ -41,6 +42,12 @@ export function clearPrivateState(next: 'unauthenticated' | 'no-access') {
   bootstrap.value = null
   status.value = next
   for (const clear of clearers) clear()
+}
+
+/** Ends the session on the server, and forgets private data here even if that request fails. */
+export async function signOut() {
+  await authClient.signOut().catch(() => undefined)
+  clearPrivateState('unauthenticated')
 }
 
 /** Re-runs the bootstrap after a failed load. */

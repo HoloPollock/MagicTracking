@@ -11,19 +11,7 @@ import { apiRequest } from '../../../src/lib/api'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards, safeNextPath } from '../../../src/router/guards'
 import { z } from 'zod'
-
-const bootstrap = {
-  viewer: {
-    membershipId: '11111111-1111-4111-8111-111111111111',
-    displayName: 'Sam',
-    role: 'member',
-  },
-  capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
-  formats: [],
-  decks: [],
-  rememberedDeckId: null,
-  archetypes: [],
-}
+import { bootstrapFixture as bootstrap } from './session-fixture'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
