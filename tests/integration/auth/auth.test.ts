@@ -1,0 +1,183 @@
+import { randomBytes } from 'node:crypto'
+import { sql } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import pg from 'pg'
+import { afterAll, describe, expect, inject, it } from 'vitest'
+import { createAuth, isTestModeEnabled } from '../../../server/auth/auth'
+import { PLACEHOLDER_NAME, discordProfileToUser } from '../../../server/auth/login-data'
+
+// Real Better Auth on the throwaway database; keys are generated per run, never committed.
+const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 3 })
+const db = drizzle(pool)
+const hmacKey = randomBytes(32).toString('hex')
+const run = Math.random().toString(36).slice(2, 8)
+const email = `Sam.${run}@Example.com`
+
+const env = {
+  BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
+  BETTER_AUTH_URL: 'http://localhost:3000',
+  AUTH_EMAIL_HMAC_KEY: hmacKey,
+  GOOGLE_CLIENT_ID: 'test-google',
+  GOOGLE_CLIENT_SECRET: 'test-google-secret',
+  DISCORD_CLIENT_ID: 'test-discord',
+  DISCORD_CLIENT_SECRET: 'test-discord-secret',
+  AUTH_TEST_MODE: '1',
+  NODE_ENV: 'test',
+}
+
+/** An unsigned JWT: Google's getUserInfo only decodes it; verification is stubbed below. */
+const idToken = (claims: Record<string, unknown>) =>
+  [{ alg: 'none' }, claims, 'sig']
+    .map((p) => Buffer.from(typeof p === 'string' ? p : JSON.stringify(p)).toString('base64url'))
+    .join('.')
+
+let discordProfile: Record<string, unknown> = {}
+const auth = createAuth(db, env, {
+  google: { verifyIdToken: async () => true },
+  // Discord has no ID-token flow; this stands in for its /users/@me fetch and applies the same
+  // mapProfileToUser the real provider runs.
+  discord: {
+    verifyIdToken: async () => true,
+    getUserInfo: async () => ({
+      user: {
+        id: String(discordProfile.id),
+        ...discordProfileToUser(discordProfile as { id: string }, hmacKey),
+      },
+      data: discordProfile,
+    }),
+  },
+})
+
+const signIn = (provider: 'google' | 'discord', token: string) =>
+  auth.api.signInSocial({
+    body: { provider, idToken: { token, accessToken: 'provider-access-token' } },
+    asResponse: true,
+  })
+
+afterAll(async () => {
+  await db.execute(
+    sql`DELETE FROM "user" WHERE id IN (SELECT user_id FROM account WHERE account_id LIKE ${`%${run}%`})`,
+  )
+  await db.execute(
+    sql`DELETE FROM "user" WHERE email LIKE 'test-%@users.invalid' OR email LIKE ${`%${run}%`}`,
+  )
+  await pool.end()
+})
+
+describe('provider sign-in keeps minimal login data', () => {
+  it('stores a hashed email, placeholder name, no image, no tokens, and an untracked session', async () => {
+    const res = await signIn(
+      'google',
+      idToken({
+        sub: `g-${run}`,
+        email,
+        email_verified: true,
+        name: 'Sam Real',
+        picture: 'https://x/p.png',
+      }),
+    )
+    expect(res.status).toBe(200)
+    const { rows } = await db.execute<Record<string, unknown>>(sql`
+      SELECT u.email, u.name, u.image, a.access_token, a.id_token, a.scope, a.password,
+             s.ip_address, s.user_agent
+      FROM account a JOIN "user" u ON u.id = a.user_id LEFT JOIN session s ON s.user_id = u.id
+      WHERE a.provider_id = 'google' AND a.account_id = ${`g-${run}`}`)
+    expect(rows[0]).toMatchObject({
+      name: PLACEHOLDER_NAME,
+      image: null,
+      access_token: null,
+      id_token: null,
+      scope: null,
+      password: null,
+      ip_address: null,
+      user_agent: null,
+    })
+    expect(String(rows[0]?.email)).toMatch(/^[0-9a-f]{64}@hash\.invalid$/)
+    // The raw address is nowhere in the auth tables.
+    const { rows: leaks } = await db.execute(sql`
+      SELECT 1 FROM "user" u FULL JOIN account a ON a.user_id = u.id
+      WHERE lower(u::text) LIKE ${`%${email.toLowerCase()}%`} OR lower(a::text) LIKE ${`%${email.toLowerCase()}%`}`)
+    expect(leaks).toHaveLength(0)
+  })
+
+  it('refuses the same verified email from the other provider, creating nothing', async () => {
+    discordProfile = { id: `d-${run}`, email: ` ${email.toUpperCase()} `, verified: true }
+    const res = await signIn('discord', 'unused')
+    expect(res.status).not.toBe(200)
+    expect(JSON.stringify(await res.json())).toMatch(/not linked|LINK/i)
+    const { rows } = await db.execute(sql`SELECT 1 FROM account WHERE account_id = ${`d-${run}`}`)
+    expect(rows).toHaveLength(0)
+  })
+
+  it('gives an unverified or missing Discord email its own identity', async () => {
+    for (const profile of [
+      { id: `d2-${run}`, email, verified: false },
+      { id: `d3-${run}`, email: null, verified: true },
+    ]) {
+      discordProfile = profile
+      const res = await signIn('discord', 'unused')
+      expect(res.status).toBe(200)
+      const { rows } = await db.execute<{ email: string }>(sql`
+        SELECT u.email FROM account a JOIN "user" u ON u.id = a.user_id WHERE a.account_id = ${profile.id}`)
+      expect(rows[0]?.email).toBe(`discord-${profile.id}@users.invalid`)
+    }
+  })
+})
+
+describe('test-mode sign-in and the current-user helper', () => {
+  it('creates a session that getSession resolves; no cookie means no user', async () => {
+    const ctx = await auth.$context
+    const user = await ctx.test.saveUser(
+      ctx.test.createUser({ email: `test-${run}@users.invalid`, name: PLACEHOLDER_NAME }),
+    )
+    const headers = await ctx.test.getAuthHeaders({ userId: user.id })
+    expect((await auth.api.getSession({ headers }))?.user.id).toBe(user.id)
+    expect(await auth.api.getSession({ headers: new Headers() })).toBeNull()
+  })
+
+  it('is off without the flag and always off in production', () => {
+    expect(isTestModeEnabled({ ...env, AUTH_TEST_MODE: undefined })).toBe(false)
+    expect(isTestModeEnabled({ ...env, NODE_ENV: 'production' })).toBe(false)
+    expect(isTestModeEnabled(env)).toBe(true)
+  })
+
+  it('has no email/password sign-in', async () => {
+    for (const path of ['/api/auth/sign-up/email', '/api/auth/sign-in/email']) {
+      const res = await auth.handler(
+        new Request(`http://localhost:3000${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: 'x@example.test', password: 'pw-123456789', name: 'x' }),
+        }),
+      )
+      expect(res.status).not.toBe(200)
+    }
+  })
+})
+
+describe('CHECK constraints from migration 0002', () => {
+  it.each([
+    [
+      'account password',
+      sql`INSERT INTO account (id, account_id, provider_id, user_id, password) SELECT ${`c1-${run}`}, 'x', 'google', id, 'pw' FROM "user" LIMIT 1`,
+    ],
+    [
+      'account token',
+      sql`INSERT INTO account (id, account_id, provider_id, user_id, access_token) SELECT ${`c2-${run}`}, 'y', 'google', id, 't' FROM "user" LIMIT 1`,
+    ],
+    [
+      'session user agent',
+      sql`INSERT INTO session (id, expires_at, token, user_id, user_agent) SELECT ${`c3-${run}`}, now(), ${`t-${run}`}, id, 'ua' FROM "user" LIMIT 1`,
+    ],
+    [
+      'user image',
+      sql`INSERT INTO "user" (id, name, email, image) VALUES (${`c4-${run}`}, 'x', ${`c4-${run}@users.invalid`}, 'https://x')`,
+    ],
+  ])('rejects a stored %s (23514)', async (_, statement) => {
+    const err = await db.execute(statement).then(
+      () => null,
+      (e: { code?: string; cause?: { code?: string } }) => e.cause?.code ?? e.code,
+    )
+    expect(err).toBe('23514')
+  })
+})
