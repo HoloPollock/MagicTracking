@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { Archetype } from '../../../shared/contracts/archetypes'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
+import FieldError from '../FieldError.vue'
 
 const props = defineProps<{
   /** The chosen deck's format catalog, most-logged first. */
@@ -44,6 +45,12 @@ function parts(name: string) {
 function openList() {
   expanded.value = true
   active.value = 0
+}
+// Focus moved here by the page (after a save or an error) shouldn't pop the list open.
+let quietFocus = false
+function onFocus() {
+  if (quietFocus) quietFocus = false
+  else openList()
 }
 // The input is swapped for the chip once chosen, so focus moves to the chip's Clear button.
 const clearButton = ref<HTMLButtonElement | null>(null)
@@ -90,7 +97,12 @@ async function clear() {
   await nextTick()
   input.value?.focus()
 }
-defineExpose({ focus: () => input.value?.focus() })
+defineExpose({
+  focus: () => {
+    quietFocus = true
+    input.value?.focus()
+  },
+})
 </script>
 
 <template>
@@ -115,60 +127,62 @@ defineExpose({ focus: () => input.value?.focus() })
   </div>
   <div v-else class="mt-field">
     <label class="mt-label" for="opp-input">Opponent archetype</label>
-    <div class="mt-input-wrap">
-      <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="11" cy="11" r="6" />
-        <path d="m20 20-4.5-4.5" />
-      </svg>
-      <input
-        id="opp-input"
-        ref="input"
-        v-model="query"
-        class="mt-input"
-        :class="{ 'mt-input--invalid': error }"
-        role="combobox"
-        autocomplete="off"
-        aria-autocomplete="list"
-        aria-controls="opp-list"
-        :aria-expanded="expanded"
-        :aria-activedescendant="expanded && matches.length ? optionId(active) : undefined"
-        :aria-invalid="error ? 'true' : undefined"
-        :aria-describedby="error ? 'opp-error' : undefined"
-        :placeholder="`Search ${formatLabel} archetypes`"
-        @focus="openList"
-        @click="openList"
-        @input="openList"
-        @keydown="onKey"
-        @blur="expanded = false"
-      />
-    </div>
-    <ul
-      v-show="expanded"
-      id="opp-list"
-      class="mt-listbox"
-      role="listbox"
-      :aria-label="`${formatLabel} archetypes`"
-    >
-      <li
-        v-for="(m, i) in matches"
-        :id="optionId(i)"
-        :key="m.archetype.id"
-        class="mt-option"
-        :class="{ 'mt-option--active': i === active }"
-        role="option"
-        :aria-selected="i === active"
-        @mousedown.prevent="choose(m.archetype)"
+    <div class="opp-anchor">
+      <div class="mt-input-wrap">
+        <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="6" />
+          <path d="m20 20-4.5-4.5" />
+        </svg>
+        <input
+          id="opp-input"
+          ref="input"
+          v-model="query"
+          class="mt-input"
+          :class="{ 'mt-input--invalid': error }"
+          role="combobox"
+          autocomplete="off"
+          aria-autocomplete="list"
+          aria-controls="opp-list"
+          :aria-expanded="expanded"
+          :aria-activedescendant="expanded && matches.length ? optionId(active) : undefined"
+          :aria-invalid="error ? 'true' : undefined"
+          :aria-describedby="error ? 'opp-error' : undefined"
+          :placeholder="`Search ${formatLabel} archetypes`"
+          @focus="onFocus"
+          @click="openList"
+          @input="openList"
+          @keydown="onKey"
+          @blur="expanded = false"
+        />
+      </div>
+      <ul
+        v-show="expanded"
+        id="opp-list"
+        class="mt-listbox opp-popover"
+        role="listbox"
+        :aria-label="`${formatLabel} archetypes`"
       >
-        <span class="mt-option__text"
-          >{{ m.before }}<mark v-if="m.hit">{{ m.hit }}</mark
-          >{{ m.after }}</span
+        <li
+          v-for="(m, i) in matches"
+          :id="optionId(i)"
+          :key="m.archetype.id"
+          class="mt-option"
+          :class="{ 'mt-option--active': i === active }"
+          role="option"
+          :aria-selected="i === active"
+          @mousedown.prevent="choose(m.archetype)"
         >
-      </li>
-    </ul>
+          <span class="mt-option__text"
+            >{{ m.before }}<mark v-if="m.hit">{{ m.hit }}</mark
+            >{{ m.after }}</span
+          >
+        </li>
+      </ul>
+    </div>
     <p v-if="expanded && query.trim() && !matches.length" class="mt-listbox__empty" role="status">
       No {{ formatLabel }} archetype matches “{{ query.trim() }}”.
     </p>
-    <p v-if="error" id="opp-error" class="mt-error">{{ error }}</p>
+    <FieldError v-if="error" id="opp-error">{{ error }}</FieldError>
     <button
       class="mt-button mt-button--tertiary mt-unknown-link"
       type="button"
@@ -264,5 +278,20 @@ mark {
 .mt-listbox {
   max-height: 40vh;
   overflow-y: auto;
+}
+.opp-anchor {
+  position: relative;
+}
+/* The mockup's floating list card, over the fields below rather than pushing them down. */
+.opp-popover {
+  position: absolute;
+  top: calc(100% + var(--mt-space-1));
+  left: 0;
+  right: 0;
+  z-index: 2;
+  background: var(--mt-color-surface-raised);
+  border: var(--mt-border-width) solid var(--mt-color-border);
+  border-radius: var(--mt-radius-lg);
+  box-shadow: var(--mt-shadow-raised);
 }
 </style>
