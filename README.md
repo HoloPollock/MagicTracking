@@ -48,7 +48,7 @@ GitHub Actions is configured to run the same checks and unit-test command after 
 
 The package manifest overrides every `minimatch` to `11.0.8`. Without it, TypeScript ESLint's parser and `@vue/test-utils` (through `js-beautify`, `glob`, and `editorconfig`) pull `minimatch@10.2.6`, which is affected by [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4), and no fixed 10.x exists. Recheck it when upgrading those packages, and remove it once they accept a patched version. Workspace checks are run against the overridden dependency tree.
 
-`bun audit` reports one accepted advisory: `glob@13.0.7` ([GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c), moderate), which comes from `@vue/test-utils` through `js-beautify`. `js-beautify` requires `glob ^13.0.6`, and the fix exists only in 14.0.6 and later, so no fixed version is in range. It is test tooling only; recheck when `js-beautify` updates.
+Two more scoped overrides keep `bun audit` clean: `js-beautify` (via `@vue/test-utils`) gets `glob@14.0.7`, because its `^13` range has no fix for [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c), and `@esbuild-kit/core-utils` (a transitive dependency of `drizzle-kit`) gets `esbuild@0.25.12` instead of 0.18.20 ([GHSA-67mh-4wv8-2f99](https://github.com/advisories/GHSA-67mh-4wv8-2f99)). Both are dev tooling; `drizzle-kit generate`/`check` and `js-beautify` were checked on the overridden versions. Remove them once those packages accept patched versions.
 
 ## Directory layout
 
