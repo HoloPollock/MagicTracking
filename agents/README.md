@@ -113,14 +113,14 @@ The owner has approved these categories in advance, so no `needs-owner` is requi
 
 **Lane ownership** prevents collisions between the two developers:
 
-| Paths                                                                                                                                | Owner lane                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
-| `src/**`, `index.html`, `tests/e2e/**`, frontend tests under `tests/unit/frontend/**`                                                | `lane:frontend`                            |
-| `api/**`, `server/**`, `db/**`, `shared/**`, backend/domain tests under `tests/unit/**` (except frontend) and `tests/integration/**` | `lane:backend`                             |
-| `design/**`                                                                                                                          | `lane:design`                              |
-| `vercel.json`, `.vercelignore`, `docs/ops/**`, `scripts/ops/**`                                                                      | `lane:ops`                                 |
-| `package.json`, `bun.lock`, `vite.config.ts`, `vitest.config.ts`, `tsconfig*.json`, `eslint.config.mjs`, `.env.example`              | Whichever lane's ticket explicitly says so |
-| `agents/**`, `CLAUDE.md`, `.github/**`, `.claude/**`, `scripts/agents/**`                                                            | Owner only                                 |
+| Paths                                                                                                                      | Owner lane                                 |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `src/**`, `index.html`, `tests/e2e/**`, frontend tests under `tests/unit/frontend/**`                                      | `lane:frontend`                            |
+| `server/**`, `db/**`, `shared/**`, backend/domain tests under `tests/unit/**` (except frontend) and `tests/integration/**` | `lane:backend`                             |
+| `design/**`                                                                                                                | `lane:design`                              |
+| `vercel.json`, `.vercelignore`, `docs/ops/**`, `scripts/ops/**`                                                            | `lane:ops`                                 |
+| `package.json`, `bun.lock`, `vite.config.ts`, `vitest.config.ts`, `tsconfig*.json`, `eslint.config.mjs`, `.env.example`    | Whichever lane's ticket explicitly says so |
+| `agents/**`, `CLAUDE.md`, `.github/**`, `.claude/**`, `scripts/agents/**`                                                  | Owner only                                 |
 
 If a ticket needs a change in another lane's files, such as a contract change that a frontend ticket needs, stop and comment on the ticket. The Planner then opens or links a ticket for the other lane.
 
