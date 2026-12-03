@@ -20,6 +20,8 @@ describe('Nitro error handler', () => {
     const res = await handle(new HTTPError(thrown), eventWithRequestId('rid-1'))
     expect(res.status).toBe(500)
     expect(res.headers.get('x-request-id')).toBe('rid-1')
+    // Error responses are never cacheable, whatever the route rules said.
+    expect(res.headers.get('cache-control')).toBe('private, no-store')
     const text = await res.text()
     expect(JSON.parse(text)).toEqual({
       error: { code: 'internal', message: INTERNAL_ERROR_MESSAGE, requestId: 'rid-1' },

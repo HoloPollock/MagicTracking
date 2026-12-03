@@ -15,6 +15,8 @@ export const ERROR_CODES = [
   'stale_edit',
   'idempotency_conflict',
   'rate_limited',
+  /** A dependency such as the database is unreachable; retry later. */
+  'unavailable',
   'internal',
 ] as const
 
@@ -32,6 +34,7 @@ export const ERROR_STATUS = {
   stale_edit: 409,
   idempotency_conflict: 409,
   rate_limited: 429,
+  unavailable: 503,
   internal: 500,
 } as const satisfies Record<ErrorCode, number>
 
