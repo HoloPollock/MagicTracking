@@ -10,5 +10,9 @@ export default defineErrorHandler((error, event) => {
   const fromMiddleware = event instanceof H3Event ? event.context.requestId : undefined
   const requestId = typeof fromMiddleware === 'string' ? fromMiddleware : createRequestId()
   const { status, body } = toErrorResponse(error.cause ?? error, requestId)
-  return Response.json(body, { status, headers: { 'x-request-id': requestId } })
+  // Route-rule headers are lost on a thrown error, so error bodies set their own (#117 QA).
+  return Response.json(body, {
+    status,
+    headers: { 'x-request-id': requestId, 'cache-control': 'private, no-store' },
+  })
 })
