@@ -1,0 +1,91 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import type { Deck } from '../../../shared/contracts/decks'
+import DeckPicker from '../../../src/components/logger/DeckPicker.vue'
+
+const deck = (id: string, format: Deck['format'] = 'pioneer'): Deck => ({
+  id,
+  name: `Deck ${id}`,
+  format,
+  archetype: { id: `a-${id}`, displayName: `Arch ${id}` },
+  owner: { membershipId: 'm1', displayName: 'Sam' },
+  archivedAt: null,
+  hasMatches: false,
+  version: 0,
+})
+
+beforeAll(() => {
+  // happy-dom lacks the modal dialog methods; the browser provides them.
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+  }
+})
+
+function setup(props: Partial<InstanceType<typeof DeckPicker>['$props']> = {}) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:p*', component: {} }],
+  })
+  return mount(DeckPicker, {
+    props: {
+      decks: [deck('1'), deck('2', 'modern')],
+      selected: deck('1'),
+      unavailable: false,
+      opponentChosen: false,
+      ...props,
+    },
+    global: { plugins: [router] },
+    attachTo: document.body,
+  })
+}
+
+describe('deck picker', () => {
+  it('names the field with the chosen deck and opens a sheet of active decks', async () => {
+    const wrapper = setup()
+    const trigger = wrapper.get('button.mt-deck-picker')
+    expect(trigger.attributes('aria-labelledby')).toBe('deck-label deck-value')
+    expect(wrapper.get('#deck-value').text()).toMatch(/^Deck 1, Pioneer\s+Arch 1$/)
+
+    await trigger.trigger('click')
+    expect(wrapper.get('dialog').attributes('open')).toBeDefined()
+    const options = wrapper.findAll('[role="option"]')
+    expect(options.map((o) => o.attributes('aria-selected'))).toEqual(['true', 'false'])
+    wrapper.unmount()
+  })
+
+  it('emits the chosen deck, by click or keyboard, and closes', async () => {
+    const wrapper = setup()
+    await wrapper.get('button.mt-deck-picker').trigger('click')
+    await wrapper.findAll('[role="option"]')[1]!.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('select')![0]![0]).toMatchObject({ id: '2' })
+    expect(wrapper.get('dialog').attributes('open')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('warns that a deck in another format clears the chosen opponent', async () => {
+    const wrapper = setup({ opponentChosen: true })
+    const subs = wrapper.findAll('.mt-option__sub').map((s) => s.text())
+    expect(subs).toEqual(['Arch 1', 'Arch 2 · picking this clears the opponent'])
+    wrapper.unmount()
+  })
+
+  it('asks for a deck when the remembered one is gone, never picking one', () => {
+    const wrapper = setup({ selected: null, unavailable: true })
+    expect(wrapper.get('#deck-value').text()).toBe('Choose a deck. Your last deck was archived.')
+    expect(wrapper.get('button.mt-deck-picker').classes()).toContain('mt-deck-picker--empty')
+    wrapper.unmount()
+  })
+
+  it('shows a server deck error on the field', () => {
+    const wrapper = setup({ error: 'That deck is no longer available. Choose a deck.' })
+    const trigger = wrapper.get('button.mt-deck-picker')
+    expect(trigger.attributes('aria-invalid')).toBe('true')
+    expect(wrapper.get(`#${trigger.attributes('aria-describedby')}`).text()).toContain('no longer')
+    wrapper.unmount()
+  })
+})
