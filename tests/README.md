@@ -20,3 +20,14 @@ If neither is available, the run fails with a message naming both options; integ
 `bun run test:e2e` runs Playwright over `e2e/`. It builds the app, serves `.output/` on 127.0.0.1:4187 (`bun run start`), and runs every spec twice: `mobile` (390×844) and `desktop` (1280×800). Traces are off. To debug a failure, run that spec again with `bun run test:e2e --trace on tests/e2e/<file>`. Vitest never picks up `e2e/`.
 
 Playwright needs a Chromium build that matches `@playwright/test`. Cloud agent sessions have one pre-installed. On another machine, run `bunx playwright install chromium` once. It always starts a fresh build and never reuses a running server. CI does not run e2e yet: the workflow is owner-maintained.
+
+## Seed data (`bun run db:seed`)
+
+`db/seed/` fills a dev or preview database with synthetic data (#102). It refuses to run unless `SEED_TARGET=dev` is set, the environment is not production, and the `DATABASE_URL` host is local or equals `SEED_DATABASE_HOST`. To try it against a local Postgres:
+
+```bash
+DATABASE_URL=postgres://postgres@127.0.0.1:5432/magictracking_dev bunx drizzle-kit migrate
+SEED_TARGET=dev DATABASE_URL=postgres://postgres@127.0.0.1:5432/magictracking_dev bun run db:seed
+```
+
+The integration suite seeds its own throwaway database in `tests/integration/db/seed.test.ts` and checks it against `db/seed/expected-results.json`, the W–L–D, win% and Wilson bounds QA can compare with a preview's reports.
