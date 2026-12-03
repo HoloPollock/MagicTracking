@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useMatchDraft } from '../../../src/composables/useMatchDraft'
+import { SAVE_TIMEOUT_MS, useMatchDraft } from '../../../src/composables/useMatchDraft'
 
 const pioneer = { id: 'd1', format: 'pioneer' as const }
 const modern = { id: 'd2', format: 'modern' as const }
@@ -65,7 +65,7 @@ describe('match draft', () => {
   })
 
   it('blocks a tied sequence until the draw is confirmed, and an edit asks again', async () => {
-    stubSaves(() => json(201, { ...savedMatch, games: ['W', 'L'], outcome: 'D' }))
+    stubSaves()
     const draft = useMatchDraft()
     draft.selectDeck(pioneer)
     draft.selectOpponent(boros)
@@ -122,6 +122,53 @@ describe('match draft', () => {
     expect(keys()[0]).toMatch(/^[0-9a-f-]{36}$/)
   })
 
+  it('ends a stalled save as a retryable failure with the same submission id', async () => {
+    const signals: (AbortSignal | null | undefined)[] = []
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+      signals.push(init.signal)
+      throw new DOMException('The operation timed out.', 'TimeoutError')
+    })
+    vi.stubGlobal('fetch', fetch)
+    const draft = readyDraft()
+
+    expect(await draft.save()).toBeNull()
+    expect(draft.pending.value).toBe(false)
+    expect(draft.failed.value).toMatchObject({ code: 'network_error' })
+    expect(signals[0]).toBeInstanceOf(AbortSignal)
+    expect(SAVE_TIMEOUT_MS).toBe(15_000)
+
+    await draft.save()
+    const keys = fetch.mock.calls.map(([, init]) => JSON.parse(init.body as string).idempotencyKey)
+    expect(keys[0]).toBe(keys[1])
+  })
+
+  it('clears a field error once that field is edited, and only that one', async () => {
+    stubSaves()
+    const draft = useMatchDraft()
+    draft.addGame('W')
+    await draft.save()
+    expect(Object.keys(draft.fieldErrors.value).sort()).toEqual(['deckId', 'opponent'])
+
+    draft.selectOpponent(boros)
+    expect(Object.keys(draft.fieldErrors.value)).toEqual(['deckId'])
+  })
+
+  it('asks for draw confirmation again after a game is removed', () => {
+    const draft = useMatchDraft()
+    for (const g of ['W', 'L', 'D'] as const) draft.addGame(g)
+    draft.confirmDraw()
+    draft.removeGame(2)
+    expect(draft.drawConfirmed.value).toBe(false)
+    expect(draft.needsDrawConfirmation.value).toBe(true)
+  })
+
+  it('keeps an opponent chosen before the first deck', () => {
+    const draft = useMatchDraft()
+    draft.selectOpponent(boros)
+    draft.selectDeck(modern)
+    expect(draft.opponent.value).toEqual(boros)
+  })
+
   it('uses a new submission id after the draft is edited', async () => {
     const { keys } = stubSaves(
       () => json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } }),
@@ -149,7 +196,15 @@ describe('match draft', () => {
     expect(draft.games.value).toEqual([])
     expect(draft.drawConfirmed.value).toBe(false)
     expect(draft.note.value).toBe('')
+    expect(draft.mode.value).toBe('games')
     expect(draft.isEmpty.value).toBe(true)
+
+    // An identical next match is a new match, so it must not reuse the first one's id.
+    draft.selectOpponent(boros)
+    draft.addGame('W')
+    draft.addGame('W')
+    await draft.save()
+    expect(keys()[1]).not.toBe(keys()[0])
   })
 
   it('locks the draft and ignores repeat saves while pending', async () => {

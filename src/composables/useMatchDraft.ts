@@ -10,6 +10,9 @@ import {
 } from '../../shared/domain/match-result'
 import { ApiError, apiRequest } from '../lib/api'
 
+/** A stalled save must not hold the pending lock forever; a timeout ends as a retryable failure. */
+export const SAVE_TIMEOUT_MS = 15_000
+
 export interface DraftDeck {
   id: string
   format: Format
@@ -50,37 +53,47 @@ export function useMatchDraft() {
     () => !opponent.value && games.value.length === 0 && !outcome.value && !note.value.trim(),
   )
 
-  /** Every edit is ignored while a save is pending (the brief pending-state lock). */
-  const edit = (change: () => void) => {
+  /**
+   * Every edit is ignored while a save is pending (the brief pending-state lock). An edit clears
+   * the errors of the fields it touches, so stale messages aren't announced.
+   */
+  const edit = (fields: string[], change: () => void) => {
     if (pending.value) return
     change()
     failed.value = null
+    fieldErrors.value = Object.fromEntries(
+      Object.entries(fieldErrors.value).filter(
+        ([path]) => !fields.some((f) => path === f || path.startsWith(`${f}.`)),
+      ),
+    )
   }
+  const RESULT_FIELDS = ['games', 'outcome', 'drawConfirmed']
 
   /** Opponent archetypes belong to one format, so a deck in another format clears it. */
   const selectDeck = (next: DraftDeck) =>
-    edit(() => {
+    edit(['deckId'], () => {
       if (deck.value && deck.value.format !== next.format) opponent.value = null
       deck.value = next
     })
-  const selectOpponent = (next: DraftOpponent) => edit(() => (opponent.value = next))
-  const setMode = (next: 'games' | 'match_only') => edit(() => (mode.value = next))
+  const selectOpponent = (next: DraftOpponent) => edit(['opponent'], () => (opponent.value = next))
+  const setMode = (next: 'games' | 'match_only') => edit(RESULT_FIELDS, () => (mode.value = next))
   const addGame = (result: GameResult) =>
-    edit(() => {
+    edit(RESULT_FIELDS, () => {
       if (!canAddGame(games.value)) return
       games.value = [...games.value, result]
       drawConfirmed.value = false
     })
   const removeGame = (index: number) =>
-    edit(() => {
+    edit(RESULT_FIELDS, () => {
       games.value = games.value.filter((_, i) => i !== index)
       drawConfirmed.value = false
     })
-  const setOutcome = (next: MatchOutcome) => edit(() => (outcome.value = next))
-  const confirmDraw = () => edit(() => (drawConfirmed.value = true))
-  const setNote = (next: string) => edit(() => (note.value = next))
+  const setOutcome = (next: MatchOutcome) => edit(RESULT_FIELDS, () => (outcome.value = next))
+  const confirmDraw = () => edit(RESULT_FIELDS, () => (drawConfirmed.value = true))
+  const setNote = (next: string) => edit(['note'], () => (note.value = next))
 
-  function validate(): CreateMatchRequest | null {
+  /** The request without its submission id, or null with field errors set. */
+  function validate(): Omit<CreateMatchRequest, 'idempotencyKey'> | null {
     const errors: FieldErrors = {}
     if (!deck.value) errors.deckId = [{ code: 'required', message: 'Choose your deck.' }]
     if (!opponent.value) {
@@ -88,14 +101,17 @@ export function useMatchDraft() {
     }
     if (!preview.value.ok) Object.assign(errors, preview.value.fieldErrors)
     fieldErrors.value = errors
-    if (Object.keys(errors).length > 0) return null
-    const op = opponent.value!
+    if (!deck.value || !opponent.value || !preview.value.ok) return null
+    const op = opponent.value
+    const trimmedNote = note.value.trim()
     return {
-      deckId: deck.value!.id,
+      deckId: deck.value.id,
       opponent: op.kind === 'known' ? { kind: 'known', archetypeId: op.archetype.id } : op,
-      result: resultInput.value as CreateMatchRequest['result'],
-      ...(note.value.trim() && { note: note.value.trim() }),
-      idempotencyKey: '', // set below
+      result:
+        mode.value === 'games'
+          ? { mode: 'games', games: [...games.value], drawConfirmed: drawConfirmed.value }
+          : { mode: 'match_only', outcome: preview.value.outcome },
+      ...(trimmedNote && { note: trimmedNote }),
     }
   }
 
@@ -104,20 +120,21 @@ export function useMatchDraft() {
     if (pending.value) return null
     const request = validate()
     if (!request) return null
-    const payload = JSON.stringify({ ...request, idempotencyKey: undefined })
+    const payload = JSON.stringify(request)
     if (submission?.payload !== payload) submission = { payload, id: crypto.randomUUID() }
-    request.idempotencyKey = submission.id
 
     pending.value = true
     failed.value = null
     try {
       const match = await apiRequest('/matches', {
         method: 'POST',
-        body: request,
+        body: { ...request, idempotencyKey: submission.id },
         schema: matchSchema,
+        timeoutMs: SAVE_TIMEOUT_MS,
       })
-      // Keep the deck (and mode); clear everything about this match.
+      // Keep the deck; clear everything about this match (FRONTEND_ARCHITECTURE §5 step 5).
       opponent.value = null
+      mode.value = 'games'
       games.value = []
       outcome.value = null
       drawConfirmed.value = false
@@ -125,12 +142,11 @@ export function useMatchDraft() {
       submission = null
       return match
     } catch (error) {
-      if (error instanceof ApiError) {
-        failed.value = error
-        if (error.fieldErrors) fieldErrors.value = error.fieldErrors
-        return null
-      }
-      throw error
+      // Without a caller signal, apiRequest only throws ApiError; anything else is a bug.
+      if (!(error instanceof ApiError)) throw error
+      failed.value = error
+      if (error.fieldErrors) fieldErrors.value = error.fieldErrors
+      return null
     } finally {
       pending.value = false
     }
