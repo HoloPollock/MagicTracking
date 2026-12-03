@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { Archetype } from '../../../shared/contracts/archetypes'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
 
@@ -21,9 +21,10 @@ const active = ref(0)
 const canonical = computed(() => props.archetypes.filter((a) => a.id === a.canonicalId))
 const matches = computed(() => {
   const q = query.value.trim().toLowerCase()
-  return q
+  const shown = q
     ? canonical.value.filter((a) => a.displayName.toLowerCase().includes(q))
     : canonical.value
+  return shown.map((a) => ({ archetype: a, ...parts(a.displayName) }))
 })
 const optionId = (i: number) => `opp-option-${i}`
 
@@ -44,28 +45,46 @@ function openList() {
   expanded.value = true
   active.value = 0
 }
-function choose(archetype: Archetype) {
-  emit('select', {
-    kind: 'known',
-    archetype: { id: archetype.id, displayName: archetype.displayName },
-  })
+// The input is swapped for the chip once chosen, so focus moves to the chip's Clear button.
+const clearButton = ref<HTMLButtonElement | null>(null)
+let refocus = false
+watch(
+  () => props.value,
+  async (value) => {
+    if (!value || !refocus) return
+    refocus = false
+    await nextTick()
+    clearButton.value?.focus()
+  },
+)
+function pick(opponent: DraftOpponent) {
+  refocus = true
+  emit('select', opponent)
   query.value = ''
   expanded.value = false
 }
+function choose(archetype: Archetype) {
+  pick({ kind: 'known', archetype: { id: archetype.id, displayName: archetype.displayName } })
+}
 function onKey(event: KeyboardEvent) {
-  const last = matches.value.length - 1
+  const last = Math.max(matches.value.length - 1, 0)
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
     if (!expanded.value) return openList()
     const step = event.key === 'ArrowDown' ? 1 : -1
     active.value = Math.min(Math.max(active.value + step, 0), last)
-  } else if (event.key === 'Enter' && expanded.value && matches.value[active.value]) {
-    event.preventDefault() // choosing is not submitting the match
-    choose(matches.value[active.value]!)
+  } else if (event.key === 'Enter') {
+    event.preventDefault() // Enter here chooses an archetype; it never submits the match
+    const match = expanded.value ? matches.value[active.value] : undefined
+    if (match) choose(match.archetype)
   } else if (event.key === 'Escape') {
     expanded.value = false
   }
 }
+watch(active, async (i) => {
+  await nextTick()
+  document.getElementById(optionId(i))?.scrollIntoView?.({ block: 'nearest' })
+})
 async function clear() {
   emit('clear')
   await nextTick()
@@ -81,7 +100,13 @@ defineExpose({ focus: () => input.value?.focus() })
       <span class="mt-selection__text">{{
         value.kind === 'known' ? value.archetype.displayName : 'Unknown archetype'
       }}</span>
-      <button class="mt-icon-button" type="button" aria-label="Clear opponent" @click="clear">
+      <button
+        ref="clearButton"
+        class="mt-icon-button"
+        type="button"
+        aria-label="Clear opponent"
+        @click="clear"
+      >
         <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M6 6l12 12M18 6 6 18" />
         </svg>
@@ -111,6 +136,7 @@ defineExpose({ focus: () => input.value?.focus() })
         :aria-describedby="error ? 'opp-error' : undefined"
         :placeholder="`Search ${formatLabel} archetypes`"
         @focus="openList"
+        @click="openList"
         @input="openList"
         @keydown="onKey"
         @blur="expanded = false"
@@ -124,30 +150,29 @@ defineExpose({ focus: () => input.value?.focus() })
       :aria-label="`${formatLabel} archetypes`"
     >
       <li
-        v-for="(a, i) in matches"
+        v-for="(m, i) in matches"
         :id="optionId(i)"
-        :key="a.id"
+        :key="m.archetype.id"
         class="mt-option"
         :class="{ 'mt-option--active': i === active }"
         role="option"
         :aria-selected="i === active"
-        @mousedown.prevent="choose(a)"
+        @mousedown.prevent="choose(m.archetype)"
       >
         <span class="mt-option__text"
-          >{{ parts(a.displayName).before
-          }}<mark v-if="parts(a.displayName).hit">{{ parts(a.displayName).hit }}</mark
-          >{{ parts(a.displayName).after }}</span
+          >{{ m.before }}<mark v-if="m.hit">{{ m.hit }}</mark
+          >{{ m.after }}</span
         >
       </li>
     </ul>
-    <p v-if="expanded && query.trim() && !matches.length" class="mt-listbox__empty">
+    <p v-if="expanded && query.trim() && !matches.length" class="mt-listbox__empty" role="status">
       No {{ formatLabel }} archetype matches “{{ query.trim() }}”.
     </p>
     <p v-if="error" id="opp-error" class="mt-error">{{ error }}</p>
     <button
       class="mt-button mt-button--tertiary mt-unknown-link"
       type="button"
-      @click="emit('select', { kind: 'unknown' })"
+      @click="pick({ kind: 'unknown' })"
     >
       Don't know? Mark as Unknown
     </button>
@@ -231,5 +256,13 @@ mark {
 }
 .mt-unknown-link {
   align-self: flex-start;
+}
+.mt-input--invalid {
+  border-color: var(--mt-color-danger) !important;
+  border-width: var(--mt-border-width-strong) !important;
+}
+.mt-listbox {
+  max-height: 40vh;
+  overflow-y: auto;
 }
 </style>

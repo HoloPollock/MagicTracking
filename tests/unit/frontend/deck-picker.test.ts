@@ -81,10 +81,37 @@ describe('deck picker', () => {
     wrapper.unmount()
   })
 
+  it('searches when there are more than 6 decks, and ArrowDown enters the list', async () => {
+    const many = ['1', '2', '3', '4', '5', '6', '7'].map((id) => deck(id))
+    const wrapper = setup({ decks: many, selected: many[0]! })
+    await wrapper.get('button.mt-deck-picker').trigger('click')
+    const search = wrapper.get('input[type="search"]')
+    await search.setValue('Deck 7')
+    expect(wrapper.findAll('[role="option"]').map((o) => o.text())).toEqual([
+      expect.stringContaining('Deck 7'),
+    ])
+    await search.trigger('keydown', { key: 'ArrowDown' })
+    expect(document.activeElement?.textContent).toContain('Deck 7')
+
+    await search.setValue('nothing like it')
+    expect(wrapper.get('[role="status"]').text()).toBe('No decks match “nothing like it”.')
+    wrapper.unmount()
+  })
+
+  it('closes on Escape (cancel) and returns focus to the field', async () => {
+    const wrapper = setup()
+    const trigger = wrapper.get('button.mt-deck-picker')
+    await trigger.trigger('click')
+    await wrapper.get('dialog').trigger('cancel')
+    expect(wrapper.get('dialog').attributes('open')).toBeUndefined()
+    expect(document.activeElement).toBe(trigger.element)
+    wrapper.unmount()
+  })
+
   it('shows a server deck error on the field', () => {
     const wrapper = setup({ error: 'That deck is no longer available. Choose a deck.' })
     const trigger = wrapper.get('button.mt-deck-picker')
-    expect(trigger.attributes('aria-invalid')).toBe('true')
+    expect(trigger.attributes('aria-invalid')).toBeUndefined() // not valid on a button
     expect(wrapper.get(`#${trigger.attributes('aria-describedby')}`).text()).toContain('no longer')
     wrapper.unmount()
   })

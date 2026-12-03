@@ -55,10 +55,41 @@ describe('opponent picker', () => {
     })
   })
 
+  it('never submits on Enter, even with no match or a closed list', async () => {
+    const wrapper = setup()
+    const input = wrapper.get('input')
+    await input.setValue('Mono Green')
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true })
+    input.element.dispatchEvent(enter)
+    expect(enter.defaultPrevented).toBe(true)
+    expect(wrapper.emitted('select')).toBeUndefined()
+
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(input.attributes('aria-expanded')).toBe('false')
+    await input.trigger('click')
+    expect(input.attributes('aria-expanded')).toBe('true')
+  })
+
+  it('moves focus to Clear opponent once a choice replaces the input', async () => {
+    const wrapper = mount(OpponentPicker, {
+      props: { archetypes: catalog, formatLabel: 'Pioneer', value: null },
+      attachTo: document.body,
+    })
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().startsWith("Don't know"))!
+      .trigger('click')
+    await wrapper.setProps({ value: { kind: 'unknown' } })
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear opponent')
+    wrapper.unmount()
+  })
+
   it('says when nothing matches', async () => {
     const wrapper = setup()
     await wrapper.get('input').setValue('Mono Green')
-    expect(wrapper.text()).toContain('No Pioneer archetype matches “Mono Green”.')
+    expect(wrapper.get('[role="status"]').text()).toBe('No Pioneer archetype matches “Mono Green”.')
   })
 
   it('marks the opponent as Unknown', async () => {
