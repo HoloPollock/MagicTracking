@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import type { GameResult } from '../../../shared/domain/match-result'
+import { computed, nextTick, ref } from 'vue'
+import { validateMatchResult, type GameResult } from '../../../shared/domain/match-result'
 import type { useMatchDraft } from '../../composables/useMatchDraft'
 
 const props = defineProps<{
@@ -19,60 +19,99 @@ const toneOf = (g: GameResult) => RESULTS.find((r) => r.value === g)!.tone
 
 const games = computed(() => props.draft.games.value)
 const next = computed(() => games.value.length + 1)
-const wins = computed(() => games.value.filter((g) => g === 'W').length)
-const losses = computed(() => games.value.filter((g) => g === 'L').length)
-const score = computed(() => `${wins.value}–${losses.value}`)
-const tied = computed(() => games.value.length > 0 && wins.value === losses.value)
+/** The score as the shared rules count it; a tie is scored as if confirmed, to show "1–1". */
+const scored = computed(() => {
+  const r = validateMatchResult({ mode: 'games', games: games.value, drawConfirmed: true })
+  return r.ok ? r : null
+})
+const score = computed(() =>
+  scored.value ? `${scored.value.gameWins}–${scored.value.gameLosses}` : '',
+)
+/** Game wins are level; `tied` is that state before the player confirms the draw. */
+const level = computed(() => scored.value?.outcome === 'D')
+const tied = computed(() => level.value && !props.draft.drawConfirmed.value)
 
 const outcome = computed(() => {
-  if (games.value.length === 0) return { text: "Tap game 1's result", tone: 'pending' }
-  if (tied.value && !props.draft.drawConfirmed.value) return { text: ' tied', tone: 'pending' }
-  const o = wins.value > losses.value ? 'W' : wins.value < losses.value ? 'L' : 'D'
-  return { text: ` ${wordOf(o)}`, tone: toneOf(o) }
+  if (!scored.value) return { text: "Tap game 1's result", tone: 'pending' }
+  if (tied.value) return { text: 'tied', tone: 'pending' }
+  return { text: wordOf(scored.value.outcome), tone: toneOf(scored.value.outcome) }
 })
 
 const help = computed(() => {
   if (!props.draft.canAdd.value) return 'Match over: a side has 2 game wins. Undo to change a game.'
-  if (Math.abs(wins.value - losses.value) === 1 && Math.max(wins.value, losses.value) === 1) {
-    const as = wins.value ? 'win' : 'loss'
+  const s = scored.value
+  if (s && s.outcome !== 'D' && s.gameWins + s.gameLosses === 1) {
+    const as = s.outcome === 'W' ? 'win' : 'loss'
     return `${score.value} can be saved as a ${as} (for example, time was called). Add game ${next.value} if it was played.`
   }
   return null
 })
 
-/** What a screen reader hears after each game (mockup 31's live region). */
-const announcement = computed(() => {
-  const last = games.value.at(-1)
-  if (!last) return ''
-  const head = `Game ${games.value.length}: ${wordOf(last)}.`
-  if (!props.draft.canAdd.value) {
-    return `${head} Match over: ${wins.value > losses.value ? 'Win' : 'Loss'} ${score.value}.`
-  }
-  return `${head} Score ${score.value}${tied.value ? ', tied' : ''}.`
-})
+/** What a screen reader hears after each change (mockup 31's live region). */
+const announcement = ref('')
+async function announce(text: string) {
+  announcement.value = '' // clear first, so an identical message is still announced
+  await nextTick()
+  announcement.value = text
+}
+function scoreLine() {
+  if (!scored.value) return 'No games entered.'
+  if (!props.draft.canAdd.value)
+    return `Match over: ${wordOf(scored.value.outcome)} ${score.value}.`
+  return `Score ${score.value}${tied.value ? ', tied' : ''}.`
+}
+
+const root = ref<HTMLElement | null>(null)
+const focusIn = (selector: string) => root.value?.querySelector<HTMLElement>(selector)?.focus()
+
+async function add(result: GameResult) {
+  props.draft.addGame(result)
+  await announce(`Game ${games.value.length}: ${wordOf(result)}. ${scoreLine()}`)
+  // The result buttons disable once the match is decided; keep focus on something that stays.
+  if (!props.draft.canAdd.value) focusIn('[data-undo]')
+}
+async function undo() {
+  const removed = games.value.length
+  props.draft.removeGame(removed - 1)
+  await announce(`Game ${removed} removed. ${scoreLine()}`)
+  // Undo disappears with the last game; the next result button is the natural next stop.
+  if (games.value.length === 0) focusIn('.mt-results button')
+}
 
 const showDrawPrompt = computed(
   () =>
     props.draft.mode.value === 'games' &&
-    tied.value &&
+    level.value &&
     (games.value.at(-1) === 'D' || props.saveAttempted),
 )
 const drawError = computed(() => props.draft.fieldErrors.value.drawConfirmed?.[0]?.message)
 
-/** One tab stop for the radiogroup; arrows move and select (WAI-ARIA radio pattern). */
+/** Arrow keys move the choice within a radiogroup (WAI-ARIA radio pattern). */
+function arrowStep(event: KeyboardEvent): -1 | 1 | 0 {
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') return 1
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') return -1
+  return 0
+}
 function onModeKey(event: KeyboardEvent) {
-  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
+  if (!arrowStep(event)) return
   event.preventDefault()
   const nextMode = props.draft.mode.value === 'games' ? 'match_only' : 'games'
   props.draft.setMode(nextMode)
-  ;(event.currentTarget as HTMLElement)
-    .querySelector<HTMLElement>(`[data-mode="${nextMode}"]`)
-    ?.focus()
+  focusIn(`[data-mode="${nextMode}"]`)
+}
+function onOutcomeKey(event: KeyboardEvent) {
+  const step = arrowStep(event)
+  if (!step) return
+  event.preventDefault()
+  const at = RESULTS.findIndex((r) => r.value === props.draft.outcome.value)
+  const picked = RESULTS[(at + step + RESULTS.length) % RESULTS.length]!
+  props.draft.setOutcome(picked.value)
+  focusIn(`[data-outcome="${picked.value}"]`)
 }
 </script>
 
 <template>
-  <div class="mt-field" role="group" aria-labelledby="result-label">
+  <div ref="root" class="mt-field" role="group" aria-labelledby="result-label">
     <span id="result-label" class="mt-label">Result</span>
     <div class="mt-segmented" role="radiogroup" aria-labelledby="result-label" @keydown="onModeKey">
       <button
@@ -97,7 +136,12 @@ function onModeKey(event: KeyboardEvent) {
       <p class="mt-sr-only" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
       <div class="mt-score">
         <ol class="mt-sequence" aria-label="Games entered">
-          <li v-for="(g, i) in games" :key="i" class="mt-game" :class="`mt-game--${toneOf(g)}`">
+          <li
+            v-for="(g, i) in games"
+            :key="`${i}-${g}`"
+            class="mt-game"
+            :class="`mt-game--${toneOf(g)}`"
+          >
             <span class="mt-sr-only">Game {{ i + 1 }}: {{ wordOf(g) }}</span
             ><small aria-hidden="true">G{{ i + 1 }}</small
             ><span class="mt-game__value" aria-hidden="true">{{ g }}</span>
@@ -108,10 +152,10 @@ function onModeKey(event: KeyboardEvent) {
           </li>
         </ol>
         <span
-          ><span v-if="games.length" class="mt-score__value">{{ score }}</span
-          ><span class="mt-score__outcome" :class="`mt-outcome--${outcome.tone}`">{{
-            outcome.text
-          }}</span></span
+          ><span v-if="score" class="mt-score__value">{{ score }}</span
+          ><span class="mt-score__outcome" :class="`mt-outcome--${outcome.tone}`"
+            >{{ score ? ' ' : '' }}{{ outcome.text }}</span
+          ></span
         >
       </div>
       <div
@@ -126,7 +170,7 @@ function onModeKey(event: KeyboardEvent) {
           :class="`mt-result--${r.tone}`"
           type="button"
           :disabled="!draft.canAdd.value"
-          @click="draft.addGame(r.value)"
+          @click="add(r.value)"
         >
           <svg class="mt-icon mt-icon--lg" viewBox="0 0 24 24" aria-hidden="true">
             <path :d="r.icon" /></svg
@@ -138,7 +182,8 @@ function onModeKey(event: KeyboardEvent) {
         v-if="games.length"
         class="mt-button mt-button--tertiary"
         type="button"
-        @click="draft.removeGame(games.length - 1)"
+        data-undo
+        @click="undo"
       >
         <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M9 14 4 9l5-5" />
@@ -171,7 +216,7 @@ function onModeKey(event: KeyboardEvent) {
 
     <template v-else>
       <p class="mt-help">Record just the match result. No game results are saved.</p>
-      <div class="mt-results" role="radiogroup" aria-label="Match result">
+      <div class="mt-results" role="radiogroup" aria-label="Match result" @keydown="onOutcomeKey">
         <button
           v-for="r in RESULTS"
           :key="r.value"
@@ -179,7 +224,9 @@ function onModeKey(event: KeyboardEvent) {
           :class="`mt-result--${r.tone}`"
           type="button"
           role="radio"
+          :data-outcome="r.value"
           :aria-checked="draft.outcome.value === r.value"
+          :tabindex="(draft.outcome.value ?? 'W') === r.value ? 0 : -1"
           @click="draft.setOutcome(r.value)"
         >
           <svg class="mt-icon mt-icon--lg" viewBox="0 0 24 24" aria-hidden="true">
