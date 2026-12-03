@@ -1,0 +1,235 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue'
+import type { Archetype } from '../../../shared/contracts/archetypes'
+import type { DraftOpponent } from '../../composables/useMatchDraft'
+
+const props = defineProps<{
+  /** The chosen deck's format catalog, most-logged first. */
+  archetypes: readonly Archetype[]
+  formatLabel: string
+  value: DraftOpponent | null
+  error?: string | undefined
+}>()
+const emit = defineEmits<{ select: [opponent: DraftOpponent]; clear: [] }>()
+
+const input = ref<HTMLInputElement | null>(null)
+const query = ref('')
+const expanded = ref(false)
+const active = ref(0)
+
+// Merged aliases report as their canonical archetype, so only canonical ones are offered.
+const canonical = computed(() => props.archetypes.filter((a) => a.id === a.canonicalId))
+const matches = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  return q
+    ? canonical.value.filter((a) => a.displayName.toLowerCase().includes(q))
+    : canonical.value
+})
+const optionId = (i: number) => `opp-option-${i}`
+
+/** Splits a name around the typed text so it can be highlighted. */
+function parts(name: string) {
+  const q = query.value.trim()
+  const at = q ? name.toLowerCase().indexOf(q.toLowerCase()) : -1
+  return at < 0
+    ? { before: name, hit: '', after: '' }
+    : {
+        before: name.slice(0, at),
+        hit: name.slice(at, at + q.length),
+        after: name.slice(at + q.length),
+      }
+}
+
+function openList() {
+  expanded.value = true
+  active.value = 0
+}
+function choose(archetype: Archetype) {
+  emit('select', {
+    kind: 'known',
+    archetype: { id: archetype.id, displayName: archetype.displayName },
+  })
+  query.value = ''
+  expanded.value = false
+}
+function onKey(event: KeyboardEvent) {
+  const last = matches.value.length - 1
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    if (!expanded.value) return openList()
+    const step = event.key === 'ArrowDown' ? 1 : -1
+    active.value = Math.min(Math.max(active.value + step, 0), last)
+  } else if (event.key === 'Enter' && expanded.value && matches.value[active.value]) {
+    event.preventDefault() // choosing is not submitting the match
+    choose(matches.value[active.value]!)
+  } else if (event.key === 'Escape') {
+    expanded.value = false
+  }
+}
+async function clear() {
+  emit('clear')
+  await nextTick()
+  input.value?.focus()
+}
+defineExpose({ focus: () => input.value?.focus() })
+</script>
+
+<template>
+  <div v-if="value" class="mt-field" role="group" aria-labelledby="opp-label">
+    <span id="opp-label" class="mt-label">Opponent archetype</span>
+    <div class="mt-selection" :class="{ 'mt-selection--unknown': value.kind === 'unknown' }">
+      <span class="mt-selection__text">{{
+        value.kind === 'known' ? value.archetype.displayName : 'Unknown archetype'
+      }}</span>
+      <button class="mt-icon-button" type="button" aria-label="Clear opponent" @click="clear">
+        <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div v-else class="mt-field">
+    <label class="mt-label" for="opp-input">Opponent archetype</label>
+    <div class="mt-input-wrap">
+      <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="11" cy="11" r="6" />
+        <path d="m20 20-4.5-4.5" />
+      </svg>
+      <input
+        id="opp-input"
+        ref="input"
+        v-model="query"
+        class="mt-input"
+        :class="{ 'mt-input--invalid': error }"
+        role="combobox"
+        autocomplete="off"
+        aria-autocomplete="list"
+        aria-controls="opp-list"
+        :aria-expanded="expanded"
+        :aria-activedescendant="expanded && matches.length ? optionId(active) : undefined"
+        :aria-invalid="error ? 'true' : undefined"
+        :aria-describedby="error ? 'opp-error' : undefined"
+        :placeholder="`Search ${formatLabel} archetypes`"
+        @focus="openList"
+        @input="openList"
+        @keydown="onKey"
+        @blur="expanded = false"
+      />
+    </div>
+    <ul
+      v-show="expanded"
+      id="opp-list"
+      class="mt-listbox"
+      role="listbox"
+      :aria-label="`${formatLabel} archetypes`"
+    >
+      <li
+        v-for="(a, i) in matches"
+        :id="optionId(i)"
+        :key="a.id"
+        class="mt-option"
+        :class="{ 'mt-option--active': i === active }"
+        role="option"
+        :aria-selected="i === active"
+        @mousedown.prevent="choose(a)"
+      >
+        <span class="mt-option__text"
+          >{{ parts(a.displayName).before
+          }}<mark v-if="parts(a.displayName).hit">{{ parts(a.displayName).hit }}</mark
+          >{{ parts(a.displayName).after }}</span
+        >
+      </li>
+    </ul>
+    <p v-if="expanded && query.trim() && !matches.length" class="mt-listbox__empty">
+      No {{ formatLabel }} archetype matches “{{ query.trim() }}”.
+    </p>
+    <p v-if="error" id="opp-error" class="mt-error">{{ error }}</p>
+    <button
+      class="mt-button mt-button--tertiary mt-unknown-link"
+      type="button"
+      @click="emit('select', { kind: 'unknown' })"
+    >
+      Don't know? Mark as Unknown
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.mt-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-2);
+}
+.mt-listbox {
+  list-style: none;
+  margin: 0;
+  padding: var(--mt-space-1) 0;
+}
+.mt-option {
+  display: flex;
+  align-items: center;
+  gap: var(--mt-space-3);
+  min-height: var(--mt-control-height);
+  padding: var(--mt-space-2) var(--mt-space-4);
+  cursor: pointer;
+}
+.mt-option__text {
+  flex: 1;
+  min-width: 0;
+}
+.mt-option__sub {
+  display: block;
+  font-size: var(--mt-text-sm);
+  color: var(--mt-color-text-muted);
+}
+.mt-option[aria-selected='true'] {
+  font-weight: var(--mt-weight-semibold);
+}
+.mt-option--active {
+  background: var(--mt-color-accent-soft);
+  box-shadow: inset 3px 0 0 var(--mt-color-accent);
+}
+.mt-option__check {
+  color: var(--mt-color-accent-text);
+}
+.mt-option--create {
+  color: var(--mt-color-accent-text);
+  font-weight: var(--mt-weight-semibold);
+  border-top: var(--mt-border-width) solid var(--mt-color-border);
+}
+.mt-listbox__empty {
+  padding: var(--mt-space-3) var(--mt-space-4) var(--mt-space-1);
+  font-size: var(--mt-text-sm);
+  color: var(--mt-color-text-muted);
+}
+mark {
+  background: none;
+  color: inherit;
+  font-weight: var(--mt-weight-bold);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.mt-selection {
+  display: flex;
+  align-items: center;
+  gap: var(--mt-space-2);
+  min-height: var(--mt-control-height);
+  padding: var(--mt-space-1) var(--mt-space-1) var(--mt-space-1) var(--mt-space-4);
+  background: var(--mt-color-accent-soft);
+  border: var(--mt-border-width) solid var(--mt-color-accent);
+  border-radius: var(--mt-radius-md);
+  font-weight: var(--mt-weight-semibold);
+}
+.mt-selection__text {
+  flex: 1;
+  min-width: 0;
+}
+.mt-selection--unknown {
+  background: var(--mt-color-surface-sunken);
+  border-style: dashed;
+  border-color: var(--mt-color-border-strong);
+}
+.mt-unknown-link {
+  align-self: flex-start;
+}
+</style>
