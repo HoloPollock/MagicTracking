@@ -81,6 +81,23 @@ describe('built server', () => {
     },
   )
 
+  it('test-mode sign-in sets an HttpOnly, SameSite session cookie that resolves the user', async () => {
+    const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+    expect(res.status).toBe(200)
+    const { userId } = (await res.json()) as { userId: string }
+    const cookies = res.headers.getSetCookie()
+    const session = cookies.find((c) => c.includes('session_token='))
+    expect(session).toMatch(/HttpOnly/)
+    expect(session).toMatch(/SameSite=Lax/)
+    // The test server runs on plain-http 127.0.0.1, the one place Secure may be off.
+    expect(session).not.toMatch(/Secure/)
+    const cookie = cookies.map((c) => c.split(';')[0]).join('; ')
+    const me = await fetch(`${base}/api/auth/get-session`, { headers: { cookie } })
+    expect(((await me.json()) as { user?: { id: string } }).user?.id).toBe(userId)
+    const anonymous = await fetch(`${base}/api/auth/get-session`)
+    expect(await anonymous.json()).toBeNull()
+  })
+
   it('refreshing a nested SPA route returns the app shell', async () => {
     const res = await fetch(`${base}/matches/abc`, { headers: { accept: 'text/html' } })
     expect(res.status).toBe(200)

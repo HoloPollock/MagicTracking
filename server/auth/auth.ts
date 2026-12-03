@@ -28,6 +28,13 @@ export function isTestModeEnabled(env: AuthEnv): boolean {
   return env.AUTH_TEST_MODE === '1' && env.NODE_ENV !== 'production'
 }
 
+/** Plain-http local development is the only place cookies may drop `Secure`. */
+export function isLocalHttp(baseURL: string | undefined): boolean {
+  if (!baseURL) return false
+  const url = new URL(baseURL)
+  return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+}
+
 /** Personal or provider data Better Auth would otherwise store: always blanked (#79 items 2–3). */
 const blankAccount = <T extends object>(data: T) => ({
   data: {
@@ -90,8 +97,7 @@ export function createAuth(
     socialProviders,
     advanced: {
       ipAddress: { disableIpTracking: true },
-      // Secure everywhere except plain-http localhost development.
-      useSecureCookies: !env.BETTER_AUTH_URL?.startsWith('http://localhost'),
+      useSecureCookies: !isLocalHttp(env.BETTER_AUTH_URL),
       defaultCookieAttributes: { httpOnly: true, sameSite: 'lax' },
     },
     databaseHooks: {
@@ -104,6 +110,9 @@ export function createAuth(
         update: { before: async (data) => blankSession(data) },
       },
     },
+    // OAuth failures land on the sign-in page, e.g. `/login?error=account_not_linked` when the
+    // same verified email already belongs to the other provider ("use your original provider").
+    onAPIError: { errorURL: `${env.BETTER_AUTH_URL ?? ''}/login` },
     // Message only: never log the extra arguments, which can hold profiles or tokens (#79 item 5).
     logger: {
       log: (level, message) => console[level === 'debug' ? 'log' : level](`[auth] ${message}`),

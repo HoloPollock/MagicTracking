@@ -141,6 +141,11 @@ describe('test-mode sign-in and the current-user helper', () => {
     expect(isTestModeEnabled(env)).toBe(true)
   })
 
+  it('sends OAuth failures to the sign-in page with the error code', () => {
+    // A same-email sign-in from the other provider redirects to /login?error=account_not_linked.
+    expect(auth.options.onAPIError?.errorURL).toBe('http://localhost:3000/login')
+  })
+
   it('has no email/password sign-in', async () => {
     for (const path of ['/api/auth/sign-up/email', '/api/auth/sign-in/email']) {
       const res = await auth.handler(
