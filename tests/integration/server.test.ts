@@ -219,10 +219,10 @@ describe('built server', () => {
       await pool.end()
     })
 
-    const post = (body: unknown, cookie = '') =>
+    const post = (body: unknown, cookie = '', headers: Record<string, string> = {}) =>
       fetch(`${base}/api/v1/matches`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', cookie },
+        headers: { 'content-type': 'application/json', origin: base, cookie, ...headers },
         body: JSON.stringify(body),
       })
     const body = {
@@ -270,6 +270,31 @@ describe('built server', () => {
       const again = await post(body, cookie)
       expect(again.status).toBe(201)
       expect(((await again.json()) as { id: string }).id).toBe(saved.id)
+      // Trusted origin (#129 QA): a cross-site page cannot save with the member's cookie.
+      const fresh = { ...body, idempotencyKey: randomUUID() }
+      for (const [headers, status, code] of [
+        [{ origin: 'https://evil.example' }, 403, 'forbidden'],
+        [{ origin: '' }, 403, 'forbidden'],
+        [{ 'content-type': 'text/plain' }, 422, 'validation_failed'],
+      ] as const) {
+        const res = await post(fresh, cookie, headers)
+        expect(res.status).toBe(status)
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(code)
+      }
+      // Without Origin, only a browser-attested same-origin fetch passes.
+      const noOrigin = (site: string) =>
+        fetch(`${base}/api/v1/matches`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie, 'sec-fetch-site': site },
+          body: JSON.stringify(fresh),
+        })
+      expect((await noOrigin('cross-site')).status).toBe(403)
+      expect((await noOrigin('same-origin')).status).toBe(201)
+      expect(
+        await pool
+          .query('SELECT 1 FROM idempotency_record WHERE key = $1', [fresh.idempotencyKey])
+          .then((r) => r.rowCount),
+      ).toBe(1)
       // Server-derived fields from the client are refused, and so is a missing opponent.
       for (const bad of [
         { ...body, format: 'modern' },
@@ -318,7 +343,7 @@ describe('built server', () => {
       const post = (body: string) =>
         fetch(`${base}/api/v1/invites/preview`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', origin: base },
           body,
         })
       const res = await post(JSON.stringify({ token: 'x'.repeat(43) }))
