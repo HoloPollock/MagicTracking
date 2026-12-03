@@ -1,6 +1,6 @@
 # Tests
 
-Vitest is configured for `unit/**/*.test.ts` and `integration/**/*.test.ts`. The default environment is Node; browser/component DOM tooling can be added when actual component tests need it. End-to-end tests will live in `e2e/` when a runnable application exists.
+Vitest is configured for `unit/**/*.test.ts` and `integration/**/*.test.ts`. The default environment is Node; browser/component DOM tooling can be added when actual component tests need it.
 
 `bun run test:unit` runs Vitest over both folders and fails if no tests are found. `bun test` is Bun's separate test runner and is not the command for this suite.
 
@@ -14,3 +14,9 @@ You need one of these. Neither needs a secret or a `.env` file:
 2. **`TEST_DATABASE_URL`** pointing at a throwaway local database, for example `TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/magictracking_test bun run test:unit`. Tests create and drop their own tables there. Never point it at a shared or production database.
 
 If neither is available, the run fails with a message naming both options; integration tests are never skipped.
+
+## End-to-end tests
+
+`bun run test:e2e` runs Playwright over `e2e/`. It builds the app, serves `.output/` on 127.0.0.1:4187 (`bun run start`), and runs every spec twice: `mobile` (390×844) and `desktop` (1280×800). Traces are off. To debug a failure, run that spec again with `bun run test:e2e --trace on tests/e2e/<file>`. Vitest never picks up `e2e/`.
+
+Playwright needs a Chromium build that matches `@playwright/test`. Cloud agent sessions have one pre-installed. On another machine, run `bunx playwright install chromium` once. It always starts a fresh build and never reuses a running server. CI does not run e2e yet: the workflow is owner-maintained.

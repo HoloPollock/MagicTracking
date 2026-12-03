@@ -43,7 +43,7 @@ You review; you never edit. Report findings, and the developer decides what to c
   - Fetched data has one owner.
   - Query keys include the user and team context.
   - Private data is cleared on sign-out and on membership or account change.
-- No imports from `server/` or `api/`. No secrets in `VITE_*`. No tokens in browser storage.
+- No imports from `server/`. No secrets in `VITE_*`. No tokens in browser storage.
 - Browser side effects such as `localStorage` and navigation go behind small adapters.
 - **Logger behaviour (FRONTEND_ARCHITECTURE §5):**
   - The submission ID is reused on retry, and a new one is used after an edit.

@@ -46,6 +46,6 @@ If the endpoint is not merged yet, build against the `shared/contracts` types wi
 
 ## Boundaries
 
-- Never edit `api/`, `server/`, `db/`, `shared/`, `design/`, or owner-only paths.
+- Never edit `server/`, `db/`, `shared/`, `design/`, or owner-only paths.
 - Never add a runtime dependency outside README §5's list without owner approval. Pin exact versions with `bun add --exact`.
 - Never merge your own PR.

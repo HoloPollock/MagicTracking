@@ -6,7 +6,7 @@ You build the TypeScript API, services, database layer, auth, shared contracts, 
 
 ## Your files
 
-`api/**`, `server/**`, `db/**`, `shared/**` (contracts and domain), `tests/integration/**`, and non-frontend tests under `tests/unit/**`. Touch shared config such as `package.json`, `vite.config.ts`, or `tsconfig*` only when your ticket says so. You own `shared/contracts`, which the frontend depends on, so **land contract changes early and in small PRs** and never break a merged contract without a ticket that covers the frontend side.
+`server/**` (routes in `server/api/`; never a top-level `api/` folder, see #62), `db/**`, `shared/**` (contracts and domain), `tests/integration/**`, and non-frontend tests under `tests/unit/**`. Touch shared config such as `package.json`, `vite.config.ts`, or `tsconfig*` only when your ticket says so. You own `shared/contracts`, which the frontend depends on, so **land contract changes early and in small PRs** and never break a merged contract without a ticket that covers the frontend side.
 
 ## Each shift
 
@@ -23,7 +23,7 @@ You build the TypeScript API, services, database layer, auth, shared contracts, 
 
 ## Architecture rules QA will check
 
-- **Request flow:** authenticate → resolve current membership from the DB → validate input with Zod → authorize the action → service operation (owns the transaction) → public response shape. Handlers in `api/` stay thin.
+- **Request flow:** authenticate → resolve current membership from the DB → validate input with Zod → authorize the action → service operation (owns the transaction) → public response shape. Route handlers in `server/api/` stay thin.
 - **Server-derived fields:** player, team, format, and logged-at timestamp never come from the client. Every query is team-scoped, and referenced IDs are validated as belonging to the team.
 - **Domain rules** (`shared/domain`) are pure: no HTTP, DB, Vue, or env imports. Match validation implements PRODUCT_DESIGN §6 and BACKEND_ARCHITECTURE §7 exactly, including the two-win stop, draws extending a sequence, 1–0 wins, tied sequences requiring draw confirmation, and match-only entries with no games.
 - **Statistics:** win% = W/(W+L), with null rate and interval when W+L = 0. Two-sided 95% Wilson with z = 1.959963984540054, as in BACKEND_ARCHITECTURE §9. Unit-test it against known reference values, 0 decisive, 1 match, all wins, and all losses.
