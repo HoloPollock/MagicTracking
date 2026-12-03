@@ -5,6 +5,7 @@ import { FORMATS } from '../../shared/contracts/common'
 import type { Deck } from '../../shared/contracts/decks'
 import { NOTE_MAX, type Match } from '../../shared/contracts/matches'
 import { MATCH_FIELD_CODES as C } from '../../shared/domain/match-result'
+import FieldError from '../components/FieldError.vue'
 import GameEditor from '../components/logger/GameEditor.vue'
 import DeckPicker from '../components/logger/DeckPicker.vue'
 import OpponentPicker from '../components/logger/OpponentPicker.vue'
@@ -164,8 +165,11 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 
     <template v-else>
       <!-- Always present, so the success message is announced when it appears. -->
-      <div role="status">
+      <div class="lg-status" role="status">
         <div v-if="saved" class="mt-alert mt-alert--success">
+          <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 12.5 9.5 18 20 6.5" />
+          </svg>
           <div class="mt-alert__body">
             <span class="mt-alert__title">{{ savedTitle(saved.match) }}</span>
             <span
@@ -176,12 +180,20 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
         </div>
       </div>
       <div v-if="summary" class="mt-alert mt-alert--danger" role="alert">
+        <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7.5v5.5M12 16.5v.01" />
+        </svg>
         <div class="mt-alert__body">
           <span class="mt-alert__title">Almost there</span>
           <span>{{ summary }}</span>
         </div>
       </div>
       <div v-else-if="draft.failed.value" class="mt-alert mt-alert--danger" role="alert">
+        <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7.5v5.5M12 16.5v.01" />
+        </svg>
         <div class="mt-alert__body">
           <span class="mt-alert__title">Couldn't save the match</span>
           <span>Your entry is still here. Check your connection and try again.</span>
@@ -215,7 +227,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
             aria-controls="note-panel"
             @click="noteOpen = !noteOpen"
           >
-            {{ noteOpen ? 'Note' : 'Add note' }} <span class="mt-help">(optional)</span>
+            <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path :d="noteOpen ? 'm6 15 6-6 6 6' : 'M12 5v14M5 12h14'" /></svg
+            >{{ noteOpen ? 'Note' : 'Add note' }} <span class="mt-help">(optional)</span>
           </button>
           <div id="note-panel" :hidden="!noteOpen">
             <textarea
@@ -227,7 +241,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
               :value="draft.note.value"
               @input="draft.setNote(($event.target as HTMLTextAreaElement).value)"
             ></textarea>
-            <p v-if="noteError" id="note-error" class="mt-error">{{ noteError }}</p>
+            <FieldError v-if="noteError" id="note-error">{{ noteError }}</FieldError>
             <p id="note-help" class="mt-help">Teammates can read notes. Only you can edit them.</p>
           </div>
         </div>
@@ -248,6 +262,10 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 </template>
 
 <style scoped>
+/* An empty live region must not take a flex gap of its own. */
+.lg-status {
+  display: contents;
+}
 .mt-disclosure {
   display: inline-flex;
   align-items: center;

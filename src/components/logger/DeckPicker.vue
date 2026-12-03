@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { FORMATS } from '../../../shared/contracts/common'
 import type { Deck } from '../../../shared/contracts/decks'
+import FieldError from '../FieldError.vue'
 
 const props = defineProps<{
   decks: readonly Deck[]
@@ -104,7 +105,7 @@ function onDialogClick(event: MouseEvent) {
         selected ? 'Change' : 'Choose'
       }}</span>
     </button>
-    <p v-if="error" id="deck-error" class="mt-error">{{ error }}</p>
+    <FieldError v-if="error" id="deck-error">{{ error }}</FieldError>
 
     <dialog
       ref="dialog"
@@ -136,6 +137,7 @@ function onDialogClick(event: MouseEvent) {
           v-for="deck in shown"
           :key="deck.id"
           class="mt-option"
+          :class="{ 'mt-option--active': deck.id === selected?.id }"
           role="option"
           tabindex="-1"
           :aria-selected="deck.id === selected?.id"

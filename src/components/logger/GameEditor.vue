@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { validateMatchResult, type GameResult } from '../../../shared/domain/match-result'
 import type { useMatchDraft } from '../../composables/useMatchDraft'
+import FieldError from '../FieldError.vue'
 
 const props = defineProps<{
   draft: ReturnType<typeof useMatchDraft>
@@ -146,7 +147,11 @@ function onOutcomeKey(event: KeyboardEvent) {
           >
             <span class="mt-sr-only">Game {{ i + 1 }}: {{ wordOf(g) }}</span
             ><small aria-hidden="true">G{{ i + 1 }}</small
-            ><span class="mt-game__value" aria-hidden="true">{{ g }}</span>
+            ><span class="mt-game__value" aria-hidden="true"
+              >{{ g
+              }}<svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path :d="RESULTS.find((r) => r.value === g)!.icon" /></svg
+            ></span>
           </li>
           <li v-if="draft.canAdd.value" class="mt-game mt-game--next" aria-hidden="true">
             <small>G{{ next }}</small
@@ -199,6 +204,9 @@ function onOutcomeKey(event: KeyboardEvent) {
         role="group"
         aria-labelledby="draw-title"
       >
+        <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 9h14M5 15h14" />
+        </svg>
         <div class="mt-alert__body">
           <span id="draw-title" class="mt-alert__title">Game wins are tied {{ score }}</span>
           <span>Did the match end in a draw? If a game is missing, add it instead.</span>
@@ -212,7 +220,7 @@ function onOutcomeKey(event: KeyboardEvent) {
             />
             Yes, the match ended in a draw
           </label>
-          <p v-if="drawError" id="draw-error" class="mt-error">{{ drawError }}</p>
+          <FieldError v-if="drawError" id="draw-error">{{ drawError }}</FieldError>
         </div>
       </div>
     </template>
@@ -245,7 +253,7 @@ function onOutcomeKey(event: KeyboardEvent) {
         </button>
       </div>
     </template>
-    <p v-if="error" id="result-error" class="mt-error">{{ error }}</p>
+    <FieldError v-if="error" id="result-error">{{ error }}</FieldError>
   </div>
 </template>
 
