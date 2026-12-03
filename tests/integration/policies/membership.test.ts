@@ -100,6 +100,28 @@ describe('first-admin bootstrap (on its own fresh database: it refuses once any 
     await db.execute(sql.raw(`DROP DATABASE IF EXISTS ${name}`))
   })
 
+  it('lets exactly one of two concurrent bootstraps succeed', async () => {
+    await fresh
+      .insert(user)
+      .values({ id: 'racer', name: 'Player', email: 'google-racer@users.invalid' })
+    await fresh
+      .insert(account)
+      .values({ id: 'racer-acct', accountId: 'sub-racer', providerId: 'google', userId: 'racer' })
+    const attempt = () =>
+      bootstrapFirstAdmin(fresh, {
+        providerId: 'google',
+        accountId: 'sub-racer',
+        displayName: 'Racer',
+        teamName: 'Race',
+      })
+    const results = await Promise.allSettled([attempt(), attempt()])
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    expect(await fresh.select().from(membership)).toHaveLength(1)
+    // Reset for the sequential test below.
+    await fresh.execute(sql`DELETE FROM membership`)
+    await fresh.execute(sql`DELETE FROM team`)
+  })
+
   it('refuses an identity that has not signed in, creating nothing', async () => {
     const attempt = bootstrapFirstAdmin(fresh, {
       providerId: 'discord',

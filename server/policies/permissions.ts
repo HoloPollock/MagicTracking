@@ -35,6 +35,8 @@ export const canManageArchetypes = (viewer: Viewer): boolean => viewer.role === 
 /**
  * The last active admin cannot be demoted or removed, or the team would have nobody able to manage
  * it (BACKEND_ARCHITECTURE §6). `activeAdminIds` are the team's active admin memberships.
+ * The caller must read them and write the change under a lock (or SERIALIZABLE), or two admins
+ * demoting each other at once could both pass and leave none.
  */
 export function canChangeAdmin(
   target: { membershipId: string; role: Role },
