@@ -284,6 +284,61 @@ describe('built server', () => {
     })
   })
 
+  describe('pre-access routes (#109)', () => {
+    it.each([
+      ['account_not_linked', 'provider_conflict'],
+      ['invalid_code', 'sign_in_failed'],
+      ['', 'sign_in_failed'],
+    ])(
+      'sign-in error %j redirects to /login?error=%s, dropping the description',
+      async (raw, code) => {
+        const res = await fetch(
+          `${base}/api/v1/sign-in-error?error=${raw}&error_description=sam%40example.test`,
+          { redirect: 'manual' },
+        )
+        expect(res.status).toBe(302)
+        expect(res.headers.get('location')).toBe(`/login?error=${code}`)
+      },
+    )
+
+    it('GET /api/v1/access needs a session, then reports no access for a new user', async () => {
+      expect((await fetch(`${base}/api/v1/access`)).status).toBe(401)
+      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      const res = await fetch(`${base}/api/v1/access`, { headers: { cookie } })
+      expect(res.status).toBe(200)
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      expect(await res.json()).toEqual({ access: 'none', teamName: null })
+    })
+
+    it('POST /api/v1/invites/preview: unknown or truncated token → invalid; bad or oversized body → 422', async () => {
+      const post = (body: string) =>
+        fetch(`${base}/api/v1/invites/preview`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body,
+        })
+      const res = await post(JSON.stringify({ token: 'x'.repeat(43) }))
+      expect(res.status).toBe(200)
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      expect(await res.json()).toEqual({ status: 'invalid' })
+      for (const body of [
+        '{',
+        JSON.stringify({ token: 'x'.repeat(200) }),
+        JSON.stringify({ token: 'x'.repeat(2000) }),
+      ]) {
+        const r = await post(body)
+        expect(r.status).toBe(422)
+        const text = await r.text()
+        expect(JSON.parse(text).error.code).toBe('validation_failed')
+        expect(text).not.toContain('xxxxxxxx')
+      }
+    })
+  })
+
   it('refreshing a nested SPA route returns the app shell', async () => {
     const res = await fetch(`${base}/matches/abc`, { headers: { accept: 'text/html' } })
     expect(res.status).toBe(200)

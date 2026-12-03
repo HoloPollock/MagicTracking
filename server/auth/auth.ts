@@ -2,6 +2,7 @@ import { betterAuth, type BetterAuthOptions } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { testUtils } from 'better-auth/plugins'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
+import { SIGN_IN_ERROR_PATH } from '../../shared/contracts/access'
 import { account, session, user, verification } from '../db/schema/auth'
 import { discordProfileToUser, googleProfileToUser } from './login-data'
 
@@ -116,9 +117,10 @@ export function createAuth(
         update: { before: async (data) => blankSession(data) },
       },
     },
-    // OAuth failures land on the sign-in page, e.g. `/login?error=account_not_linked` when the
-    // same verified email already belongs to the other provider ("use your original provider").
-    onAPIError: { errorURL: `${env.BETTER_AUTH_URL ?? ''}/login` },
+    // OAuth failures go through SIGN_IN_ERROR_PATH, which redirects to `/login?error=<code>` with
+    // only the closed codes from shared/contracts/access.ts (#109), e.g. `provider_conflict` when
+    // the same verified email already belongs to the other provider.
+    onAPIError: { errorURL: `${env.BETTER_AUTH_URL ?? ''}${SIGN_IN_ERROR_PATH}` },
     // Message only: never log the extra arguments, which can hold profiles or tokens (#79 item 5).
     logger: {
       log: (level, message) => console[level === 'debug' ? 'log' : level](`[auth] ${message}`),
