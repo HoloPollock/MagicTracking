@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import {
+  BOOTSTRAP_TIMEOUT_MS,
+  clearPrivateState,
   loadSession,
   onClearPrivateState,
   resetSessionForTests,
@@ -48,6 +50,17 @@ describe('session bootstrap', () => {
     expect([a, b]).toEqual(['ready', 'ready'])
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(useSession().bootstrap.value?.viewer.displayName).toBe('Sam')
+  })
+
+  it('gives the bootstrap a time limit and treats a timeout as a failed load', async () => {
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+      expect(init.signal).toBeInstanceOf(AbortSignal)
+      throw new DOMException('The operation timed out.', 'TimeoutError')
+    })
+    vi.stubGlobal('fetch', fetch)
+
+    expect(await loadSession()).toBe('failed')
+    expect(BOOTSTRAP_TIMEOUT_MS).toBeGreaterThan(0)
   })
 
   it('retries with a fresh request after a failed load', async () => {
@@ -100,13 +113,35 @@ describe('route guards', () => {
 
 describe('after sign-out', () => {
   it('sends Back to a private page to login, not the cached first load', async () => {
-    stubApi(() => json(200, bootstrap))
-    vi.spyOn(authClient, 'signOut').mockResolvedValue()
+    let signedIn = true
+    const fetch = stubApi(() =>
+      signedIn ? json(200, bootstrap) : apiError(401, 'unauthenticated'),
+    )
+    vi.spyOn(authClient, 'signOut').mockImplementation(async () => {
+      signedIn = false
+    })
     const router = await routerAt('/results')
 
     await signOut()
     await router.push('/decks')
     expect(router.currentRoute.value.name).toBe('login')
+    expect(fetch).toHaveBeenCalledTimes(2) // asked the server again
+  })
+
+  it('ignores a bootstrap that answers after private state was cleared', async () => {
+    let answer!: (res: Response) => void
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((r) => (answer = r))),
+    )
+    const pending = loadSession()
+
+    clearPrivateState('unauthenticated')
+    answer(json(200, bootstrap))
+    await pending
+
+    expect(useSession().status.value).toBe('unauthenticated')
+    expect(useSession().bootstrap.value).toBeNull()
   })
 
   it('sends a signed-in member away from login to the return path', async () => {

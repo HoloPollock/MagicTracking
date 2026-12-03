@@ -10,15 +10,26 @@ const status = ref<SessionStatus>('loading')
 const bootstrap = shallowRef<BootstrapResponse | null>(null)
 const clearers = new Set<() => void>()
 let request: Promise<SessionStatus> | null = null
+// Bumped whenever private state is cleared, so a bootstrap that answers afterwards is ignored.
+let generation = 0
+
+/** Long enough for a cold serverless start; a stalled load ends in the "Try again" state. */
+export const BOOTSTRAP_TIMEOUT_MS = 15_000
 
 /** Fetches the bootstrap once per page load; concurrent callers share the request. */
 export function loadSession(): Promise<SessionStatus> {
-  request ??= apiRequest('/bootstrap', { schema: bootstrapResponseSchema }).then(
+  const started = generation
+  request ??= apiRequest('/bootstrap', {
+    schema: bootstrapResponseSchema,
+    timeoutMs: BOOTSTRAP_TIMEOUT_MS,
+  }).then(
     (data) => {
+      if (started !== generation) return status.value
       bootstrap.value = data
       return (status.value = 'ready')
     },
     (error: unknown) => {
+      if (started !== generation) return status.value
       if (error instanceof ApiError && error.code === 'unauthenticated') {
         return (status.value = 'unauthenticated')
       }
@@ -41,6 +52,8 @@ export function onClearPrivateState(clear: () => void): () => void {
 
 /** Forgets everything private: on sign-out, a lost session, or lost team access. */
 export function clearPrivateState(next: 'unauthenticated' | 'no-access') {
+  generation++
+  request = null
   bootstrap.value = null
   status.value = next
   for (const clear of clearers) clear()
@@ -67,5 +80,6 @@ export function resetSessionForTests() {
   status.value = 'loading'
   bootstrap.value = null
   request = null
+  generation++
   clearers.clear()
 }
