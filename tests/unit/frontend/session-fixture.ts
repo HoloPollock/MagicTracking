@@ -1,7 +1,8 @@
 import { vi } from 'vitest'
+import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import { loadSession, resetSessionForTests } from '../../../src/composables/useSession'
 
-export const bootstrapFixture = {
+export const bootstrapFixture: BootstrapResponse = {
   viewer: {
     membershipId: '11111111-1111-4111-8111-111111111111',
     displayName: 'Sam',
