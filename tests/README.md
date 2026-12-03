@@ -19,4 +19,4 @@ If neither is available, the run fails with a message naming both options; integ
 
 `bun run test:e2e` runs Playwright over `e2e/`. It builds the app, serves `.output/` on port 4173 (`bun run start`), and runs every spec twice: `mobile` (390×844) and `desktop` (1280×800). Traces are off. To debug a failure, run that spec again with `bun run test:e2e --trace on tests/e2e/<file>`. Vitest never picks up `e2e/`.
 
-Playwright needs a Chromium build that matches `@playwright/test`. Cloud agent sessions have one pre-installed. On another machine, run `bunx playwright install chromium` once. Outside CI, an app already running on port 4173 is reused.
+Playwright needs a Chromium build that matches `@playwright/test`. Cloud agent sessions have one pre-installed. On another machine, run `bunx playwright install chromium` once. Outside CI, an app already running on port 4173 is reused, so stop any old one first. CI does not run e2e yet: the workflow is owner-maintained.
