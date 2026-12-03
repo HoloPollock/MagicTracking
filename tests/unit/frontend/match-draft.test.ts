@@ -212,17 +212,39 @@ describe('match draft', () => {
     const fetch = vi.fn(() => new Promise<Response>((r) => (answer = r)))
     vi.stubGlobal('fetch', fetch)
     const draft = readyDraft()
+    draft.setNote('before save')
 
     const first = draft.save()
     expect(draft.pending.value).toBe(true)
     expect(await draft.save()).toBeNull()
     draft.setNote('typed while saving')
+    draft.addGame('L')
     draft.removeGame(0)
+    draft.selectOpponent({ kind: 'unknown' })
+    draft.selectDeck(modern)
+    draft.setMode('match_only')
+    const untouched = {
+      deck: pioneer,
+      opponent: boros,
+      games: ['W', 'W'],
+      note: 'before save',
+      mode: 'games',
+    }
+    const snapshot = () => ({
+      deck: draft.deck.value,
+      opponent: draft.opponent.value,
+      games: draft.games.value,
+      note: draft.note.value,
+      mode: draft.mode.value,
+    })
+    expect(snapshot()).toEqual(untouched)
 
-    answer(json(201, savedMatch))
-    await first
+    // A failure keeps the draft, so any edit that slipped past the lock would show here.
+    answer(json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } }))
+    expect(await first).toBeNull()
     expect(fetch).toHaveBeenCalledOnce()
     expect(draft.pending.value).toBe(false)
+    expect(snapshot()).toEqual(untouched)
   })
 
   it('sends Unknown and match-only results in the contract shape', async () => {
