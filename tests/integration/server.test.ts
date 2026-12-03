@@ -1,8 +1,10 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
+import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -125,6 +127,77 @@ describe('built server', () => {
       expect(((await res.json()) as { error: { code: string } }).error.code).toBe('not_found')
     },
   )
+
+  describe('GET /api/v1/bootstrap', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    const userIds: string[] = []
+    afterAll(async () => {
+      await pool.query('DELETE FROM membership WHERE team_id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.end()
+    })
+
+    const signIn = async () => {
+      const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const { userId } = (await res.json()) as { userId: string }
+      userIds.push(userId)
+      const cookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      return { userId, get: () => fetch(`${base}/api/v1/bootstrap`, { headers: { cookie } }) }
+    }
+    const errorCode = async (res: Response) =>
+      ((await res.json()) as { error: { code: string } }).error.code
+
+    it('no session → 401 unauthenticated, not cacheable', async () => {
+      const res = await fetch(`${base}/api/v1/bootstrap`)
+      expect(res.status).toBe(401)
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      expect(await errorCode(res)).toBe('unauthenticated')
+    })
+
+    it('signed in with no membership, then a removed one → 403 access_removed', async () => {
+      const { userId, get } = await signIn()
+      let res = await get()
+      expect(res.status).toBe(403)
+      expect(await errorCode(res)).toBe('access_removed')
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+        teamId,
+        'Bootstrap e2e',
+      ])
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name, status, removed_at)
+         VALUES ($1, $2, 'Test Removed', 'removed', now())`,
+        [teamId, userId],
+      )
+      res = await get()
+      expect(res.status).toBe(403)
+      expect(await errorCode(res)).toBe('access_removed')
+    })
+
+    it('an active member gets their view, privately, with no email or provider data', async () => {
+      const { userId, get } = await signIn()
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+        teamId,
+        'Bootstrap e2e',
+      ])
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name) VALUES ($1, $2, 'Test Member')`,
+        [teamId, userId],
+      )
+      const res = await get()
+      expect(res.status).toBe(200)
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      const text = await res.text()
+      const body = bootstrapResponseSchema.parse(JSON.parse(text))
+      expect(body.viewer).toMatchObject({ displayName: 'Test Member', role: 'member' })
+      expect(body).toMatchObject({ decks: [], rememberedDeckId: null, archetypes: [] })
+      expect(text).not.toMatch(/@|users\.invalid|token/i)
+    })
+  })
 
   it('refreshing a nested SPA route returns the app shell', async () => {
     const res = await fetch(`${base}/matches/abc`, { headers: { accept: 'text/html' } })
