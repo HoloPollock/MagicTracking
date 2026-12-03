@@ -8,6 +8,13 @@
       "when": 1796243123941,
       "tag": "0000_identity_team",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796278671578,
+      "tag": "0001_play_schema",
+      "breakpoints": true
     }
   ]
 }
