@@ -41,7 +41,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['api/**/*.ts', 'server/**/*.ts', 'tests/**/*.ts', '*.config.{ts,mjs}'],
+    files: ['server/**/*.ts', 'tests/**/*.ts', '*.config.{ts,mjs}'],
     languageOptions: { globals: globals.node },
   },
   {
