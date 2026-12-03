@@ -30,7 +30,10 @@ export const archetype = pgTable(
     displayName: text('display_name').notNull(),
     /** Trimmed, case-folded, whitespace-collapsed name used for exact duplicate prevention. */
     normalizedName: text('normalized_name').notNull(),
-    /** The reporting group after admin merges; the row's own id when unmerged. Kept flat. */
+    /**
+     * The reporting group after admin merges; the row's own id when unmerged. Kept flat.
+     * Inserts pass both explicitly (`id: randomUUID(), canonicalId: id`).
+     */
     canonicalId: uuid('canonical_id').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

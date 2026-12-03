@@ -127,6 +127,22 @@ describe('archetypes', () => {
     expect(rows).toHaveLength(1)
   })
 
+  it('rejects a canonical archetype from another team (23503)', async () => {
+    const id = randomUUID()
+    expect(
+      await sqlState(
+        db.insert(archetype).values({
+          id,
+          teamId: ids.otherTeam,
+          format: 'modern',
+          displayName: 'Burn',
+          normalizedName: 'burn',
+          canonicalId: modern.burn,
+        }),
+      ),
+    ).toBe('23503')
+  })
+
   it('rejects a canonical archetype from another format (23503)', async () => {
     const id = randomUUID()
     expect(
@@ -193,6 +209,15 @@ describe('matches and games', () => {
     expect(
       await sqlState(newMatch(deckId, { format: 'pioneer', ownArchetypeId: pioneerBurn })),
     ).toBe('23503')
+  })
+
+  it('keeps the reporter, deck, and own archetype in the match team and format (23503)', async () => {
+    const deckId = await newDeck()
+    expect(await sqlState(newMatch(deckId, { reporterMembershipId: ids.otherMember }))).toBe(
+      '23503',
+    )
+    expect(await sqlState(newMatch(deckId, { ownArchetypeId: pioneerBurn }))).toBe('23503')
+    expect(await sqlState(newMatch(deckId, { teamId: ids.otherTeam }))).toBe('23503')
   })
 
   it('rejects invalid mode and outcome values (23514)', async () => {
