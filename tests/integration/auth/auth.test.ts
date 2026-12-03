@@ -5,6 +5,7 @@ import pg from 'pg'
 import { afterAll, describe, expect, inject, it } from 'vitest'
 import { createAuth, isTestModeEnabled } from '../../../server/auth/auth'
 import { PLACEHOLDER_NAME, discordProfileToUser } from '../../../server/auth/login-data'
+import { toSignInError } from '../../../server/auth/sign-in-error'
 
 // Real Better Auth on the throwaway database; keys are generated per run, never committed.
 const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 3 })
@@ -109,6 +110,51 @@ describe('provider sign-in keeps minimal login data', () => {
     expect(rows).toHaveLength(0)
   })
 
+  it('a redirect-flow conflict lands on /api/v1/sign-in-error with account_not_linked (#109)', async () => {
+    discordProfile = { id: `d4-${run}`, email, verified: true }
+    // The code exchange is not an option Better Auth lets us override, so stub it on the provider
+    // instance: no network call to Discord.
+    const providers = (await auth.$context).socialProviders as unknown as {
+      id: string
+      validateAuthorizationCode: () => Promise<object>
+    }[]
+    const discord = providers.find((p) => p.id === 'discord')
+    if (!discord) throw new Error('discord provider missing')
+    const original = discord.validateAuthorizationCode
+    discord.validateAuthorizationCode = async () => ({ accessToken: 'provider-access-token' })
+    try {
+      const start = await auth.handler(
+        new Request('http://localhost:3000/api/auth/sign-in/social', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },
+          body: JSON.stringify({ provider: 'discord', callbackURL: '/' }),
+        }),
+      )
+      const { url } = (await start.json()) as { url: string }
+      const state = new URL(url).searchParams.get('state') ?? ''
+      const cookie = start.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      const res = await auth.handler(
+        new Request(`http://localhost:3000/api/auth/callback/discord?code=c&state=${state}`, {
+          headers: { cookie },
+        }),
+      )
+      expect(res.status).toBe(302)
+      const location = new URL(res.headers.get('location') ?? '')
+      expect(location.pathname).toBe('/api/v1/sign-in-error')
+      expect(location.searchParams.get('error')).toBe('account_not_linked')
+      expect(toSignInError(location.searchParams.get('error'))).toBe('provider_conflict')
+      const { rows } = await db.execute(
+        sql`SELECT 1 FROM account WHERE account_id = ${`d4-${run}`}`,
+      )
+      expect(rows).toHaveLength(0)
+    } finally {
+      discord.validateAuthorizationCode = original
+    }
+  })
+
   it('gives an unverified or missing Discord email its own identity', async () => {
     for (const profile of [
       { id: `d2-${run}`, email, verified: false },
@@ -145,9 +191,9 @@ describe('test-mode sign-in and the current-user helper', () => {
     expect(isTestModeEnabled(env)).toBe(true)
   })
 
-  it('sends OAuth failures to the sign-in page with the error code', () => {
-    // A same-email sign-in from the other provider redirects to /login?error=account_not_linked.
-    expect(auth.options.onAPIError?.errorURL).toBe('http://localhost:3000/login')
+  it('sends OAuth failures through the sign-in error mapper', () => {
+    // It then redirects to /login?error=provider_conflict or sign_in_failed (#109).
+    expect(auth.options.onAPIError?.errorURL).toBe('http://localhost:3000/api/v1/sign-in-error')
   })
 
   it('has no email/password sign-in', async () => {

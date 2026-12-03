@@ -1,0 +1,52 @@
+import type { H3Event } from 'nitro/h3'
+import type { z } from 'zod'
+import type { FieldErrors } from '../../shared/contracts/errors'
+import { AppError } from './errors'
+
+const tooLarge = () => new AppError('validation_failed', 'The request is too large.')
+
+/** The body as text, refusing (and cancelling the stream) once it passes `maxBytes`. */
+async function readLimitedText(request: Request, maxBytes: number): Promise<string> {
+  if (Number(request.headers.get('content-length') ?? 0) > maxBytes) throw tooLarge()
+  if (!request.body) return ''
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > maxBytes) {
+      await reader.cancel()
+      throw tooLarge()
+    }
+    chunks.push(value)
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks))
+}
+
+/**
+ * Read and validate a JSON body. A body over `maxBytes`, invalid JSON, or a schema mismatch is
+ * 422 `validation_failed`; field errors name the path and Zod's code, never the submitted value.
+ */
+export async function readJsonBody<T extends z.ZodType>(
+  event: H3Event,
+  schema: T,
+  maxBytes = 16 * 1024,
+): Promise<z.infer<T>> {
+  const text = await readLimitedText(event.req, maxBytes)
+  let json: unknown
+  try {
+    json = JSON.parse(text)
+  } catch {
+    throw new AppError('validation_failed', 'The request body must be JSON.')
+  }
+  const result = schema.safeParse(json)
+  if (result.success) return result.data
+  const fieldErrors: FieldErrors = {}
+  for (const issue of result.error.issues) {
+    const path = issue.path.join('.') || 'body'
+    ;(fieldErrors[path] ??= []).push({ code: issue.code, message: issue.message })
+  }
+  throw new AppError('validation_failed', 'Check the highlighted fields.', { fieldErrors })
+}
