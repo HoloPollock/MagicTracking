@@ -41,7 +41,7 @@ describe('opponent picker', () => {
     const wrapper = setup()
     const input = wrapper.get('input[role="combobox"]')
     await input.setValue('o')
-    expect(wrapper.findAll('[role="option"]')).toHaveLength(3)
+    expect(wrapper.findAll('[role="option"]:not(.mt-option--create)')).toHaveLength(3)
     await input.setValue('ix')
     expect(wrapper.get('[role="option"] mark').text()).toBe('ix')
 
@@ -98,6 +98,22 @@ describe('opponent picker', () => {
     await input.trigger('click')
     expect(input.attributes('aria-expanded')).toBe('true')
     wrapper.unmount()
+  })
+
+  it('offers to create a name with no exact match, and chooses it from the keyboard', async () => {
+    const wrapper = setup()
+    const input = wrapper.get('input')
+    await input.setValue('  izzet PHOENIX ')
+    expect(wrapper.find('.mt-option--create').exists()).toBe(false) // exact name, any case
+
+    await input.setValue('Mono Green')
+    const create = wrapper.get('.mt-option--create')
+    expect(create.text()).toContain('Create “Mono Green”')
+    expect(create.text()).toContain('Adds it to Pioneer for the whole team')
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    expect(input.attributes('aria-activedescendant')).toBe(create.attributes('id'))
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('create')).toEqual([['Mono Green']])
   })
 
   it('says when nothing matches', async () => {

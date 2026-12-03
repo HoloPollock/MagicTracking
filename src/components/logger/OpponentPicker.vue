@@ -11,7 +11,12 @@ const props = defineProps<{
   value: DraftOpponent | null
   error?: string | undefined
 }>()
-const emit = defineEmits<{ select: [opponent: DraftOpponent]; clear: [] }>()
+const emit = defineEmits<{
+  select: [opponent: DraftOpponent]
+  clear: []
+  /** Create this name for the whole team (the page calls the API, then selects the result). */
+  create: [displayName: string]
+}>()
 
 const input = ref<HTMLInputElement | null>(null)
 const query = ref('')
@@ -28,6 +33,17 @@ const matches = computed(() => {
   return shown.map((a) => ({ archetype: a, ...parts(a.displayName) }))
 })
 const optionId = (i: number) => `opp-option-${i}`
+
+/** Offer to create the typed name when no archetype has exactly that name (trimmed, any case). */
+const createName = computed(() => query.value.trim())
+const showCreate = computed(
+  () =>
+    !!createName.value &&
+    !canonical.value.some(
+      (a) => a.displayName.trim().toLowerCase() === createName.value.toLowerCase(),
+    ),
+)
+const optionCount = computed(() => matches.value.length + (showCreate.value ? 1 : 0))
 
 /** Splits a name around the typed text so it can be highlighted. */
 function parts(name: string) {
@@ -73,8 +89,14 @@ function pick(opponent: DraftOpponent) {
 function choose(archetype: Archetype) {
   pick({ kind: 'known', archetype: { id: archetype.id, displayName: archetype.displayName } })
 }
+function create() {
+  refocus = true
+  emit('create', createName.value)
+  query.value = ''
+  expanded.value = false
+}
 function onKey(event: KeyboardEvent) {
-  const last = Math.max(matches.value.length - 1, 0)
+  const last = Math.max(optionCount.value - 1, 0)
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
     if (!expanded.value) return openList()
@@ -82,8 +104,10 @@ function onKey(event: KeyboardEvent) {
     active.value = Math.min(Math.max(active.value + step, 0), last)
   } else if (event.key === 'Enter') {
     event.preventDefault() // Enter here chooses an archetype; it never submits the match
-    const match = expanded.value ? matches.value[active.value] : undefined
+    if (!expanded.value) return
+    const match = matches.value[active.value]
     if (match) choose(match.archetype)
+    else if (showCreate.value && active.value === matches.value.length) create()
   } else if (event.key === 'Escape') {
     expanded.value = false
   }
@@ -144,7 +168,7 @@ defineExpose({
           aria-autocomplete="list"
           aria-controls="opp-list"
           :aria-expanded="expanded"
-          :aria-activedescendant="expanded && matches.length ? optionId(active) : undefined"
+          :aria-activedescendant="expanded && optionCount ? optionId(active) : undefined"
           :aria-invalid="error ? 'true' : undefined"
           :aria-describedby="error ? 'opp-error' : undefined"
           :placeholder="`Search ${formatLabel} archetypes`"
@@ -156,7 +180,7 @@ defineExpose({
         />
       </div>
       <ul
-        v-show="expanded"
+        v-show="expanded && optionCount > 0"
         id="opp-list"
         class="mt-listbox opp-popover"
         role="listbox"
@@ -175,6 +199,25 @@ defineExpose({
           <span class="mt-option__text"
             >{{ m.before }}<mark v-if="m.hit">{{ m.hit }}</mark
             >{{ m.after }}</span
+          >
+        </li>
+        <li
+          v-if="showCreate"
+          :id="optionId(matches.length)"
+          class="mt-option mt-option--create"
+          :class="{ 'mt-option--active': active === matches.length }"
+          role="option"
+          :aria-selected="active === matches.length"
+          @mousedown.prevent="create"
+        >
+          <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span class="mt-option__text"
+            >Create “{{ createName }}”
+            <span class="mt-option__sub"
+              >Adds it to {{ formatLabel }} for the whole team</span
+            ></span
           >
         </li>
       </ul>

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { FORMATS } from '../../shared/contracts/common'
+import type { Archetype } from '../../shared/contracts/archetypes'
 import type { Deck } from '../../shared/contracts/decks'
 import { NOTE_MAX, type Match } from '../../shared/contracts/matches'
 import { MATCH_FIELD_CODES as C } from '../../shared/domain/match-result'
@@ -10,6 +11,7 @@ import GameEditor from '../components/logger/GameEditor.vue'
 import DeckPicker from '../components/logger/DeckPicker.vue'
 import OpponentPicker from '../components/logger/OpponentPicker.vue'
 import { useMatchDraft } from '../composables/useMatchDraft'
+import { createArchetype, loadCatalog, seedCatalog } from '../composables/useArchetypes'
 import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
 import { useSession } from '../composables/useSession'
 
@@ -25,11 +27,48 @@ if (start?.deck) draft.selectDeck(start.deck)
 /** The draft owns the choice; the page only looks the full deck up for display. */
 const selectedDeck = computed(() => decks.value.find((d) => d.id === draft.deck.value?.id) ?? null)
 
-// shortcut: only the bootstrap's catalog (the remembered deck's format) until GET /archetypes
-// has a contract (#94); a deck in another format can still log the opponent as Unknown.
-const catalog = computed(() =>
-  (bootstrap.value?.archetypes ?? []).filter((a) => a.format === selectedDeck.value?.format),
+// The chosen deck's format catalog: the bootstrap's when it has it, else loaded once per visit.
+for (const format of new Set(bootstrap.value?.archetypes.map((a) => a.format))) {
+  seedCatalog(
+    format,
+    bootstrap.value!.archetypes.filter((a) => a.format === format),
+  )
+}
+const catalog = ref<readonly Archetype[]>([])
+const opponentProblem = ref<string | null>(null)
+watch(
+  () => selectedDeck.value?.format,
+  async (format) => {
+    catalog.value = []
+    opponentProblem.value = null
+    if (!format) return
+    try {
+      const list = await loadCatalog(format)
+      if (selectedDeck.value?.format === format) catalog.value = list // ignore a superseded load
+    } catch {
+      opponentProblem.value =
+        "Couldn't load the archetypes. Try again, or mark the opponent as Unknown."
+    }
+  },
+  { immediate: true },
 )
+
+/** Inline create (mockup 31): the server returns the existing archetype for a known name. */
+async function createOpponent(displayName: string) {
+  const format = selectedDeck.value?.format
+  if (!format || draft.pending.value) return
+  opponentProblem.value = null
+  try {
+    const archetype = await createArchetype(format, displayName)
+    catalog.value = await loadCatalog(format)
+    draft.selectOpponent({
+      kind: 'known',
+      archetype: { id: archetype.id, displayName: archetype.displayName },
+    })
+  } catch {
+    opponentProblem.value = "Couldn't create the archetype. Check your connection and try again."
+  }
+}
 
 function chooseDeck(deck: Deck) {
   if (draft.pending.value) return // the draft ignores edits while saving; so does the preference
@@ -214,9 +253,10 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
           :archetypes="catalog"
           :format-label="selectedDeck ? FORMATS[selectedDeck.format] : ''"
           :value="draft.opponent.value"
-          :error="opponentError"
+          :error="opponentError ?? opponentProblem ?? undefined"
           @select="draft.selectOpponent"
           @clear="draft.clearOpponent"
+          @create="createOpponent"
         />
         <GameEditor :draft="draft" :save-attempted="saveAttempted" :error="resultError" />
         <div>

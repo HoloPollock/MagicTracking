@@ -213,6 +213,31 @@ describe('logger page', () => {
     expect(router.currentRoute.value.path).toBe('/results')
   })
 
+  it('creates an archetype inline for the deck’s format and selects it', async () => {
+    const created = { id: 'a9', format: 'pioneer', displayName: 'Mono Green', canonicalId: 'a9' }
+    const { wrapper, fetch } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    fetch.mockImplementation(async (url: string, init?: RequestInit) =>
+      url.endsWith('/archetypes') && init?.method === 'POST'
+        ? json(201, { archetype: created, created: true })
+        : url.includes('/archetypes?format=pioneer')
+          ? json(200, { archetypes: [created] })
+          : new Response(null, { status: 204 }),
+    )
+    const input = wrapper.get('input[role="combobox"]')
+    await input.setValue('Mono Green')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+
+    const post = fetch.mock.calls.find(
+      ([u, i]) => String(u).endsWith('/archetypes') && i?.method === 'POST',
+    )
+    expect(JSON.parse(post![1]!.body as string)).toEqual({
+      format: 'pioneer',
+      displayName: 'Mono Green',
+    })
+    expect(wrapper.get('.mt-selection').text()).toBe('Mono Green')
+  })
+
   it('asks before leaving a non-empty draft', async () => {
     const { router, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
     await button('Win').trigger('click')
