@@ -26,7 +26,7 @@ async function readLimitedText(request: Request, maxBytes: number): Promise<stri
 }
 
 /**
- * Read and validate a JSON body. A body over `maxBytes`, invalid JSON, or a schema mismatch is
+ * Read and validate a JSON body. A non-JSON content type, a body over `maxBytes`, invalid JSON, or a schema mismatch is
  * 422 `validation_failed`; field errors name the path and Zod's code, never the submitted value.
  */
 export async function readJsonBody<T extends z.ZodType>(
@@ -34,6 +34,11 @@ export async function readJsonBody<T extends z.ZodType>(
   schema: T,
   maxBytes = 16 * 1024,
 ): Promise<z.infer<T>> {
+  // A cross-site form or `text/plain` request is a "simple" request with no preflight; refuse it.
+  const contentType = event.req.headers.get('content-type') ?? ''
+  if (!/^application\/json\s*(;|$)/i.test(contentType)) {
+    throw new AppError('validation_failed', 'Send the request body as JSON.')
+  }
   const text = await readLimitedText(event.req, maxBytes)
   let json: unknown
   try {

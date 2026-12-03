@@ -1,6 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm'
-import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { membership } from '../db/schema/team'
+import type { Db } from '../db/types'
 import { AppError } from '../utils/errors'
 import type { Role } from './permissions'
 
@@ -17,7 +17,7 @@ export type ResolvedMembership = {
  * In P0 a user belongs to at most one team.
  */
 export async function resolveMembership(
-  db: NodePgDatabase,
+  db: Db,
   user: { id: string } | null,
 ): Promise<ResolvedMembership> {
   if (!user) throw new AppError('unauthenticated', 'Sign in to continue.')
