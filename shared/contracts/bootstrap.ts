@@ -1,0 +1,33 @@
+import { z } from 'zod'
+import { archetypeSchema } from './archetypes'
+import { formatSchema, idSchema } from './common'
+import { deckSchema } from './decks'
+
+export const roleSchema = z.enum(['member', 'team_sharer', 'admin'])
+export type Role = z.infer<typeof roleSchema>
+
+/**
+ * `GET /bootstrap`: what the app needs at startup (FRONTEND_ARCHITECTURE §4). Only the viewer's
+ * own team; no email, provider tokens, or other teams' data.
+ */
+export const bootstrapResponseSchema = z.strictObject({
+  viewer: z.strictObject({ membershipId: idSchema, displayName: z.string(), role: roleSchema }),
+  /** Derived from the role on the server (PRODUCT_DESIGN §4); the UI only reads them. */
+  capabilities: z.strictObject({
+    canInvite: z.boolean(),
+    canManageMembers: z.boolean(),
+    canManageArchetypes: z.boolean(),
+  }),
+  formats: z.array(z.strictObject({ key: formatSchema, label: z.string() })),
+  /** The viewer's own active (unarchived) decks. */
+  decks: z.array(deckSchema),
+  /** Null when there is none, or it was archived or deleted: the logger then asks for a deck. */
+  rememberedDeckId: idSchema.nullable(),
+  /** Catalog for the remembered deck's format; empty when there is no remembered deck. */
+  archetypes: z.array(archetypeSchema),
+})
+export type BootstrapResponse = z.infer<typeof bootstrapResponseSchema>
+
+/** `PATCH /me/preferences`. */
+export const preferencesRequestSchema = z.strictObject({ lastDeckId: idSchema })
+export type PreferencesRequest = z.infer<typeof preferencesRequestSchema>
