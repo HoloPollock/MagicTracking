@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { FORMATS } from '../../shared/contracts/common'
 import type { Deck } from '../../shared/contracts/decks'
@@ -15,12 +15,14 @@ import { useSession } from '../composables/useSession'
 const { bootstrap } = useSession()
 const draft = useMatchDraft()
 const opponentPicker = ref<InstanceType<typeof OpponentPicker> | null>(null)
+const root = ref<HTMLFormElement | null>(null)
 
 const decks = computed(() => bootstrap.value?.decks.filter((d) => d.archivedAt === null) ?? [])
 const start = bootstrap.value ? initialDeck(bootstrap.value) : null
-const selectedDeck = ref<Deck | null>(start?.deck ?? null)
 const unavailable = ref(start?.reason === 'unavailable')
-if (selectedDeck.value) draft.selectDeck(selectedDeck.value)
+if (start?.deck) draft.selectDeck(start.deck)
+/** The draft owns the choice; the page only looks the full deck up for display. */
+const selectedDeck = computed(() => decks.value.find((d) => d.id === draft.deck.value?.id) ?? null)
 
 // shortcut: only the bootstrap's catalog (the remembered deck's format) until GET /archetypes
 // has a contract (#94); a deck in another format can still log the opponent as Unknown.
@@ -29,7 +31,7 @@ const catalog = computed(() =>
 )
 
 function chooseDeck(deck: Deck) {
-  selectedDeck.value = deck
+  if (draft.pending.value) return // the draft ignores edits while saving; so does the preference
   unavailable.value = false
   draft.selectDeck(deck)
   if (bootstrap.value) rememberDeck(bootstrap.value, deck.id)
@@ -49,8 +51,9 @@ function errorFor(...paths: string[]) {
   for (const [path, problems] of Object.entries(draft.fieldErrors.value)) {
     if (paths.some((p) => path === p || path.startsWith(`${p}.`))) {
       const { code, message } = problems[0]!
-      if (path === 'deckId' && code !== 'required')
+      if (path === 'deckId' && code !== 'required') {
         return 'That deck is no longer available. Choose a deck.'
+      }
       return COPY[`${code}_${path}`] ?? COPY[code] ?? message
     }
   }
@@ -59,17 +62,34 @@ function errorFor(...paths: string[]) {
 const deckError = computed(() => errorFor('deckId'))
 const opponentError = computed(() => errorFor('opponent'))
 const resultError = computed(() => errorFor('games', 'outcome'))
-const onlyDrawMissing = computed(() => {
-  const keys = Object.keys(draft.fieldErrors.value)
-  return keys.length === 1 && keys[0] === 'drawConfirmed'
+const drawError = computed(() => errorFor('drawConfirmed'))
+const noteError = computed(() => errorFor('note'))
+
+/** The summary names what actually failed (mockup copy for the usual opponent + result case). */
+const summary = computed(() => {
+  const failed = [deckError, opponentError, resultError, drawError, noteError]
+    .map((e) => e.value)
+    .filter(Boolean)
+  if (failed.length === 0) return null
+  if (drawError.value && failed.length === 1) return drawError.value
+  if (!deckError.value && !noteError.value && opponentError.value && resultError.value) {
+    return "Choose the opponent's archetype and enter a result."
+  }
+  return failed.join(' ')
 })
 
 const saveAttempted = ref(false)
 const noteOpen = ref(false)
 const saved = ref<{ match: Match; deck: Deck } | null>(null)
-const pendingState = computed(() => draft.pending.value)
+// The "Saved" message belongs to the last match; the next entry's first edit retires it.
+watch(
+  () => draft.isEmpty.value,
+  (empty) => {
+    if (!empty) saved.value = null
+  },
+)
 
-function savedTitle({ match }: { match: Match }) {
+function savedTitle(match: Match) {
   const word = { W: 'Win', L: 'Loss', D: 'Draw' }[match.outcome]
   const w = match.games.filter((g) => g === 'W').length
   const l = match.games.filter((g) => g === 'L').length
@@ -78,22 +98,35 @@ function savedTitle({ match }: { match: Match }) {
   return `Saved: ${word}${score} vs ${vs}`
 }
 
+const focus = (selector: string) => root.value?.querySelector<HTMLElement>(selector)?.focus()
+
+/** First invalid field, in form order (mockup 31: focus goes to the first invalid field). */
+function focusFirstInvalid() {
+  if (deckError.value) return focus('.mt-deck-picker')
+  if (opponentError.value) return opponentPicker.value?.focus()
+  if (resultError.value) return focus('.mt-results button:not([disabled])')
+  if (drawError.value) return focus('.mt-check input')
+  if (noteError.value) return focus('textarea')
+}
+
 async function onSubmit() {
   saveAttempted.value = true
   saved.value = null
   const deck = selectedDeck.value
   const match = await draft.save()
+  await nextTick()
   if (match && deck) {
     saved.value = { match, deck }
     saveAttempted.value = false
     noteOpen.value = false
     await nextTick()
     opponentPicker.value?.focus() // the next entry starts at the opponent (mockup 31)
-    return
-  }
-  await nextTick()
-  if (!draft.failed.value || draft.failed.value.fieldErrors) {
-    document.querySelector<HTMLElement>('.mt-logger [aria-invalid="true"]')?.focus()
+  } else if (summary.value) {
+    if (noteError.value) noteOpen.value = true
+    await nextTick()
+    focusFirstInvalid()
+  } else if (draft.failed.value) {
+    focus('button[type="submit"]') // the fields were inert while saving, so focus fell out
   }
 }
 
@@ -108,58 +141,54 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 </script>
 
 <template>
-  <form class="mt-logger" aria-labelledby="logger-title" novalidate @submit.prevent="onSubmit">
+  <form
+    ref="root"
+    class="mt-logger"
+    aria-labelledby="logger-title"
+    novalidate
+    @submit.prevent="onSubmit"
+  >
     <h1 id="logger-title" class="mt-page-title">Log a match</h1>
 
-    <div v-if="decks.length === 0" class="mt-alert mt-alert--info">
-      <div class="mt-alert__body">
-        <span class="mt-alert__title">Add a deck to start logging</span>
-        <span>A deck is a name, a format and an archetype. No card list needed.</span>
-      </div>
-    </div>
-    <RouterLink
-      v-if="decks.length === 0"
-      to="/decks"
-      class="mt-button mt-button--primary mt-button--block"
-      >Create a deck</RouterLink
-    >
-
-    <template v-else>
-      <div v-if="saved && draft.isEmpty.value" class="mt-alert mt-alert--success" role="status">
+    <template v-if="decks.length === 0">
+      <div class="mt-alert mt-alert--info">
         <div class="mt-alert__body">
-          <span class="mt-alert__title">{{ savedTitle(saved) }}</span>
-          <span
-            >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format] }} ·
-            <RouterLink :to="`/matches/${saved.match.id}`">View match</RouterLink></span
-          >
+          <span class="mt-alert__title">Add a deck to start logging</span>
+          <span>A deck is a name, a format and an archetype. No card list needed.</span>
         </div>
       </div>
-      <div
-        v-else-if="draft.failed.value && !draft.failed.value.fieldErrors"
-        class="mt-alert mt-alert--danger"
-        role="alert"
+      <RouterLink to="/decks" class="mt-button mt-button--primary mt-button--block"
+        >Create a deck</RouterLink
       >
+    </template>
+
+    <template v-else>
+      <!-- Always present, so the success message is announced when it appears. -->
+      <div role="status">
+        <div v-if="saved" class="mt-alert mt-alert--success">
+          <div class="mt-alert__body">
+            <span class="mt-alert__title">{{ savedTitle(saved.match) }}</span>
+            <span
+              >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format] }} ·
+              <RouterLink :to="`/matches/${saved.match.id}`">View match</RouterLink></span
+            >
+          </div>
+        </div>
+      </div>
+      <div v-if="summary" class="mt-alert mt-alert--danger" role="alert">
+        <div class="mt-alert__body">
+          <span class="mt-alert__title">Almost there</span>
+          <span>{{ summary }}</span>
+        </div>
+      </div>
+      <div v-else-if="draft.failed.value" class="mt-alert mt-alert--danger" role="alert">
         <div class="mt-alert__body">
           <span class="mt-alert__title">Couldn't save the match</span>
           <span>Your entry is still here. Check your connection and try again.</span>
         </div>
       </div>
-      <div
-        v-else-if="Object.keys(draft.fieldErrors.value).length"
-        class="mt-alert mt-alert--danger"
-        role="alert"
-      >
-        <div class="mt-alert__body">
-          <span class="mt-alert__title">Almost there</span>
-          <span>{{
-            onlyDrawMissing
-              ? 'Confirm the draw, or add the missing game.'
-              : "Choose the opponent's archetype and enter a result."
-          }}</span>
-        </div>
-      </div>
 
-      <div class="mt-logger__fields" :inert="pendingState || undefined">
+      <div class="mt-logger__fields" :inert="draft.pending.value || undefined">
         <DeckPicker
           :decks="decks"
           :selected="selectedDeck"
@@ -177,10 +206,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
           @select="draft.selectOpponent"
           @clear="draft.clearOpponent"
         />
-        <div>
-          <GameEditor :draft="draft" :save-attempted="saveAttempted" />
-          <p v-if="resultError" class="mt-error">{{ resultError }}</p>
-        </div>
+        <GameEditor :draft="draft" :save-attempted="saveAttempted" :error="resultError" />
         <div>
           <button
             class="mt-disclosure"
@@ -195,11 +221,13 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
             <textarea
               class="mt-textarea"
               aria-label="Note"
-              aria-describedby="note-help"
+              :aria-invalid="noteError ? 'true' : undefined"
+              :aria-describedby="noteError ? 'note-error note-help' : 'note-help'"
               :maxlength="NOTE_MAX"
               :value="draft.note.value"
               @input="draft.setNote(($event.target as HTMLTextAreaElement).value)"
             ></textarea>
+            <p v-if="noteError" id="note-error" class="mt-error">{{ noteError }}</p>
             <p id="note-help" class="mt-help">Teammates can read notes. Only you can edit them.</p>
           </div>
         </div>
@@ -207,13 +235,13 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 
       <button
         class="mt-button mt-button--primary mt-button--block mt-button--save"
-        :class="{ 'mt-button--pending': pendingState }"
-        :type="pendingState ? 'button' : 'submit'"
-        :aria-disabled="pendingState || undefined"
-        :aria-busy="pendingState || undefined"
+        :class="{ 'mt-button--pending': draft.pending.value }"
+        :type="draft.pending.value ? 'button' : 'submit'"
+        :aria-disabled="draft.pending.value || undefined"
+        :aria-busy="draft.pending.value || undefined"
       >
-        <span v-if="pendingState" class="mt-spinner" aria-hidden="true"></span>
-        {{ pendingState ? 'Saving…' : draft.failed.value ? 'Try again' : 'Save match' }}
+        <span v-if="draft.pending.value" class="mt-spinner" aria-hidden="true"></span>
+        {{ draft.pending.value ? 'Saving…' : draft.failed.value ? 'Try again' : 'Save match' }}
       </button>
     </template>
   </form>

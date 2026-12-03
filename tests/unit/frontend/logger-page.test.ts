@@ -42,7 +42,7 @@ async function setup(
 ) {
   resetSessionForTests()
   localStorage.clear()
-  const fetch = vi.fn(async (url: string) =>
+  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
     url.endsWith('/bootstrap')
       ? json(200, { ...bootstrapFixture, ...boot })
       : url.endsWith('/matches')
@@ -127,11 +127,15 @@ describe('logger page', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(wrapper.get('[role="status"]').text()).toContain('Saved: Win 2–1 vs Unknown')
+    const status = wrapper.get('form > [role="status"]')
+    expect(status.text()).toContain('Saved: Win 2–1 vs Unknown')
     expect(wrapper.get('#deck-value').text()).toContain('Rakdos Midrange')
     expect(wrapper.find('.mt-selection').exists()).toBe(false)
     expect(wrapper.text()).toContain("Tap game 1's result")
     expect(document.activeElement?.id).toBe('opp-input')
+
+    await button("Don't know?").trigger('click') // the next entry starts
+    expect(status.text()).toBe('')
   })
 
   it('keeps the entry when saving fails and offers Try again', async () => {
@@ -145,7 +149,68 @@ describe('logger page', () => {
 
     expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't save the match")
     expect(wrapper.get('button[type="submit"]').text()).toBe('Try again')
+    expect(document.activeElement).toBe(wrapper.get('button[type="submit"]').element)
     expect(wrapper.get('.mt-selection').text()).toBe('Unknown archetype')
+  })
+
+  it('shows a server deck error on the deck, focuses it, and retries with the same key', async () => {
+    let calls = 0
+    const { wrapper, button, fetch } = await setup({ decks: [deck], rememberedDeckId: 'd1' }, () =>
+      ++calls === 1
+        ? json(422, {
+            error: {
+              code: 'validation_failed',
+              message: 'x',
+              requestId: 'r',
+              fieldErrors: { deckId: [{ code: 'deck_unavailable', message: 'x' }] },
+            },
+          })
+        : json(201, savedMatch),
+    )
+    await button("Don't know?").trigger('click')
+    await button('Win').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const message = 'That deck is no longer available. Choose a deck.'
+    expect(wrapper.get('[role="alert"]').text()).toContain(message)
+    expect(wrapper.get('#deck-error').text()).toBe(message)
+    expect(document.activeElement?.classList.contains('mt-deck-picker')).toBe(true)
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const keys = fetch.mock.calls
+      .filter(([u]) => String(u).endsWith('/matches'))
+      .map(([, init]) => JSON.parse(init!.body as string).idempotencyKey)
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).toBe(keys[1])
+  })
+
+  it('focuses the result when it is the first thing missing', async () => {
+    const { wrapper, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    await button("Don't know?").trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('#result-error').text()).toBe(
+      'Enter at least one game result, or switch to Match only.',
+    )
+    expect(document.activeElement?.textContent?.trim()).toBe('Win')
+  })
+
+  it('clears the opponent with the chip button', async () => {
+    const { wrapper, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    await button("Don't know?").trigger('click')
+    expect(wrapper.find('.mt-selection').exists()).toBe(true)
+    await wrapper.get('[aria-label="Clear opponent"]').trigger('click')
+    expect(wrapper.find('.mt-selection').exists()).toBe(false)
+    expect(wrapper.find('input[role="combobox"]').exists()).toBe(true)
+  })
+
+  it('leaves an empty draft without asking', async () => {
+    const { router } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    await router.push('/results')
+    expect(confirm).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/results')
   })
 
   it('asks before leaving a non-empty draft', async () => {
