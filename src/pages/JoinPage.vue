@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AlertBox from '../components/AlertBox.vue'
 import AuthLayout from '../components/AuthLayout.vue'
 import ProviderButtons from '../components/ProviderButtons.vue'
 
@@ -20,15 +21,10 @@ onMounted(() => {
       <h1 class="mt-page-title">Join your team</h1>
       <p>You've been invited to log matches with your team. Sign in to join as a member.</p>
     </div>
-    <ProviderButtons callback-u-r-l="/" />
-    <div class="mt-alert mt-alert--info">
-      <div class="mt-alert__body">
-        <span class="mt-alert__title">Pick one and stick with it</span>
-        <span>
-          Google and Discord make separate accounts, and they can't be joined later. Choose the one
-          you'll use every time.
-        </span>
-      </div>
-    </div>
+    <ProviderButtons callback-url="/" />
+    <AlertBox tone="info" title="Pick one and stick with it"
+      >Google and Discord make separate accounts, and they can't be joined later. Choose the one
+      you'll use every time.</AlertBox
+    >
   </AuthLayout>
 </template>

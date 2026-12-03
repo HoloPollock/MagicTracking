@@ -76,6 +76,15 @@ describe('join', () => {
     expect(wrapper.html()).not.toContain('secret-token-123')
     expect(wrapper.get('h1').text()).toBe('Join your team')
   })
+
+  it('says sign-in did not finish when the provider flow cannot start', async () => {
+    vi.spyOn(authClient, 'signIn').mockRejectedValue(new Error('down'))
+    const { wrapper } = await mountAt('/join/tok')
+    await button(wrapper, 'Continue with Discord').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain("Sign-in didn't finish")
+  })
 })
 
 describe('access required', () => {

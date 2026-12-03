@@ -5,8 +5,10 @@ import {
   loadSession,
   onClearPrivateState,
   resetSessionForTests,
+  signOut,
   useSession,
 } from '../../../src/composables/useSession'
+import { authClient } from '../../../src/lib/auth'
 import { apiRequest } from '../../../src/lib/api'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards, safeNextPath } from '../../../src/router/guards'
@@ -33,7 +35,10 @@ async function routerAt(path: string) {
 }
 
 beforeEach(() => resetSessionForTests())
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe('session bootstrap', () => {
   it('makes one request for concurrent callers', async () => {
@@ -85,9 +90,30 @@ describe('route guards', () => {
     ['//evil.example', '/'],
     ['/\\evil.example', '/'],
     ['https://evil.example', '/'],
+    ['/\t/evil.example', '/'],
+    ['/%09/evil.example', '/%09/evil.example'],
     [undefined, '/'],
   ])('safeNextPath(%s) is %s', (raw, expected) => {
     expect(safeNextPath(raw)).toBe(expected)
+  })
+})
+
+describe('after sign-out', () => {
+  it('sends Back to a private page to login, not the cached first load', async () => {
+    stubApi(() => json(200, bootstrap))
+    vi.spyOn(authClient, 'signOut').mockResolvedValue()
+    const router = await routerAt('/results')
+
+    await signOut()
+    await router.push('/decks')
+    expect(router.currentRoute.value.name).toBe('login')
+  })
+
+  it('sends a signed-in member away from login to the return path', async () => {
+    stubApi(() => json(200, bootstrap))
+    const router = await routerAt('/')
+    await router.push('/login?next=/results')
+    expect(router.currentRoute.value.path).toBe('/results')
   })
 })
 
@@ -109,5 +135,8 @@ describe('losing the session later', () => {
     expect(cleared).toHaveBeenCalledOnce()
     expect(useSession().bootstrap.value).toBeNull()
     expect(useSession().status.value).toBe(state)
+
+    await router.push('/results') // Back, or any link to a private page
+    expect(router.currentRoute.value.name).toBe(page)
   })
 })

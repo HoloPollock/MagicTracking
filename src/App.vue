@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from './components/AppShell.vue'
+import AlertBox from './components/AlertBox.vue'
 import AuthLayout from './components/AuthLayout.vue'
 import { retrySession, useSession } from './composables/useSession'
 
@@ -13,12 +14,16 @@ const { status } = useSession()
 const gate = computed(() => {
   if (route.matched.length === 0) return 'loading'
   if (route.meta.bare) return null
-  return status.value === 'loading' || status.value === 'failed' ? status.value : null
+  if (status.value === 'ready') return null
+  // Signed out or lost access: show loading, not the app, while the guard redirects.
+  return status.value === 'failed' ? 'failed' : 'loading'
 })
 
 async function retry() {
   await retrySession()
   await router.replace({ path: route.fullPath, force: true })
+  // The Try again button is gone now; put focus at the start of whatever replaced it.
+  document.getElementById('main')?.focus()
 }
 </script>
 
@@ -31,12 +36,9 @@ async function retry() {
         <p class="mt-help">Loading your team…</p>
       </div>
       <template v-else>
-        <div class="mt-alert mt-alert--danger" role="alert">
-          <div class="mt-alert__body">
-            <span class="mt-alert__title">Couldn't load MagicTracking</span>
-            <span>Check your connection, then try again.</span>
-          </div>
-        </div>
+        <AlertBox tone="danger" title="Couldn't load MagicTracking"
+          >Check your connection, then try again.</AlertBox
+        >
         <button type="button" class="mt-button mt-button--primary mt-button--block" @click="retry">
           Try again
         </button>

@@ -22,6 +22,7 @@ export function loadSession(): Promise<SessionStatus> {
       if (error instanceof ApiError && error.code === 'unauthenticated') {
         return (status.value = 'unauthenticated')
       }
+      // The bootstrap needs no role, so a `forbidden` here can only mean no active membership.
       if (error instanceof ApiError && ['access_removed', 'forbidden'].includes(error.code)) {
         return (status.value = 'no-access')
       }
@@ -33,8 +34,9 @@ export function loadSession(): Promise<SessionStatus> {
 }
 
 /** Private data held elsewhere (caches, remembered values) registers its reset here. */
-export function onClearPrivateState(clear: () => void) {
+export function onClearPrivateState(clear: () => void): () => void {
   clearers.add(clear)
+  return () => clearers.delete(clear)
 }
 
 /** Forgets everything private: on sign-out, a lost session, or lost team access. */

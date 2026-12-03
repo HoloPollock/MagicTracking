@@ -1,10 +1,17 @@
 /* Design-system components (design/DESIGN_SYSTEM.md §6) and the pre-access page layout,
    as in design/mockups/17-sign-in.html. */
-h1,
-h2,
-h3,
-p {
+.mt-auth :is(h1, p) {
   margin: 0;
+}
+.mt-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .mt-button {
   display: inline-flex;
@@ -28,11 +35,6 @@ p {
   background: var(--mt-color-surface);
   color: var(--mt-color-text);
   border-color: var(--mt-color-border-strong);
-}
-.mt-button--tertiary {
-  background: transparent;
-  color: var(--mt-color-accent-text);
-  padding: 0 var(--mt-space-3);
 }
 .mt-button--block {
   width: 100%;
@@ -96,11 +98,6 @@ p {
   background: var(--mt-color-danger-soft);
   color: var(--mt-color-danger-text);
   border-color: var(--mt-color-danger);
-}
-.mt-alert--success {
-  background: var(--mt-color-success-soft);
-  color: var(--mt-color-success-text);
-  border-color: var(--mt-color-success);
 }
 .mt-alert--info {
   background: var(--mt-color-surface-sunken);
@@ -169,14 +166,6 @@ p {
   gap: var(--mt-space-3);
   padding: var(--mt-space-8) 0;
   text-align: center;
-}
-.mt-auth__identity {
-  font-size: var(--mt-text-sm);
-  color: var(--mt-color-text-muted);
-  overflow-wrap: anywhere;
-}
-.mt-auth__identity strong {
-  color: var(--mt-color-text);
 }
 @media (min-width: 960px) {
   .mt-auth {

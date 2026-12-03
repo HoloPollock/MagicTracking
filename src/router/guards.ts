@@ -4,7 +4,8 @@ import { clearPrivateState, loadSession, useSession } from '../composables/useSe
 
 /** A return path from the query, only if it is local to this app. */
 export function safeNextPath(raw: unknown): string {
-  return typeof raw === 'string' && /^\/(?![/\\])/.test(raw) ? raw : '/'
+  // Control characters are rejected because browsers strip them (`/\t/evil` becomes `//evil`).
+  return typeof raw === 'string' && /^\/(?![/\\])/.test(raw) && !/\p{Cc}/u.test(raw) ? raw : '/'
 }
 
 /**
@@ -12,9 +13,15 @@ export function safeNextPath(raw: unknown): string {
  * (FRONTEND_ARCHITECTURE §3). Bare routes (login, join, access-required) are public.
  */
 export function installSessionGuards(router: Router) {
+  const { status: liveStatus } = useSession()
+
   router.beforeEach(async (to) => {
+    // A signed-in member has no use for the sign-in screen.
+    if (to.name === 'login' && liveStatus.value === 'ready') return safeNextPath(to.query.next)
     if (to.meta.bare) return true
-    const status = await loadSession()
+    await loadSession()
+    // The live status, not the first load's: sign-out or a lost session may have changed it since.
+    const status = liveStatus.value
     if (status === 'unauthenticated') return { name: 'login', query: { next: to.fullPath } }
     if (status === 'no-access') return { name: 'access-required' }
     return true // ready, or failed: App shows the retry state instead of the page
@@ -24,10 +31,9 @@ export function installSessionGuards(router: Router) {
     document.title = to.meta.title ? `${to.meta.title} · MagicTracking` : 'MagicTracking'
   })
 
-  const { status } = useSession()
   setAuthFailureHandler((code) => {
     // Only a session that was working; the bootstrap's own failure goes through the guard.
-    if (status.value !== 'ready') return
+    if (liveStatus.value !== 'ready') return
     const { fullPath } = router.currentRoute.value
     if (code === 'unauthenticated') {
       clearPrivateState('unauthenticated')
