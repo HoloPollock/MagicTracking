@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, describe, expect, inject, it, vi } from 'vitest'
 import { readDatabaseHealth } from '../../../server/db/health'
 import { AppError, toErrorResponse } from '../../../server/utils/errors'
 
@@ -56,7 +56,7 @@ describe('readDatabaseHealth', () => {
   })
 
   it('reports unavailable instead of hanging when the database is slow', async () => {
-    const slow = { execute: () => new Promise(() => {}) } as unknown as Parameters<
+    const slow = { transaction: () => new Promise(() => {}) } as unknown as Parameters<
       typeof readDatabaseHealth
     >[0]
     const started = Date.now()
@@ -64,6 +64,52 @@ describe('readDatabaseHealth', () => {
       'unavailable',
     )
     expect(Date.now() - started).toBeLessThan(1000)
+  })
+
+  it('cancels timed-out checks in Postgres, so they cannot exhaust the pool (#117 QA)', async () => {
+    // Stand-in for a slow database: hold a lock on the migrations table from another session.
+    const locker = await pool.connect()
+    const healthPool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 5 })
+    try {
+      await locker.query('BEGIN')
+      await locker.query('LOCK TABLE drizzle.__drizzle_migrations IN ACCESS EXCLUSIVE MODE')
+      const db = drizzle(healthPool)
+      const results = await Promise.allSettled(
+        Array.from({ length: 6 }, () => readDatabaseHealth(db)),
+      )
+      expect(results.every((r) => r.status === 'rejected')).toBe(true)
+      // The lock is still held, yet Postgres cancelled the checks and the pool serves other work.
+      const started = Date.now()
+      await healthPool.query('select 1')
+      expect(Date.now() - started).toBeLessThan(1000)
+    } finally {
+      await locker.query('ROLLBACK')
+      locker.release()
+      await healthPool.end()
+    }
+  }, 20_000)
+
+  it('logs only a failure category, never driver details', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const dead = new pg.Pool({
+      connectionString: 'postgres://postgres@127.0.0.1:1/postgres',
+      connectionTimeoutMillis: 2000,
+      max: 1,
+    })
+    try {
+      await readDatabaseHealth(drizzle(dead)).catch(() => undefined)
+      const slow = { transaction: () => new Promise(() => {}) } as unknown as Parameters<
+        typeof readDatabaseHealth
+      >[0]
+      await readDatabaseHealth(slow, 50).catch(() => undefined)
+      expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+        '[health/db] unavailable reason=connect',
+        '[health/db] unavailable reason=timeout',
+      ])
+    } finally {
+      warn.mockRestore()
+      await dead.end()
+    }
   })
 
   it('becomes a generic 503 when the database is unreachable', async () => {
