@@ -56,11 +56,3 @@ async function retry() {
   </AppShell>
 </template>
 
-<style scoped>
-/* Not in design/components.css yet (asked on #90); mockup 17's large loading spinner. */
-.mt-spinner--lg {
-  width: 32px;
-  height: 32px;
-  color: var(--mt-color-accent);
-}
-</style>

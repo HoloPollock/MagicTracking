@@ -55,20 +55,4 @@ async function start(provider: Provider) {
   flex-direction: column;
   gap: var(--mt-space-3);
 }
-/* Mockup 17's redirecting state; not in design/components.css yet (asked on #90). */
-.mt-button[aria-busy='true'] {
-  background: var(--mt-color-surface);
-  color: var(--mt-color-text);
-  border-color: var(--mt-color-accent);
-  cursor: progress;
-}
-@media (forced-colors: active) {
-  .mt-button[aria-busy='true'] {
-    border-color: Highlight;
-  }
-  .mt-button[aria-disabled='true'] {
-    color: GrayText;
-    border-color: GrayText;
-  }
-}
 </style>

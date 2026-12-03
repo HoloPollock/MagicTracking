@@ -1,0 +1,65 @@
+{
+  "note": "Generated from db/seed/data.ts with summarizeRecord (#29). Rates and bounds are unrounded fractions; null means no decisive matches.",
+  "players": {
+    "Test Player A": {
+      "wins": 4,
+      "losses": 1,
+      "draws": 0,
+      "total": 5,
+      "decisive": 5,
+      "winRate": 0.8,
+      "ciLower": 0.37553462976252533,
+      "ciUpper": 0.9637758913675698
+    },
+    "Test Player B": {
+      "wins": 1,
+      "losses": 2,
+      "draws": 1,
+      "total": 4,
+      "decisive": 3,
+      "winRate": 0.3333333333333333,
+      "ciLower": 0.06149194472039621,
+      "ciUpper": 0.7923403991979522
+    },
+    "Test Player C": {
+      "wins": 0,
+      "losses": 0,
+      "draws": 2,
+      "total": 2,
+      "decisive": 0,
+      "winRate": null,
+      "ciLower": null,
+      "ciUpper": null
+    },
+    "Test Player D": {
+      "wins": 2,
+      "losses": 0,
+      "draws": 0,
+      "total": 2,
+      "decisive": 2,
+      "winRate": 1,
+      "ciLower": 0.34238022750665303,
+      "ciUpper": 1
+    },
+    "Test Player E": {
+      "wins": 0,
+      "losses": 1,
+      "draws": 1,
+      "total": 2,
+      "decisive": 1,
+      "winRate": 0,
+      "ciLower": 0,
+      "ciUpper": 0.7934506856227626
+    }
+  },
+  "team": {
+    "wins": 7,
+    "losses": 4,
+    "draws": 4,
+    "total": 15,
+    "decisive": 11,
+    "winRate": 0.6363636363636364,
+    "ciLower": 0.35380117450784887,
+    "ciUpper": 0.8483352890463243
+  }
+}

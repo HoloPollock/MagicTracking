@@ -41,26 +41,6 @@
       }
 
       /* ---------- Components (from DESIGN_SYSTEM.md §6) ---------- */
-      .mt-button[aria-busy='true'] {
-        background: var(--mt-color-surface);
-        color: var(--mt-color-text);
-        border-color: var(--mt-color-accent);
-        cursor: progress;
-      }
-      .mt-spinner--lg {
-        width: 32px;
-        height: 32px;
-        color: var(--mt-color-accent);
-      }
-      @media (forced-colors: active) {
-        .mt-button[aria-busy='true'] {
-          border-color: Highlight;
-        }
-        .mt-button[aria-disabled='true'] {
-          color: GrayText;
-          border-color: GrayText;
-        }
-      }
 
       /* ---------- Pre-access page layout ----------
          No app navigation on these routes. Mobile: content column with 16px gutters.
