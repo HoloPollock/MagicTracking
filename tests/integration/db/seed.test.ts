@@ -4,7 +4,7 @@ import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import { PLAYERS, TEAM } from '../../../db/seed/data'
 import expected from '../../../db/seed/expected-results.json'
-import { seed } from '../../../db/seed/seed'
+import { seed, seededMatches } from '../../../db/seed/seed'
 import { summarizeRecord } from '../../../shared/domain/record-summary'
 
 const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 2 })
@@ -69,6 +69,16 @@ describe('seed', () => {
       )
     }
     expect(record(() => true)).toEqual(expected.team)
+  })
+
+  it('stores the games of each match in order, exactly as the seed data lists them', async () => {
+    const { rows } = await db.execute<{ match_id: string; results: string }>(sql`
+      SELECT g.match_id, string_agg(g.result, '' ORDER BY g.ordinal) AS results
+      FROM game g JOIN match m ON m.id = g.match_id WHERE m.team_id = ${TEAM.id} GROUP BY 1`)
+    const stored = Object.fromEntries(rows.map((r) => [r.match_id, r.results]))
+    for (const m of seededMatches()) {
+      expect(stored[m.id]).toBe(m.result.mode === 'games' ? m.result.games.join('') : undefined)
+    }
   })
 
   it('stores only synthetic identities with empty password, token, and profile columns', async () => {

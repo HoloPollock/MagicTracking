@@ -8,16 +8,28 @@ import { validateMatchResult } from '../../shared/domain/match-result'
 import { ARCHETYPES, DECKS, MATCHES, PLAYERS, TEAM } from './data'
 
 /**
- * The seed writes only synthetic data, and only to a database explicitly marked as dev. Checked
- * before any connection is opened.
+ * The seed writes only synthetic data, and only to a database explicitly marked as dev: the
+ * marker, a non-production environment, and a DATABASE_URL whose host is local or matches
+ * SEED_DATABASE_HOST (so a production URL left in a shell is refused). Checked before connecting.
  */
-export function assertSeedAllowed(env: Record<string, string | undefined>): void {
+export function assertSeedAllowed(env: Record<string, string | undefined>): string {
   if (env.SEED_TARGET !== 'dev') {
     throw new Error('Refusing to seed: set SEED_TARGET=dev to confirm this is a dev database.')
   }
   if (env.VERCEL_ENV === 'production' || env.NODE_ENV === 'production') {
     throw new Error('Refusing to seed: this looks like production.')
   }
+  if (!env.DATABASE_URL) throw new Error('Refusing to seed: DATABASE_URL is not set.')
+  const host = new URL(env.DATABASE_URL).hostname
+  if (
+    !['localhost', '127.0.0.1', '::1', '[::1]'].includes(host) &&
+    host !== env.SEED_DATABASE_HOST
+  ) {
+    throw new Error(
+      `Refusing to seed ${host}: set SEED_DATABASE_HOST=${host} to confirm it is a dev database.`,
+    )
+  }
+  return host
 }
 
 const byKey = <T extends { key: string }>(rows: T[], key: string): T => {
@@ -36,7 +48,10 @@ export function seededMatches() {
   })
 }
 
-/** Idempotent: fixed IDs plus ON CONFLICT DO NOTHING, all in one transaction. */
+/**
+ * Idempotent: fixed IDs plus ON CONFLICT DO NOTHING, all in one transaction. Existing seed rows are
+ * skipped, not repaired: to reset a drifted dev database, branch it again from a clean migration.
+ */
 export async function seed(db: NodePgDatabase): Promise<void> {
   const matches = seededMatches()
   await db.transaction(async (tx) => {

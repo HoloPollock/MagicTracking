@@ -16,8 +16,31 @@ describe('seed guard', () => {
     )
   })
 
+  it('needs a DATABASE_URL whose host is local or explicitly confirmed', () => {
+    const dev = { SEED_TARGET: 'dev' }
+    expect(() => assertSeedAllowed(dev)).toThrow(/DATABASE_URL is not set/)
+    const neon = 'postgres://u@ep-prod-123.neon.tech/db'
+    expect(() => assertSeedAllowed({ ...dev, DATABASE_URL: neon })).toThrow(/SEED_DATABASE_HOST/)
+    expect(
+      assertSeedAllowed({
+        ...dev,
+        DATABASE_URL: neon,
+        SEED_DATABASE_HOST: 'ep-prod-123.neon.tech',
+      }),
+    ).toBe('ep-prod-123.neon.tech')
+    expect(
+      assertSeedAllowed({ ...dev, DATABASE_URL: 'postgres://postgres@127.0.0.1:5432/x' }),
+    ).toBe('127.0.0.1')
+  })
+
   it('allows a marked dev or preview target', () => {
-    expect(() => assertSeedAllowed({ SEED_TARGET: 'dev', VERCEL_ENV: 'preview' })).not.toThrow()
+    expect(() =>
+      assertSeedAllowed({
+        SEED_TARGET: 'dev',
+        VERCEL_ENV: 'preview',
+        DATABASE_URL: 'postgres://postgres@localhost/x',
+      }),
+    ).not.toThrow()
   })
 })
 
