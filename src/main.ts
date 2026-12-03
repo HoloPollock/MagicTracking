@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import '../design/tokens.css'
-import './assets/components.css'
+import './assets/base.css'
+import '../design/components.css'
 import App from './App.vue'
 import { createAppRouter } from './router'
 import { installSessionGuards } from './router/guards'

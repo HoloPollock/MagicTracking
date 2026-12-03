@@ -48,3 +48,11 @@ async function start(provider: Provider) {
     </button>
   </div>
 </template>
+
+<style scoped>
+.mt-auth__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-3);
+}
+</style>
