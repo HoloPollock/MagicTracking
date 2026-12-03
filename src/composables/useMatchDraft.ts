@@ -89,7 +89,8 @@ export function useMatchDraft() {
       drawConfirmed.value = false
     })
   const setOutcome = (next: MatchOutcome) => edit(RESULT_FIELDS, () => (outcome.value = next))
-  const confirmDraw = () => edit(RESULT_FIELDS, () => (drawConfirmed.value = true))
+  const confirmDraw = (confirmed = true) =>
+    edit(RESULT_FIELDS, () => (drawConfirmed.value = confirmed))
   const setNote = (next: string) => edit(['note'], () => (note.value = next))
 
   /** The request without its submission id, or null with field errors set. */
