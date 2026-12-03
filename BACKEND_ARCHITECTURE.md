@@ -66,7 +66,7 @@ Use stable IDs, server-owned UTC timestamps, foreign keys, and explicit constrai
 
 | Record | Important data and purpose |
 | --- | --- |
-| Auth user/account/session records | Library-managed OAuth identity and database-backed sessions; unique provider + provider subject |
+| Auth user/account/session records | Library-managed OAuth identity and database-backed sessions; unique provider + provider subject. Holds minimal login data only (§6): no password, provider tokens, readable email, provider name, avatar, IP address, or user agent |
 | Team | Singleton team identity for this deployment |
 | Membership | Team + user, display name, role, active/removed status, removal timestamp; retained for historical attribution |
 | Format | Stable keys for Modern, Standard, Pioneer |
@@ -110,9 +110,17 @@ Cross-row rules such as game ordering and the two-win stop belong in the transac
 
 Use Better Auth's [Nitro integration](https://better-auth.com/docs/integrations/nitro) and [Drizzle adapter](https://better-auth.com/docs/adapters/drizzle). Configure only the agreed [Google](https://better-auth.com/docs/authentication/google) and [Discord](https://better-auth.com/docs/authentication/discord) providers. Keep database-backed sessions in secure, HTTP-only cookies; provider credentials and database URLs stay server-only. Validate handler compatibility across the pinned Nitro/auth releases instead of copying a framework-specific example without checking its request/response APIs.
 
-Disable account linking explicitly: Better Auth enables linking by default, so relying on the absence of a linking UI is insufficient. See [users and accounts](https://better-auth.com/docs/concepts/users-accounts). Enforce one provider account per application user. A same-email collision from another provider returns a clear use-your-original-provider error instead of linking silently.
+Disable account linking explicitly: Better Auth enables linking by default, so relying on the absence of a linking UI is insufficient. See [users and accounts](https://better-auth.com/docs/concepts/users-accounts). Enforce one provider account per application user. A same-email collision from another provider returns a clear use-your-original-provider error instead of linking silently; the comparison uses the keyed email hash below, not a stored address.
 
-Treat the provider's subject ID, not its email, as the identity key. Discord can return no email for phone-only accounts; validate the documented provider mapping against the pinned auth release so those users are not accidentally excluded. If the auth schema needs an internal fallback address, keep it internal, provider-derived, and unusable for email sign-in.
+Treat the provider's subject ID, not its email, as the identity key. Discord can return no email for phone-only accounts; validate the documented provider mapping against the pinned auth release so those users are not accidentally excluded.
+
+Sign-in is OAuth only, and the auth records hold as little personal data as possible (owner decision, #79). The library's columns stay, kept empty or neutral, with database `CHECK` constraints where a column must stay empty:
+
+- **Email:** never stored readable. When the provider marks the email verified (Google `email_verified`, Discord `verified`), store `<HMAC-SHA256(AUTH_EMAIL_HMAC_KEY, trimmed lowercase email)>@hash.invalid` as the auth email, so the library's same-email check still detects a different-provider sign-in. Otherwise, and when there is no email, store `<provider>-<subject>@users.invalid`; an unverified email must not block someone else's sign-up. `AUTH_EMAIL_HMAC_KEY` is a random server-only secret, separate from the auth library's own secret. The address is unusable for email sign-in and is never logged or returned.
+- **Passwords:** email/password sign-in stays disabled, including for test-mode sign-in; the password column must be `NULL`.
+- **Provider tokens:** access, refresh, and ID tokens and scope are discarded (`NULL`); the app never calls provider APIs after sign-in.
+- **Profile:** the auth user's name is a neutral placeholder and its image is `NULL`. The player's name lives only on the membership display name.
+- **Sessions:** IP address and user agent are not recorded (`NULL`).
 
 Authentication establishes identity; active membership grants team access. Every protected request resolves current membership from the database, so a role change or removal is not delayed by a long-lived role claim inside a cookie. Revoke affected sessions on removal as well. A successful OAuth callback alone cannot create active team membership.
 
@@ -204,7 +212,7 @@ Team reports remain player-reported totals. Do not deduplicate internal teammate
 - **OAuth testing:** a stable staging domain with separate provider credentials/callbacks. Arbitrary preview hostnames should not be assumed to work with production OAuth callbacks. Test the full auth flow on staging; use controlled test sessions only in isolated test environments.
 - **Migrations:** generate reviewed SQL, test it on an isolated database, then apply it through a single serialized release step. Do not run migrations in request handlers or let parallel production builds race them. Use compatible schema changes so an application rollback remains possible.
 - **Recovery:** select a database plan with an appropriate backup/restore window and rehearse a restore before depending on it. Application deployment rollback does not restore deleted database data. Confirm current plans and costs during provisioning rather than assume a free tier supplies the needed recovery features.
-- **Observability:** structured request IDs, route timings, database errors, and save/report failure rates through Vercel logs/observability. Never log session cookies, raw invite/OAuth tokens, or match notes.
+- **Observability:** structured request IDs, route timings, database errors, and save/report failure rates through Vercel logs/observability. Never log session cookies, raw invite/OAuth tokens, email addresses or OAuth profiles, or match notes.
 - **Abuse controls:** bounded payloads and pagination, plus deploy-level rate limits for authentication/invite and write paths. Use durable limits rather than per-instance counters; add a separate rate-limit store only if the selected deployment controls need it.
 
 Provisioning services, creating provider credentials, and deploying are later implementation steps. This proposal does not create resources or incur hosting charges.
@@ -230,7 +238,7 @@ Meaningful implementation checks include:
 - Permission boundaries, including cross-owner IDs, removed memberships, and admin read-only access to others' matches.
 - Concurrent duplicate submits/archetype creates, stale edits, and transactional rollback.
 - Historical archetype preservation, canonical merge grouping, archived decks, and removed-member totals.
-- OAuth/provider-linking behavior, invite expiry/revocation, and private cache isolation.
+- OAuth/provider-linking behavior (including the hashed-email different-provider refusal and the empty auth-data columns), invite expiry/revocation, and private cache isolation.
 - Production-shaped query plans and logger timing on mobile connections.
 
 TypeScript is settled. The next implementation checkpoint verifies runtime/build integration, database/auth choices, and the proposed removed-member restoration policy. The workspace currently provides tooling and directory boundaries; product features remain for subsequent work.
