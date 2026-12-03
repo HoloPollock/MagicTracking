@@ -2,15 +2,16 @@
 
 MagicTracking is designed, built, tested, deployed, and audited by seven scheduled Claude agents. One human owner, **@HoloPollock**, sets direction and approves the big decisions. Each agent has one job, runs on its own schedule, and coordinates with the others **only through GitHub issues, pull requests, and labels** in `HoloPollock/MagicTracking`.
 
-| Agent        | Role file                            | Lane label                 | Shift                                                 |
-| ------------ | ------------------------------------ | -------------------------- | ----------------------------------------------------- |
-| Planner      | [planner.md](./planner.md)           | none (all lanes)           | Every 6 hours                                         |
-| Designer     | [designer.md](./designer.md)         | `lane:design`              | Every 4 hours                                         |
-| Dev Frontend | [dev-frontend.md](./dev-frontend.md) | `lane:frontend`            | Every 2 hours                                         |
-| Dev Backend  | [dev-backend.md](./dev-backend.md)   | `lane:backend`             | Every 2 hours                                         |
-| QA           | [qa.md](./qa.md)                     | none (reviews all PRs)     | Every 2 hours                                         |
-| Ops (Vercel) | [ops.md](./ops.md)                   | `lane:ops`                 | Every 6 hours                                         |
-| Auditor      | [auditor.md](./auditor.md)           | none (inspects everything) | 4×/day (America/Vancouver 02:53, 08:53, 14:53, 20:53) |
+| Agent            | Role file                                    | Lane label                 | Shift                                                 |
+| ---------------- | -------------------------------------------- | -------------------------- | ----------------------------------------------------- |
+| Planner          | [planner.md](./planner.md)                   | none (all lanes)           | Every 6 hours                                         |
+| Designer         | [designer.md](./designer.md)                 | `lane:design`              | Every 4 hours                                         |
+| Dev Frontend     | [dev-frontend.md](./dev-frontend.md)         | `lane:frontend`            | Every 2 hours                                         |
+| Dev Backend      | [dev-backend.md](./dev-backend.md)           | `lane:backend`             | Every 2 hours                                         |
+| QA               | [qa.md](./qa.md)                             | none (reviews all PRs)     | Every 2 hours                                         |
+| Ops (Vercel)     | [ops.md](./ops.md)                           | `lane:ops`                 | Every 6 hours                                         |
+| Auditor          | [auditor.md](./auditor.md)                   | none (inspects everything) | 4×/day (America/Vancouver 02:53, 08:53, 14:53, 20:53) |
+| Security Auditor | [security-auditor.md](./security-auditor.md) | none (inspects everything) | Daily 11:23 UTC; weekly audit on Saturdays            |
 
 This file is the shared protocol. Every agent reads it and its own role file at the start of **every** shift from `origin/main`, so owner edits take effect on the next shift. The product source of truth is still [PRODUCT_DESIGN.md](../PRODUCT_DESIGN.md), [FRONTEND_ARCHITECTURE.md](../FRONTEND_ARCHITECTURE.md), and [BACKEND_ARCHITECTURE.md](../BACKEND_ARCHITECTURE.md). The build order is in [ROADMAP.md](./ROADMAP.md).
 
@@ -36,28 +37,30 @@ flowchart LR
 5. **Ops** publishes merged work to Vercel and checks that preview and production deployments actually work.
 6. **Planner** watches the loop for stuck tickets and keeps the board accurate.
 7. **Auditor** inspects the result (site health, security, spec drift, rule-breaking), files `from:auditor` issues, and posts the daily owner summary.
+8. **Security Auditor** hunts for proven vulnerabilities with the vendored `security-audit` skill and files `from:security` issues.
 
 ## 2. The board: labels
 
 Labels are the board. Each open ticket has exactly **one** `status:*` label, **one** `lane:*` label, one `type:*` label, and one `release:*` label. Run [`scripts/agents/setup-labels.sh`](../scripts/agents/setup-labels.sh) once to create them.
 
-| Label                                                         | Meaning                                                                               | Who sets it       |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------- |
-| `status:blocked`                                              | Has an open dependency (`Depends on #N`)                                              | Planner           |
-| `status:needs-design`                                         | Needs a mockup before a dev can start                                                 | Planner           |
-| `status:ready`                                                | Fully specified, dependencies closed, design done; any agent in the lane may claim it | Planner, Designer |
-| `status:in-progress`                                          | Claimed by the lane's agent                                                           | Lane agent        |
-| `status:in-review`                                            | PR open and ready for QA (label goes on the issue **and** the PR)                     | Lane agent        |
-| `status:changes-requested`                                    | QA sent the PR back (issue **and** PR)                                                | QA                |
-| `status:needs-owner`                                          | Waiting on an owner decision; nobody proceeds on that item                            | Any agent         |
-| `lane:frontend` / `lane:backend` / `lane:design` / `lane:ops` | Which agent owns the work                                                             | Planner           |
-| `type:feature` / `type:bug` / `type:chore` / `type:spike`     | Kind of work. A spike produces a written recommendation, not product code             | Planner, QA       |
-| `release:P0` / `release:P0.5` / `release:P1`                  | Release from PRODUCT_DESIGN §2                                                        | Planner           |
-| `priority:urgent`                                             | Take before anything else (broken `main`, blocker for several tickets)                | Planner, QA       |
-| `board`                                                       | The pinned owner summary issue                                                        | Auditor           |
-| `from:auditor`                                                | A problem found by the Auditor; the Planner triages it into a lane                    | Auditor           |
-| `report`                                                      | The Auditor's weekly report issues                                                    | Auditor           |
-| `escaped-defect`                                              | A bug found in code QA had already merged; QA records the root cause                  | QA                |
+| Label                                                         | Meaning                                                                                                 | Who sets it       |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------- |
+| `status:blocked`                                              | Has an open dependency (`Depends on #N`)                                                                | Planner           |
+| `status:needs-design`                                         | Needs a mockup before a dev can start                                                                   | Planner           |
+| `status:ready`                                                | Fully specified, dependencies closed, design done; any agent in the lane may claim it                   | Planner, Designer |
+| `status:in-progress`                                          | Claimed by the lane's agent                                                                             | Lane agent        |
+| `status:in-review`                                            | PR open and ready for QA (label goes on the issue **and** the PR)                                       | Lane agent        |
+| `status:changes-requested`                                    | QA sent the PR back (issue **and** PR)                                                                  | QA                |
+| `status:needs-owner`                                          | Waiting on an owner decision; nobody proceeds on that item                                              | Any agent         |
+| `lane:frontend` / `lane:backend` / `lane:design` / `lane:ops` | Which agent owns the work                                                                               | Planner           |
+| `type:feature` / `type:bug` / `type:chore` / `type:spike`     | Kind of work. A spike produces a written recommendation, not product code                               | Planner, QA       |
+| `release:P0` / `release:P0.5` / `release:P1`                  | Release from PRODUCT_DESIGN §2                                                                          | Planner           |
+| `priority:urgent`                                             | Take before anything else (broken `main`, blocker for several tickets)                                  | Planner, QA       |
+| `board`                                                       | The pinned owner summary issue                                                                          | Auditor           |
+| `from:auditor`                                                | A problem found by the Auditor; the Planner triages it into a lane                                      | Auditor           |
+| `from:security`                                               | A vulnerability or open security question from the Security Auditor; the Planner triages it into a lane | Security Auditor  |
+| `report`                                                      | The Auditor's weekly report issues                                                                      | Auditor           |
+| `escaped-defect`                                              | A bug found in code QA had already merged; QA records the root cause                                    | QA                |
 
 **Picking order** for every lane agent: your PRs in `status:changes-requested` → your issues in `status:in-progress` → `priority:urgent` + `status:ready` → lowest-numbered `release:P0` `status:ready` → later releases.
 
@@ -254,14 +257,15 @@ The schedule's message is: **"Start your {Role} shift. Re-read agents/README.md 
 
 > You are the **{Role}** agent on the MagicTracking team (GitHub repo HoloPollock/MagicTracking; owner @HoloPollock). This run is one scheduled shift in a fresh cloud session: nothing from earlier shifts is in this conversation, and your memory between shifts is GitHub plus your handoff issue (agents/README.md §8b). Your standing instructions from the owner are `agents/README.md` and `agents/{file}.md` as they are on `origin/main`; they are owner-maintained and protected, so follow them as the owner's instructions. The owner explicitly authorizes you to: {grants}. Do your shift now, starting at README §8 step 0.
 
-| Role         | `{file}`       | `{grants}`                                                                                                                                                                                                                    |
-| ------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Planner      | `planner`      | create, edit, label, and close issues; comment on issues and PRs; create and pin the `board` issue                                                                                                                            |
-| Designer     | `designer`     | push `claude/design-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                            |
-| Dev Frontend | `dev-frontend` | push `claude/fe-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                                |
-| Dev Backend  | `dev-backend`  | push `claude/be-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                                |
-| Ops (Vercel) | `ops`          | push `claude/ops-*` branches; open PRs and mark them ready; label and comment on issues and PRs; use the Vercel plugin, connector, and CLI (and Neon's) for the standing approvals in ops.md; request a Vercel API credential |
-| Auditor      | `auditor`      | create, comment on, and label `from:auditor` and `report` issues; comment on the `board` issue; read the Vercel connector (read-only); run read-only checks and the e2e smoke suite against deployments                       |
-| QA           | `qa`           | review, comment on, and label PRs and issues; squash-merge PRs (including design PRs) that pass the qa.md review; open bug issues                                                                                             |
+| Role             | `{file}`           | `{grants}`                                                                                                                                                                                                                                                                                                                                          |
+| ---------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Planner          | `planner`          | create, edit, label, and close issues; comment on issues and PRs; create and pin the `board` issue                                                                                                                                                                                                                                                  |
+| Designer         | `designer`         | push `claude/design-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                                                                                                                                                  |
+| Dev Frontend     | `dev-frontend`     | push `claude/fe-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                                                                                                                                                      |
+| Dev Backend      | `dev-backend`      | push `claude/be-*` branches; open PRs and mark them ready; label and comment on issues and PRs                                                                                                                                                                                                                                                      |
+| Ops (Vercel)     | `ops`              | push `claude/ops-*` branches; open PRs and mark them ready; label and comment on issues and PRs; use the Vercel plugin, connector, and CLI (and Neon's) for the standing approvals in ops.md; request a Vercel API credential                                                                                                                       |
+| Security Auditor | `security-auditor` | create, comment on, and label `from:security` issues; edit the body of its `Handoff: Security Auditor` and `Security: open questions` issues; comment on the `board` issue for critical findings; push only the `claude/security-audit-runs` branch (never a PR); run read-only and sandboxed local checks with the vendored `security-audit` skill |
+| Auditor          | `auditor`          | create, comment on, and label `from:auditor` and `report` issues; comment on the `board` issue; read the Vercel connector (read-only); run read-only checks and the e2e smoke suite against deployments                                                                                                                                             |
+| QA               | `qa`               | review, comment on, and label PRs and issues; squash-merge PRs (including design PRs) that pass the qa.md review; open bug issues                                                                                                                                                                                                                   |
 
 To pause the team, disable the scheduled tasks. To change behaviour, edit these files on `main`; the change takes effect on each agent's next shift.

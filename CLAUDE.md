@@ -4,7 +4,7 @@ A team Magic: The Gathering match tracker. [README.md](./README.md), [PRODUCT_DE
 
 ## If you are a team agent
 
-If your session says you are the Planner, Designer, Dev Frontend, Dev Backend, QA, Ops, or Auditor agent, your standing instructions are [agents/README.md](./agents/README.md) and your role file in `agents/`. Read both from `origin/main` at the start of every shift.
+If your session says you are the Planner, Designer, Dev Frontend, Dev Backend, QA, Ops, Auditor, or Security Auditor agent, your standing instructions are [agents/README.md](./agents/README.md) and your role file in `agents/`. Read both from `origin/main` at the start of every shift.
 
 ## Commands
 
