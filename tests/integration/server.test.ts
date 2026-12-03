@@ -1,7 +1,8 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -21,7 +22,18 @@ beforeAll(async () => {
   const port = await freePort()
   base = `http://127.0.0.1:${port}`
   server = spawn(process.execPath, ['.output/server/index.mjs'], {
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' },
+    env: {
+      ...process.env,
+      PORT: String(port),
+      HOST: '127.0.0.1',
+      // Auth needs a database and its keys; test values are generated per run, never committed.
+      DATABASE_URL: inject('databaseUrl'),
+      BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
+      BETTER_AUTH_URL: base,
+      AUTH_EMAIL_HMAC_KEY: randomBytes(32).toString('hex'),
+      AUTH_TEST_MODE: '1',
+      NODE_ENV: 'test',
+    },
     stdio: 'ignore',
   })
   for (let i = 0; i < 100; i++) {
@@ -66,6 +78,38 @@ describe('built server', () => {
       expect(await res.json()).toEqual({
         error: { code: 'not_found', message: 'No such API route', requestId },
       })
+    },
+  )
+
+  it('test-mode sign-in sets an HttpOnly, SameSite session cookie that resolves the user', async () => {
+    const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+    expect(res.status).toBe(200)
+    const { userId } = (await res.json()) as { userId: string }
+    const cookies = res.headers.getSetCookie()
+    const session = cookies.find((c) => c.includes('session_token='))
+    expect(session).toMatch(/HttpOnly/)
+    expect(session).toMatch(/SameSite=Lax/)
+    // The test server runs on plain-http 127.0.0.1, the one place Secure may be off.
+    expect(session).not.toMatch(/Secure/)
+    const expires = /Expires=([^;]+)/.exec(session ?? '')?.[1]
+    expect(Date.parse(expires ?? '')).toBeGreaterThan(Date.now())
+    const cookie = cookies.map((c) => c.split(';')[0]).join('; ')
+    const me = await fetch(`${base}/api/auth/get-session`, { headers: { cookie } })
+    expect(((await me.json()) as { user?: { id: string } }).user?.id).toBe(userId)
+    const anonymous = await fetch(`${base}/api/auth/get-session`)
+    expect(await anonymous.json()).toBeNull()
+  })
+
+  it.each(['/api/auth/update-user', '/api/auth/link-social', '/api/auth/sign-up/email'])(
+    'Better Auth routes the app does not use are a JSON 404: %s',
+    async (path) => {
+      const res = await fetch(base + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Real Name' }),
+      })
+      expect(res.status).toBe(404)
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe('not_found')
     },
   )
 

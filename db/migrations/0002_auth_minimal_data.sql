@@ -1,0 +1,4 @@
+ALTER TABLE "account" ADD CONSTRAINT "account_no_password_ck" CHECK ("account"."password" is null);--> statement-breakpoint
+ALTER TABLE "account" ADD CONSTRAINT "account_no_tokens_ck" CHECK ("account"."access_token" is null and "account"."refresh_token" is null and "account"."id_token" is null and "account"."scope" is null and "account"."access_token_expires_at" is null and "account"."refresh_token_expires_at" is null);--> statement-breakpoint
+ALTER TABLE "session" ADD CONSTRAINT "session_no_tracking_ck" CHECK ("session"."ip_address" is null and "session"."user_agent" is null);--> statement-breakpoint
+ALTER TABLE "user" ADD CONSTRAINT "user_no_image_ck" CHECK ("user"."image" is null);
