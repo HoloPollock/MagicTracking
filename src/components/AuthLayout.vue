@@ -24,6 +24,7 @@
   gap: var(--mt-space-5);
 }
 .mt-auth__brand {
+  margin: 0;
   font-size: var(--mt-text-lg);
   font-weight: var(--mt-weight-bold);
   line-height: var(--mt-leading-tight);
@@ -57,9 +58,9 @@
     border-radius: var(--mt-radius-lg);
   }
 }
-.mt-auth__brand,
 :slotted(:is(h1, p)),
-:slotted(.mt-auth__intro) :is(h1, p) {
+:slotted(.mt-auth__intro) :is(h1, p),
+:slotted(.mt-auth__status) :is(h1, p) {
   margin: 0;
 }
 </style>

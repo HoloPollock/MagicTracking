@@ -223,7 +223,7 @@ Keep the Vue app, TypeScript API, shared contracts, and migrations in this same 
 
 The global layer is three stylesheets, imported once in `src/main.ts` in this order: `design/tokens.css` (every colour, space, type, and motion value, light and dark), `src/assets/base.css` (the base reset and page defaults), and `design/components.css` (design-owned `mt-*` primitives such as buttons, alerts, inputs, and spinners).
 
-Everything else goes in `<style scoped>` inside the Vue component that owns it, and reads only the tokens. A style starts scoped. It moves to the global layer only once a second, unrelated component needs it, under the `mt-` prefix and through a design PR to `design/components.css`. Changes to `design/components.css` are design PRs, and QA checks both the mockups and the app against them. No bare-element selectors outside the base reset.
+Everything else goes in `<style scoped>` inside the Vue component that owns it, and takes colour, space, and type from the tokens (layout widths, breakpoints, and forced-colors system colours may be literals). A style starts scoped. It moves to the global layer only once a second, unrelated component needs it, under the `mt-` prefix and through a design PR to `design/components.css`. Changes to `design/components.css` are design PRs, and QA checks both the mockups and the app against them. Bare-element selectors appear only in the base reset, or scoped under a component class (including `:slotted()` content).
 
 ## 9. Validation plan
 
