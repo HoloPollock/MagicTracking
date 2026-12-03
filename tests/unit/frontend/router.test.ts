@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
+import { readySession } from './session-fixture'
 import { createAppRouter, routes } from '../../../src/router'
 
 const expected: Array<[path: string, name: string]> = [
@@ -18,6 +19,7 @@ const expected: Array<[path: string, name: string]> = [
 ]
 
 async function mountAt(path: string) {
+  await readySession()
   const router = createAppRouter(createMemoryHistory())
   await router.push(path)
   await router.isReady()

@@ -8,13 +8,22 @@ import {
 import LoggerPage from '../pages/LoggerPage.vue'
 import LoginPage from '../pages/LoginPage.vue'
 
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** A public page with no app navigation. */
+    bare?: boolean
+    /** The document title before " · MagicTracking". */
+    title?: string
+  }
+}
+
 // The logger and login screens are the entry points, so they ship in the main
 // bundle. Every other page is a separate chunk loaded on first visit.
 export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'logger', component: LoggerPage },
-  { path: '/login', name: 'login', component: LoginPage, meta: { bare: true } },
+  { path: '/login', name: 'login', component: LoginPage, meta: { bare: true, title: 'Sign in' } },
   {
-    path: '/join/:token',
+    path: '/join/:token?',
     name: 'join',
     component: () => import('../pages/JoinPage.vue'),
     meta: { bare: true },
@@ -23,7 +32,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/access-required',
     name: 'access-required',
     component: () => import('../pages/AccessRequiredPage.vue'),
-    meta: { bare: true },
+    meta: { bare: true, title: 'Team access needed' },
   },
   { path: '/results', name: 'results', component: () => import('../pages/ResultsPage.vue') },
   {

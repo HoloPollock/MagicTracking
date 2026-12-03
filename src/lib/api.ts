@@ -43,6 +43,21 @@ function withTimeout(signal: AbortSignal | undefined, timeoutMs: number | undefi
   return combined.signal
 }
 
+type AuthFailureCode = 'unauthenticated' | 'access_removed'
+let authFailureHandler: ((code: AuthFailureCode) => void) | undefined
+
+/** Called whenever any request finds the session gone or team access removed. */
+export function setAuthFailureHandler(handler: typeof authFailureHandler) {
+  authFailureHandler = handler
+}
+
+function fail(error: ApiError): never {
+  if (error.code === 'unauthenticated' || error.code === 'access_removed') {
+    authFailureHandler?.(error.code)
+  }
+  throw error
+}
+
 const badResponse = (status: number) =>
   new ApiError(status, 'bad_response', 'The server sent an unexpected response. Try again.')
 
@@ -85,11 +100,11 @@ export async function apiRequest<S extends z.ZodType>(
     const parsed = errorBodySchema.safeParse(json)
     // An edge layer can answer an expired session with a non-API 401 page.
     if (!parsed.success && res.status === 401) {
-      throw new ApiError(401, 'unauthenticated', 'Sign in to continue.')
+      fail(new ApiError(401, 'unauthenticated', 'Sign in to continue.'))
     }
     if (!parsed.success) throw badResponse(res.status)
     const { code, message, requestId, fieldErrors } = parsed.data.error
-    throw new ApiError(res.status, code, message, requestId, fieldErrors)
+    fail(new ApiError(res.status, code, message, requestId, fieldErrors))
   }
 
   const parsed = schema.safeParse(json)

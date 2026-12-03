@@ -75,6 +75,8 @@ export const match = pgTable(
     check('match_version_ck', sql`${t.version} >= 1`),
     index('match_team_logged_idx').on(t.teamId, t.loggedAt, t.id),
     index('match_reporter_logged_idx').on(t.reporterMembershipId, t.loggedAt, t.id),
+    // Deck-scoped lookups: hasMatches on decks and the deck-delete check (#92, #93).
+    index('match_deck_idx').on(t.deckId),
   ],
 )
 

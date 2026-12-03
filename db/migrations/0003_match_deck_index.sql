@@ -1,0 +1,1 @@
+CREATE INDEX "match_deck_idx" ON "match" USING btree ("deck_id");
