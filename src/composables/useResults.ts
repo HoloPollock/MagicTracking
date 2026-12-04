@@ -1,11 +1,8 @@
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { LocationQuery } from 'vue-router'
-import {
-  reportFiltersSchema,
-  summaryResponseSchema,
-  type ReportFilters,
-  type SummaryResponse,
-} from '../../shared/contracts/reports'
+import type { z } from 'zod'
+import { matchListResponseSchema, type ListedMatch } from '../../shared/contracts/matches'
+import { reportFiltersSchema, type ReportFilters } from '../../shared/contracts/reports'
 import { ApiError, apiRequest } from '../lib/api'
 
 const LOAD_TIMEOUT_MS = 15_000
@@ -44,24 +41,40 @@ export function filtersToQuery(filters: ReportFilters): Record<string, string> {
   return query
 }
 
+type Key = () => { viewer: string; filters: ReportFilters }
+
 /**
- * The results page's summary owner. A newer filter selection (or a different viewer) cancels the
- * older request, so a slow earlier answer never overwrites the current one.
+ * One report request owned by the results page. Every report uses the same normalized filters
+ * (FRONTEND_ARCHITECTURE §6); a newer selection (or a different viewer) cancels the older request,
+ * so a slow earlier answer never overwrites the current one. `extra` adds params (groupBy); when it
+ * returns null the report doesn't apply to this view, and nothing is requested.
  */
-export function useResultsSummary(key: () => { viewer: string; filters: ReportFilters }) {
-  const summary = shallowRef<SummaryResponse | null>(null)
+export function useReport<S extends z.ZodType>(
+  path: string,
+  schema: S,
+  key: Key,
+  extra: () => Record<string, string> | null = () => ({}),
+) {
+  const data = shallowRef<z.infer<S> | null>(null)
   const status = ref<'loading' | 'ready' | 'failed'>('loading')
   let current: AbortController | null = null
   onScopeDispose(() => current?.abort())
 
   async function load() {
     current?.abort()
+    // Never show the previous selection's rows under the new one, even while this loads.
+    data.value = null
+    const more = extra()
+    if (!more) {
+      status.value = 'ready'
+      return
+    }
     const controller = (current = new AbortController())
     status.value = 'loading'
-    const params = new URLSearchParams(filtersToQuery(key().filters))
+    const params = new URLSearchParams({ ...filtersToQuery(key().filters), ...more })
     try {
-      summary.value = await apiRequest(`/reports/summary?${params}`, {
-        schema: summaryResponseSchema,
+      data.value = await apiRequest(`${path}?${params}`, {
+        schema,
         signal: controller.signal,
         timeoutMs: LOAD_TIMEOUT_MS,
       })
@@ -73,6 +86,61 @@ export function useResultsSummary(key: () => { viewer: string; filters: ReportFi
     }
   }
 
+  watch(() => JSON.stringify([key(), extra()]), load, { immediate: true })
+  return { data, status, reload: load }
+}
+
+/**
+ * Recent matches for the filters, newest first, with cursor paging ("Load more"). First pages and
+ * "Load more" share one controller, so a filter change cancels a page in flight and a cursor is
+ * only ever sent with the filters it came from.
+ */
+export function useRecentMatches(key: Key) {
+  const items = shallowRef<ListedMatch[]>([])
+  const nextCursor = ref<string | null>(null)
+  const status = ref<'loading' | 'ready' | 'failed'>('loading')
+  const more = ref<'idle' | 'loading' | 'failed'>('idle')
+  let current: AbortController | null = null
+  onScopeDispose(() => current?.abort())
+
+  async function fetchPage(cursor: string | null, onFail: () => void) {
+    current?.abort()
+    const controller = (current = new AbortController())
+    const params = new URLSearchParams({
+      ...filtersToQuery(key().filters),
+      ...(cursor && { cursor }),
+    })
+    try {
+      const res = await apiRequest(`/matches?${params}`, {
+        schema: matchListResponseSchema,
+        signal: controller.signal,
+        timeoutMs: LOAD_TIMEOUT_MS,
+      })
+      items.value = cursor ? [...items.value, ...res.items] : res.items
+      nextCursor.value = res.nextCursor
+      return true
+    } catch (error) {
+      if (controller.signal.aborted) return false
+      onFail()
+      if (!(error instanceof ApiError)) throw error
+      return false
+    }
+  }
+
+  async function load() {
+    items.value = []
+    nextCursor.value = null
+    more.value = 'idle'
+    status.value = 'loading'
+    if (await fetchPage(null, () => (status.value = 'failed'))) status.value = 'ready'
+  }
+
+  async function loadMore() {
+    if (status.value !== 'ready' || !nextCursor.value || more.value === 'loading') return
+    more.value = 'loading'
+    if (await fetchPage(nextCursor.value, () => (more.value = 'failed'))) more.value = 'idle'
+  }
+
   watch(() => JSON.stringify(key()), load, { immediate: true })
-  return { summary, status, reload: load }
+  return { items, status, reload: load, nextCursor, more, loadMore }
 }

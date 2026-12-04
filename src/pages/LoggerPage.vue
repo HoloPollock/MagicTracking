@@ -14,6 +14,7 @@ import { useMatchDraft } from '../composables/useMatchDraft'
 import { createArchetype, loadCatalog, seedCatalog } from '../composables/useArchetypes'
 import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
 import { useSession } from '../composables/useSession'
+import { RESULT_WORDS, scoreGames } from '../lib/results'
 
 const { bootstrap } = useSession()
 const draft = useMatchDraft()
@@ -144,10 +145,9 @@ watch(
 )
 
 function savedTitle(match: Match) {
-  const word = { W: 'Win', L: 'Loss', D: 'Draw' }[match.outcome]
-  const w = match.games.filter((g) => g === 'W').length
-  const l = match.games.filter((g) => g === 'L').length
-  const score = match.mode === 'games' ? ` ${w}–${l}` : ''
+  const word = RESULT_WORDS[match.outcome]
+  const scored = match.mode === 'games' ? scoreGames(match.games) : null
+  const score = scored ? ` ${scored.text}` : ''
   const vs = match.opponent.kind === 'known' ? match.opponent.archetype.displayName : 'Unknown'
   return `Saved: ${word}${score} vs ${vs}`
 }
