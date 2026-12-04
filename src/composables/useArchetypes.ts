@@ -42,8 +42,11 @@ export function loadCatalog(format: Format): Promise<Archetype[]> {
  * Creates an archetype for the whole team, or returns the existing one with the same name
  * (the server compares trimmed, lowercased names), and keeps the cached catalog in step.
  */
-export async function createArchetype(format: Format, displayName: string): Promise<Archetype> {
-  const { archetype } = await apiRequest('/archetypes', {
+export async function createArchetype(
+  format: Format,
+  displayName: string,
+): Promise<{ archetype: Archetype; created: boolean }> {
+  const { archetype, created } = await apiRequest('/archetypes', {
     method: 'POST',
     body: { format, displayName },
     schema: createArchetypeResponseSchema,
@@ -53,5 +56,5 @@ export async function createArchetype(format: Format, displayName: string): Prom
   if (catalog && !catalog.some((a) => a.id === archetype.id)) {
     catalogs.set(format, [...catalog, archetype])
   }
-  return archetype
+  return { archetype, created }
 }

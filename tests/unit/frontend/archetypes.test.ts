@@ -44,13 +44,19 @@ describe('archetype catalogs', () => {
         : json(500, {}),
     )
     const before = await loadCatalog('modern')
-    expect(await createArchetype('modern', ' Rhinos ')).toMatchObject({ id: 'm2' })
+    expect(await createArchetype('modern', ' Rhinos ')).toMatchObject({
+      archetype: { id: 'm2' },
+      created: true,
+    })
     const after = await loadCatalog('modern')
     expect(after.map((a) => a.id)).toEqual(['m1', 'm2'])
     expect(after).not.toBe(before) // a new array, so renders update
 
     stub(() => json(200, { archetype: arch('m1', 'Murktide'), created: false }))
-    expect(await createArchetype('modern', 'murktide')).toMatchObject({ id: 'm1' })
+    expect(await createArchetype('modern', 'murktide')).toMatchObject({
+      archetype: { id: 'm1' },
+      created: false,
+    })
     expect((await loadCatalog('modern')).map((a) => a.id)).toEqual(['m1', 'm2'])
   })
 

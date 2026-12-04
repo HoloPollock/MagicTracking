@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { FORMATS } from '../../shared/contracts/common'
-import type { TeamDeck } from '../../shared/contracts/decks'
+import type { Deck, TeamDeck } from '../../shared/contracts/decks'
+import DeckSheet, { type SheetOutcome } from '../components/decks/DeckSheet.vue'
 import { useDecks } from '../composables/useDecks'
 import { useSession } from '../composables/useSession'
 
@@ -30,7 +32,7 @@ const disclosure = ref<HTMLButtonElement | null>(null)
 const ownHeading = ref<HTMLHeadingElement | null>(null)
 const unarchiving = ref<string | null>(null)
 const unarchiveError = ref('')
-async function unarchive(deck: TeamDeck) {
+async function unarchive(deck: Pick<Deck, 'id' | 'name' | 'version'>) {
   if (unarchiving.value) return
   unarchiving.value = deck.id
   unarchiveError.value = ''
@@ -42,6 +44,7 @@ async function unarchive(deck: TeamDeck) {
       : res.error.message
     return
   }
+  notice.value = null
   // The row leaves the archived list: focus the disclosure, or the heading once the list is gone.
   await nextTick()
   ;(disclosure.value ?? ownHeading.value)?.focus()
@@ -49,6 +52,67 @@ async function unarchive(deck: TeamDeck) {
 async function reload() {
   unarchiveError.value = ''
   await decks.load()
+}
+
+// ---- The create/edit sheet lives in the URL (?new=1, ?edit=<id>), so Back closes it.
+const route = useRoute()
+const router = useRouter()
+// Set from the URL, not derived from the list, so a refresh after a write (which can archive or
+// delete the deck) doesn't unmount the open sheet before it reports back.
+const sheet = shallowRef<{ deck: TeamDeck | null } | null>(null)
+function syncSheet() {
+  const id = route.query.edit
+  const deck = typeof id === 'string' ? decks.own.value.find((d) => d.id === id) : undefined
+  sheet.value =
+    decks.status.value !== 'ready'
+      ? null
+      : route.query.new === '1'
+        ? { deck: null }
+        : deck
+          ? { deck }
+          : null
+}
+watch([() => route.query.new, () => route.query.edit, decks.status], syncSheet, {
+  immediate: true,
+})
+function reloadSheet() {
+  syncSheet()
+  sheetVersion.value++
+}
+const ownDecks = computed(() => [...decks.own.value, ...decks.ownArchived.value])
+/** Bumped by "Reload latest version", so the sheet starts again from the server's copy. */
+const sheetVersion = ref(0)
+const newDeckLink = ref<{ $el: HTMLElement } | null>(null)
+
+/** Closing returns focus to what opened the sheet: its row, or New deck. */
+async function closeSheet(focusHeading = false) {
+  const id = sheet.value?.deck?.id
+  await router.replace({ query: {} })
+  await nextTick()
+  const row = id ? document.querySelector<HTMLElement>(`[data-deck-id="${id}"]`) : null
+  ;((focusHeading ? null : (row ?? newDeckLink.value?.$el)) ?? ownHeading.value)?.focus()
+}
+
+type Notice = { title: string; text: string; logLink?: boolean; undo?: Deck }
+const notice = ref<Notice | null>(null)
+function onDone({ kind, deck }: SheetOutcome) {
+  notice.value = {
+    created: {
+      title: `Deck created: ${deck.name}`,
+      text: "It's ready to pick in the logger.",
+      logLink: true,
+    },
+    saved: { title: `Changes saved: ${deck.name}`, text: '' },
+    archived: {
+      title: `${deck.name} archived`,
+      text: deck.hasMatches
+        ? "It's hidden from the logger. Its matches stay in results."
+        : "It's hidden from the logger.",
+      undo: deck,
+    },
+    deleted: { title: `${deck.name} deleted`, text: '' },
+  }[kind]
+  void closeSheet(kind === 'archived' || kind === 'deleted')
 }
 
 /** Try again keeps focus on itself and shows the skeleton below it while loading (mockup 121). */
@@ -67,6 +131,7 @@ async function retry() {
       <h1 class="mt-page-title">Decks</h1>
       <RouterLink
         v-if="decks.status.value === 'ready'"
+        ref="newDeckLink"
         class="mt-button mt-button--primary"
         :to="{ query: { new: '1' } }"
       >
@@ -74,6 +139,30 @@ async function retry() {
           <path d="M12 5v14M5 12h14" /></svg
         >New deck
       </RouterLink>
+    </div>
+
+    <div role="status">
+      <div v-if="notice" class="mt-alert mt-alert--success">
+        <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m5 12 5 5 9-10" />
+        </svg>
+        <div class="mt-alert__body">
+          <span class="mt-alert__title">{{ notice.title }}</span>
+          <span v-if="notice.text"
+            >{{ notice.text }}
+            <RouterLink v-if="notice.logLink" to="/">Log a match</RouterLink></span
+          >
+        </div>
+        <button
+          v-if="notice.undo"
+          class="mt-button mt-button--tertiary"
+          type="button"
+          :disabled="unarchiving !== null"
+          @click="unarchive(notice.undo)"
+        >
+          Undo
+        </button>
+      </div>
     </div>
 
     <template v-if="decks.status.value === 'failed'">
@@ -125,7 +214,7 @@ async function retry() {
             placeholder="Search decks, archetypes, players"
           />
         </div>
-        <p class="mt-help" role="status">
+        <p id="deck-search-status" class="mt-help" role="status">
           <template v-if="q"
             >{{ own.length + team.length }} of {{ total }} decks match “{{
               query.trim()
@@ -175,6 +264,7 @@ async function retry() {
             <li v-for="d in own" :key="d.id">
               <RouterLink
                 class="mt-deck-picker"
+                :data-deck-id="d.id"
                 :to="{ query: { edit: d.id } }"
                 :aria-label="`Edit ${d.name}`"
                 :aria-describedby="`deck-meta-${d.id}`"
@@ -255,6 +345,17 @@ async function retry() {
         </section>
       </div>
     </template>
+
+    <DeckSheet
+      v-if="sheet"
+      :key="`${sheet.deck?.id ?? 'new'}-${sheetVersion}`"
+      :deck="sheet.deck"
+      :own-decks="ownDecks"
+      :decks="decks"
+      @close="closeSheet()"
+      @done="onDone"
+      @reload="reloadSheet"
+    />
   </div>
 </template>
 
