@@ -11,7 +11,7 @@ import { toSignInError } from '../../../server/auth/sign-in-error'
 const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 3 })
 const db = drizzle(pool)
 const hmacKey = randomBytes(32).toString('hex')
-const run = Math.random().toString(36).slice(2, 8)
+const run = randomBytes(4).toString('hex')
 const email = `Sam.${run}@Example.com`
 
 const env = {
@@ -55,13 +55,13 @@ const signIn = (provider: 'google' | 'discord', token: string) =>
     asResponse: true,
   })
 
+// Delete only this file's users: every one carries `run` in its account id or email. Test-mode
+// sign-ins from other files (`test-<uuid>@users.invalid`) share this database (#146, #166).
 afterAll(async () => {
   await db.execute(
     sql`DELETE FROM "user" WHERE id IN (SELECT user_id FROM account WHERE account_id LIKE ${`%${run}%`})`,
   )
-  await db.execute(
-    sql`DELETE FROM "user" WHERE email LIKE 'test-%@users.invalid' OR email LIKE ${`%${run}%`}`,
-  )
+  await db.execute(sql`DELETE FROM "user" WHERE email LIKE ${`%${run}%`}`)
   await pool.end()
 })
 
