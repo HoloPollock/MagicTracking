@@ -31,12 +31,12 @@ The Goodbyte team also hosts unrelated live sites. Ops touches only the `magictr
 
 ## Environments
 
-| Environment | Where                                                                                   | Database                                      | Who uses it                             |
-| ----------- | --------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------------- |
-| Production  | `main` → production deployment. Custom domain at go-live                                | Neon main branch. Real data. Isolated         | Nobody until the owner approves go-live |
-| Staging     | Stable domain (for example `staging.<domain>`) on a preview branch, for OAuth callbacks | Own Neon branch, synthetic data               | Owner and agents, auth testing          |
-| Preview     | One per PR, `*.vercel.app`, behind Vercel deployment protection                         | Per-branch Neon database, synthetic data only | Agents (QA, Auditor), owner             |
-| Development | Local `bun run dev`                                                                     | Local / embedded Postgres (decided in #4)     | Developers                              |
+| Environment | Where                                                                                  | Database                                      | Who uses it                             |
+| ----------- | -------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------------- |
+| Production  | `main` → production deployment. Custom domain at go-live                               | Neon main branch. Real data. Isolated         | Nobody until the owner approves go-live |
+| Staging     | Vercel custom environment `staging`; deploys every push to `main`, for OAuth callbacks | Neon `dev` branch, synthetic data             | Owner and agents, auth testing          |
+| Preview     | One per PR, `*.vercel.app`, behind Vercel deployment protection                        | Per-branch Neon database, synthetic data only | Agents (QA, Auditor), owner             |
+| Development | Local `bun run dev`                                                                    | Local / embedded Postgres (decided in #4)     | Developers                              |
 
 Preview hostnames change, so they never get production OAuth callbacks (BACKEND_ARCHITECTURE §10). Auth is tested end-to-end on staging.
 
@@ -45,7 +45,10 @@ Preview hostnames change, so they never get production OAuth callbacks (BACKEND_
 | Environment          | URL                                                                                                              | Protection                       |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | Production (`main`)  | `magictracking-goodbyte.vercel.app`, `magictracking.vercel.app`, `magictracking-git-main-goodbyte.vercel.app`    | Vercel Authentication (not live) |
+| Staging              | `magictracking-staging.vercel.app` (custom environment `staging`, #147)                                          | Vercel Authentication            |
 | Preview (per branch) | `magictracking-git-<branch>-goodbyte.vercel.app` and a per-deployment `magictracking-<hash>-goodbyte.vercel.app` | Vercel Authentication            |
+
+**Staging variables** (scoped to the `staging` custom environment only): `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `AUTH_EMAIL_HMAC_KEY` (own random values), `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, and the owner's staging OAuth client variables. To redeploy staging without a new commit: `bunx vercel@68.2.0 redeploy <latest main deployment url> --target staging --scope goodbyte --token proxyinjected`.
 
 Agents check protected deployments through the Vercel connector's authenticated fetch (`web_fetch_vercel_url`), never by weakening protection.
 
@@ -67,13 +70,14 @@ No secret ever uses a `VITE_` prefix.
 
 ## Database wiring
 
-| Item              | Value                                                                                                                                                                      |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Store             | Neon `neon-erin-island` (`store_BHYY2Ef0XyishDMe`), Vercel Marketplace, **Free plan**, region `pdx1`. Installed and connected by the owner (#63)                           |
-| Connected project | `magictracking` only. Environments: Production and Preview                                                                                                                 |
-| Production        | The Neon project's default branch, through the integration's Production variables                                                                                          |
-| Preview           | "Create database branch for deployment" is **on for Preview only**: every preview deployment gets its own Neon branch, copied from the parent (default) branch at creation |
-| Development       | Not connected. Local Postgres per #4, never a cloud branch with real data                                                                                                  |
+| Item              | Value                                                                                                                                                                                                                            |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Store             | Neon `neon-erin-island` (`store_BHYY2Ef0XyishDMe`), Vercel Marketplace, **Free plan**, region `pdx1`. Installed and connected by the owner (#63)                                                                                 |
+| Connected project | `magictracking` only. Environments: Production and Preview                                                                                                                                                                       |
+| Production        | The Neon project's default branch, through the integration's Production variables                                                                                                                                                |
+| Preview           | "Create database branch for deployment" is **on for Preview only**: every preview deployment gets its own Neon branch, copied from the parent (default) branch at creation                                                       |
+| Staging           | Not covered by the integration (custom environments aren't). Ops set `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` scoped to `staging` only, pointing at `dev`, piped from `neon connection-string` and never shown (#147) |
+| Development       | Not connected. Local Postgres per #4, never a cloud branch with real data                                                                                                                                                        |
 
 Variables injected by the integration (names only; all `sensitive`, scoped Production + Preview): `DATABASE_URL` (pooled, for the app), `DATABASE_URL_UNPOOLED` (direct, migrations only), `NEON_PROJECT_ID`, `PGHOST`, `PGHOST_UNPOOLED`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `POSTGRES_URL`, `POSTGRES_URL_NON_POOLING`, `POSTGRES_URL_NO_SSL`, `POSTGRES_PRISMA_URL`, `POSTGRES_HOST`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DATABASE`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `VITE_NEON_AUTH_URL`. The app reads only `DATABASE_URL` and `DATABASE_URL_UNPOOLED`. `VITE_NEON_AUTH_URL` comes from the integration, and the app must not read it, because `VITE_*` values reach the browser.
 
@@ -104,6 +108,8 @@ To do: written with the auth tickets.
 - [x] Team-scoped Vercel API token saved through the Ops secure form.
 - [x] Two-factor authentication on the Vercel account and required for the Neon organization (owner, 2026-12-03).
 - [x] Neon installed from the Vercel Marketplace (`neon-erin-island`, Free, `pdx1`) and connected to `magictracking`.
-- [ ] Later: Google and Discord OAuth apps for staging and production. Ops will send the exact callback URLs.
-- [ ] Later: custom domain and DNS.
+- [x] Staging approved (#147, 2026-12-04): custom environment `staging` at `magictracking-staging.vercel.app`.
+- [ ] Now: Google and/or Discord OAuth clients for staging, added to Vercel scoped to `staging` only. Callback URLs are on #147.
+- [ ] Later: production OAuth clients for `mtgmatchtracking.net`.
+- [ ] Later: attach the production domain `mtgmatchtracking.net` (chosen by the owner, 2026-12-04) and set DNS at go-live.
 - [ ] Later: approve go-live.
