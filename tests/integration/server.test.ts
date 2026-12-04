@@ -7,7 +7,11 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import { listArchetypesResponseSchema } from '../../shared/contracts/archetypes'
 import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
 import { deckSchema, listDecksResponseSchema } from '../../shared/contracts/decks'
-import { matchListResponseSchema, matchSchema } from '../../shared/contracts/matches'
+import {
+  matchListResponseSchema,
+  matchResponseSchema,
+  matchSchema,
+} from '../../shared/contracts/matches'
 import {
   matchupsResponseSchema,
   playersResponseSchema,
@@ -17,6 +21,8 @@ import {
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
 let base: string
+// Everything the server writes to stderr, where h3 logs unhandled errors (#152).
+let stderr = ''
 
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -44,8 +50,9 @@ beforeAll(async () => {
       AUTH_TEST_MODE: '1',
       NODE_ENV: 'test',
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', 'pipe'],
   })
+  server.stderr?.on('data', (chunk: Buffer) => (stderr += chunk.toString()))
   for (let i = 0; i < 100; i++) {
     if (
       await fetch(`${base}/api/v1/health`).then(
@@ -103,6 +110,20 @@ describe('built server', () => {
       })
     },
   )
+
+  it('expected 4xx errors return their status without being logged as unhandled (#152)', async () => {
+    const before = stderr
+    expect((await fetch(`${base}/api/v1/bootstrap`)).status).toBe(401)
+    expect((await fetch(`${base}/api/v1/does-not-exist`)).status).toBe(404)
+    const crossSite = await fetch(`${base}/api/v1/matches`, {
+      method: 'POST',
+      headers: { origin: 'https://evil.example' },
+    })
+    expect(crossSite.status).toBe(403)
+    // stderr arrives asynchronously; give a late log line time to land.
+    await new Promise((r) => setTimeout(r, 100))
+    expect(stderr.slice(before.length)).toBe('')
+  })
 
   it('test-mode sign-in sets an HttpOnly, SameSite session cookie that resolves the user', async () => {
     const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
@@ -214,6 +235,8 @@ describe('built server', () => {
     const archetypeId = randomUUID()
     const deckId = randomUUID()
     let userId = ''
+    let cookie = ''
+    let savedId = ''
     afterAll(async () => {
       await pool.query(
         'DELETE FROM idempotency_record WHERE actor_membership_id IN (SELECT id FROM membership WHERE team_id = $1)',
@@ -251,7 +274,7 @@ describe('built server', () => {
     it('saves once with 201, replays the same 201, and rejects a missing opponent', async () => {
       const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
       userId = ((await signIn.json()) as { userId: string }).userId
-      const cookie = signIn.headers
+      cookie = signIn.headers
         .getSetCookie()
         .map((c) => c.split(';')[0])
         .join('; ')
@@ -274,6 +297,7 @@ describe('built server', () => {
       expect(first.status).toBe(201)
       expect(first.headers.get('cache-control')).toBe('private, no-store')
       const saved = matchSchema.parse(await first.json())
+      savedId = saved.id
       expect(saved).toMatchObject({
         format: 'pioneer',
         outcome: 'W',
@@ -325,6 +349,80 @@ describe('built server', () => {
         expect(res.status).toBe(422)
         expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
           'validation_failed',
+        )
+      }
+    })
+
+    it('GET, PATCH, and DELETE /api/v1/matches/:id: 401, 200, 409, cross-site 403, 204, then 404 (#173, #174)', async () => {
+      const one = (method = 'GET', headers: Record<string, string> = { origin: base, cookie }) =>
+        fetch(`${base}/api/v1/matches/${savedId}`, { method, headers })
+      expect((await one('GET', {})).status).toBe(401)
+      expect((await one('DELETE', { origin: base })).status).toBe(401)
+      const got = await one()
+      expect(got.status).toBe(200)
+      expect(got.headers.get('cache-control')).toBe('private, no-store')
+      expect(matchResponseSchema.parse(await got.json())).toMatchObject({
+        id: savedId,
+        isOwn: true,
+      })
+      // PATCH (#174): signed out 401, server-derived fields 422, edit 200, stale version 409.
+      const version = matchResponseSchema.parse(await (await one()).json()).version
+      const patch = (b: object, headers: Record<string, string> = { origin: base, cookie }) =>
+        fetch(`${base}/api/v1/matches/${savedId}`, {
+          method: 'PATCH',
+          headers: { ...headers, 'content-type': 'application/json' },
+          body: JSON.stringify(b),
+        })
+      const edit = {
+        opponent: { kind: 'unknown' },
+        result: { mode: 'match_only', outcome: 'L' },
+        version,
+      }
+      expect((await patch(edit, { origin: base })).status).toBe(401)
+      for (const extra of [{ deckId: savedId }, { format: 'modern' }, { loggedAt: 'x' }]) {
+        const res = await patch({ ...edit, ...extra })
+        expect(res.status).toBe(422)
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          'validation_failed',
+        )
+      }
+      const edited = await patch(edit)
+      expect(edited.status).toBe(200)
+      expect(matchResponseSchema.parse(await edited.json())).toMatchObject({
+        id: savedId,
+        mode: 'match_only',
+        games: [],
+        outcome: 'L',
+        opponent: { kind: 'unknown' },
+        note: null,
+        version: version + 1,
+        isOwn: true,
+      })
+      const stale = await patch(edit)
+      expect(stale.status).toBe(409)
+      expect(((await stale.json()) as { error: { code: string } }).error.code).toBe('stale_edit')
+      expect((await one('DELETE', { origin: 'https://evil.example', cookie })).status).toBe(403)
+      expect((await one()).status).toBe(200)
+      const deleted = await one('DELETE')
+      expect(deleted.status).toBe(204)
+      expect(await deleted.text()).toBe('')
+      const gone = await one()
+      expect(gone.status).toBe(404)
+      expect(((await gone.json()) as { error: { code: string } }).error.code).toBe('not_found')
+      // A retry of the original create does not bring it back.
+      const replay = await post(body, cookie)
+      expect(replay.status).toBe(404)
+      expect(((await replay.json()) as { error: { code: string } }).error.code).toBe('not_found')
+      // A removed member gets access_removed from every method.
+      await pool.query(
+        `UPDATE membership SET status = 'removed', removed_at = now() WHERE user_id = $1`,
+        [userId],
+      )
+      for (const method of ['GET', 'PATCH', 'DELETE']) {
+        const res = await one(method)
+        expect(res.status).toBe(403)
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          'access_removed',
         )
       }
     })

@@ -7,6 +7,7 @@ import type { ListedMatch, MatchListPage, MatchListResponse } from '../../shared
 import type { ReportFilters } from '../../shared/contracts/reports'
 import { filteredMatches } from '../db/queries/filtered-matches'
 import { archetype, deck } from '../db/schema/catalog'
+import type { Db } from '../db/types'
 import { game, match } from '../db/schema/matches'
 import { membership } from '../db/schema/team'
 import type { ResolvedMembership } from '../policies/membership'
@@ -73,7 +74,31 @@ export async function listMatches(
     ids.length > page.limit && last ? encodeCursor({ at: last.at, id: last.id }) : null
   if (pageIds.length === 0) return { items: [], nextCursor: null }
 
-  const wanted = pageIds.map((r) => r.id)
+  const items = await loadMatches(
+    db,
+    viewer,
+    pageIds.map((r) => r.id),
+  )
+  return { items, nextCursor }
+}
+
+/** `GET /matches/:id`: any match in the viewer's team. Another team's, missing, or non-UUID: 404. */
+export async function getMatch(
+  db: Db,
+  viewer: ResolvedMembership,
+  id: string,
+): Promise<ListedMatch> {
+  const [found] = z.uuid().safeParse(id).success ? await loadMatches(db, viewer, [id]) : []
+  if (!found) throw new AppError('not_found', 'That match does not exist.')
+  return found
+}
+
+/** The listed shape of the viewer's team's matches with these ids, in the order given. */
+async function loadMatches(
+  db: Db,
+  viewer: ResolvedMembership,
+  wanted: string[],
+): Promise<ListedMatch[]> {
   const rows = await db
     .select({
       id: match.id,
@@ -112,7 +137,7 @@ export async function listMatches(
   }
 
   const byId = new Map(rows.map((r) => [r.id, r]))
-  const items = wanted.flatMap((id): ListedMatch[] => {
+  return wanted.flatMap((id): ListedMatch[] => {
     const r = byId.get(id)
     if (!r) return []
     return [
@@ -137,5 +162,4 @@ export async function listMatches(
       },
     ]
   })
-  return { items, nextCursor }
 }

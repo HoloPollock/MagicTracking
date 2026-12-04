@@ -77,7 +77,14 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
 
   <div class="shell">
     <nav class="sidebar" aria-label="Main">
-      <div class="sidebar__brand">MagicTracking</div>
+      <div class="sidebar__brand">
+        MagicTracking<template v-if="bootstrap"
+          ><span class="visually-hidden"> / </span
+          ><span class="sidebar__team" :title="bootstrap.team.name">{{
+            bootstrap.team.name
+          }}</span></template
+        >
+      </div>
       <RouterLink v-for="item in primary" :key="item.to" :to="item.to" class="sidebar__link">
         <svg class="icon" aria-hidden="true"><use :href="`#${item.icon}`" /></svg>{{ item.label }}
       </RouterLink>
@@ -137,6 +144,15 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
             <RouterLink to="/admin/archetypes" class="sidebar__link" @click="closeMore(true)">
               <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes
             </RouterLink>
+          </li>
+          <li class="more-menu__account">
+            <span class="more-menu__name"
+              ><span class="visually-hidden">Signed in as </span
+              >{{ bootstrap?.viewer.displayName }}</span
+            >
+            <button type="button" class="sidebar__link more-menu__button" @click="onSignOut">
+              Sign out
+            </button>
           </li>
         </ul>
       </div>
@@ -240,6 +256,27 @@ main:focus {
   border-radius: var(--mt-radius-md);
 }
 
+.more-menu__account {
+  margin-top: var(--mt-space-2);
+  padding-top: var(--mt-space-2);
+  border-top: var(--mt-border-width) solid var(--mt-color-border);
+}
+.more-menu__name {
+  display: block;
+  padding: var(--mt-space-1) var(--mt-space-3);
+  font-size: var(--mt-text-sm);
+  color: var(--mt-color-text-muted);
+  overflow-wrap: anywhere;
+}
+.more-menu__button {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: var(--mt-weight-semibold);
+  cursor: pointer;
+}
+
 /* Desktop: left sidebar */
 @media (min-width: 960px) {
   .shell {
@@ -277,6 +314,15 @@ main:focus {
   font-weight: var(--mt-weight-bold);
   font-size: var(--mt-text-lg);
   line-height: var(--mt-leading-tight);
+}
+.sidebar__team {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--mt-text-sm);
+  font-weight: var(--mt-weight-regular);
+  color: var(--mt-color-text-muted);
 }
 .sidebar__link {
   display: flex;
