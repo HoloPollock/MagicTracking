@@ -27,8 +27,11 @@ export function useDeckForm(options: { deck?: Deck | undefined; ownDecks: () => 
     archetype: (deck?.archetype ?? null) as ArchetypeRef | null,
   })
   const errors = ref<Partial<Record<DeckField, string>>>({})
-  /** A deck's format can't change after its first match. */
-  const formatLocked = deck?.hasMatches ?? false
+  /**
+   * Set on every edit. The mockup lets a deck with no matches change format, but the edit
+   * contract has no `format` and the server checks the archetype against the saved format (#70).
+   */
+  const formatLocked = deck !== undefined
 
   const dirty = computed(
     () =>

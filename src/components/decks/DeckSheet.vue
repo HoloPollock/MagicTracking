@@ -41,7 +41,26 @@ onMounted(async () => {
   await nextTick()
   nameInput.value?.focus()
 })
-onBeforeUnmount(() => dialog.value?.close())
+let unmounting = false
+onBeforeUnmount(() => {
+  unmounting = true
+  dialog.value?.close()
+})
+/**
+ * Browsers let a page cancel Esc only once per user activation; a second Esc closes the dialog
+ * natively. Treat that as a close request: reopen it, then ask as usual.
+ */
+function onNativeClose() {
+  if (unmounting) return
+  dialog.value?.showModal()
+  void requestClose()
+}
+/** A drag that starts in a field and ends on the backdrop is not a backdrop tap. */
+let pressedBackdrop = false
+function onBackdropClick(event: MouseEvent) {
+  if (pressedBackdrop && event.target === dialog.value) void requestClose()
+  pressedBackdrop = false
+}
 
 // ---- Archetype: the logger's combobox, scoped to the chosen format, with inline create.
 const catalog = ref<readonly Archetype[]>([])
@@ -85,15 +104,12 @@ async function createNamed(displayName: string) {
   archetypeProblem.value = null
   try {
     const { archetype, created } = await createArchetype(format, displayName)
-    const list = await loadCatalog(format)
     if (draft.format !== format) return // the format changed meanwhile
-    catalog.value = list
-    selectArchetype({
-      kind: 'known',
-      archetype: { id: archetype.id, displayName: archetype.displayName },
-    })
+    selectArchetype({ kind: 'known', archetype })
     if (!created)
       conflictNote.value = `“${archetype.displayName}” already exists in ${FORMATS[format]}, so it's selected instead of creating a duplicate.`
+    // createArchetype already added it to the cached catalog; a failure here is harmless.
+    catalog.value = await loadCatalog(format).catch(() => catalog.value)
   } catch {
     if (draft.format === format)
       archetypeProblem.value = "Couldn't create the archetype. Check your connection and try again."
@@ -108,10 +124,19 @@ function setFormat(format: Format) {
   conflictNote.value = ''
 }
 function onFormatKey(event: KeyboardEvent, index: number) {
-  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
-  if (!step) return
+  if (event.altKey || event.ctrlKey || event.metaKey) return // e.g. Alt+Left is browser Back
+  const last = formats.length - 1
+  const targets: Record<string, number> = {
+    ArrowRight: index === last ? 0 : index + 1,
+    ArrowDown: index === last ? 0 : index + 1,
+    ArrowLeft: index === 0 ? last : index - 1,
+    ArrowUp: index === 0 ? last : index - 1,
+    Home: 0,
+    End: last,
+  }
+  const next = targets[event.key]
+  if (next === undefined) return
   event.preventDefault()
-  const next = (index + step + formats.length) % formats.length
   setFormat(formats[next]!)
   formatGroup.value?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus()
 }
@@ -122,6 +147,14 @@ const formatTabStop = (format: Format, index: number) =>
 const saving = ref(false)
 const stale = ref(false)
 const failure = ref<string | null>(null)
+/** Only a failed save turns Save into "Try again"; a failed archive or delete doesn't. */
+const saveFailed = ref(false)
+const saveButton = ref<HTMLButtonElement | null>(null)
+/** The fields go inert while saving, so focus inside them moves to Save first. */
+function startSaving() {
+  if (document.activeElement?.closest('.dk-fields')) saveButton.value?.focus()
+  saving.value = true
+}
 const showSummary = ref(false)
 const canDelete = ref(!props.deck?.hasMatches)
 const deleteProblem = ref('')
@@ -167,31 +200,45 @@ async function onFailure(error: ApiError) {
       ? 'Your entry is still here. Check your connection and try again.'
       : `Your entry is still here. ${error.message}`
 }
+async function onActionFailure(error: ApiError) {
+  await onFailure(error)
+  await nextTick()
+  if (!stale.value && !invalid.value.length) saveButton.value?.focus()
+}
 
 async function save() {
   if (saving.value || stale.value) return
   failure.value = null
+  saveFailed.value = false
   if (!form.validate()) return focusFirstInvalid()
   showSummary.value = false
-  saving.value = true
+  startSaving()
   const res = props.deck
     ? await props.decks.edit(props.deck, form.toEditRequest())
     : await props.decks.create(form.toCreateRequest())
   saving.value = false
-  if (res.ok) emit('done', { kind: editing ? 'saved' : 'created', deck: res.deck! })
-  else await onFailure(res.error)
+  if (res.ok) return emit('done', { kind: editing ? 'saved' : 'created', deck: res.deck! })
+  saveFailed.value = !res.error.fieldErrors && res.error.code !== 'stale_edit'
+  await onActionFailure(res.error)
 }
 const saveLabel = computed(() =>
-  saving.value ? 'Saving…' : failure.value ? 'Try again' : editing ? 'Save changes' : 'Create deck',
+  saving.value
+    ? 'Saving…'
+    : saveFailed.value
+      ? 'Try again'
+      : editing
+        ? 'Save changes'
+        : 'Create deck',
 )
 
 async function archive() {
   if (saving.value || !props.deck) return
-  saving.value = true
+  failure.value = null
+  startSaving()
   const res = await props.decks.setArchived(props.deck, true)
   saving.value = false
   if (res.ok) emit('done', { kind: 'archived', deck: res.deck! })
-  else await onFailure(res.error)
+  else await onActionFailure(res.error)
 }
 
 // ---- Delete: an alertdialog whose first focus is Cancel.
@@ -209,7 +256,8 @@ function cancelDelete() {
 async function confirmDelete() {
   deleteDialog.value?.close()
   if (saving.value || !props.deck) return
-  saving.value = true
+  failure.value = null
+  startSaving()
   const res = await props.decks.remove(props.deck)
   saving.value = false
   if (res.ok) return emit('done', { kind: 'deleted', deck: props.deck })
@@ -220,7 +268,7 @@ async function confirmDelete() {
     archiveButton.value?.focus()
     return
   }
-  await onFailure(res.error)
+  await onActionFailure(res.error)
 }
 
 // ---- Closing: unsaved changes ask first (mockup 121), unless a stale edit left nothing to save.
@@ -242,10 +290,16 @@ function discard() {
   emit('close')
 }
 
+const reloading = ref(false)
 async function reloadLatest() {
+  if (reloading.value) return
+  reloading.value = true
   await props.decks.load()
+  reloading.value = false
   emit('reload')
 }
+
+defineExpose({ dirty: computed(() => form.dirty.value && !stale.value), requestClose })
 
 const title = editing ? 'Edit deck' : 'New deck'
 const deckName = props.deck?.name ?? ''
@@ -257,7 +311,9 @@ const deckName = props.deck?.name ?? ''
     class="mt-sheet dk-sheet"
     aria-labelledby="deck-sheet-title"
     @cancel.prevent="requestClose"
-    @click="$event.target === dialog && requestClose()"
+    @close="onNativeClose"
+    @pointerdown="pressedBackdrop = $event.target === dialog"
+    @click="onBackdropClick"
   >
     <div class="mt-sheet__header">
       <h2 id="deck-sheet-title" class="mt-sheet__title">{{ title }}</h2>
@@ -289,6 +345,7 @@ const deckName = props.deck?.name ?? ''
             ref="reloadButton"
             class="mt-button mt-button--primary"
             type="button"
+            :aria-busy="reloading || undefined"
             @click="reloadLatest"
           >
             Reload latest version
@@ -340,7 +397,11 @@ const deckName = props.deck?.name ?? ''
             <span class="mt-selection__text">{{ FORMATS[draft.format!] }}</span>
           </div>
           <p class="mt-help">
-            Locked: this deck has matches. A deck's format can't change after its first match.
+            {{
+              deck?.hasMatches
+                ? "Locked: this deck has matches. A deck's format can't change after its first match."
+                : "A deck's format can't be changed here. To play another format, create a new deck."
+            }}
           </p>
         </div>
         <div v-else class="mt-field">
@@ -373,30 +434,33 @@ const deckName = props.deck?.name ?? ''
           </p>
         </div>
 
-        <OpponentPicker
-          v-if="draft.format"
-          ref="picker"
-          :archetypes="catalog"
-          :format-label="FORMATS[draft.format]"
-          :value="archetypeValue"
-          :error="errors.archetype ?? archetypeProblem ?? undefined"
-          :creating="creating"
-          label="Archetype"
-          clear-label="Clear archetype"
-          id-base="deck-arch"
-          :allow-unknown="false"
-          @select="selectArchetype"
-          @clear="clearArchetype"
-          @create="createNamed"
-        >
-          <p v-if="conflictNote" class="mt-help" role="status">{{ conflictNote }}</p>
-          <p class="mt-help">
-            Groups this deck with teammates' decks of the same archetype in results.
-          </p>
-        </OpponentPicker>
-        <div v-else class="mt-field">
-          <span class="mt-label">Archetype</span>
-          <p class="mt-help">Choose a format first. Archetypes belong to one format.</p>
+        <div class="dk-arch">
+          <OpponentPicker
+            v-if="draft.format"
+            ref="picker"
+            :archetypes="catalog"
+            :format-label="FORMATS[draft.format]"
+            :value="archetypeValue"
+            :error="errors.archetype ?? archetypeProblem ?? undefined"
+            :creating="creating"
+            label="Archetype"
+            clear-label="Clear archetype"
+            id-base="deck-arch"
+            :allow-unknown="false"
+            @select="selectArchetype"
+            @clear="clearArchetype"
+            @create="createNamed"
+          >
+            <p class="mt-help">
+              Groups this deck with teammates' decks of the same archetype in results.
+            </p>
+          </OpponentPicker>
+          <div v-else class="mt-field">
+            <span class="mt-label">Archetype</span>
+            <p class="mt-help">Choose a format first. Archetypes belong to one format.</p>
+          </div>
+          <!-- Always rendered, so the note is announced when its text appears (mockup 121). -->
+          <p class="mt-help dk-note" role="status">{{ conflictNote }}</p>
         </div>
 
         <div v-if="editing" class="mt-alert mt-alert--info">
@@ -412,6 +476,7 @@ const deckName = props.deck?.name ?? ''
 
       <div class="dk-actions" :inert="stale || undefined">
         <button
+          ref="saveButton"
           class="mt-button mt-button--primary mt-button--block mt-button--save"
           type="submit"
           :aria-busy="saving || undefined"
@@ -424,6 +489,7 @@ const deckName = props.deck?.name ?? ''
               ref="deleteButton"
               class="mt-button mt-button--danger mt-button--block"
               type="button"
+              :disabled="saving"
               @click="askDelete"
             >
               <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -437,6 +503,8 @@ const deckName = props.deck?.name ?? ''
               ref="archiveButton"
               class="mt-button mt-button--secondary mt-button--block"
               type="button"
+              :disabled="saving"
+              :aria-busy="saving || undefined"
               @click="archive"
             >
               Archive deck
@@ -592,6 +660,16 @@ const deckName = props.deck?.name ?? ''
   display: flex;
   flex-direction: column;
   gap: var(--mt-space-5);
+}
+.dk-arch {
+  display: flex;
+  flex-direction: column;
+}
+.dk-note:empty {
+  margin: 0;
+}
+.dk-note:not(:empty) {
+  margin-top: var(--mt-space-2);
 }
 .dk-fields[inert] {
   opacity: 0.6;

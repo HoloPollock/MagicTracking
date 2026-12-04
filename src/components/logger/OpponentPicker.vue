@@ -125,7 +125,10 @@ function onKey(event: KeyboardEvent) {
     const match = matches.value[active.value]
     if (match) choose(match.archetype)
     else if (showCreate.value && active.value === matches.value.length) create()
-  } else if (event.key === 'Escape') {
+  } else if (event.key === 'Escape' && expanded.value) {
+    // Esc closes only the list, not a modal sheet around it.
+    event.preventDefault()
+    event.stopPropagation()
     expanded.value = false
   }
 }

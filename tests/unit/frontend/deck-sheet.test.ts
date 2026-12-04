@@ -341,4 +341,80 @@ describe('deck sheet: edit', () => {
     expect(sheet()).toBeNull()
     expect(document.activeElement?.getAttribute('data-deck-id')).toBe('1')
   })
+
+  it('locks the format on edit even with no matches, since the edit contract has none', async () => {
+    const { wrapper } = await setup('/decks?edit=1', [deck('1')])
+    expect(wrapper.find('[role="radiogroup"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain("A deck's format can't be changed here.")
+  })
+})
+
+describe('deck sheet: closing', () => {
+  it('lets Esc close the archetype list without closing the sheet', async () => {
+    const { wrapper } = await setup('/decks?edit=1', [deck('1')])
+    await wrapper.get('[aria-label="Clear archetype"]').trigger('click')
+    await flushPromises()
+    const input = wrapper.get('#deck-arch-input')
+    await input.trigger('focus')
+    expect(input.attributes('aria-expanded')).toBe('true')
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    input.element.dispatchEvent(esc)
+    await flushPromises()
+    expect(esc.defaultPrevented).toBe(true)
+    expect(input.attributes('aria-expanded')).toBe('false')
+    expect(sheet()?.hasAttribute('open')).toBe(true)
+  })
+
+  it('treats a native close (a second Esc) as a close request', async () => {
+    await setup('/decks?edit=1', [deck('1')])
+    const name = document.querySelector<HTMLInputElement>('#deck-name')!
+    name.value = 'Changed'
+    name.dispatchEvent(new Event('input'))
+    sheet()!.close()
+    sheet()!.dispatchEvent(new Event('close'))
+    await flushPromises()
+    expect(sheet()?.hasAttribute('open')).toBe(true)
+    expect(
+      document.querySelector('[aria-labelledby="deck-discard-title"]')?.hasAttribute('open'),
+    ).toBe(true)
+  })
+
+  it('asks before Back throws away unsaved changes', async () => {
+    const { wrapper, router } = await setup('/decks', [deck('1')])
+    await router.push('/decks?edit=1')
+    await flushPromises()
+    await wrapper.get('#deck-name').setValue('Changed')
+    router.back()
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ edit: '1' })
+    expect(
+      document.querySelector('[aria-labelledby="deck-discard-title"]')?.hasAttribute('open'),
+    ).toBe(true)
+    await byText('Discard changes')!.click()
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({})
+    expect(sheet()).toBeNull()
+  })
+
+  it('explains a link to a deck that can no longer be edited', async () => {
+    const { wrapper, router } = await setup('/decks?edit=gone', [deck('1')])
+    await flushPromises()
+    expect(sheet()).toBeNull()
+    expect(router.currentRoute.value.query).toEqual({})
+    expect(wrapper.text()).toContain("That deck can't be edited")
+  })
+
+  it('moves focus to Try again when saving fails from the keyboard', async () => {
+    const { wrapper } = await setup('/decks?edit=1', [deck('1')], (m) =>
+      m === 'PATCH' ? new Response('<html>', { status: 502 }) : undefined,
+    )
+    const name = wrapper.get('#deck-name')
+    await name.setValue('Renamed')
+    ;(name.element as HTMLInputElement).focus()
+    await wrapper.get('form.dk-form').trigger('submit')
+    await flushPromises()
+    expect(document.activeElement?.textContent?.trim()).toBe('Try again')
+  })
 })

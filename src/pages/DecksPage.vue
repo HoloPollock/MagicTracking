@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import {
+  onBeforeRouteLeave,
+  onBeforeRouteUpdate,
+  useRoute,
+  useRouter,
+  type RouteLocationNormalized,
+} from 'vue-router'
 import { FORMATS } from '../../shared/contracts/common'
 import type { Deck, TeamDeck } from '../../shared/contracts/decks'
 import DeckSheet, { type SheetOutcome } from '../components/decks/DeckSheet.vue'
@@ -60,17 +66,24 @@ const router = useRouter()
 // Set from the URL, not derived from the list, so a refresh after a write (which can archive or
 // delete the deck) doesn't unmount the open sheet before it reports back.
 const sheet = shallowRef<{ deck: TeamDeck | null } | null>(null)
+type Notice = { title: string; text: string; logLink?: boolean; undo?: Deck }
+const notice = ref<Notice | null>(null)
 function syncSheet() {
   const id = route.query.edit
   const deck = typeof id === 'string' ? decks.own.value.find((d) => d.id === id) : undefined
-  sheet.value =
-    decks.status.value !== 'ready'
-      ? null
-      : route.query.new === '1'
-        ? { deck: null }
-        : deck
-          ? { deck }
-          : null
+  if (decks.status.value !== 'ready') sheet.value = null
+  else if (route.query.new === '1') sheet.value = { deck: null }
+  else if (deck) sheet.value = { deck }
+  else {
+    sheet.value = null
+    if (typeof id !== 'string') return
+    // An old link, or a deck archived or deleted somewhere else: say so and drop it from the URL.
+    notice.value = {
+      title: "That deck can't be edited",
+      text: 'It was archived or deleted, or it belongs to a teammate.',
+    }
+    void closeSheet(true)
+  }
 }
 watch([() => route.query.new, () => route.query.edit, decks.status], syncSheet, {
   immediate: true,
@@ -84,17 +97,29 @@ const ownDecks = computed(() => [...decks.own.value, ...decks.ownArchived.value]
 const sheetVersion = ref(0)
 const newDeckLink = ref<{ $el: HTMLElement } | null>(null)
 
+/** Back, or a link elsewhere, with unsaved changes asks first, as Close does (mockup 121). */
+const sheetRef = ref<InstanceType<typeof DeckSheet> | null>(null)
+let closing = false
+function guardSheet(to: RouteLocationNormalized) {
+  const same = to.path === route.path && to.query.new === route.query.new
+  if (closing || !sheetRef.value?.dirty || (same && to.query.edit === route.query.edit)) return
+  void sheetRef.value.requestClose()
+  return false
+}
+onBeforeRouteUpdate(guardSheet)
+onBeforeRouteLeave(guardSheet)
+
 /** Closing returns focus to what opened the sheet: its row, or New deck. */
 async function closeSheet(focusHeading = false) {
   const id = sheet.value?.deck?.id
+  closing = true
   await router.replace({ query: {} })
+  closing = false
   await nextTick()
   const row = id ? document.querySelector<HTMLElement>(`[data-deck-id="${id}"]`) : null
   ;((focusHeading ? null : (row ?? newDeckLink.value?.$el)) ?? ownHeading.value)?.focus()
 }
 
-type Notice = { title: string; text: string; logLink?: boolean; undo?: Deck }
-const notice = ref<Notice | null>(null)
 function onDone({ kind, deck }: SheetOutcome) {
   notice.value = {
     created: {
@@ -348,6 +373,7 @@ async function retry() {
 
     <DeckSheet
       v-if="sheet"
+      ref="sheetRef"
       :key="`${sheet.deck?.id ?? 'new'}-${sheetVersion}`"
       :deck="sheet.deck"
       :own-decks="ownDecks"

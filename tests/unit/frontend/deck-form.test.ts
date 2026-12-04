@@ -50,14 +50,16 @@ describe('deck form', () => {
   })
 
   it('clears the archetype when the format changes', () => {
-    const form = useDeckForm({ deck: deck({ hasMatches: false }), ownDecks: () => [] })
+    const form = useDeckForm({ ownDecks: () => [] })
+    form.setFormat('pioneer')
+    form.draft.archetype = { id: 'a1', displayName: 'Rakdos Midrange' }
     form.setFormat('modern')
     expect(form.draft).toMatchObject({ format: 'modern', archetype: null })
     expect(form.dirty.value).toBe(true)
   })
 
-  it('locks the format once the deck has matches', () => {
-    const form = useDeckForm({ deck: deck({ hasMatches: true }), ownDecks: () => [] })
+  it('locks the format on edit (the edit contract has no format)', () => {
+    const form = useDeckForm({ deck: deck({ hasMatches: false }), ownDecks: () => [] })
     expect(form.formatLocked).toBe(true)
     form.setFormat('modern')
     expect(form.draft.format).toBe('pioneer')
