@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import type { SummaryResponse } from '../../../shared/contracts/reports'
 
 const props = defineProps<{ summary: SummaryResponse; team: boolean; label: string }>()
@@ -8,7 +8,13 @@ const helpId = useId()
 
 /** Server rates are fractions in [0, 1]; round for display only (PRODUCT_DESIGN §8). */
 const percent = (rate: number) => `${(rate * 100).toFixed(1)}%`
-const record = () => `${props.summary.wins}–${props.summary.losses}–${props.summary.draws}`
+const record = computed(
+  () => `${props.summary.wins}–${props.summary.losses}–${props.summary.draws}`,
+)
+const countLabel = computed(() => {
+  const noun = props.team ? 'report' : 'match'
+  return props.summary.total === 1 ? noun : props.team ? 'reports' : 'matches'
+})
 </script>
 
 <template>
@@ -17,8 +23,8 @@ const record = () => `${props.summary.wins}–${props.summary.losses}–${props.
     <template v-if="summary.winRate !== null">
       <p class="rs-stat__value">{{ percent(summary.winRate) }}</p>
       <p class="rs-stat__ci">
-        <abbr title="95% confidence interval">95% CI</abbr>
-        <strong>{{ percent(summary.ciLower) }} – {{ percent(summary.ciUpper) }}</strong>
+        <abbr title="95% confidence interval">95% CI</abbr>{{ ' '
+        }}<strong>{{ percent(summary.ciLower) }} – {{ percent(summary.ciUpper) }}</strong>
       </p>
       <div aria-hidden="true">
         <div class="rs-ci-bar">
@@ -38,10 +44,10 @@ const record = () => `${props.summary.wins}–${props.summary.losses}–${props.
     </template>
     <p class="rs-record">
       <span
-        ><strong>{{ record() }}</strong> W–L–D</span
+        ><strong>{{ record }}</strong> W–L–D</span
       >
       <span
-        ><strong>{{ summary.total }}</strong> {{ team ? 'reports' : 'matches' }}</span
+        ><strong>{{ summary.total }}</strong> {{ countLabel }}</span
       >
       <span
         ><strong>{{ summary.decisive }}</strong> decisive</span
@@ -145,6 +151,7 @@ const record = () => `${props.summary.wins}–${props.summary.losses}–${props.
 }
 .rs-ci-bar__range {
   position: absolute;
+  border-radius: var(--mt-radius-pill);
   top: 1px;
   bottom: 1px;
   background: var(--mt-color-accent-soft);

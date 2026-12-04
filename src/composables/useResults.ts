@@ -68,8 +68,8 @@ export function useResultsSummary(key: () => { viewer: string; filters: ReportFi
       status.value = 'ready'
     } catch (error) {
       if (controller.signal.aborted) return
-      if (!(error instanceof ApiError)) throw error
       status.value = 'failed'
+      if (!(error instanceof ApiError)) throw error
     }
   }
 

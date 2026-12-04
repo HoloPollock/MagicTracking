@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { Archetype } from '../../shared/contracts/archetypes'
 import { FORMATS } from '../../shared/contracts/common'
@@ -25,6 +25,7 @@ watch(
   ({ filters, dropped }) => {
     if (dropped.length === 0) return
     droppedNotice.value = true
+    // The results page owns this query; only report filters belong in it.
     void router.replace({ query: filtersToQuery(filters) })
   },
   { immediate: true },
@@ -49,7 +50,13 @@ function onViewKey(event: KeyboardEvent) {
 const hasFilters = computed(() =>
   Object.keys(filtersToQuery(filters.value)).some((k) => k !== 'view'),
 )
-const clearFilters = () => show({ view: filters.value.view })
+const viewGroup = ref<HTMLElement | null>(null)
+async function clearFilters() {
+  show({ view: filters.value.view })
+  // The Clear button unmounts with the filters; keep keyboard focus on the page.
+  await nextTick()
+  viewGroup.value?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
+}
 
 const { summary, status, reload } = useResultsSummary(() => ({
   viewer: viewer(),
@@ -68,7 +75,10 @@ watch(
   () => filters.value.format,
   async (format) => {
     catalog.value = []
-    if (format) catalog.value = await loadCatalog(format).catch(() => [])
+    if (!format) return
+    const list = await loadCatalog(format).catch(() => [])
+    // A slower catalog for an earlier format must not replace the current one.
+    if (filters.value.format === format) catalog.value = list
   },
   { immediate: true },
 )
@@ -77,6 +87,8 @@ const archetypeName = (id: string) =>
 const filterNames = computed(() => {
   const f = filters.value
   const names: string[] = []
+  // shortcut: no player names until the player comparison loads them (#160 part 2).
+  if (f.player) names.push('One player')
   if (f.format) names.push(FORMATS[f.format])
   if (f.deck) names.push(decks.decks.value.find((d) => d.id === f.deck)?.name ?? 'Selected deck')
   if (f.ownArchetype) names.push(archetypeName(f.ownArchetype))
@@ -101,7 +113,13 @@ const summaryLabel = computed(
   <div class="rs-page">
     <div class="rs-head">
       <h1 class="mt-page-title">Results</h1>
-      <div class="mt-segmented" role="radiogroup" aria-label="Whose results" @keydown="onViewKey">
+      <div
+        ref="viewGroup"
+        class="mt-segmented"
+        role="radiogroup"
+        aria-label="Whose results"
+        @keydown="onViewKey"
+      >
         <button
           v-for="v in [
             { view: 'my', label: 'My results' },
@@ -171,10 +189,16 @@ const summaryLabel = computed(
           Clear filters
         </button>
       </div>
-      <AlertBox v-else-if="summary.total === 0" tone="info" title="No matches yet">
-        Results appear after you log your first match.
-        <RouterLink to="/">Log a match</RouterLink>
-      </AlertBox>
+      <div v-else-if="summary.total === 0" class="mt-alert mt-alert--info">
+        <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 20V10M12 20V4M19 20v-7" />
+        </svg>
+        <div class="mt-alert__body">
+          <span class="mt-alert__title">No matches yet</span>
+          <span>Results appear after you log your first match.</span>
+          <span><RouterLink to="/">Log a match</RouterLink></span>
+        </div>
+      </div>
       <ResultsSummary
         v-else
         :summary="summary"
@@ -218,6 +242,12 @@ const summaryLabel = computed(
 .rs-loading .mt-skeleton {
   width: 100%;
   height: 190px;
+}
+.mt-alert .mt-button--tertiary {
+  padding-left: 0;
+}
+.rs-empty strong {
+  color: var(--mt-color-text-muted);
 }
 .rs-empty {
   display: flex;

@@ -19,7 +19,7 @@ const decisive = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-async function mountAt(path: string, summary: () => Response) {
+async function mountAt(path: string, summary: () => Response, attach = false) {
   await readySession()
   const fetch = vi.fn(async (url: string) =>
     url.startsWith('/api/v1/reports/summary') ? summary() : json(200, { decks: [] }),
@@ -28,7 +28,10 @@ async function mountAt(path: string, summary: () => Response) {
   const router = createAppRouter(createMemoryHistory())
   await router.push(path)
   await router.isReady()
-  const wrapper = mount(App, { global: { plugins: [router] } })
+  const wrapper = mount(App, {
+    global: { plugins: [router] },
+    ...(attach && { attachTo: document.body }),
+  })
   await flushPromises()
   return Object.assign(wrapper, { router, fetch })
 }
@@ -94,7 +97,7 @@ describe('results page', () => {
     const w = await mountAt('/results?view=team&player=m-sam&format=modern', () =>
       json(200, decisive),
     )
-    expect(w.text()).toContain('Showing Modern')
+    expect(w.text()).toContain('Showing One player · Modern')
     await w.get('[data-view="my"]').trigger('click')
     await flushPromises()
     expect(w.router.currentRoute.value.query).toEqual({ format: 'modern' })
@@ -107,11 +110,14 @@ describe('results page', () => {
   it('shows the empty states and clears filters', async () => {
     const none = { ...decisive, wins: 0, losses: 0, draws: 0, total: 0, decisive: 0 }
     const empty = { ...none, winRate: null, ciLower: null, ciUpper: null }
-    const w = await mountAt('/results?format=modern', () => json(200, empty))
+    const w = await mountAt('/results?format=modern', () => json(200, empty), true)
     expect(w.text()).toContain('No matches for these filters')
     await w.get('.rs-empty button').trigger('click')
     await flushPromises()
     expect(w.router.currentRoute.value.query).toEqual({})
+    // The clicked button is gone; focus lands on the selected view, not the page body.
+    expect(document.activeElement?.getAttribute('data-view')).toBe('my')
+    w.unmount()
     expect(w.text()).toContain('No matches yet')
   })
 
