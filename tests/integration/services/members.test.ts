@@ -154,10 +154,18 @@ describe('updateMember', () => {
     ['one admin demotes both', 'a', 'a'],
   ])('concurrent demotions of the last two admins (%s): exactly one succeeds', async (_, x, y) => {
     const v = await setup({ a: 'admin', b: 'admin' })
-    const results = await Promise.all([
+    // Hold the admin rows in another transaction so both calls are in flight before either runs.
+    const holder = await pool.connect()
+    await holder.query('BEGIN')
+    await holder.query('SELECT 1 FROM membership WHERE team_id = $1 FOR UPDATE', [v.a!.teamId])
+    const pending = Promise.all([
       code(updateMember(db, v.a!, v.b!.membershipId, { role: 'member' })),
       code(updateMember(db, v[x === y ? 'a' : 'b']!, v.a!.membershipId, { role: 'member' })),
     ])
+    await new Promise((r) => setTimeout(r, 100))
+    await holder.query('COMMIT')
+    holder.release()
+    const results = await pending
     expect(results.filter((r) => r === 'resolved')).toHaveLength(1)
     const admins = await db.execute(
       sql`SELECT 1 FROM membership WHERE team_id = ${v.a!.teamId} AND role = 'admin' AND status = 'active'`,

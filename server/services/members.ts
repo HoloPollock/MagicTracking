@@ -94,6 +94,7 @@ export async function updateMember(
     const isActive = target.status === 'active'
 
     if ('role' in input) {
+      // A removed member's role may change too; it has no effect, since restore resets it to member.
       if (isActive && !canChangeAdmin({ membershipId: id, role }, input, activeAdminIds)) {
         throw fieldError('role', LAST_ADMIN, 'The team needs at least one admin.')
       }
