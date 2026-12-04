@@ -89,7 +89,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
         <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes
       </RouterLink>
       <div class="sidebar__footer">
-        {{ bootstrap?.viewer.displayName }}
+        <span class="visually-hidden">Signed in as </span>{{ bootstrap?.viewer.displayName }}
         <button type="button" class="mt-button mt-button--tertiary" @click="onSignOut">
           Sign out
         </button>

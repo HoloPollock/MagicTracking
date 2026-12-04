@@ -31,7 +31,10 @@ async function mountAt(
   return Object.assign(wrapper, { router })
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('app navigation shell', () => {
   it('shows Log, Results, and Decks in both navs', async () => {
@@ -74,7 +77,6 @@ describe('app navigation shell', () => {
     await flushPromises()
     expect(signOut).toHaveBeenCalledOnce()
     expect(wrapper.router.currentRoute.value.name).toBe('login')
-    signOut.mockRestore()
   })
 
   it('reaches Team and Archetypes through More on mobile', async () => {
