@@ -7,7 +7,11 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import { listArchetypesResponseSchema } from '../../shared/contracts/archetypes'
 import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
 import { deckSchema, listDecksResponseSchema } from '../../shared/contracts/decks'
-import { matchListResponseSchema, matchSchema } from '../../shared/contracts/matches'
+import {
+  matchListResponseSchema,
+  matchResponseSchema,
+  matchSchema,
+} from '../../shared/contracts/matches'
 import {
   matchupsResponseSchema,
   playersResponseSchema,
@@ -214,6 +218,8 @@ describe('built server', () => {
     const archetypeId = randomUUID()
     const deckId = randomUUID()
     let userId = ''
+    let cookie = ''
+    let savedId = ''
     afterAll(async () => {
       await pool.query(
         'DELETE FROM idempotency_record WHERE actor_membership_id IN (SELECT id FROM membership WHERE team_id = $1)',
@@ -251,7 +257,7 @@ describe('built server', () => {
     it('saves once with 201, replays the same 201, and rejects a missing opponent', async () => {
       const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
       userId = ((await signIn.json()) as { userId: string }).userId
-      const cookie = signIn.headers
+      cookie = signIn.headers
         .getSetCookie()
         .map((c) => c.split(';')[0])
         .join('; ')
@@ -274,6 +280,7 @@ describe('built server', () => {
       expect(first.status).toBe(201)
       expect(first.headers.get('cache-control')).toBe('private, no-store')
       const saved = matchSchema.parse(await first.json())
+      savedId = saved.id
       expect(saved).toMatchObject({
         format: 'pioneer',
         outcome: 'W',
@@ -325,6 +332,40 @@ describe('built server', () => {
         expect(res.status).toBe(422)
         expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
           'validation_failed',
+        )
+      }
+    })
+
+    it('GET and DELETE /api/v1/matches/:id: 401, 200, cross-site 403, 204, then 404 (#173)', async () => {
+      const one = (method = 'GET', headers: Record<string, string> = { origin: base, cookie }) =>
+        fetch(`${base}/api/v1/matches/${savedId}`, { method, headers })
+      expect((await one('GET', {})).status).toBe(401)
+      expect((await one('DELETE', { origin: base })).status).toBe(401)
+      const got = await one()
+      expect(got.status).toBe(200)
+      expect(got.headers.get('cache-control')).toBe('private, no-store')
+      expect(matchResponseSchema.parse(await got.json())).toMatchObject({
+        id: savedId,
+        isOwn: true,
+      })
+      expect((await one('DELETE', { origin: 'https://evil.example', cookie })).status).toBe(403)
+      expect((await one()).status).toBe(200)
+      const deleted = await one('DELETE')
+      expect(deleted.status).toBe(204)
+      expect(await deleted.text()).toBe('')
+      const gone = await one()
+      expect(gone.status).toBe(404)
+      expect(((await gone.json()) as { error: { code: string } }).error.code).toBe('not_found')
+      // A removed member gets access_removed from both methods.
+      await pool.query(
+        `UPDATE membership SET status = 'removed', removed_at = now() WHERE user_id = $1`,
+        [userId],
+      )
+      for (const method of ['GET', 'DELETE']) {
+        const res = await one(method)
+        expect(res.status).toBe(403)
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          'access_removed',
         )
       }
     })

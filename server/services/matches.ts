@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto'
+import { z } from 'zod'
 import { and, eq, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { CreateMatchRequest, Match } from '../../shared/contracts/matches'
 import { validateMatchResult } from '../../shared/domain/match-result'
 import { archetype, deck } from '../db/schema/catalog'
 import { game, idempotencyRecord, match } from '../db/schema/matches'
-import { resolveMembership } from '../policies/membership'
+import { resolveMembership, type ResolvedMembership } from '../policies/membership'
+import { canManageOwn } from '../policies/permissions'
 import { AppError } from '../utils/errors'
 
 const OPERATION = 'match.create'
@@ -192,5 +194,30 @@ export async function createMatch(
       response: stored,
     })
     return response
+  })
+}
+
+/**
+ * `DELETE /matches/:id`: only the reporter, admins included (BACKEND_ARCHITECTURE §7). Another
+ * team's, missing, or non-UUID: 404. Game rows go with the match (`ON DELETE CASCADE`).
+ */
+export async function deleteMatch(
+  db: NodePgDatabase,
+  viewer: ResolvedMembership,
+  id: string,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [row] = z.uuid().safeParse(id).success
+      ? await tx
+          .select({ reporter: match.reporterMembershipId })
+          .from(match)
+          .where(and(eq(match.id, id), eq(match.teamId, viewer.teamId)))
+          .for('update')
+      : []
+    if (!row) throw new AppError('not_found', 'That match does not exist.')
+    if (!canManageOwn(viewer, row.reporter)) {
+      throw new AppError('forbidden', 'Only the player who logged this match can delete it.')
+    }
+    await tx.delete(match).where(eq(match.id, id))
   })
 }

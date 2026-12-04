@@ -101,6 +101,9 @@ export type MatchListPage = z.infer<typeof matchListPageSchema>
 export const listedMatchSchema = matchSchema.extend({ isOwn: z.boolean() })
 export type ListedMatch = z.infer<typeof listedMatchSchema>
 
+/** `GET /matches/:id`: the same shape as a list item. */
+export const matchResponseSchema = listedMatchSchema
+
 /** Newest first (`loggedAt` desc, then id desc); `nextCursor` is null on the last page. */
 export const matchListResponseSchema = z.strictObject({
   items: z.array(listedMatchSchema),
