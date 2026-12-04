@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { percent as pct } from '../../lib/results'
+import { percent } from '../../lib/results'
 
 export interface RecordRow {
   key: string
@@ -35,13 +35,14 @@ function sortBy(key: SortKey) {
 }
 const ariaSort = (key: SortKey) =>
   sortKey.value === key ? (descending.value ? 'descending' : 'ascending') : undefined
-/** Rows without decisive matches have no win % and always sort last on it. */
+/** Rows without decisive matches have no win % and always sort last on it; ties go by name. */
 const sorted = computed(() =>
   [...props.rows].sort((a, b) => {
     const x = a[sortKey.value]
     const y = b[sortKey.value]
-    if (x === null || y === null) return (x === null ? 1 : 0) - (y === null ? 1 : 0)
-    return descending.value ? y - x : x - y
+    if (x === null || y === null)
+      return (x === null ? 1 : 0) - (y === null ? 1 : 0) || a.label.localeCompare(b.label)
+    return (descending.value ? y - x : x - y) || a.label.localeCompare(b.label)
   }),
 )
 </script>
@@ -97,13 +98,13 @@ const sorted = computed(() =>
             <span v-if="row.formerMember" class="mt-badge">Former member</span>
           </th>
           <td>{{ row.wins }}–{{ row.losses }}–{{ row.draws }}</td>
-          <td v-if="row.winRate !== null">{{ pct(row.winRate) }}%</td>
+          <td v-if="row.winRate !== null">{{ percent(row.winRate) }}%</td>
           <td v-else>
             <span class="rs-muted" aria-hidden="true">—</span
             ><span class="mt-sr-only">No decisive matches</span>
           </td>
           <template v-if="showCi">
-            <td v-if="row.ci">{{ pct(row.ci.lower) }}–{{ pct(row.ci.upper) }}%</td>
+            <td v-if="row.ci">{{ percent(row.ci.lower) }}–{{ percent(row.ci.upper) }}%</td>
             <td v-else>
               <span class="rs-muted" aria-hidden="true">—</span
               ><span class="mt-sr-only">No interval</span>
