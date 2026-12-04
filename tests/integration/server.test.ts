@@ -24,6 +24,8 @@ let server: ChildProcess
 let base: string
 // Everything the server writes to stderr, where h3 logs unhandled errors (#152).
 let stderr = ''
+// stdout and stderr together, for checks that a secret is never logged (#191).
+let output = ''
 
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -51,9 +53,13 @@ beforeAll(async () => {
       AUTH_TEST_MODE: '1',
       NODE_ENV: 'test',
     },
-    stdio: ['ignore', 'ignore', 'pipe'],
+    stdio: ['ignore', 'pipe', 'pipe'],
   })
-  server.stderr?.on('data', (chunk: Buffer) => (stderr += chunk.toString()))
+  server.stderr?.on('data', (chunk: Buffer) => {
+    stderr += chunk.toString()
+    output += chunk.toString()
+  })
+  server.stdout?.on('data', (chunk: Buffer) => (output += chunk.toString()))
   for (let i = 0; i < 100; i++) {
     if (
       await fetch(`${base}/api/v1/health`).then(
@@ -488,7 +494,8 @@ describe('built server', () => {
       expect((await send('DELETE', `/invites/${invite.id}`)).status).toBe(204)
       expect((await send('DELETE', `/invites/${invite.id}`)).status).toBe(204)
       expect((await send('DELETE', '/invites/nope')).status).toBe(404)
-      expect(stderr).not.toContain(invite.token)
+      await new Promise((r) => setTimeout(r, 100))
+      expect(output).not.toContain(invite.token)
       // A removed member gets access_removed from every route.
       await pool.query(
         `UPDATE membership SET status = 'removed', removed_at = now() WHERE user_id = $1`,
