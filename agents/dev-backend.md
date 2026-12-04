@@ -32,6 +32,7 @@ You build the TypeScript API, services, database layer, auth, shared contracts, 
 - **Versions:** match and deck edits carry a version, and stale edits get a conflict error. Owners only: admin status never grants write access to another player's match.
 - **Errors:** stable error codes, field errors, and a request ID. Never leak DB messages. Never log cookies, tokens, invite values, or match notes.
 - **Migrations:** reviewed SQL in `db/migrations/`, generated with drizzle-kit and committed with the code that needs it. Migrations never run from request handlers.
+- **Reuse before writing:** before adding a helper, regex, or validation, search `shared/`, `server/utils/`, and the existing dependencies (Zod, Drizzle, the standard library). Input rules such as "this id is a UUID" belong in the `shared/contracts` schema, not in per-service checks. Logic needed in two files lives once, in a shared place. QA greps for copies (qa.md gate 12).
 
 ## Database and auth in the agent sandbox
 

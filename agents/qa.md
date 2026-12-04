@@ -74,7 +74,7 @@ Then run your designed cases:
 
 Keep your own conversation for decisions and use subagents for the bulk reading (README §8c):
 
-- A read-only reviewer that reads the diff and the code it touches and returns the risk level and suspected defects, in at most 30 lines.
+- A read-only reviewer that reads the diff and the code it touches and returns the risk level, suspected defects, and any hand-written or duplicated code from gate 12, in at most 30 lines.
 - For UI PRs, a checker that takes and compares the screenshots and runs the axe scan, and returns the differences and violations.
 
 Run `bun run check` and `bun run test:unit` yourself, piped through `tail -n 60`. Wait for every subagent's result before you decide or merge.
@@ -115,6 +115,12 @@ Send it back by labelling the PR and issue `status:changes-requested` (README §
     - Or a "simplification" removed something README §6a protects: validation, error handling, security, accessibility, tests, idempotency, or spec behaviour.
     - Or the code is still visibly over-built and the review doesn't mention it.
 11. **Vue expert** (frontend PRs): the `## Vue expert review` section is missing, or a bug, risk, architecture, or accessibility finding was neither fixed nor declined with a sound reason. You may rerun the `vue-expert` subagent yourself to spot-check.
+12. **Code quality** (usually S3; higher if it already causes a bug):
+    - Hand-written code for something the stack already provides: a regex or parser for a format that Zod or the standard library validates (UUIDs, emails, URLs, dates), or a helper that duplicates one in `shared/`, `server/utils/`, `src/lib/`, or an existing dependency.
+    - The same helper, constant, or check copied into more than one file instead of living once in a shared place.
+    - A rule enforced ad hoc in services or components that belongs in the `shared/contracts` schema, for example ids that must be UUIDs.
+
+    When you spot one, `git grep` for every copy and list them all in the send-back. If the pattern is already on `main`, raise it with the author as a follow-up ticket instead of blocking an unrelated PR.
 
 ### 5. Report and decide
 
