@@ -93,6 +93,33 @@ describe('decks data', () => {
     expect(!res.ok && res.error.fieldErrors?.id?.[0]?.code).toBe('deck_has_matches')
   })
 
+  it('deletes a deck (204, no body) and refreshes', async () => {
+    const fetch = stub((method) =>
+      method === 'DELETE' ? new Response(null, { status: 204 }) : json(200, { decks: list }),
+    )
+    const d = useDecks(() => me)
+    expect(await d.remove({ id: 'd1' })).toEqual({ ok: true })
+    expect(fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${u}`)).toEqual([
+      'DELETE /api/v1/decks/d1',
+      'GET /api/v1/decks',
+    ])
+  })
+
+  it('keeps the shown list when the refresh after a write fails', async () => {
+    let down = false
+    stub((method) => {
+      if (method === 'PATCH') return json(200, saved('d1'))
+      return down ? apiError(503, 'unavailable') : json(200, { decks: list })
+    })
+    const d = useDecks(() => me)
+    await d.load()
+    down = true
+    const res = await d.setArchived({ id: 'd1', version: 2 }, true)
+    expect(res.ok).toBe(true)
+    expect(d.status.value).toBe('ready')
+    expect(d.own.value.map((x) => x.id)).toEqual(['d1'])
+  })
+
   it('keeps the newest list when an older load answers late', async () => {
     const answers: ((r: Response) => void)[] = []
     vi.stubGlobal(

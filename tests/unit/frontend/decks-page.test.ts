@@ -23,11 +23,11 @@ const teammate = (id: string, formerMember = false) =>
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-async function setup(list: TeamDeck[] | (() => Response)) {
+async function setup(list: TeamDeck[] | ((init?: RequestInit) => Response)) {
   await readySession()
   const fetch = vi.fn(async (_url: string, init?: RequestInit) =>
     typeof list === 'function'
-      ? list()
+      ? list(init)
       : init?.method === 'PATCH'
         ? json(200, { ...deck('x'), owner: { membershipId: me, displayName: 'Sam' } })
         : json(200, { decks: list }),
@@ -96,6 +96,39 @@ describe('decks page', () => {
     expect(JSON.parse(patch[1]!.body as string)).toEqual({ archived: false, version: 4 })
   })
 
+  it('moves focus to My decks once the last archived deck is unarchived', async () => {
+    let restored = false
+    const { wrapper } = await setup((init) => {
+      if (init?.method === 'PATCH')
+        return json(200, { ...deck('2'), owner: { membershipId: me, displayName: 'Sam' } })
+      if (restored) return json(200, { decks: [deck('2', { version: 5 })] })
+      return json(200, { decks: [deck('2', { archivedAt: '2026-12-01T00:00:00Z', version: 4 })] })
+    })
+    await wrapper.get('button.mt-disclosure').trigger('click')
+    restored = true
+    await wrapper.get('[aria-label="Unarchive Deck 2"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('button.mt-disclosure').exists()).toBe(false)
+    expect(document.activeElement?.id).toBe('h-own')
+  })
+
+  it('explains a stale unarchive and offers a reload', async () => {
+    let calls = 0
+    const archived = deck('2', { archivedAt: '2026-12-01T00:00:00Z', version: 4 })
+    const { wrapper } = await setup(() =>
+      calls++ === 1
+        ? json(409, { error: { code: 'stale_edit', message: 'x', requestId: 'r' } })
+        : json(200, { decks: [archived] }),
+    )
+    await wrapper.get('button.mt-disclosure').trigger('click')
+    await wrapper.get('[aria-label="Unarchive Deck 2"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('changed somewhere else')
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
   it('invites a first deck when I have none, and still shows the team', async () => {
     const { wrapper } = await setup([teammate('3')])
     expect(wrapper.text()).toContain('Add a deck to start logging')
@@ -116,6 +149,7 @@ describe('decks page', () => {
     expect(wrapper.get('[role="status"]').text()).toBe('1 of 11 decks match “boros”')
     expect(wrapper.get('#h-own').text()).toBe('My decks · matching active')
     expect(wrapper.get('#h-team').text()).toBe('Team decks · 0')
+    expect(wrapper.text()).toContain('No team decks match.')
 
     await search.setValue('priya')
     expect(wrapper.get('#h-team').text()).toBe('Team decks · 4')

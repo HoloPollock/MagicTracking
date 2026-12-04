@@ -9,10 +9,8 @@ const { bootstrap } = useSession()
 const decks = useDecks(() => bootstrap.value?.viewer.membershipId ?? '')
 onMounted(decks.load)
 
-// Search appears once there are more than 10 decks in total (mockup 30).
-const total = computed(
-  () => decks.own.value.length + decks.ownArchived.value.length + decks.team.value.length,
-)
+// Search appears once there are more than 10 decks in total (mockup 30). It covers active decks.
+const total = computed(() => decks.own.value.length + decks.team.value.length)
 const query = ref('')
 const q = computed(() => query.value.trim().toLowerCase())
 const matches = (d: TeamDeck) =>
@@ -29,13 +27,28 @@ const usage = (d: TeamDeck) => (d.hasMatches ? 'Has matches' : 'No matches yet')
 
 const archivedOpen = ref(false)
 const disclosure = ref<HTMLButtonElement | null>(null)
+const ownHeading = ref<HTMLHeadingElement | null>(null)
+const unarchiving = ref<string | null>(null)
+const unarchiveError = ref('')
 async function unarchive(deck: TeamDeck) {
+  if (unarchiving.value) return
+  unarchiving.value = deck.id
+  unarchiveError.value = ''
   const res = await decks.setArchived(deck, false)
-  // The row leaves the archived list, so keep focus on the disclosure instead of losing it.
-  if (res.ok) {
-    await nextTick()
-    disclosure.value?.focus()
+  unarchiving.value = null
+  if (!res.ok) {
+    unarchiveError.value = decks.stale.value
+      ? `“${deck.name}” changed somewhere else. Reload the list, then try again.`
+      : res.error.message
+    return
   }
+  // The row leaves the archived list: focus the disclosure, or the heading once the list is gone.
+  await nextTick()
+  ;(disclosure.value ?? ownHeading.value)?.focus()
+}
+async function reload() {
+  unarchiveError.value = ''
+  await decks.load()
 }
 
 /** Try again keeps focus on itself and shows the skeleton below it while loading (mockup 121). */
@@ -92,8 +105,8 @@ async function retry() {
       aria-label="Loading decks"
     >
       <div v-for="n in 2" :key="n" class="dk-section">
-        <span class="mt-skeleton" style="width: 40%; height: 22px"></span>
-        <span v-for="r in 3" :key="r" class="mt-skeleton" style="width: 100%; height: 60px"></span>
+        <span class="mt-skeleton dk-skel-title"></span>
+        <span v-for="r in 3" :key="r" class="mt-skeleton dk-skel-row"></span>
       </div>
     </div>
 
@@ -112,17 +125,35 @@ async function retry() {
             placeholder="Search decks, archetypes, players"
           />
         </div>
-        <p v-if="q" class="mt-help" role="status">
-          {{ own.length + team.length }} of {{ total }} decks match “{{ query.trim() }}”
+        <p class="mt-help" role="status">
+          <template v-if="q"
+            >{{ own.length + team.length }} of {{ total }} decks match “{{
+              query.trim()
+            }}”</template
+          >
         </p>
       </div>
 
       <div class="dk-cols">
         <section class="dk-section" aria-labelledby="h-own">
-          <h3 id="h-own">
+          <h2 id="h-own" ref="ownHeading" tabindex="-1">
             My decks
             <span v-if="decks.own.value.length">· {{ q ? 'matching' : own.length }} active</span>
-          </h3>
+          </h2>
+          <div v-if="unarchiveError" class="mt-alert mt-alert--danger" role="alert">
+            <div class="mt-alert__body">
+              <span class="mt-alert__title">Couldn't unarchive the deck</span>
+              <span>{{ unarchiveError }}</span>
+            </div>
+            <button
+              v-if="decks.stale.value"
+              class="mt-button mt-button--tertiary"
+              type="button"
+              @click="reload"
+            >
+              Reload
+            </button>
+          </div>
           <template v-if="decks.own.value.length === 0">
             <div class="mt-alert mt-alert--info">
               <div class="mt-alert__body">
@@ -139,16 +170,18 @@ async function retry() {
               >New deck
             </RouterLink>
           </template>
+          <p v-else-if="!own.length" class="mt-help">No active decks match.</p>
           <ul v-else class="dk-list">
             <li v-for="d in own" :key="d.id">
               <RouterLink
                 class="mt-deck-picker"
                 :to="{ query: { edit: d.id } }"
                 :aria-label="`Edit ${d.name}`"
+                :aria-describedby="`deck-meta-${d.id}`"
               >
                 <span class="mt-deck-picker__body">
                   <span class="mt-deck-picker__name">{{ d.name }}</span>
-                  <span class="mt-deck-picker__meta"
+                  <span :id="`deck-meta-${d.id}`" class="mt-deck-picker__meta"
                     ><span class="mt-badge">{{ FORMATS[d.format] }}</span>
                     {{ d.archetype.displayName }} · {{ usage(d) }}</span
                   >
@@ -188,6 +221,8 @@ async function retry() {
                     class="mt-button mt-button--tertiary"
                     type="button"
                     :aria-label="`Unarchive ${d.name}`"
+                    :disabled="unarchiving !== null"
+                    :aria-busy="unarchiving === d.id || undefined"
                     @click="unarchive(d)"
                   >
                     Unarchive
@@ -199,11 +234,13 @@ async function retry() {
         </section>
 
         <section class="dk-section" aria-labelledby="h-team">
-          <h3 id="h-team">
+          <h2 id="h-team">
             Team decks <span>· {{ team.length }}</span>
-          </h3>
+          </h2>
           <p class="mt-help">Teammates' decks are read-only.</p>
-          <ul class="dk-list">
+          <p v-if="!decks.team.value.length" class="mt-help">No teammate decks yet.</p>
+          <p v-else-if="!team.length" class="mt-help">No team decks match.</p>
+          <ul v-else class="dk-list">
             <li v-for="d in team" :key="d.id" class="mt-deck-picker mt-deck-picker--static">
               <span class="mt-deck-picker__body">
                 <span class="mt-deck-picker__name">{{ d.name }}</span>
@@ -222,6 +259,17 @@ async function retry() {
 </template>
 
 <style scoped>
+.dk-skel-title {
+  width: 40%;
+  height: var(--mt-space-6);
+}
+.dk-skel-row {
+  width: 100%;
+  height: var(--mt-control-height);
+}
+.dk-section h2:focus {
+  outline: none;
+}
 .mt-field {
   display: flex;
   flex-direction: column;
@@ -313,11 +361,11 @@ async function retry() {
   flex-direction: column;
   gap: var(--mt-space-2);
 }
-.dk-section h3 {
+.dk-section h2 {
   font-size: var(--mt-text-lg);
   line-height: var(--mt-leading-tight);
 }
-.dk-section h3 span {
+.dk-section h2 span {
   font-weight: var(--mt-weight-regular);
   color: var(--mt-color-text-muted);
   font-size: var(--mt-text-sm);

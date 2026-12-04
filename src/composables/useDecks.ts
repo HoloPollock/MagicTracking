@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 import { z } from 'zod'
 import {
   deckSchema,
@@ -9,6 +9,8 @@ import {
   type TeamDeck,
 } from '../../shared/contracts/decks'
 import { ApiError, apiRequest } from '../lib/api'
+
+const LOAD_TIMEOUT_MS = 15_000
 
 export type WriteResult = { ok: true; deck?: Deck } | { ok: false; error: ApiError }
 
@@ -29,7 +31,12 @@ export function useDecks(viewerMembershipId: () => string) {
   // Teammates' archived decks are not shown (mockup 30).
   const team = computed(() => decks.value.filter((d) => !mine(d) && d.archivedAt === null))
 
-  /** Loads the list; a newer load cancels an older one so a slow answer can't overwrite it. */
+  onScopeDispose(() => current?.abort())
+
+  /**
+   * Loads the list; a newer load cancels an older one so a slow answer can't overwrite it.
+   * Once a list is showing, a failed refresh keeps it rather than replacing it with the error.
+   */
   async function load() {
     current?.abort()
     const controller = (current = new AbortController())
@@ -37,6 +44,7 @@ export function useDecks(viewerMembershipId: () => string) {
       const res = await apiRequest('/decks', {
         schema: listDecksResponseSchema,
         signal: controller.signal,
+        timeoutMs: LOAD_TIMEOUT_MS,
       })
       decks.value = res.decks
       status.value = 'ready'
@@ -44,7 +52,7 @@ export function useDecks(viewerMembershipId: () => string) {
     } catch (error) {
       if (controller.signal.aborted) return
       if (!(error instanceof ApiError)) throw error
-      status.value = 'failed'
+      if (status.value !== 'ready') status.value = 'failed'
     }
   }
 
