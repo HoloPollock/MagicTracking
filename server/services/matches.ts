@@ -215,6 +215,26 @@ export async function createMatch(
   })
 }
 
+/** Lock the viewer's own match for a write: 404 outside the team or non-UUID, 403 for a teammate's. */
+async function lockOwnMatch(tx: Db, viewer: ResolvedMembership, id: string, action: string) {
+  const [row] = z.uuid().safeParse(id).success
+    ? await tx
+        .select({
+          reporter: match.reporterMembershipId,
+          format: match.format,
+          version: match.version,
+        })
+        .from(match)
+        .where(and(eq(match.id, id), eq(match.teamId, viewer.teamId)))
+        .for('update')
+    : []
+  if (!row) throw new AppError('not_found', 'That match does not exist.')
+  if (!canManageOwn(viewer, row.reporter)) {
+    throw new AppError('forbidden', `Only the player who logged this match can ${action} it.`)
+  }
+  return row
+}
+
 /**
  * `DELETE /matches/:id`: only the reporter, admins included (BACKEND_ARCHITECTURE §7). Another
  * team's, missing, or non-UUID: 404. Game rows go with the match (`ON DELETE CASCADE`).
@@ -225,17 +245,7 @@ export async function deleteMatch(
   id: string,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const [row] = z.uuid().safeParse(id).success
-      ? await tx
-          .select({ reporter: match.reporterMembershipId })
-          .from(match)
-          .where(and(eq(match.id, id), eq(match.teamId, viewer.teamId)))
-          .for('update')
-      : []
-    if (!row) throw new AppError('not_found', 'That match does not exist.')
-    if (!canManageOwn(viewer, row.reporter)) {
-      throw new AppError('forbidden', 'Only the player who logged this match can delete it.')
-    }
+    await lockOwnMatch(tx, viewer, id, 'delete')
     await tx.delete(match).where(eq(match.id, id))
   })
 }
@@ -253,21 +263,7 @@ export async function editMatch(
   input: EditMatchRequest,
 ): Promise<ListedMatch> {
   return db.transaction(async (tx) => {
-    const [row] = z.uuid().safeParse(id).success
-      ? await tx
-          .select({
-            reporter: match.reporterMembershipId,
-            format: match.format,
-            version: match.version,
-          })
-          .from(match)
-          .where(and(eq(match.id, id), eq(match.teamId, viewer.teamId)))
-          .for('update')
-      : []
-    if (!row) throw new AppError('not_found', 'That match does not exist.')
-    if (!canManageOwn(viewer, row.reporter)) {
-      throw new AppError('forbidden', 'Only the player who logged this match can edit it.')
-    }
+    const row = await lockOwnMatch(tx, viewer, id, 'edit')
     if (input.version !== row.version) {
       throw new AppError('stale_edit', 'This match changed since you opened it. Reload and retry.')
     }
