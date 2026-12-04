@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { reportFiltersSchema } from '../../../../shared/contracts/reports'
+import {
+  matchupRowSchema,
+  matchupsQuerySchema,
+  playersResponseSchema,
+  reportFiltersSchema,
+} from '../../../../shared/contracts/reports'
 
 describe('reportFiltersSchema', () => {
   it('defaults to the viewer’s own matches', () => {
@@ -26,5 +31,44 @@ describe('reportFiltersSchema', () => {
     ['an empty id', { view: 'team', deck: '' }],
   ])('rejects %s', (_, value) => {
     expect(reportFiltersSchema.safeParse(value).success).toBe(false)
+  })
+})
+
+describe('matchups and players contracts', () => {
+  const counts = { wins: 1, losses: 1, draws: 0, total: 2, decisive: 2 }
+
+  it('allowlists groupBy', () => {
+    for (const groupBy of ['deck', 'ownArchetype', 'opponentArchetype']) {
+      expect(matchupsQuerySchema.safeParse({ groupBy }).success).toBe(true)
+    }
+    for (const groupBy of ['player', 'format', '', undefined]) {
+      expect(matchupsQuerySchema.safeParse({ groupBy }).success).toBe(false)
+    }
+  })
+
+  it('matchup rows carry a rate but never an interval', () => {
+    const row = { group: { kind: 'unknown' }, ...counts, winRate: 0.5 }
+    const deckRow = { ...row, group: { kind: 'deck', id: 'd1', name: 'Burn', format: 'modern' } }
+    expect(matchupRowSchema.safeParse(deckRow).success).toBe(true)
+    expect(
+      matchupRowSchema.safeParse({ ...deckRow, group: { kind: 'deck', id: 'd1', name: 'Burn' } })
+        .success,
+    ).toBe(false)
+    expect(matchupRowSchema.safeParse(row).success).toBe(true)
+    expect(matchupRowSchema.safeParse({ ...row, winRate: null }).success).toBe(true)
+    expect(matchupRowSchema.safeParse({ ...row, ciLower: 0.1 }).success).toBe(false)
+    expect(
+      matchupRowSchema.safeParse({ ...row, group: { kind: 'unknown', id: 'a1' } }).success,
+    ).toBe(false)
+  })
+
+  it('player rows carry the summary and a former-member flag, nothing else', () => {
+    const summary = { ...counts, winRate: 0.5, ciLower: 0.1, ciUpper: 0.9 }
+    const player = { membershipId: 'm1', displayName: 'Sam', formerMember: true }
+    expect(playersResponseSchema.safeParse({ rows: [{ player, summary }] }).success).toBe(true)
+    expect(
+      playersResponseSchema.safeParse({ rows: [{ player: { ...player, userId: 'u1' }, summary }] })
+        .success,
+    ).toBe(false)
   })
 })

@@ -6,12 +6,18 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import { ARCHETYPES, DECKS, PLAYERS, TEAM } from '../../../db/seed/data'
 import expected from '../../../db/seed/expected-results.json'
 import { seed } from '../../../db/seed/seed'
-import { reportFiltersSchema, summaryResponseSchema } from '../../../shared/contracts/reports'
+import {
+  matchupsResponseSchema,
+  playersQuerySchema,
+  playersResponseSchema,
+  reportFiltersSchema,
+  summaryResponseSchema,
+} from '../../../shared/contracts/reports'
 import { user } from '../../../server/db/schema/auth'
 import { archetype, deck } from '../../../server/db/schema/catalog'
 import { membership, team } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
-import { readSummary } from '../../../server/services/reports'
+import { readMatchups, readPlayers, readSummary } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
 
 // The #102 seed, whose per-player and team totals are committed in expected-results.json.
@@ -184,5 +190,131 @@ describe('readSummary on the seed', () => {
 
   it('a player filter needs the team view', () => {
     expect(reportFiltersSchema.safeParse({ player: player('B').membershipId }).success).toBe(false)
+  })
+})
+
+const rowsOf = async (groupBy: 'deck' | 'ownArchetype' | 'opponentArchetype', filters = {}) =>
+  matchupsResponseSchema
+    .parse(
+      await readMatchups(
+        db,
+        viewerOf('A'),
+        reportFiltersSchema.parse({ view: 'team', ...filters }),
+        groupBy,
+      ),
+    )
+    .rows.map((r) => [
+      r.group.kind === 'deck'
+        ? r.group.name
+        : r.group.kind === 'archetype'
+          ? r.group.displayName
+          : 'Unknown',
+      `${r.wins}-${r.losses}-${r.draws}`,
+      r.winRate,
+    ])
+
+describe('readMatchups on the seed (team view)', () => {
+  it('by deck: archived and former members’ decks included, most matches first', async () => {
+    expect(await rowsOf('deck')).toEqual([
+      ['Boros Burn (seed)', '3-1-0', 0.75],
+      ['Pioneer Rakdos (seed)', '1-2-1', 1 / 3],
+      ['Domain Ramp (seed)', '0-0-2', null],
+      ['Esper (seed)', '0-1-1', 0],
+      ['Mono Red (seed)', '2-0-0', 1],
+      ['Old Murktide (seed)', '1-0-0', 1],
+    ])
+  })
+
+  it('names the format on deck and archetype rows', async () => {
+    const { rows } = await readMatchups(
+      db,
+      viewerOf('A'),
+      reportFiltersSchema.parse({ view: 'team' }),
+      'ownArchetype',
+    )
+    expect(rows.map((r) => (r.group.kind === 'archetype' ? r.group.format : 'unknown'))).toEqual([
+      'modern',
+      'pioneer',
+      'standard',
+      'standard',
+      'modern',
+    ])
+  })
+
+  it('by own archetype: the merged alias groups under its canonical entry', async () => {
+    expect(await rowsOf('ownArchetype')).toEqual([
+      ['Burn', '5-1-0', 5 / 6],
+      ['Rakdos Midrange', '1-2-1', 1 / 3],
+      ['Domain Ramp', '0-0-2', null],
+      ['Esper Midrange', '0-1-1', 0],
+      ['Murktide', '1-0-0', 1],
+    ])
+  })
+
+  it('by opponent: Unknown is its own row', async () => {
+    expect(await rowsOf('opponentArchetype')).toEqual([
+      ['Mono Green', '1-1-1', 0.5],
+      ['Unknown', '1-1-1', 0.5],
+      ['Burn', '2-0-0', 1],
+      ['Domain Ramp', '0-1-1', 0],
+      ['Murktide', '1-1-0', 0.5],
+      ['Rakdos Midrange', '2-0-0', 1],
+      ['Esper Midrange', '0-0-1', null],
+    ])
+  })
+
+  it('applies the shared filters', async () => {
+    expect(await rowsOf('deck', { format: 'pioneer' })).toEqual([
+      ['Pioneer Rakdos (seed)', '1-2-1', 1 / 3],
+    ])
+  })
+})
+
+describe('readPlayers on the seed', () => {
+  it('one row per player with the fixture summary; the removed member is flagged', async () => {
+    const { rows } = playersResponseSchema.parse(
+      await readPlayers(db, viewerOf('C'), playersQuerySchema.parse({})),
+    )
+    expect(rows.map((r) => r.player.displayName)).toEqual([
+      'Test Player A',
+      'Test Player B',
+      'Test Player C',
+      'Test Player D',
+      'Test Player E',
+    ])
+    for (const r of rows) {
+      expect(r.summary).toEqual(
+        expected.players[r.player.displayName as keyof typeof expected.players],
+      )
+      expect(r.player.formerMember).toBe(r.player.displayName === 'Test Player E')
+    }
+  })
+
+  it('takes the shared filters, and checks their ids in the team', async () => {
+    const { rows } = await readPlayers(
+      db,
+      viewerOf('A'),
+      reportFiltersSchema.parse({ format: 'pioneer' }),
+    )
+    expect(rows.map((r) => r.player.displayName)).toEqual(['Test Player B'])
+    // A player filter works without view=team: players is always the team view.
+    const one = await readPlayers(
+      db,
+      viewerOf('A'),
+      playersQuerySchema.parse({ player: player('E').membershipId, view: 'my' }),
+    )
+    expect(one.rows).toEqual([
+      {
+        player: {
+          membershipId: player('E').membershipId,
+          displayName: 'Test Player E',
+          formerMember: true,
+        },
+        summary: expected.players['Test Player E'],
+      },
+    ])
+    expect(
+      await code(readPlayers(db, viewerOf('A'), playersQuerySchema.parse({ deck: otherDeck }))),
+    ).toBe('not_found')
   })
 })
