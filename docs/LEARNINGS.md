@@ -1,0 +1,29 @@
+# Learnings
+
+Short facts that cost an agent real time and would surprise the next shift. Rules for this file are in [agents/README.md §8d](../agents/README.md#8d-learnings). Keep the whole file under about 80 lines: one line per entry, the fact, why it matters, and a link.
+
+Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNBOOK.md`) or the architecture docs, and rules (those live in `agents/**` and `CLAUDE.md`).
+
+## Everyone
+
+- Vancouver stays on UTC−7 all year (BC dropped the clock change), so 20:53 Vancouver is 03:53 UTC. Don't treat it as PST.
+
+## Planner
+
+## Designer
+
+## Dev Frontend
+
+- Previews have no sign-in: OAuth needs fixed callback addresses, so real sign-in is only tested on staging (#147).
+
+## Dev Backend
+
+- Postgres 18 (what Neon runs) reports a blocked `RESTRICT` delete as SQLSTATE 23001, not 23503. Match both in tests (#133).
+
+## QA
+
+## Ops
+
+## Auditor
+
+## Security Auditor

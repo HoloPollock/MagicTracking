@@ -104,6 +104,7 @@ Open an issue titled `Weekly report — <date>` (label `report`) containing:
 - Problems found and their status.
 - QA quality metrics: PRs sent back (and how many times), and escaped defects (issues labelled `escaped-defect`) with their root causes.
 - Hosting cost and usage once Vercel and Neon are running, and a usage trend.
+- **Learnings upkeep:** entries in `docs/LEARNINGS.md` (README §8d) that are stale or now prevented by code or tests (suggest removing them), entries that apply to every session (suggest promoting them to `CLAUDE.md`'s "Rules that are easy to miss" through an owner PR), and whether the file is over about 80 lines.
 
 Close the previous week's report issue with a link to the new one.
 
