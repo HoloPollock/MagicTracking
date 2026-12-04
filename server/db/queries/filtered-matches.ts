@@ -1,5 +1,6 @@
 import { and, eq, isNull, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
+import { isPathId } from '../../../shared/contracts/common'
 import type { ReportFilters } from '../../../shared/contracts/reports'
 import type { ResolvedMembership } from '../../policies/membership'
 import { AppError } from '../../utils/errors'
@@ -14,7 +15,6 @@ import type { Db } from '../types'
  * resolved to their canonical reporting group. Former members and archived decks stay in.
  */
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ownArchetype = alias(archetype, 'own_archetype')
 const opponentArchetype = alias(archetype, 'opponent_archetype')
 
@@ -34,7 +34,7 @@ async function matchConditions(
 ): Promise<SQL[]> {
   const { teamId } = viewer
   const lookup = async <T>(id: string, read: () => Promise<T[]>) =>
-    UUID.test(id) ? (await read())[0] : undefined
+    isPathId(id) ? (await read())[0] : undefined
   const groupOf = async (id: string) =>
     need(
       'archetype',

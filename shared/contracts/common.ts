@@ -3,6 +3,13 @@ import { z } from 'zod'
 /** Opaque server-issued ID. Clients never construct IDs. */
 export const idSchema = z.string().min(1).max(64)
 
+/**
+ * A row id taken from a URL path or filter: the 8-4-4-4-12 hex form of a Postgres `uuid`. Anything
+ * else cannot name a row, so services answer it like a missing id (404) without querying.
+ */
+export const pathIdSchema = z.guid()
+export const isPathId = (id: string) => pathIdSchema.safeParse(id).success
+
 export const FORMATS = { modern: 'Modern', standard: 'Standard', pioneer: 'Pioneer' } as const
 export const formatSchema = z.enum(['modern', 'standard', 'pioneer'])
 export type Format = z.infer<typeof formatSchema>

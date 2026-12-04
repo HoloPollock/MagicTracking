@@ -1,11 +1,12 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, ref } from 'vue'
-import type { ReportFilters } from '../../../shared/contracts/reports'
+import { summaryResponseSchema, type ReportFilters } from '../../../shared/contracts/reports'
 import {
   filtersToQuery,
   parseFilters,
-  useResultsSummary,
+  useRecentMatches,
+  useReport,
 } from '../../../src/composables/useResults'
 
 const summary = (wins: number, losses: number, draws: number) => ({
@@ -77,7 +78,10 @@ describe('results summary', () => {
     const filters = ref<ReportFilters>({ view: 'my' })
     const scope = effectScope()
     const s = scope.run(() =>
-      useResultsSummary(() => ({ viewer: 'm-me', filters: filters.value })),
+      useReport('/reports/summary', summaryResponseSchema, () => ({
+        viewer: 'm-me',
+        filters: filters.value,
+      })),
     )!
 
     filters.value = { view: 'my', format: 'modern' }
@@ -91,7 +95,116 @@ describe('results summary', () => {
     pending[0]!(json(summary(0, 1, 0)))
     await flushPromises()
     expect(s.status.value).toBe('ready')
-    expect(s.summary.value?.wins).toBe(6)
+    expect(s.data.value?.wins).toBe(6)
+    scope.stop()
+  })
+})
+
+describe('recent matches', () => {
+  const match = (id: string, isOwn = true) => ({
+    id,
+    reporter: { membershipId: 'm-me', displayName: 'Sam' },
+    deck: { id: 'd1', name: 'Rakdos' },
+    format: 'pioneer',
+    ownArchetype: { id: 'a1', displayName: 'Rakdos Midrange' },
+    opponent: { kind: 'unknown' },
+    mode: 'match_only',
+    games: [],
+    outcome: 'W',
+    note: null,
+    loggedAt: '2026-12-01T10:00:00Z',
+    updatedAt: '2026-12-01T10:00:00Z',
+    version: 1,
+    isOwn,
+  })
+
+  it('appends the next page with the cursor, and restarts when the filters change', async () => {
+    const fetch = vi.fn(async (url: string) =>
+      url.includes('cursor=c1')
+        ? json({ items: [match('m2')], nextCursor: null })
+        : json({ items: [match('m1')], nextCursor: 'c1' }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const filters = ref<ReportFilters>({ view: 'my' })
+    const scope = effectScope()
+    const r = scope.run(() => useRecentMatches(() => ({ viewer: 'm-me', filters: filters.value })))!
+    await flushPromises()
+    expect(r.items.value.map((m) => m.id)).toEqual(['m1'])
+
+    await r.loadMore()
+    expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/v1/matches?cursor=c1')
+    expect(r.items.value.map((m) => m.id)).toEqual(['m1', 'm2'])
+    expect(r.nextCursor.value).toBeNull()
+
+    filters.value = { view: 'team' }
+    await flushPromises()
+    expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/v1/matches?view=team')
+    expect(r.items.value.map((m) => m.id)).toEqual(['m1'])
+    expect(r.nextCursor.value).toBe('c1')
+    scope.stop()
+  })
+
+  it('drops a Load more page that was in flight when the filters changed', async () => {
+    const pending: ((r: Response) => void)[] = []
+    const fetch = vi.fn((url: string, init?: RequestInit) =>
+      url.includes('cursor=')
+        ? new Promise<Response>((resolve, reject) => {
+            pending.push(resolve)
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+          })
+        : Promise.resolve(
+            json({ items: [match(url.includes('team') ? 't1' : 'm1')], nextCursor: 'c1' }),
+          ),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const filters = ref<ReportFilters>({ view: 'my' })
+    const scope = effectScope()
+    const r = scope.run(() => useRecentMatches(() => ({ viewer: 'm-me', filters: filters.value })))!
+    await flushPromises()
+    const more = r.loadMore()
+    filters.value = { view: 'team' }
+    await flushPromises()
+    pending[0]?.(json({ items: [match('old')], nextCursor: null }))
+    await more
+    await flushPromises()
+    expect(r.items.value.map((m) => m.id)).toEqual(['t1'])
+    expect(r.nextCursor.value).toBe('c1')
+    expect(r.more.value).toBe('idle')
+    scope.stop()
+  })
+})
+
+describe('report loader', () => {
+  it('clears the previous rows when a newer selection fails', async () => {
+    let fail = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        fail
+          ? new Response(
+              JSON.stringify({ error: { code: 'internal', message: 'x', requestId: 'r' } }),
+              {
+                status: 500,
+              },
+            )
+          : json(summary(6, 3, 1)),
+      ),
+    )
+    const filters = ref<ReportFilters>({ view: 'my' })
+    const scope = effectScope()
+    const r = scope.run(() =>
+      useReport('/reports/summary', summaryResponseSchema, () => ({
+        viewer: 'm-me',
+        filters: filters.value,
+      })),
+    )!
+    await flushPromises()
+    expect(r.data.value?.wins).toBe(6)
+    fail = true
+    filters.value = { view: 'team' }
+    await flushPromises()
+    expect(r.status.value).toBe('failed')
+    expect(r.data.value).toBeNull()
     scope.stop()
   })
 })

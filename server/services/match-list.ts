@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { alias } from 'drizzle-orm/pg-core'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
-import type { Format } from '../../shared/contracts/common'
+import { isPathId, type Format } from '../../shared/contracts/common'
 import type { ListedMatch, MatchListPage, MatchListResponse } from '../../shared/contracts/matches'
 import type { ReportFilters } from '../../shared/contracts/reports'
 import { filteredMatches } from '../db/queries/filtered-matches'
@@ -88,7 +88,7 @@ export async function getMatch(
   viewer: ResolvedMembership,
   id: string,
 ): Promise<ListedMatch> {
-  const [found] = z.uuid().safeParse(id).success ? await loadMatches(db, viewer, [id]) : []
+  const [found] = isPathId(id) ? await loadMatches(db, viewer, [id]) : []
   if (!found) throw new AppError('not_found', 'That match does not exist.')
   return found
 }
