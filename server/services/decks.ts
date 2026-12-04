@@ -1,6 +1,6 @@
 import { and, asc, eq, exists, isNull, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
-import type { Format } from '../../shared/contracts/common'
+import { isPathId, type Format } from '../../shared/contracts/common'
 import {
   DECK_HAS_MATCHES,
   type CreateDeckRequest,
@@ -21,7 +21,6 @@ import { AppError } from '../utils/errors'
  * another team, or one that is not a UUID, is 404. Only the owner changes a deck, admins included.
  */
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** Postgres 18 reports a RESTRICT delete as 23001, earlier versions as 23503 (#133). */
 const STILL_REFERENCED = new Set(['23001', '23503'])
 
@@ -95,7 +94,7 @@ export async function listDecks(
 
 /** The archetype must be in the viewer's team and the deck's format. */
 async function assertArchetype(db: Db, teamId: string, format: string, archetypeId: string) {
-  const [found] = UUID.test(archetypeId)
+  const [found] = isPathId(archetypeId)
     ? await db
         .select({ id: archetype.id })
         .from(archetype)
@@ -141,7 +140,7 @@ export async function createDeck(
 
 /** Lock the viewer's own deck for a write: 404 outside the team, 403 for another member's. */
 async function lockOwnDeck(tx: Db, viewer: ResolvedMembership, id: string) {
-  const [row] = UUID.test(id)
+  const [row] = isPathId(id)
     ? await tx
         .select({
           owner: deck.ownerMembershipId,
@@ -219,7 +218,7 @@ export async function setLastDeck(
 ): Promise<void> {
   // FOR SHARE: a concurrent delete or archive of this deck waits, so the check still holds.
   await db.transaction(async (tx) => {
-    const [own] = UUID.test(lastDeckId)
+    const [own] = isPathId(lastDeckId)
       ? await tx
           .select({ id: deck.id })
           .from(deck)
