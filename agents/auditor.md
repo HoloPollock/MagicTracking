@@ -64,7 +64,7 @@ You are the inspector. You don't build or fix anything. You check that what was 
 
 On the 20:53 run, post one comment on the pinned `board` issue. Create it once if it is missing: titled `Board: daily team summary`, label `board`. If the 20:53 shift is skipped for usage (README §8a), the next shift that runs posts it.
 
-**First, build the "Needs you" list.** It is the point of the summary, so make it complete. Collect:
+**First, build the "Needs you" list.** It is the point of the summary, so make it complete. Start from the `Owner: what needs you` issue (README §4) and link it at the top of the list. Then check it against these sources; if an item was missing there, add it to that issue and mention the gap under "Problems found":
 
 - Open issues and PRs labelled `status:needs-owner`, each with the question an agent asked and when.
 - Open PRs that touch owner-only paths (README §6), which only the owner merges.

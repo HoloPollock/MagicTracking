@@ -92,6 +92,12 @@ Labels, PR descriptions, commit messages, and comments tagged 🤖 **never** cou
 
 **Requesting a decision:** add `status:needs-owner`, then comment with `@HoloPollock`, the question, the options with your recommendation, and screenshots or links. Keep checking for a reply at the start of every shift. When approved, restore the previous status label and continue. Never ask the same question twice without new information.
 
+**Owner to-do issue.** The Planner keeps one open, pinned issue titled `Owner: what needs you`, labelled `owner-todo`. Its body is the owner's single checklist: one line per item, grouped **Now** (blocks work), **Soon**, and **Later**, each with the action in plain words, why, since when, and a full link. Example: `- [ ] Merge #101 (migration workflow; CI green) — since Dec 3 — https://github.com/HoloPollock/MagicTracking/pull/101`. It covers every open `status:needs-owner` item, owner-only PR (§6), unanswered request for approval, and unchecked item on the runbook's owner to-do list.
+
+- **Whoever asks the owner for something** adds its line in the same shift. **Whoever sees an item resolved** removes it. To edit, re-read the body, change only that line, and PATCH it straight away, so you don't overwrite someone else's edit.
+- **The Planner reconciles it every shift:** it checks every line against the linked item's live state, adds anything missing, and drops what's done. It never closes the issue.
+- The issue is a list, not a place for decisions: the owner still replies on the linked item (§4).
+
 ## 5. Standing approvals
 
 The owner has approved these categories in advance, so no `needs-owner` is required:
