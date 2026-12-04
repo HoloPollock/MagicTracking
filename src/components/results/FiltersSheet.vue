@@ -12,7 +12,11 @@ import {
 import type { Archetype } from '../../../shared/contracts/archetypes'
 import { FORMATS, type Format } from '../../../shared/contracts/common'
 import type { TeamDeck } from '../../../shared/contracts/decks'
-import { playersResponseSchema, type ReportFilters } from '../../../shared/contracts/reports'
+import {
+  playersResponseSchema,
+  type PlayersResponse,
+  type ReportFilters,
+} from '../../../shared/contracts/reports'
 import { loadFilterArchetypes, useReport } from '../../composables/useResults'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
 import { onRadioGroupKey } from '../../lib/radio'
@@ -29,6 +33,11 @@ const emit = defineEmits<{ close: []; apply: [filters: ReportFilters] }>()
 /** Edits stay in this draft until Show results; closing the sheet discards them. */
 const draft = reactive<ReportFilters>({ ...props.filters })
 const team = props.filters.view === 'team'
+// The URL changed underneath (browser Back): close rather than apply a stale draft over it.
+watch(
+  () => props.filters,
+  () => emit('close'),
+)
 
 const dialog = ref<HTMLDialogElement | null>(null)
 onMounted(async () => {
@@ -106,6 +115,11 @@ async function loadArchetypes() {
   }
 }
 watch(() => draft.format, loadArchetypes, { immediate: true })
+async function retryArchetypes() {
+  await loadArchetypes()
+  // The alert holding the focused Try again button is gone now; keep focus in the sheet.
+  if (!catalogFailed.value) dialog.value?.querySelector<HTMLElement>('#rs-f-own-input')?.focus()
+}
 // With All formats, a name can exist in several formats, so each option names its format.
 const pickable = computed(() =>
   draft.format
@@ -128,8 +142,14 @@ const players = useReport(
   () => ({ viewer: props.viewer, filters: { ...draft, player: undefined } }),
   () => (team ? {} : null),
 )
+// Each draft change reloads the list; keep the last good rows so the choice keeps its name.
+const playerRows = shallowRef<PlayersResponse['rows']>([])
+watch(players.data, (data) => data && (playerRows.value = data.rows))
 
 function showResults() {
+  // The deck list may have loaded after the format changed.
+  const deck = props.decks.find((d) => d.id === draft.deck)
+  if (deck && draft.format && deck.format !== draft.format) draft.deck = undefined
   emit('apply', { ...draft })
 }
 </script>
@@ -181,16 +201,13 @@ function showResults() {
         <select id="rs-f-player" v-model="draft.player" class="mt-input rs-select">
           <option :value="undefined">All players</option>
           <option
-            v-if="
-              draft.player &&
-              !players.data.value?.rows.some((r) => r.player.membershipId === draft.player)
-            "
+            v-if="draft.player && !playerRows.some((r) => r.player.membershipId === draft.player)"
             :value="draft.player"
           >
             Selected player
           </option>
           <option
-            v-for="r in players.data.value?.rows ?? []"
+            v-for="r in playerRows"
             :key="r.player.membershipId"
             :value="r.player.membershipId"
           >
@@ -203,6 +220,12 @@ function showResults() {
         <label class="mt-label" for="rs-f-deck">Saved deck</label>
         <select id="rs-f-deck" v-model="draft.deck" class="mt-input rs-select">
           <option :value="undefined">All decks</option>
+          <option
+            v-if="draft.deck && !deckChoices.some((d) => d.id === draft.deck)"
+            :value="draft.deck"
+          >
+            Selected deck
+          </option>
           <option v-for="d in deckChoices" :key="d.id" :value="d.id">{{ deckLabel(d) }}</option>
         </select>
       </div>
@@ -234,7 +257,7 @@ function showResults() {
       />
       <p v-if="catalogFailed" class="mt-help" role="alert">
         Couldn't load the archetypes.
-        <button class="mt-button mt-button--tertiary" type="button" @click="loadArchetypes">
+        <button class="mt-button mt-button--tertiary" type="button" @click="retryArchetypes">
           Try again
         </button>
       </p>
@@ -303,6 +326,7 @@ dialog.rs-sheet {
   width: 100%;
   max-width: none;
   max-height: 90vh;
+  max-height: 90dvh;
   margin: 0;
   padding: 0;
   overflow: auto;

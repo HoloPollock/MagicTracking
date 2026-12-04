@@ -671,6 +671,7 @@ describe('results filters sheet', () => {
     alert()!.querySelector('button')!.click()
     await flushPromises()
     expect(alert()).toBeNull()
+    expect(document.activeElement?.id).toBe('rs-f-own-input')
     w.unmount()
   })
 
@@ -684,11 +685,86 @@ describe('results filters sheet', () => {
     )
     filtersButton(w).click()
     await flushPromises()
+    // The chosen deck isn't in the (failed) list, so the select still shows it is set.
+    const deck = sheet()!.querySelector<HTMLSelectElement>('#rs-f-deck')!
+    expect(deck.options[deck.selectedIndex]!.text.trim()).toBe('Selected deck')
     radio('Pioneer').click()
     await flushPromises()
     sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
     await flushPromises()
     expect(w.router.currentRoute.value.query).toEqual({ format: 'pioneer', deck: ids.pioDeck })
+    w.unmount()
+  })
+
+  it('drops a deck from another format on Show results once the deck list has loaded', async () => {
+    let release: () => void = () => {}
+    const slowDecks: Route[] = [
+      [
+        '/api/v1/decks',
+        async (url) => {
+          await new Promise<void>((resolve) => (release = resolve))
+          return routes[0]![1](url)
+        },
+      ],
+      ...routes,
+    ]
+    const w = await mountAt(
+      `/results?deck=${ids.modDeck}`,
+      () => json(200, decisive),
+      true,
+      slowDecks,
+    )
+    filtersButton(w).click()
+    await flushPromises()
+    radio('Pioneer').click()
+    release()
+    await flushPromises()
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ format: 'pioneer' })
+    w.unmount()
+  })
+
+  it('closes without applying when the URL changes under the open sheet', async () => {
+    const w = await open('/results')
+    radio('Modern').click()
+    await w.router.push('/results?view=team')
+    await flushPromises()
+    expect(sheet()).toBeNull()
+    expect(w.router.currentRoute.value.query).toEqual({ view: 'team' })
+    w.unmount()
+  })
+
+  it('keeps the chosen player named while the player list reloads', async () => {
+    let release: () => void = () => {}
+    const players = routes.find(([prefix]) => prefix === '/api/v1/reports/players')![1]
+    const slowPlayers: Route[] = [
+      [
+        '/api/v1/reports/players',
+        async (url) => {
+          if (url.includes('format=modern'))
+            await new Promise<void>((resolve) => (release = resolve))
+          return players(url)
+        },
+      ],
+      ...routes,
+    ]
+    const w = await mountAt(
+      `/results?view=team&player=${ids.alex}`,
+      () => json(200, decisive),
+      true,
+      slowPlayers,
+    )
+    filtersButton(w).click()
+    await flushPromises()
+    const player = () => sheet()!.querySelector<HTMLSelectElement>('#rs-f-player')!
+    const chosen = () => player().options[player().selectedIndex]!.text.trim()
+    expect(chosen()).toBe('Alex Rivera · former member')
+    radio('Modern').click()
+    await flushPromises()
+    expect(chosen()).toBe('Alex Rivera · former member')
+    release()
+    await flushPromises()
     w.unmount()
   })
 
