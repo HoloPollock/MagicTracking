@@ -28,7 +28,8 @@ export function loadCatalog(format: Format): Promise<Archetype[]> {
   if (!request) {
     request = apiRequest(`/archetypes?format=${format}`, { schema: listArchetypesResponseSchema })
       .then(({ archetypes }) => {
-        catalogs.set(format, archetypes)
+        // Skip the cache if private state was cleared (sign-out) while this was loading.
+        if (pending.get(format) === request) catalogs.set(format, archetypes)
         return archetypes
       })
       .finally(() => pending.delete(format))
@@ -48,6 +49,9 @@ export async function createArchetype(format: Format, displayName: string): Prom
     schema: createArchetypeResponseSchema,
   })
   const catalog = catalogs.get(format)
-  if (catalog && !catalog.some((a) => a.id === archetype.id)) catalog.push(archetype)
+  // A new array, so anything rendering the catalog sees the change.
+  if (catalog && !catalog.some((a) => a.id === archetype.id)) {
+    catalogs.set(format, [...catalog, archetype])
+  }
   return archetype
 }

@@ -81,5 +81,6 @@ export function resetSessionForTests() {
   bootstrap.value = null
   request = null
   generation++
-  clearers.clear()
+  // Run the clearers rather than dropping them: modules register theirs once, at import.
+  for (const clear of clearers) clear()
 }

@@ -13,6 +13,12 @@ export default defineConfig({
       compatibilityDate: '2026-11-01',
       handlers: [
         { route: '/api/**', middleware: true, handler: './server/utils/request-id-middleware.ts' },
+        // Mutations under /api/v1 must come from the app's origin; Better Auth checks its own.
+        {
+          route: '/api/v1/**',
+          middleware: true,
+          handler: './server/utils/same-origin-middleware.ts',
+        },
       ],
       errorHandler: './server/utils/error-handler.ts',
       // API JSON is private: never cached by shared caches or CDNs (FRONTEND_ARCHITECTURE §4).
