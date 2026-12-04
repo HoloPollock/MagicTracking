@@ -17,11 +17,12 @@ export const bootstrapFixture: BootstrapResponse = {
 }
 
 /** Puts the app's session in the signed-in member state, as after a successful bootstrap. */
-export async function readySession() {
+export async function readySession(overrides: Partial<BootstrapResponse> = {}) {
   resetSessionForTests()
+  const body = { ...bootstrapFixture, ...overrides }
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response(JSON.stringify(bootstrapFixture), { status: 200 })),
+    vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })),
   )
   await loadSession()
   vi.unstubAllGlobals()

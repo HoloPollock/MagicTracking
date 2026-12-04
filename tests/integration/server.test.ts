@@ -8,6 +8,7 @@ import { listArchetypesResponseSchema } from '../../shared/contracts/archetypes'
 import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
 import { deckSchema, listDecksResponseSchema } from '../../shared/contracts/decks'
 import { matchSchema } from '../../shared/contracts/matches'
+import { summaryResponseSchema } from '../../shared/contracts/reports'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -395,6 +396,43 @@ describe('built server', () => {
         await (await send('GET', '/archetypes?format=standard')).json(),
       )
       expect(catalog.archetypes.map((x) => x.displayName)).toEqual(['Domain', 'Esper'])
+    })
+  })
+
+  describe('GET /api/v1/reports/summary (#140)', () => {
+    it('needs a session, then answers privately for a member, and 422 for a bad filter', async () => {
+      expect((await fetch(`${base}/api/v1/reports/summary`)).status).toBe(401)
+      const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+      const teamId = randomUUID()
+      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const { userId } = (await signIn.json()) as { userId: string }
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      try {
+        await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Reports e2e'])
+        await pool.query(
+          `INSERT INTO membership (team_id, user_id, display_name) VALUES ($1, $2, 'Test Reports')`,
+          [teamId, userId],
+        )
+        const get = (q: string) =>
+          fetch(`${base}/api/v1/reports/summary${q}`, { headers: { cookie } })
+        const res = await get('?view=team')
+        expect(res.status).toBe(200)
+        expect(res.headers.get('cache-control')).toBe('private, no-store')
+        expect(summaryResponseSchema.parse(await res.json())).toMatchObject({
+          total: 0,
+          winRate: null,
+        })
+        expect((await get('?view=everyone')).status).toBe(422)
+        expect((await get(`?deck=${randomUUID()}`)).status).toBe(404)
+      } finally {
+        await pool.query('DELETE FROM membership WHERE team_id = $1', [teamId])
+        await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+        await pool.query('DELETE FROM "user" WHERE id = $1', [userId])
+        await pool.end()
+      }
     })
   })
 
