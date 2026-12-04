@@ -19,11 +19,26 @@ const decisive = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-async function mountAt(path: string, summary: () => Response, attach = false) {
+type Route = [prefix: string, answer: (url: string) => Response]
+
+async function mountAt(
+  path: string,
+  summary: () => Response,
+  attach = false,
+  routes: Route[] = [],
+) {
   await readySession()
-  const fetch = vi.fn(async (url: string) =>
-    url.startsWith('/api/v1/reports/summary') ? summary() : json(200, { decks: [] }),
-  )
+  const fetch = vi.fn(async (url: string) => {
+    if (url.startsWith('/api/v1/reports/summary')) return summary()
+    const extra = routes.find(([prefix]) => url.startsWith(prefix))
+    if (extra) return extra[1](url)
+    if (url.startsWith('/api/v1/reports/matchups')) {
+      return json(200, { groupBy: new URL(url, 'http://x').searchParams.get('groupBy'), rows: [] })
+    }
+    if (url.startsWith('/api/v1/reports/players')) return json(200, { rows: [] })
+    if (url.startsWith('/api/v1/matches')) return json(200, { items: [], nextCursor: null })
+    return json(200, { decks: [] })
+  })
   vi.stubGlobal('fetch', fetch)
   const router = createAppRouter(createMemoryHistory())
   await router.push(path)
@@ -88,7 +103,7 @@ describe('results page', () => {
     expect(w.router.currentRoute.value.query).toEqual({})
     expect(w.text()).toContain('Some filters were removed')
     const urls = w.fetch.mock.calls.map(([url]) => url)
-    expect(urls.filter((u) => u.startsWith('/api/v1/reports')).at(-1)).toBe(
+    expect(urls.filter((u) => u.startsWith('/api/v1/reports/summary')).at(-1)).toBe(
       '/api/v1/reports/summary?',
     )
   })
@@ -144,5 +159,108 @@ describe('results page', () => {
     expect(button.attributes('aria-expanded')).toBe('true')
     expect(help.attributes('hidden')).toBeUndefined()
     expect(help.text()).toContain('Wilson interval')
+  })
+
+  it('shows grouped tables with the Unknown row and no percentage without decisive matches', async () => {
+    const row = (group: object, wins: number, losses: number, draws: number) => ({
+      group,
+      wins,
+      losses,
+      draws,
+      total: wins + losses + draws,
+      decisive: wins + losses,
+      winRate: wins + losses ? wins / (wins + losses) : null,
+    })
+    const w = await mountAt('/results', () => json(200, decisive), false, [
+      [
+        '/api/v1/reports/matchups?groupBy=opponentArchetype',
+        () =>
+          json(200, {
+            groupBy: 'opponentArchetype',
+            rows: [
+              row(
+                { kind: 'archetype', id: 'a2', displayName: 'Izzet Phoenix', format: 'pioneer' },
+                4,
+                2,
+                1,
+              ),
+              row({ kind: 'unknown' }, 0, 0, 1),
+            ],
+          }),
+      ],
+    ])
+    const table = w.get('[aria-label="By opposing archetype (my)"]')
+    const rows = table.findAll('tbody tr').map((r) => r.text())
+    expect(rows[0]).toContain('Izzet Phoenix')
+    expect(rows[0]).toContain('66.7%')
+    expect(rows[1]).toContain('Unknown archetype')
+    expect(rows[1]).toContain('No decisive matches')
+    expect(rows[1]).not.toContain('0.0%')
+    // Deck and matchup rows never carry an interval.
+    expect(table.text()).not.toContain('CI')
+    expect(w.find('[aria-label="By saved deck (my)"]').exists()).toBe(true)
+  })
+
+  it('compares players in the team view, with intervals and former members marked', async () => {
+    const w = await mountAt('/results?view=team', () => json(200, decisive), false, [
+      [
+        '/api/v1/reports/players',
+        () =>
+          json(200, {
+            rows: [
+              {
+                player: { membershipId: 'm2', displayName: 'Jordan Lee', formerMember: true },
+                summary: decisive,
+              },
+            ],
+          }),
+      ],
+    ])
+    const players = w.get('[aria-label="Players (team)"]')
+    expect(players.text()).toContain('Jordan Lee')
+    expect(players.text()).toContain('Former member')
+    expect(players.text()).toContain('35.4–87.9%')
+    expect(w.find('[aria-label="By saved deck (my)"]').exists()).toBe(false)
+  })
+
+  it('links recent matches, offers Edit only on own entries, and loads more', async () => {
+    const match = (id: string, isOwn: boolean) => ({
+      id,
+      reporter: { membershipId: isOwn ? 'm1' : 'm2', displayName: isOwn ? 'Sam' : 'Alex Rivera' },
+      deck: { id: 'd1', name: 'Rakdos Midrange' },
+      format: 'pioneer',
+      ownArchetype: { id: 'a1', displayName: 'Rakdos Midrange' },
+      opponent: { kind: 'unknown' },
+      mode: 'games',
+      games: ['W', 'L', 'W'],
+      outcome: 'W',
+      note: null,
+      loggedAt: '2026-12-02T20:10:00Z',
+      updatedAt: '2026-12-02T20:10:00Z',
+      version: 1,
+      isOwn,
+    })
+    const w = await mountAt('/results?view=team', () => json(200, decisive), false, [
+      [
+        '/api/v1/matches',
+        (url) =>
+          url.includes('cursor=c1')
+            ? json(200, { items: [match('x3', true)], nextCursor: null })
+            : json(200, { items: [match('x1', true), match('x2', false)], nextCursor: 'c1' }),
+      ],
+    ])
+    const recent = () => w.get('[aria-label="Recent matches (team)"]')
+    const rows = recent().findAll('tbody tr')
+    expect(rows[0]!.text()).toContain('W · Win 2–1')
+    expect(rows[0]!.find('a[href="/matches/x1"]').exists()).toBe(true)
+    expect(rows[0]!.text()).toContain('Edit')
+    expect(rows[1]!.find('a[href="/matches/x2"]').exists()).toBe(true)
+    expect(rows[1]!.text()).not.toContain('Edit')
+    expect(rows[1]!.text()).toContain('Alex')
+
+    await recent().get('.rs-more button').trigger('click')
+    await flushPromises()
+    expect(recent().findAll('tbody tr')).toHaveLength(3)
+    expect(recent().find('.rs-more').exists()).toBe(false)
   })
 })

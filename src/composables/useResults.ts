@@ -46,13 +46,14 @@ type Key = () => { viewer: string; filters: ReportFilters }
 /**
  * One report request owned by the results page. Every report uses the same normalized filters
  * (FRONTEND_ARCHITECTURE §6); a newer selection (or a different viewer) cancels the older request,
- * so a slow earlier answer never overwrites the current one. `extra` adds fixed params (groupBy).
+ * so a slow earlier answer never overwrites the current one. `extra` adds params (groupBy); when it
+ * returns null the report doesn't apply to this view, and nothing is requested.
  */
 export function useReport<S extends z.ZodType>(
   path: string,
   schema: S,
   key: Key,
-  extra: Record<string, string> = {},
+  extra: () => Record<string, string> | null = () => ({}),
 ) {
   const data = shallowRef<z.infer<S> | null>(null)
   const status = ref<'loading' | 'ready' | 'failed'>('loading')
@@ -61,9 +62,15 @@ export function useReport<S extends z.ZodType>(
 
   async function load() {
     current?.abort()
+    const more = extra()
+    if (!more) {
+      data.value = null
+      status.value = 'ready'
+      return
+    }
     const controller = (current = new AbortController())
     status.value = 'loading'
-    const params = new URLSearchParams({ ...filtersToQuery(key().filters), ...extra })
+    const params = new URLSearchParams({ ...filtersToQuery(key().filters), ...more })
     try {
       data.value = await apiRequest(`${path}?${params}`, {
         schema,
@@ -78,7 +85,7 @@ export function useReport<S extends z.ZodType>(
     }
   }
 
-  watch(() => JSON.stringify(key()), load, { immediate: true })
+  watch(() => JSON.stringify([key(), extra()]), load, { immediate: true })
   return { data, status, reload: load }
 }
 
