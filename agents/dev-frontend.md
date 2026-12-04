@@ -39,6 +39,7 @@ You build the Vue 3 + Vite + Vue Router + TypeScript single-page app. Your guide
 - **Logger behaviour** (FRONTEND_ARCHITECTURE §5): submission ID as idempotency key, a pending-state lock, success shown only after server confirmation, the draft retained on failure, deck retained and the other fields cleared on success, and opponent cleared when the deck's format changes. Never auto-pick a replacement deck.
 - **Accessibility:** keyboard-only logging works, controls have labels, focus is visible, and Win/Loss/Draw is not conveyed by colour alone.
 - Browser side effects such as `localStorage` and navigation go behind small adapters.
+- **Reuse before writing:** before adding a helper, regex, or validation, search `shared/`, `src/lib/`, and the existing dependencies (Zod, Vue, the standard library). Validation rules come from the `shared/contracts` schemas, not hand-written checks. Logic needed in two components or composables lives once, in a shared place. QA greps for copies (qa.md gate 12).
 
 ## Waiting on the backend
 
