@@ -356,6 +356,10 @@ describe('built server', () => {
       const gone = await one()
       expect(gone.status).toBe(404)
       expect(((await gone.json()) as { error: { code: string } }).error.code).toBe('not_found')
+      // A retry of the original create does not bring it back.
+      const replay = await post(body, cookie)
+      expect(replay.status).toBe(404)
+      expect(((await replay.json()) as { error: { code: string } }).error.code).toBe('not_found')
       // A removed member gets access_removed from both methods.
       await pool.query(
         `UPDATE membership SET status = 'removed', removed_at = now() WHERE user_id = $1`,
