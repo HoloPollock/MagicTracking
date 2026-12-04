@@ -19,7 +19,7 @@ const decisive = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-type Route = [prefix: string, answer: (url: string) => Response]
+type Route = [prefix: string, answer: (url: string) => Response | Promise<Response>]
 
 async function mountAt(
   path: string,
@@ -270,6 +270,13 @@ describe('results page', () => {
       .trigger('click')
     expect(order()).toEqual(['Beta', 'Alpha', 'None'])
     expect(sortOf('Decisive')).toBe('descending')
+    await table()
+      .findAll('thead button')
+      .find((b) => b.text() === 'Decisive')!
+      .trigger('click')
+    // Decisive is a count, so zero-decisive rows sort first when ascending.
+    expect(order()).toEqual(['None', 'Alpha', 'Beta'])
+    expect(sortOf('Decisive')).toBe('ascending')
   })
 
   it('compares players in the team view, with intervals and former members marked', async () => {
@@ -321,6 +328,38 @@ describe('results page', () => {
     expect(document.activeElement).toBe(recent().element)
     expect(recent().get('[aria-live="polite"]').text()).toBe('1 more match loaded.')
     w.unmount()
+  })
+
+  it('announces a second Load more page even when it has the same number of rows', async () => {
+    let release: () => void = () => {}
+    const w = await mountAt('/results', () => json(200, decisive), false, [
+      [
+        '/api/v1/matches',
+        async (url) => {
+          if (url.includes('cursor=c2')) {
+            await new Promise<void>((resolve) => (release = resolve))
+            return json(200, { items: [match('x3', true)], nextCursor: null })
+          }
+          if (url.includes('cursor=c1'))
+            return json(200, { items: [match('x2', true)], nextCursor: 'c2' })
+          return json(200, { items: [match('x1', true)], nextCursor: 'c1' })
+        },
+      ],
+    ])
+    const recent = () => w.get('[aria-label="Recent matches (my)"]')
+    const live = () => recent().get('[aria-live="polite"]').text()
+    await recent().get('.rs-more button').trigger('click')
+    await flushPromises()
+    expect(live()).toBe('1 more match loaded.')
+
+    await recent().get('.rs-more button').trigger('click')
+    await flushPromises()
+    // Cleared while the page loads, so the same text is a change the screen reader announces.
+    expect(live()).toBe('')
+    release()
+    await flushPromises()
+    expect(recent().findAll('tbody tr')).toHaveLength(3)
+    expect(live()).toBe('1 more match loaded.')
   })
 
   it('keeps the loaded rows and offers Try again when Load more fails', async () => {
