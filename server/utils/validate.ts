@@ -3,6 +3,23 @@ import type { z } from 'zod'
 import type { FieldErrors } from '../../shared/contracts/errors'
 import { AppError } from './errors'
 
+/** 422 `validation_failed` naming each failing path and Zod's code, never the submitted value. */
+function toValidationError(error: z.core.$ZodError): AppError {
+  const fieldErrors: FieldErrors = {}
+  for (const issue of error.issues) {
+    const path = issue.path.join('.') || 'body'
+    ;(fieldErrors[path] ??= []).push({ code: issue.code, message: issue.message })
+  }
+  return new AppError('validation_failed', 'Check the highlighted fields.', { fieldErrors })
+}
+
+/** Validate the query string. A repeated parameter keeps its last value. */
+export function readQuery<T extends z.ZodType>(event: H3Event, schema: T): z.infer<T> {
+  const result = schema.safeParse(Object.fromEntries(event.url.searchParams))
+  if (!result.success) throw toValidationError(result.error)
+  return result.data
+}
+
 const tooLarge = () => new AppError('validation_failed', 'The request is too large.')
 
 /** The body as text, refusing (and cancelling the stream) once it passes `maxBytes`. */
@@ -48,10 +65,5 @@ export async function readJsonBody<T extends z.ZodType>(
   }
   const result = schema.safeParse(json)
   if (result.success) return result.data
-  const fieldErrors: FieldErrors = {}
-  for (const issue of result.error.issues) {
-    const path = issue.path.join('.') || 'body'
-    ;(fieldErrors[path] ??= []).push({ code: issue.code, message: issue.message })
-  }
-  throw new AppError('validation_failed', 'Check the highlighted fields.', { fieldErrors })
+  throw toValidationError(result.error)
 }
