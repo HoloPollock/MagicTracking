@@ -87,6 +87,28 @@ describe('app navigation shell', () => {
     expect(wrapper.router.currentRoute.value.name).toBe('login')
   })
 
+  it.each([
+    ['member', undefined],
+    ['admin', admin],
+  ])(
+    'offers Sign out at the end of More for a %s, using the shared sign-out',
+    async (_, session) => {
+      const signOut = vi.spyOn(authClient, 'signOut').mockResolvedValue()
+      const wrapper = await mountAt('/', { session })
+      await wrapper.get('button[aria-controls="more-menu"]').trigger('click')
+      const account = wrapper.get('#more-menu li:last-child')
+      expect(account.text()).toContain(`Signed in as ${bootstrapFixture.viewer.displayName}`)
+      // The name is plain text; Sign out is the menu's last control, after the links.
+      const controls = wrapper.get('#more-menu').findAll('a, button')
+      expect(controls.at(-1)!.text()).toBe('Sign out')
+      expect(controls.at(-1)!.element.tagName).toBe('BUTTON')
+      await controls.at(-1)!.trigger('click')
+      await flushPromises()
+      expect(signOut).toHaveBeenCalledOnce()
+      expect(wrapper.router.currentRoute.value.name).toBe('login')
+    },
+  )
+
   it('reaches Team and Archetypes through More on mobile', async () => {
     const wrapper = await mountAt('/', { session: admin })
     const more = wrapper.get('button[aria-controls="more-menu"]')
