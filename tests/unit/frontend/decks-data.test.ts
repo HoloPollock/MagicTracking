@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TeamDeck } from '../../../shared/contracts/decks'
-import { createArchetype, loadCatalog, seedCatalog } from '../../../src/composables/useArchetypes'
 import { useDecks } from '../../../src/composables/useDecks'
 
 const me = 'm-me'
