@@ -3,14 +3,20 @@ import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
-import { matchListPageSchema, matchListResponseSchema } from '../../../shared/contracts/matches'
+import {
+  matchListPageSchema,
+  matchListResponseSchema,
+  matchResponseSchema,
+} from '../../../shared/contracts/matches'
 import { reportFiltersSchema } from '../../../shared/contracts/reports'
 import { user } from '../../../server/db/schema/auth'
 import { archetype, deck } from '../../../server/db/schema/catalog'
 import { game, match } from '../../../server/db/schema/matches'
 import { membership, team } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
-import { listMatches } from '../../../server/services/match-list'
+import { getMatch, listMatches } from '../../../server/services/match-list'
+import { deleteMatch } from '../../../server/services/matches'
+import { readSummary } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
 
 const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 3 })
@@ -307,5 +313,74 @@ describe('listMatches', () => {
   it('caps the page size at 50', () => {
     expect(matchListPageSchema.safeParse({ limit: '51' }).success).toBe(false)
     expect(matchListPageSchema.safeParse({ limit: '0' }).success).toBe(false)
+  })
+})
+
+describe('getMatch and deleteMatch (#173)', () => {
+  const get = async (who: ResolvedMembership, id: string) =>
+    matchResponseSchema.parse(await getMatch(db, who, id))
+  const total = async (who: ResolvedMembership) =>
+    (await readSummary(db, who, reportFiltersSchema.parse({ view: 'team' }))).total
+  const gameCount = async (id: string) =>
+    (await db.execute(sql`SELECT 1 FROM game WHERE match_id = ${id}`)).rowCount
+  let otherTeamMatch = ''
+  beforeAll(async () => {
+    const [row] = await db
+      .execute<{ id: string }>(sql`SELECT id FROM match WHERE team_id = ${otherTeam}`)
+      .then((r) => r.rows)
+    otherTeamMatch = row?.id ?? ''
+  })
+
+  it('returns any team match in the list shape; isOwn only for the reporter, admins included', async () => {
+    const id = await insertMatch(m.me, decks.mine, '2026-06-03 08:00:00+00', murktide, [
+      'L',
+      'W',
+      'D',
+      'W',
+    ])
+    const listed = (await list(me, { view: 'team' })).items.find((i) => i.id === id)
+    expect(await get(me, id)).toEqual(listed)
+    expect(await get(me, id)).toMatchObject({ games: ['L', 'W', 'D', 'W'], isOwn: true })
+    expect((await get(admin, id)).isOwn).toBe(false)
+    const adminsOwn = await insertMatch(m.admin, decks.admins, '2026-06-03 09:00:00+00', null)
+    expect((await get(admin, adminsOwn)).isOwn).toBe(true)
+    expect((await get(me, adminsOwn)).isOwn).toBe(false)
+  })
+
+  it('another team’s, a missing, and a malformed id are the same 404', async () => {
+    expect(otherTeamMatch).not.toBe('')
+    for (const id of [otherTeamMatch, randomUUID(), 'not-a-uuid', '']) {
+      const err = (await getMatch(db, me, id).catch((e: unknown) => e)) as AppError
+      expect([err.code, err.message]).toEqual(['not_found', 'That match does not exist.'])
+      const del = (await deleteMatch(db, me, id).catch((e: unknown) => e)) as AppError
+      expect([del.code, del.message]).toEqual(['not_found', 'That match does not exist.'])
+    }
+    expect((await db.execute(sql`SELECT 1 FROM match WHERE id = ${otherTeamMatch}`)).rowCount).toBe(
+      1,
+    )
+  })
+
+  it('a teammate’s match is 403 for everyone but its reporter, admins included, and is unchanged', async () => {
+    const id = await insertMatch(m.me, decks.mine, '2026-06-03 10:00:00+00', null, ['W', 'W'])
+    const before = await get(me, id)
+    expect(await code(deleteMatch(db, admin, id))).toBe('forbidden')
+    expect(await get(me, id)).toEqual(before)
+    expect(await gameCount(id)).toBe(2)
+  })
+
+  it('the reporter deletes it with its games; it leaves get, the list, and the summary', async () => {
+    const id = await insertMatch(m.me, decks.mine, '2026-06-03 11:00:00+00', murktide, [
+      'W',
+      'L',
+      'W',
+    ])
+    const count = await total(me)
+    await deleteMatch(db, me, id)
+    expect(await code(getMatch(db, me, id))).toBe('not_found')
+    expect(await gameCount(id)).toBe(0)
+    expect((await all(me, { view: 'team' }, '50')).seen).not.toContain(id)
+    expect(await total(me)).toBe(count - 1)
+    // Deleting it again is a 404, not a second success.
+    expect(await code(deleteMatch(db, me, id))).toBe('not_found')
   })
 })
