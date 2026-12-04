@@ -4,6 +4,7 @@ import type { BootstrapResponse } from '../../shared/contracts/bootstrap'
 import { FORMATS, type Format } from '../../shared/contracts/common'
 import { archetype, deck, memberPreference } from '../db/schema/catalog'
 import { match } from '../db/schema/matches'
+import { team } from '../db/schema/team'
 import type { ResolvedMembership } from '../policies/membership'
 import { canGenerateInvite, canManageArchetypes, canManageMembers } from '../policies/permissions'
 
@@ -69,12 +70,19 @@ export async function readBootstrap(
         .orderBy(asc(archetype.displayName), asc(archetype.id))
     : []
 
+  const [ownTeam] = await db
+    .select({ name: team.name })
+    .from(team)
+    .where(eq(team.id, viewer.teamId))
+  if (!ownTeam) throw new Error('membership without a team')
+
   return {
     viewer: {
       membershipId: viewer.membershipId,
       displayName: viewer.displayName,
       role: viewer.role,
     },
+    team: { name: ownTeam.name },
     capabilities: {
       canInvite: canGenerateInvite(viewer),
       canManageMembers: canManageMembers(viewer),

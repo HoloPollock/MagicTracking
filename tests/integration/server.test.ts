@@ -196,6 +196,7 @@ describe('built server', () => {
       const text = await res.text()
       const body = bootstrapResponseSchema.parse(JSON.parse(text))
       expect(body.viewer).toMatchObject({ displayName: 'Test Member', role: 'member' })
+      expect(body.team).toEqual({ name: 'Bootstrap e2e' })
       expect(body).toMatchObject({ decks: [], rememberedDeckId: null, archetypes: [] })
       expect(text).not.toMatch(/@|users\.invalid|token/i)
     })
