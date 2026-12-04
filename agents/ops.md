@@ -107,3 +107,7 @@ Keep **`docs/ops/RUNBOOK.md`** current. It records:
 - Never use production data in previews or tests. Preview databases hold synthetic data only.
 - Never weaken deployment protection, security headers, or auth to make something work.
 - Never merge your own PR (only QA merges), and never push to `main`.
+
+## Trial: code review on risky paths (until 2026-12-18)
+
+From spike #82. For a PR that touches `scripts/ops/**`, `server/auth/**`, or `db/migrations/**`, or that deletes or changes cloud data, run the built-in `code-review` skill at `low` effort on your branch before marking it ready. Add a `## Code review` section to the PR: each finding, and whether you fixed it or why you declined it. Findings marked optional or nit don't need a fix. Other PRs skip this. The Auditor reports the trial's results weekly, and the owner decides after 2026-12-18 whether to keep it.

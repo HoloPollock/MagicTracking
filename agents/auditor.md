@@ -102,7 +102,7 @@ Open an issue titled `Weekly report — <date>` (label `report`) containing:
 - What shipped this week (merged PRs, closed issues).
 - What's in progress and what's blocked.
 - Problems found and their status.
-- QA quality metrics: PRs sent back (and how many times), and escaped defects (issues labelled `escaped-defect`) with their root causes.
+- QA quality metrics: PRs sent back (and how many times), and escaped defects (issues labelled `escaped-defect`) with their root causes. Until 2026-12-18, also report the code-review trial: PRs on its paths, findings fixed or declined, and send-backs on those paths compared with before.
 - Hosting cost and usage once Vercel and Neon are running, and a usage trend.
 - **Learnings upkeep:** entries in `docs/LEARNINGS.md` (README §8d) that are stale or now prevented by code or tests (suggest removing them), entries that apply to every session (suggest promoting them to `CLAUDE.md`'s "Rules that are easy to miss" through an owner PR), and whether the file is over about 80 lines.
 

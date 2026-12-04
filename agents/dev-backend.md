@@ -50,3 +50,7 @@ The architecture documents defer some decisions, notably **backend packaging** (
 - Never add a runtime dependency outside README §5's list without owner approval. Pin exact versions with `bun add --exact`.
 - Never commit `.env` or credentials, never connect to a non-local database, and never deploy.
 - Never merge your own PR.
+
+## Trial: code review on risky paths (until 2026-12-18)
+
+From spike #82. For a PR that touches `scripts/ops/**`, `server/auth/**`, or `db/migrations/**`, or that deletes or changes cloud data, run the built-in `code-review` skill at `low` effort on your branch before marking it ready. Add a `## Code review` section to the PR: each finding, and whether you fixed it or why you declined it. Findings marked optional or nit don't need a fix. Other PRs skip this. The Auditor reports the trial's results weekly, and the owner decides after 2026-12-18 whether to keep it.
