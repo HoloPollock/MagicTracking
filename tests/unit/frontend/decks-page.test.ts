@@ -1,0 +1,173 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import type { TeamDeck } from '../../../shared/contracts/decks'
+import DecksPage from '../../../src/pages/DecksPage.vue'
+import { bootstrapFixture, readySession } from './session-fixture'
+
+const me = bootstrapFixture.viewer.membershipId
+const deck = (id: string, over: Partial<TeamDeck> = {}): TeamDeck => ({
+  id,
+  name: `Deck ${id}`,
+  format: 'pioneer',
+  archetype: { id: 'a1', displayName: 'Rakdos Midrange' },
+  owner: { membershipId: me, displayName: 'Sam', formerMember: false },
+  archivedAt: null,
+  hasMatches: false,
+  version: 1,
+  ...over,
+})
+const teammate = (id: string, formerMember = false) =>
+  deck(id, { owner: { membershipId: 'm-priya', displayName: 'Priya', formerMember } })
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+async function setup(list: TeamDeck[] | ((init?: RequestInit) => Response)) {
+  await readySession()
+  const fetch = vi.fn(async (_url: string, init?: RequestInit) =>
+    typeof list === 'function'
+      ? list(init)
+      : init?.method === 'PATCH'
+        ? json(200, { ...deck('x'), owner: { membershipId: me, displayName: 'Sam' } })
+        : json(200, { decks: list }),
+  )
+  vi.stubGlobal('fetch', fetch)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/decks', component: DecksPage }],
+  })
+  await router.push('/decks')
+  const wrapper = mount(
+    { template: '<RouterView />' },
+    { global: { plugins: [router] }, attachTo: document.body },
+  )
+  await flushPromises()
+  return { wrapper, fetch }
+}
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.unstubAllGlobals()
+})
+
+describe('decks page', () => {
+  it('lists own decks as edit links and teammates’ decks read-only, marking former members', async () => {
+    const { wrapper } = await setup([
+      deck('1', { hasMatches: true }),
+      deck('2'),
+      teammate('3'),
+      teammate('4', true),
+    ])
+    expect(wrapper.get('#h-own').text()).toBe('My decks · 2 active')
+    const links = wrapper.findAll('#h-own ~ .dk-list a')
+    expect(links.map((a) => a.attributes('aria-label'))).toEqual(['Edit Deck 1', 'Edit Deck 2'])
+    expect(links[0]!.attributes('href')).toBe('/decks?edit=1')
+    expect(links[0]!.text()).toContain('Has matches')
+    expect(links[1]!.text()).toContain('No matches yet')
+
+    const team = wrapper.get('[aria-labelledby="h-team"]')
+    expect(team.findAll('a, button')).toHaveLength(0)
+    expect(team.text()).toContain("Teammates' decks are read-only.")
+    expect(team.findAll('.mt-badge').map((b) => b.text())).toContain('Former member')
+  })
+
+  it('hides teammates’ archived decks and puts mine behind a disclosure with Unarchive', async () => {
+    const archivedAt = '2026-12-01T00:00:00Z'
+    const { wrapper, fetch } = await setup([
+      deck('1'),
+      deck('2', { archivedAt, version: 4 }),
+      teammate('3', false),
+      deck('9', {
+        archivedAt,
+        owner: { membershipId: 'm-priya', displayName: 'Priya', formerMember: false },
+      }),
+    ])
+    expect(wrapper.text()).not.toContain('Deck 9')
+    const toggle = wrapper.get('button.mt-disclosure')
+    expect(toggle.text()).toContain('Archived decks (1)')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+
+    await wrapper.get('[aria-label="Unarchive Deck 2"]').trigger('click')
+    await flushPromises()
+    const patch = fetch.mock.calls.find(([, i]) => i?.method === 'PATCH')!
+    expect(patch[0]).toBe('/api/v1/decks/2')
+    expect(JSON.parse(patch[1]!.body as string)).toEqual({ archived: false, version: 4 })
+  })
+
+  it('moves focus to My decks once the last archived deck is unarchived', async () => {
+    let restored = false
+    const { wrapper } = await setup((init) => {
+      if (init?.method === 'PATCH')
+        return json(200, { ...deck('2'), owner: { membershipId: me, displayName: 'Sam' } })
+      if (restored) return json(200, { decks: [deck('2', { version: 5 })] })
+      return json(200, { decks: [deck('2', { archivedAt: '2026-12-01T00:00:00Z', version: 4 })] })
+    })
+    await wrapper.get('button.mt-disclosure').trigger('click')
+    restored = true
+    await wrapper.get('[aria-label="Unarchive Deck 2"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('button.mt-disclosure').exists()).toBe(false)
+    expect(document.activeElement?.id).toBe('h-own')
+  })
+
+  it('explains a stale unarchive and offers a reload', async () => {
+    let calls = 0
+    const archived = deck('2', { archivedAt: '2026-12-01T00:00:00Z', version: 4 })
+    const { wrapper } = await setup(() =>
+      calls++ === 1
+        ? json(409, { error: { code: 'stale_edit', message: 'x', requestId: 'r' } })
+        : json(200, { decks: [archived] }),
+    )
+    await wrapper.get('button.mt-disclosure').trigger('click')
+    await wrapper.get('[aria-label="Unarchive Deck 2"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('changed somewhere else')
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('invites a first deck when I have none, and still shows the team', async () => {
+    const { wrapper } = await setup([teammate('3')])
+    expect(wrapper.text()).toContain('Add a deck to start logging')
+    expect(wrapper.find('[aria-labelledby="h-own"] a[href="/decks?new=1"]').exists()).toBe(true)
+    expect(wrapper.get('#h-team').text()).toBe('Team decks · 1')
+  })
+
+  it('searches across both lists once there are more than 10 decks', async () => {
+    const list = [
+      ...Array.from({ length: 6 }, (_, i) => deck(`m${i}`)),
+      deck('boros', { name: 'Boros Convoke' }),
+      ...Array.from({ length: 4 }, (_, i) => teammate(`t${i}`)),
+    ]
+    const { wrapper } = await setup(list)
+    const search = wrapper.get('input[type="search"]')
+    expect(search.attributes('placeholder')).toBe('Search decks, archetypes, players')
+    await search.setValue('boros')
+    expect(wrapper.get('#deck-search-status').text()).toBe('1 of 11 decks match “boros”')
+    expect(wrapper.get('#h-own').text()).toBe('My decks · matching active')
+    expect(wrapper.get('#h-team').text()).toBe('Team decks · 0')
+    expect(wrapper.text()).toContain('No team decks match.')
+
+    await search.setValue('priya')
+    expect(wrapper.get('#h-team').text()).toBe('Team decks · 4')
+  })
+
+  it('shows a skeleton while loading, then a retry when loading fails', async () => {
+    let fail = true
+    const { wrapper } = await setup(() =>
+      fail ? json(500, {}) : json(200, { decks: [deck('1')] }),
+    )
+    expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't load your decks")
+    expect(wrapper.find('a[href="/decks?new=1"]').exists()).toBe(false) // New deck only after a load
+
+    fail = false
+    const retry = wrapper.findAll('button').find((b) => b.text() === 'Try again')!
+    await retry.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.get('#h-own').text()).toBe('My decks · 1 active')
+  })
+})

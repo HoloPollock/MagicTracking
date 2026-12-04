@@ -1,0 +1,63 @@
+import {
+  createArchetypeResponseSchema,
+  listArchetypesResponseSchema,
+  type Archetype,
+} from '../../shared/contracts/archetypes'
+import type { Format } from '../../shared/contracts/common'
+import { apiRequest } from '../lib/api'
+import { onClearPrivateState } from './useSession'
+
+/** One catalog per format, kept for the visit (FRONTEND_ARCHITECTURE §4). */
+const catalogs = new Map<Format, Archetype[]>()
+const pending = new Map<Format, Promise<Archetype[]>>()
+onClearPrivateState(() => {
+  catalogs.clear()
+  pending.clear()
+})
+
+/** The bootstrap already carries one format's catalog; reuse it instead of fetching. */
+export function seedCatalog(format: Format, archetypes: readonly Archetype[]) {
+  if (!catalogs.has(format)) catalogs.set(format, [...archetypes])
+}
+
+/** A format's canonical archetypes; concurrent callers share one request. */
+export function loadCatalog(format: Format): Promise<Archetype[]> {
+  const cached = catalogs.get(format)
+  if (cached) return Promise.resolve(cached)
+  let request = pending.get(format)
+  if (!request) {
+    request = apiRequest(`/archetypes?format=${format}`, { schema: listArchetypesResponseSchema })
+      .then(({ archetypes }) => {
+        // Skip the cache if private state was cleared (sign-out) while this was loading.
+        if (pending.get(format) === request) catalogs.set(format, archetypes)
+        return archetypes
+      })
+      .finally(() => {
+        // A sign-out and a new load may have replaced this entry; only remove our own.
+        if (pending.get(format) === request) pending.delete(format)
+      })
+    pending.set(format, request)
+  }
+  return request
+}
+
+/**
+ * Creates an archetype for the whole team, or returns the existing one with the same name
+ * (the server compares trimmed, lowercased names), and keeps the cached catalog in step.
+ */
+export async function createArchetype(
+  format: Format,
+  displayName: string,
+): Promise<{ archetype: Archetype; created: boolean }> {
+  const { archetype, created } = await apiRequest('/archetypes', {
+    method: 'POST',
+    body: { format, displayName },
+    schema: createArchetypeResponseSchema,
+  })
+  const catalog = catalogs.get(format)
+  // A new array, so anything rendering the catalog sees the change.
+  if (catalog && !catalog.some((a) => a.id === archetype.id)) {
+    catalogs.set(format, [...catalog, archetype])
+  }
+  return { archetype, created }
+}

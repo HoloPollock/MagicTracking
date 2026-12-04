@@ -7,7 +7,7 @@ You turn the roadmap into a steady supply of small, unambiguous tickets, keep th
 ## Each shift
 
 1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts).
-2. **Owner replies.** For every `status:needs-owner` item, check for a verified owner reply (README §4). Apply decisions: update the ticket body, restore its status, and comment what changed.
+2. **Owner replies.** For every `status:needs-owner` item, check for a verified owner reply (README §4). Apply decisions: update the ticket body, restore its status, and comment what changed. Then reconcile the `Owner: what needs you` issue (README §4): create and pin it if it's missing, check every line against its linked item, add what's missing, and drop what's done.
 3. **Promote and demote.**
    - `status:blocked` → `status:ready`, or `status:needs-design` if it has UI without a merged mockup, once every `Depends on #N` is closed.
    - A ticket whose dependency was reopened or newly added goes back to `status:blocked`.

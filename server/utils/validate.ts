@@ -3,6 +3,23 @@ import type { z } from 'zod'
 import type { FieldErrors } from '../../shared/contracts/errors'
 import { AppError } from './errors'
 
+/** 422 `validation_failed` naming each failing path and Zod's code, never the submitted value. */
+function toValidationError(error: z.core.$ZodError): AppError {
+  const fieldErrors: FieldErrors = {}
+  for (const issue of error.issues) {
+    const path = issue.path.join('.') || 'body'
+    ;(fieldErrors[path] ??= []).push({ code: issue.code, message: issue.message })
+  }
+  return new AppError('validation_failed', 'Check the highlighted fields.', { fieldErrors })
+}
+
+/** Validate the query string. A repeated parameter keeps its last value. */
+export function readQuery<T extends z.ZodType>(event: H3Event, schema: T): z.infer<T> {
+  const result = schema.safeParse(Object.fromEntries(event.url.searchParams))
+  if (!result.success) throw toValidationError(result.error)
+  return result.data
+}
+
 const tooLarge = () => new AppError('validation_failed', 'The request is too large.')
 
 /** The body as text, refusing (and cancelling the stream) once it passes `maxBytes`. */
@@ -26,7 +43,7 @@ async function readLimitedText(request: Request, maxBytes: number): Promise<stri
 }
 
 /**
- * Read and validate a JSON body. A body over `maxBytes`, invalid JSON, or a schema mismatch is
+ * Read and validate a JSON body. A non-JSON content type, a body over `maxBytes`, invalid JSON, or a schema mismatch is
  * 422 `validation_failed`; field errors name the path and Zod's code, never the submitted value.
  */
 export async function readJsonBody<T extends z.ZodType>(
@@ -34,6 +51,11 @@ export async function readJsonBody<T extends z.ZodType>(
   schema: T,
   maxBytes = 16 * 1024,
 ): Promise<z.infer<T>> {
+  // A cross-site form or `text/plain` request is a "simple" request with no preflight; refuse it.
+  const contentType = event.req.headers.get('content-type') ?? ''
+  if (!/^application\/json\s*(;|$)/i.test(contentType)) {
+    throw new AppError('validation_failed', 'Send the request body as JSON.')
+  }
   const text = await readLimitedText(event.req, maxBytes)
   let json: unknown
   try {
@@ -43,10 +65,5 @@ export async function readJsonBody<T extends z.ZodType>(
   }
   const result = schema.safeParse(json)
   if (result.success) return result.data
-  const fieldErrors: FieldErrors = {}
-  for (const issue of result.error.issues) {
-    const path = issue.path.join('.') || 'body'
-    ;(fieldErrors[path] ??= []).push({ code: issue.code, message: issue.message })
-  }
-  throw new AppError('validation_failed', 'Check the highlighted fields.', { fieldErrors })
+  throw toValidationError(result.error)
 }

@@ -49,6 +49,7 @@ You are the inspector. You don't build or fix anything. You check that what was 
    - Agents breaking [README](./README.md) rules:
      - Untagged agent comments.
      - Merges by anyone but QA.
+     - Commits on `main` that didn't come from a merged PR. `main` can't be branch-protected on this plan, so check every commit pushed since your handoff's time: `gh api repos/HoloPollock/MagicTracking/commits/<sha>/pulls --jq '.[] | select(.merged_at) | .number'` must return a PR number. File any commit that returns nothing as `priority:urgent`, with the SHA, author, and time.
      - PRs touching owner-only paths, or missing the plain-language summary or the Ponytail review section.
      - "Approvals" that fail the README §4 checks.
      - Work done during a shift that should have been skipped for usage.
@@ -64,7 +65,7 @@ You are the inspector. You don't build or fix anything. You check that what was 
 
 On the 20:53 run, post one comment on the pinned `board` issue. Create it once if it is missing: titled `Board: daily team summary`, label `board`. If the 20:53 shift is skipped for usage (README §8a), the next shift that runs posts it.
 
-**First, build the "Needs you" list.** It is the point of the summary, so make it complete. Collect:
+**First, build the "Needs you" list.** It is the point of the summary, so make it complete. Start from the `Owner: what needs you` issue (README §4) and link it at the top of the list. Then check it against these sources; if an item was missing there, add it to that issue and mention the gap under "Problems found":
 
 - Open issues and PRs labelled `status:needs-owner`, each with the question an agent asked and when.
 - Open PRs that touch owner-only paths (README §6), which only the owner merges.
@@ -102,8 +103,10 @@ Open an issue titled `Weekly report — <date>` (label `report`) containing:
 - What shipped this week (merged PRs, closed issues).
 - What's in progress and what's blocked.
 - Problems found and their status.
-- QA quality metrics: PRs sent back (and how many times), and escaped defects (issues labelled `escaped-defect`) with their root causes.
+- QA quality metrics: PRs sent back (and how many times), and escaped defects (issues labelled `escaped-defect`) with their root causes. Until 2026-12-18, also report the code-review trial: PRs on its paths, findings fixed or declined, and send-backs on those paths compared with before.
 - Hosting cost and usage once Vercel and Neon are running, and a usage trend.
+- **Learnings upkeep:** entries in `docs/LEARNINGS.md` (README §8d) that are stale or now prevented by code or tests (suggest removing them), entries that apply to every session (suggest promoting them to `CLAUDE.md`'s "Rules that are easy to miss" through an owner PR), and whether the file is over about 80 lines.
+- **Shortcut ledger:** run the `ponytail-debt` skill (from the Ponytail plugin; it lists every `shortcut:` comment in the code). Report the total, which ones are new since last week, and any that now look risky enough to become a ticket. Keep it to a few lines.
 
 Close the previous week's report issue with a link to the new one.
 

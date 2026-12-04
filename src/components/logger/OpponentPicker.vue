@@ -4,14 +4,35 @@ import type { Archetype } from '../../../shared/contracts/archetypes'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
 import FieldError from '../FieldError.vue'
 
-const props = defineProps<{
-  /** The chosen deck's format catalog, most-logged first. */
-  archetypes: readonly Archetype[]
-  formatLabel: string
-  value: DraftOpponent | null
-  error?: string | undefined
+const props = withDefaults(
+  defineProps<{
+    /** The chosen deck's format catalog, most-logged first. */
+    archetypes: readonly Archetype[]
+    formatLabel: string
+    value: DraftOpponent | null
+    error?: string | undefined
+    /** An inline create is in flight: the typed name stays and Create can't be sent twice. */
+    creating?: boolean
+    /** Reused by the deck sheet, which names the field "Archetype" and has no Unknown option. */
+    label?: string
+    clearLabel?: string
+    idBase?: string
+    allowUnknown?: boolean
+  }>(),
+  {
+    error: undefined,
+    label: 'Opponent archetype',
+    clearLabel: 'Clear opponent',
+    idBase: 'opp',
+    allowUnknown: true,
+  },
+)
+const emit = defineEmits<{
+  select: [opponent: DraftOpponent]
+  clear: []
+  /** Create this name for the whole team (the page calls the API, then selects the result). */
+  create: [displayName: string]
 }>()
-const emit = defineEmits<{ select: [opponent: DraftOpponent]; clear: [] }>()
 
 const input = ref<HTMLInputElement | null>(null)
 const query = ref('')
@@ -27,7 +48,19 @@ const matches = computed(() => {
     : canonical.value
   return shown.map((a) => ({ archetype: a, ...parts(a.displayName) }))
 })
-const optionId = (i: number) => `opp-option-${i}`
+const id = (part: string) => `${props.idBase}-${part}`
+const optionId = (i: number) => id(`option-${i}`)
+
+/** Offer to create the typed name when no archetype has exactly that name (trimmed, any case). */
+const createName = computed(() => query.value.trim())
+const showCreate = computed(
+  () =>
+    !!createName.value &&
+    !canonical.value.some(
+      (a) => a.displayName.trim().toLowerCase() === createName.value.toLowerCase(),
+    ),
+)
+const optionCount = computed(() => matches.value.length + (showCreate.value ? 1 : 0))
 
 /** Splits a name around the typed text so it can be highlighted. */
 function parts(name: string) {
@@ -73,8 +106,14 @@ function pick(opponent: DraftOpponent) {
 function choose(archetype: Archetype) {
   pick({ kind: 'known', archetype: { id: archetype.id, displayName: archetype.displayName } })
 }
+function create() {
+  if (props.creating) return
+  refocus = true // once the page selects the new archetype, focus moves to Clear
+  expanded.value = false
+  emit('create', createName.value) // the query stays, so a failed create keeps the name
+}
 function onKey(event: KeyboardEvent) {
-  const last = Math.max(matches.value.length - 1, 0)
+  const last = Math.max(optionCount.value - 1, 0)
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
     if (!expanded.value) return openList()
@@ -82,9 +121,14 @@ function onKey(event: KeyboardEvent) {
     active.value = Math.min(Math.max(active.value + step, 0), last)
   } else if (event.key === 'Enter') {
     event.preventDefault() // Enter here chooses an archetype; it never submits the match
-    const match = expanded.value ? matches.value[active.value] : undefined
+    if (!expanded.value) return
+    const match = matches.value[active.value]
     if (match) choose(match.archetype)
-  } else if (event.key === 'Escape') {
+    else if (showCreate.value && active.value === matches.value.length) create()
+  } else if (event.key === 'Escape' && expanded.value) {
+    // Esc closes only the list, not a modal sheet around it.
+    event.preventDefault()
+    event.stopPropagation()
     expanded.value = false
   }
 }
@@ -106,8 +150,8 @@ defineExpose({
 </script>
 
 <template>
-  <div v-if="value" class="mt-field" role="group" aria-labelledby="opp-label">
-    <span id="opp-label" class="mt-label">Opponent archetype</span>
+  <div v-if="value" class="mt-field" role="group" :aria-labelledby="id('label')">
+    <span :id="id('label')" class="mt-label">{{ label }}</span>
     <div class="mt-selection" :class="{ 'mt-selection--unknown': value.kind === 'unknown' }">
       <span class="mt-selection__text">{{
         value.kind === 'known' ? value.archetype.displayName : 'Unknown archetype'
@@ -116,7 +160,7 @@ defineExpose({
         ref="clearButton"
         class="mt-icon-button"
         type="button"
-        aria-label="Clear opponent"
+        :aria-label="clearLabel"
         @click="clear"
       >
         <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -124,9 +168,10 @@ defineExpose({
         </svg>
       </button>
     </div>
+    <slot />
   </div>
   <div v-else class="mt-field">
-    <label class="mt-label" for="opp-input">Opponent archetype</label>
+    <label class="mt-label" :for="id('input')">{{ label }}</label>
     <div class="opp-anchor">
       <div class="mt-input-wrap">
         <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -134,7 +179,7 @@ defineExpose({
           <path d="m20 20-4.5-4.5" />
         </svg>
         <input
-          id="opp-input"
+          :id="id('input')"
           ref="input"
           v-model="query"
           class="mt-input"
@@ -142,11 +187,12 @@ defineExpose({
           role="combobox"
           autocomplete="off"
           aria-autocomplete="list"
-          aria-controls="opp-list"
+          :aria-controls="id('list')"
           :aria-expanded="expanded"
-          :aria-activedescendant="expanded && matches.length ? optionId(active) : undefined"
+          :aria-activedescendant="expanded && optionCount ? optionId(active) : undefined"
           :aria-invalid="error ? 'true' : undefined"
-          :aria-describedby="error ? 'opp-error' : undefined"
+          :aria-busy="creating || undefined"
+          :aria-describedby="error ? id('error') : undefined"
           :placeholder="`Search ${formatLabel} archetypes`"
           @focus="onFocus"
           @click="openList"
@@ -156,8 +202,8 @@ defineExpose({
         />
       </div>
       <ul
-        v-show="expanded"
-        id="opp-list"
+        v-show="expanded && optionCount > 0"
+        :id="id('list')"
         class="mt-listbox opp-popover"
         role="listbox"
         :aria-label="`${formatLabel} archetypes`"
@@ -177,13 +223,38 @@ defineExpose({
             >{{ m.after }}</span
           >
         </li>
+        <li
+          v-if="showCreate"
+          :id="optionId(matches.length)"
+          class="mt-option mt-option--create"
+          :class="{ 'mt-option--active': active === matches.length }"
+          role="option"
+          :aria-selected="active === matches.length"
+          @mousedown.prevent="create"
+        >
+          <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span class="mt-option__text"
+            >Create “{{ createName }}”
+            <span class="mt-option__sub"
+              >Adds it to {{ formatLabel }} for the whole team</span
+            ></span
+          >
+        </li>
       </ul>
     </div>
-    <p v-if="expanded && query.trim() && !matches.length" class="mt-listbox__empty" role="status">
+    <p
+      v-if="expanded && query.trim() && !matches.length"
+      class="mt-listbox__empty"
+      :role="showCreate ? undefined : 'status'"
+    >
       No {{ formatLabel }} archetype matches “{{ query.trim() }}”.
     </p>
-    <FieldError v-if="error" id="opp-error">{{ error }}</FieldError>
+    <FieldError v-if="error" :id="id('error')">{{ error }}</FieldError>
+    <slot />
     <button
+      v-if="allowUnknown"
       class="mt-button mt-button--tertiary mt-unknown-link"
       type="button"
       @click="pick({ kind: 'unknown' })"

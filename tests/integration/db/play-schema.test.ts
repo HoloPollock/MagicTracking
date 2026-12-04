@@ -23,6 +23,9 @@ async function sqlState(promise: Promise<unknown>): Promise<unknown> {
   return 'no error'
 }
 
+/** `ON DELETE RESTRICT`: Postgres 18 reports 23001 (restrict_violation), earlier versions 23503 (#133). */
+const RESTRICT_VIOLATION = ['23001', '23503']
+
 // Synthetic identities, unique per run.
 const run = Math.random().toString(36).slice(2, 8)
 const ids = { team: '', otherTeam: '', member: '', otherMember: '' }
@@ -169,10 +172,10 @@ describe('decks', () => {
     expect(await sqlState(newDeck({ ownerMembershipId: ids.otherMember }))).toBe('23503')
   })
 
-  it('rejects deleting a deck that has a match (23503)', async () => {
+  it('rejects deleting a deck that has a match (23001 on Postgres 18, 23503 before)', async () => {
     const deckId = await newDeck()
     await newMatch(deckId)
-    expect(await sqlState(db.delete(deck).where(eq(deck.id, deckId)))).toBe('23503')
+    expect(RESTRICT_VIOLATION).toContain(await sqlState(db.delete(deck).where(eq(deck.id, deckId))))
   })
 
   it('clears a preference when its unused deck is deleted', async () => {
@@ -253,12 +256,14 @@ describe('matches and games', () => {
     expect(Math.abs((row?.loggedAt.getTime() ?? 0) - Date.now())).toBeLessThan(60_000)
   })
 
-  it('restricts deleting an archetype or membership a match references (23503)', async () => {
+  it('restricts deleting an archetype or membership a match references (23001 on Postgres 18, 23503 before)', async () => {
     await newMatch(await newDeck())
-    expect(await sqlState(db.delete(archetype).where(eq(archetype.id, modern.rakdos)))).toBe(
-      '23503',
+    expect(RESTRICT_VIOLATION).toContain(
+      await sqlState(db.delete(archetype).where(eq(archetype.id, modern.rakdos))),
     )
-    expect(await sqlState(db.delete(membership).where(eq(membership.id, ids.member)))).toBe('23503')
+    expect(RESTRICT_VIOLATION).toContain(
+      await sqlState(db.delete(membership).where(eq(membership.id, ids.member))),
+    )
   })
 })
 

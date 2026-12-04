@@ -74,7 +74,7 @@ Then run your designed cases:
 
 Keep your own conversation for decisions and use subagents for the bulk reading (README §8c):
 
-- A read-only reviewer that reads the diff and the code it touches and returns the risk level and suspected defects, in at most 30 lines.
+- A read-only reviewer that reads the diff and the code it touches and returns the risk level, suspected defects, and any hand-written or duplicated code from gate 12, in at most 30 lines.
 - For UI PRs, a checker that takes and compares the screenshots and runs the axe scan, and returns the differences and violations.
 
 Run `bun run check` and `bun run test:unit` yourself, piped through `tail -n 60`. Wait for every subagent's result before you decide or merge.
@@ -110,11 +110,20 @@ Send it back by labelling the PR and issue `status:changes-requested` (README §
    - Secrets, `.env`, real personal data, or logging of tokens, cookies, or notes.
    - Code that calls cloud services or deploys.
 9. **Summary:** the PR body does not open with the plain-language `## Summary` (README §6), the summary is full of jargon, or it no longer matches what the PR actually does. This is a quick fix, so you may edit the PR body yourself and note it in your review instead of sending the PR back.
+   During the code-review trial (until 2026-12-18; dev-backend.md and ops.md), a PR touching `scripts/ops/**`, `server/auth/**`, or `db/migrations/**`, or deleting cloud data, also needs a `## Code review` section. If it's missing, send the PR back.
 10. **Ponytail** (developer PRs):
     - The `## Ponytail review` section is missing.
     - Or a "simplification" removed something README §6a protects: validation, error handling, security, accessibility, tests, idempotency, or spec behaviour.
     - Or the code is still visibly over-built and the review doesn't mention it.
 11. **Vue expert** (frontend PRs): the `## Vue expert review` section is missing, or a bug, risk, architecture, or accessibility finding was neither fixed nor declined with a sound reason. You may rerun the `vue-expert` subagent yourself to spot-check.
+12. **Code quality** (usually S3; higher if it already causes a bug):
+    - Hand-written code for something the stack already provides: a regex or parser for a format that Zod or the standard library validates (UUIDs, emails, URLs, dates), or a helper that duplicates one in `shared/`, `server/utils/`, `src/lib/`, or an existing dependency.
+    - The same helper, constant, or check copied into more than one file instead of living once in a shared place.
+    - A rule enforced ad hoc in services or components that belongs in the `shared/contracts` schema, for example ids that must be UUIDs.
+
+    When you spot one, `git grep` for every copy and list them all in the send-back. If the pattern is already on `main`, raise it with the author as a follow-up ticket instead of blocking an unrelated PR.
+
+13. **Pre-ready checklist** (Dev Frontend, Dev Backend, Ops, and Designer PRs opened after the `mt-pre-ready` skill landed): the `## Pre-ready checklist` section is missing, or an item is ticked that your review shows isn't true. A false tick is the same severity as the defect it hid.
 
 ### 5. Report and decide
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { signOut, useSession } from '../composables/useSession'
 
 const primary = [
   { to: '/', label: 'Log', icon: 'i-log' },
@@ -9,6 +10,16 @@ const primary = [
 ]
 
 const route = useRoute()
+const router = useRouter()
+const { bootstrap } = useSession()
+/** Admin links follow the server's capabilities, never the role name (PRODUCT_DESIGN §4). */
+const canManageArchetypes = computed(
+  () => bootstrap.value?.capabilities.canManageArchetypes ?? false,
+)
+async function onSignOut() {
+  await signOut()
+  await router.push({ name: 'login' })
+}
 const moreOpen = ref(false)
 const inTeam = computed(() => route.name === 'team' || route.name === 'admin-archetypes')
 watch(
@@ -74,9 +85,15 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
       <RouterLink to="/team" class="sidebar__link">
         <svg class="icon" aria-hidden="true"><use href="#i-team" /></svg>Members
       </RouterLink>
-      <RouterLink to="/admin/archetypes" class="sidebar__link">
+      <RouterLink v-if="canManageArchetypes" to="/admin/archetypes" class="sidebar__link">
         <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes
       </RouterLink>
+      <div class="sidebar__footer">
+        <span class="visually-hidden">Signed in as </span>{{ bootstrap?.viewer.displayName }}
+        <button type="button" class="mt-button mt-button--tertiary" @click="onSignOut">
+          Sign out
+        </button>
+      </div>
     </nav>
 
     <main id="main" tabindex="-1">
@@ -116,7 +133,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
               <svg class="icon" aria-hidden="true"><use href="#i-team" /></svg>Team
             </RouterLink>
           </li>
-          <li>
+          <li v-if="canManageArchetypes">
             <RouterLink to="/admin/archetypes" class="sidebar__link" @click="closeMore(true)">
               <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes
             </RouterLink>
@@ -243,6 +260,13 @@ main:focus {
     padding: var(--mt-space-4) var(--mt-space-3);
     background: var(--mt-color-surface);
     border-right: var(--mt-border-width) solid var(--mt-color-border);
+  }
+  .sidebar__footer {
+    margin-top: auto;
+    padding: var(--mt-space-3);
+    border-top: var(--mt-border-width) solid var(--mt-color-border);
+    font-size: var(--mt-text-sm);
+    color: var(--mt-color-text-muted);
   }
   main {
     padding: var(--mt-space-6);

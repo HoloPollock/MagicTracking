@@ -38,7 +38,9 @@ const json = (status: number, body: unknown) =>
 
 async function setup(
   boot: Partial<BootstrapResponse>,
-  onSave: () => Response = () => json(201, savedMatch),
+  onSave: () => Response | Promise<Response> = () => json(201, savedMatch),
+  onOther: (url: string) => Response | Promise<Response> = () =>
+    new Response(null, { status: 204 }),
 ) {
   resetSessionForTests()
   localStorage.clear()
@@ -47,7 +49,7 @@ async function setup(
       ? json(200, { ...bootstrapFixture, ...boot })
       : url.endsWith('/matches')
         ? onSave()
-        : new Response(null, { status: 204 }),
+        : onOther(url),
   )
   vi.stubGlobal('fetch', fetch)
   await loadSession()
@@ -153,6 +155,78 @@ describe('logger page', () => {
     expect(wrapper.get('.mt-selection').text()).toBe('Unknown archetype')
   })
 
+  it('makes the fields inert while saving, and live again after', async () => {
+    let answer!: (r: Response) => void
+    const { wrapper, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      () => new Promise<Response>((r) => (answer = r)),
+    )
+    await button("Don't know?").trigger('click')
+    await button('Win').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('.mt-logger__fields').attributes('inert')).toBeDefined()
+
+    answer(json(201, savedMatch))
+    await flushPromises()
+    expect(wrapper.get('.mt-logger__fields').attributes('inert')).toBeUndefined()
+  })
+
+  it('ignores a slow catalog for a format the deck no longer has', async () => {
+    const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
+    const arch = (id: string, format: string, displayName: string) => ({
+      id,
+      format,
+      displayName,
+      canonicalId: id,
+    })
+    let pioneer!: (r: Response) => void
+    const { wrapper } = await setup(
+      { decks: [deck, modern], rememberedDeckId: 'd1' },
+      undefined,
+      (url) =>
+        url.includes('format=pioneer')
+          ? new Promise<Response>((r) => (pioneer = r))
+          : json(200, { archetypes: [arch('m1', 'modern', 'Murktide Regenesis')] }),
+    )
+    await wrapper.get('button.mt-deck-picker').trigger('click')
+    await wrapper
+      .findAll('[role="option"]')
+      .find((o) => o.text().includes('Murktide'))!
+      .trigger('click')
+    await flushPromises()
+    expect(pioneer).toBeTypeOf('function') // the pioneer load really was still pending
+    pioneer(json(200, { archetypes: [arch('p1', 'pioneer', 'Rakdos Midrange')] })) // late
+    await flushPromises()
+
+    await wrapper.get('input[role="combobox"]').trigger('focus')
+    expect(wrapper.findAll('#opp-list [role="option"]').map((o) => o.text())).toEqual([
+      'Murktide Regenesis',
+    ])
+  })
+
+  it('ignores a slow catalog failure for a format the deck no longer has', async () => {
+    const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
+    let pioneer!: (r: Response) => void
+    const { wrapper } = await setup(
+      { decks: [deck, modern], rememberedDeckId: 'd1' },
+      undefined,
+      (url) =>
+        url.includes('format=pioneer')
+          ? new Promise<Response>((r) => (pioneer = r))
+          : json(200, { archetypes: [] }),
+    )
+    await wrapper.get('button.mt-deck-picker').trigger('click')
+    await wrapper
+      .findAll('[role="option"]')
+      .find((o) => o.text().includes('Murktide'))!
+      .trigger('click')
+    await flushPromises()
+    pioneer(new Response('<html>', { status: 502 })) // the old format's load fails late
+    await flushPromises()
+    expect(wrapper.text()).not.toContain("Couldn't load the archetypes")
+  })
+
   it('shows a server deck error on the deck, focuses it, and retries with the same key', async () => {
     let calls = 0
     const { wrapper, button, fetch } = await setup({ decks: [deck], rememberedDeckId: 'd1' }, () =>
@@ -211,6 +285,84 @@ describe('logger page', () => {
     await router.push('/results')
     expect(confirm).not.toHaveBeenCalled()
     expect(router.currentRoute.value.path).toBe('/results')
+  })
+
+  it('creates an archetype inline for the deck’s format and selects it', async () => {
+    const created = { id: 'a9', format: 'pioneer', displayName: 'Mono Green', canonicalId: 'a9' }
+    const { wrapper, fetch } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    fetch.mockImplementation(async (url: string, init?: RequestInit) =>
+      url.endsWith('/archetypes') && init?.method === 'POST'
+        ? json(201, { archetype: created, created: true })
+        : url.includes('/archetypes?format=pioneer')
+          ? json(200, { archetypes: [created] })
+          : new Response(null, { status: 204 }),
+    )
+    const input = wrapper.get('input[role="combobox"]')
+    await input.setValue('Mono Green')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+
+    const post = fetch.mock.calls.find(
+      ([u, i]) => String(u).endsWith('/archetypes') && i?.method === 'POST',
+    )
+    expect(JSON.parse(post![1]!.body as string)).toEqual({
+      format: 'pioneer',
+      displayName: 'Mono Green',
+    })
+    expect(wrapper.get('.mt-selection').text()).toBe('Mono Green')
+  })
+
+  it('keeps the typed name and explains when creating fails', async () => {
+    const { wrapper, fetch } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    fetch.mockImplementation(async (url: string, init?: RequestInit) =>
+      url.endsWith('/archetypes') && init?.method === 'POST'
+        ? (() => {
+            throw new TypeError('offline')
+          })()
+        : new Response(null, { status: 204 }),
+    )
+    const input = wrapper.get('input[role="combobox"]')
+    await input.setValue('Mono Green')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+
+    expect(wrapper.get('#opp-error').text()).toContain("Couldn't create the archetype")
+    expect((wrapper.get('input[role="combobox"]').element as HTMLInputElement).value).toBe(
+      'Mono Green',
+    )
+  })
+
+  it('never selects an archetype created for a format the deck no longer has', async () => {
+    const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
+    const { wrapper, fetch, button } = await setup({
+      decks: [deck, modern],
+      rememberedDeckId: 'd1',
+    })
+    let answer!: (r: Response) => void
+    fetch.mockImplementation((url: string, init?: RequestInit) =>
+      url.endsWith('/archetypes') && init?.method === 'POST'
+        ? new Promise<Response>((r) => (answer = r))
+        : Promise.resolve(json(200, { archetypes: [] })),
+    )
+    const input = wrapper.get('input[role="combobox"]')
+    await input.setValue('Mono Green')
+    await input.trigger('keydown', { key: 'Enter' })
+
+    await wrapper.get('button.mt-deck-picker').trigger('click')
+    await wrapper
+      .findAll('[role="option"]')
+      .find((o) => o.text().includes('Murktide'))!
+      .trigger('click')
+    answer(
+      json(201, {
+        archetype: { id: 'a9', format: 'pioneer', displayName: 'Mono Green', canonicalId: 'a9' },
+        created: true,
+      }),
+    )
+    await flushPromises()
+
+    expect(wrapper.find('.mt-selection').exists()).toBe(false)
+    expect(button).toBeDefined()
   })
 
   it('asks before leaving a non-empty draft', async () => {

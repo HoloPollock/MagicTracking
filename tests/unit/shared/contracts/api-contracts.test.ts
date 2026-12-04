@@ -81,6 +81,7 @@ describe('valid examples of every request and response parse', () => {
   it('bootstrap and preferences', () => {
     ok(bootstrapResponseSchema, {
       viewer: { membershipId: 'm1', displayName: 'Sam', role: 'team_sharer' },
+      team: { name: 'Test Team' },
       capabilities: { canInvite: true, canManageMembers: false, canManageArchetypes: false },
       formats: Object.entries(FORMATS).map(([key, label]) => ({ key, label })),
       decks: [deck],
@@ -89,6 +90,7 @@ describe('valid examples of every request and response parse', () => {
     })
     ok(bootstrapResponseSchema, {
       viewer: { membershipId: 'm1', displayName: 'Sam', role: 'member' },
+      team: { name: 'Test Team' },
       capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
       formats: [],
       decks: [],
@@ -277,6 +279,7 @@ describe('bootstrap response', () => {
   it('rejects private or extra viewer fields such as email', () => {
     const valid = {
       viewer: { membershipId: 'm1', displayName: 'Sam', role: 'member' },
+      team: { name: 'Test Team' },
       capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
       formats: [],
       decks: [],
@@ -289,6 +292,10 @@ describe('bootstrap response', () => {
       viewer: { ...valid.viewer, email: 'sam@example.test' },
     })
     bad(bootstrapResponseSchema, { ...valid, providerToken: 'x' })
+    // The team is its name only: no id, members, or other teams.
+    bad(bootstrapResponseSchema, { ...valid, team: { name: 'T', id: 't1' } })
+    bad(bootstrapResponseSchema, { ...valid, team: { name: 'T', members: [] } })
+    bad(bootstrapResponseSchema, { ...valid, team: undefined })
   })
 })
 

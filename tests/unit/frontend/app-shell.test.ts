@@ -1,18 +1,40 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
-import { readySession } from './session-fixture'
+import { authClient } from '../../../src/lib/auth'
+import { bootstrapFixture, readySession } from './session-fixture'
 import { createAppRouter } from '../../../src/router'
 
-async function mountAt(path: string, options: { attachTo?: Element } = {}) {
-  await readySession()
+const admin = {
+  capabilities: { ...bootstrapFixture.capabilities, canManageArchetypes: true },
+}
+
+async function mountAt(
+  path: string,
+  options: { attachTo?: Element; session?: Parameters<typeof readySession>[0] } = {},
+) {
+  await readySession(options.session)
+  // Some pages call the API on mount (access check, invite preview); keep every test offline.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(null, { status: 503 })),
+  )
   const router = createAppRouter(createMemoryHistory())
   await router.push(path)
   await router.isReady()
-  return mount(App, { global: { plugins: [router] }, ...options })
+  const wrapper = mount(App, {
+    global: { plugins: [router] },
+    ...(options.attachTo && { attachTo: options.attachTo }),
+  })
+  return Object.assign(wrapper, { router })
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('app navigation shell', () => {
   it('shows Log, Results, and Decks in both navs', async () => {
@@ -31,8 +53,34 @@ describe('app navigation shell', () => {
     expect(current).toEqual(['Results', 'Results'])
   })
 
-  it('reaches Team and Archetypes through More on mobile', async () => {
+  it('shows Archetypes only to someone who can manage them, in both navs', async () => {
+    const member = await mountAt('/')
+    expect(member.find('.sidebar a[href="/admin/archetypes"]').exists()).toBe(false)
+    await member.get('button[aria-controls="more-menu"]').trigger('click')
+    expect(
+      member
+        .get('#more-menu')
+        .findAll('a')
+        .map((a) => a.text()),
+    ).toEqual(['Team'])
+
+    const owner = await mountAt('/', { session: admin })
+    expect(owner.find('.sidebar a[href="/admin/archetypes"]').exists()).toBe(true)
+  })
+
+  it('shows who is signed in at the foot of the sidebar, with Sign out', async () => {
+    const signOut = vi.spyOn(authClient, 'signOut').mockResolvedValue()
     const wrapper = await mountAt('/')
+    const footer = wrapper.get('.sidebar__footer')
+    expect(footer.text()).toContain(bootstrapFixture.viewer.displayName)
+    await footer.get('button').trigger('click')
+    await flushPromises()
+    expect(signOut).toHaveBeenCalledOnce()
+    expect(wrapper.router.currentRoute.value.name).toBe('login')
+  })
+
+  it('reaches Team and Archetypes through More on mobile', async () => {
+    const wrapper = await mountAt('/', { session: admin })
     const more = wrapper.get('button[aria-controls="more-menu"]')
     expect(more.attributes('aria-expanded')).toBe('false')
     await more.trigger('click')
@@ -114,6 +162,7 @@ describe('app navigation shell', () => {
     'renders %s without navigation',
     async (path) => {
       const wrapper = await mountAt(path)
+      await flushPromises()
       expect(wrapper.find('nav').exists()).toBe(false)
       expect(wrapper.find('main#main').exists()).toBe(true)
     },

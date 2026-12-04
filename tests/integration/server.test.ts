@@ -4,7 +4,15 @@ import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { listArchetypesResponseSchema } from '../../shared/contracts/archetypes'
 import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
+import { deckSchema, listDecksResponseSchema } from '../../shared/contracts/decks'
+import { matchSchema } from '../../shared/contracts/matches'
+import {
+  matchupsResponseSchema,
+  playersResponseSchema,
+  summaryResponseSchema,
+} from '../../shared/contracts/reports'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -194,8 +202,251 @@ describe('built server', () => {
       const text = await res.text()
       const body = bootstrapResponseSchema.parse(JSON.parse(text))
       expect(body.viewer).toMatchObject({ displayName: 'Test Member', role: 'member' })
+      expect(body.team).toEqual({ name: 'Bootstrap e2e' })
       expect(body).toMatchObject({ decks: [], rememberedDeckId: null, archetypes: [] })
       expect(text).not.toMatch(/@|users\.invalid|token/i)
+    })
+  })
+
+  describe('POST /api/v1/matches (#122)', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    const archetypeId = randomUUID()
+    const deckId = randomUUID()
+    let userId = ''
+    afterAll(async () => {
+      await pool.query(
+        'DELETE FROM idempotency_record WHERE actor_membership_id IN (SELECT id FROM membership WHERE team_id = $1)',
+        [teamId],
+      )
+      for (const table of ['match', 'deck', 'archetype', 'membership']) {
+        await pool.query(`DELETE FROM ${table} WHERE team_id = $1`, [teamId])
+      }
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = $1', [userId])
+      await pool.end()
+    })
+
+    const post = (body: unknown, cookie = '', headers: Record<string, string> = {}) =>
+      fetch(`${base}/api/v1/matches`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: base, cookie, ...headers },
+        body: JSON.stringify(body),
+      })
+    const body = {
+      deckId,
+      opponent: { kind: 'unknown' },
+      result: { mode: 'games', games: ['W', 'W'] },
+      idempotencyKey: randomUUID(),
+    }
+
+    it('no session → 401', async () => {
+      expect((await post(body)).status).toBe(401)
+    })
+
+    it('saves once with 201, replays the same 201, and rejects a missing opponent', async () => {
+      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      userId = ((await signIn.json()) as { userId: string }).userId
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Matches e2e'])
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO membership (team_id, user_id, display_name) VALUES ($1, $2, 'Test Logger') RETURNING id`,
+        [teamId, userId],
+      )
+      await pool.query(
+        `INSERT INTO archetype (id, team_id, format, display_name, normalized_name, canonical_id)
+         VALUES ($1, $2, 'pioneer', 'Rakdos', 'rakdos', $1)`,
+        [archetypeId, teamId],
+      )
+      await pool.query(
+        `INSERT INTO deck (id, team_id, owner_membership_id, name, format, archetype_id)
+         VALUES ($1, $2, $3, 'Rakdos', 'pioneer', $4)`,
+        [deckId, teamId, rows[0]?.id, archetypeId],
+      )
+      const first = await post(body, cookie)
+      expect(first.status).toBe(201)
+      expect(first.headers.get('cache-control')).toBe('private, no-store')
+      const saved = matchSchema.parse(await first.json())
+      expect(saved).toMatchObject({
+        format: 'pioneer',
+        outcome: 'W',
+        opponent: { kind: 'unknown' },
+      })
+      const again = await post(body, cookie)
+      expect(again.status).toBe(201)
+      expect(((await again.json()) as { id: string }).id).toBe(saved.id)
+      // Trusted origin (#129 QA): a cross-site page cannot save with the member's cookie.
+      const fresh = { ...body, idempotencyKey: randomUUID() }
+      for (const [headers, status, code] of [
+        [{ origin: 'https://evil.example' }, 403, 'forbidden'],
+        [{ origin: '' }, 403, 'forbidden'],
+        [{ 'content-type': 'text/plain' }, 422, 'validation_failed'],
+      ] as const) {
+        const res = await post(fresh, cookie, headers)
+        expect(res.status).toBe(status)
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(code)
+      }
+      // Without Origin, only a browser-attested same-origin fetch passes.
+      const noOrigin = (site: string) =>
+        fetch(`${base}/api/v1/matches`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie, 'sec-fetch-site': site },
+          body: JSON.stringify(fresh),
+        })
+      expect((await noOrigin('cross-site')).status).toBe(403)
+      expect((await noOrigin('same-origin')).status).toBe(201)
+      expect(
+        await pool
+          .query('SELECT 1 FROM idempotency_record WHERE key = $1', [fresh.idempotencyKey])
+          .then((r) => r.rowCount),
+      ).toBe(1)
+      // Server-derived fields from the client are refused, and so is a missing opponent.
+      for (const bad of [
+        { ...body, format: 'modern' },
+        { ...body, opponent: undefined },
+      ]) {
+        const res = await post(bad, cookie)
+        expect(res.status).toBe(422)
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          'validation_failed',
+        )
+      }
+    })
+  })
+
+  describe('deck routes (#93)', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    const archetypeId = randomUUID()
+    let userId = ''
+    afterAll(async () => {
+      await pool.query(
+        'DELETE FROM member_preference WHERE membership_id IN (SELECT id FROM membership WHERE team_id = $1)',
+        [teamId],
+      )
+      for (const table of ['deck', 'archetype', 'membership']) {
+        await pool.query(`DELETE FROM ${table} WHERE team_id = $1`, [teamId])
+      }
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = $1', [userId])
+      await pool.end()
+    })
+
+    it('GET /api/v1/decks needs a session', async () => {
+      expect((await fetch(`${base}/api/v1/decks`)).status).toBe(401)
+    })
+
+    it('a member creates (201), lists, remembers (204), and deletes (204) a deck', async () => {
+      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      userId = ((await signIn.json()) as { userId: string }).userId
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Decks e2e'])
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name) VALUES ($1, $2, 'Test Decks')`,
+        [teamId, userId],
+      )
+      await pool.query(
+        `INSERT INTO archetype (id, team_id, format, display_name, normalized_name, canonical_id)
+         VALUES ($1, $2, 'standard', 'Domain', 'domain', $1)`,
+        [archetypeId, teamId],
+      )
+      const send = (method: string, path: string, body?: unknown) =>
+        fetch(`${base}/api/v1${path}`, {
+          method,
+          headers: { 'content-type': 'application/json', origin: base, cookie },
+          body: body === undefined ? null : JSON.stringify(body),
+        })
+      const created = await send('POST', '/decks', {
+        name: 'Domain',
+        format: 'standard',
+        archetypeId,
+      })
+      expect(created.status).toBe(201)
+      const deck = deckSchema.parse(await created.json())
+      const list = listDecksResponseSchema.parse(await (await send('GET', '/decks')).json())
+      expect(list.decks.map((x) => x.id)).toEqual([deck.id])
+      expect((await send('PATCH', '/me/preferences', { lastDeckId: deck.id })).status).toBe(204)
+      expect(
+        (
+          await send('PATCH', `/decks/${deck.id}`, {
+            name: 'x',
+            archetypeId,
+            version: 1,
+            format: 'modern',
+          })
+        ).status,
+      ).toBe(422)
+      expect((await send('DELETE', `/decks/${deck.id}`)).status).toBe(204)
+      expect((await send('DELETE', `/decks/${deck.id}`)).status).toBe(404)
+      // Archetypes (#93, 2 of 2): 422 without a valid format; create is 201, then 200 for the same name.
+      expect((await send('GET', '/archetypes')).status).toBe(422)
+      expect((await send('GET', '/archetypes?format=legacy')).status).toBe(422)
+      expect((await send('GET', '/archetypes?format=standard&_=1')).status).toBe(200)
+      const made = await send('POST', '/archetypes', { format: 'standard', displayName: 'Esper' })
+      expect(made.status).toBe(201)
+      const again = await send('POST', '/archetypes', {
+        format: 'standard',
+        displayName: ' esper ',
+      })
+      expect(again.status).toBe(200)
+      expect(((await again.json()) as { created: boolean }).created).toBe(false)
+      const catalog = listArchetypesResponseSchema.parse(
+        await (await send('GET', '/archetypes?format=standard')).json(),
+      )
+      expect(catalog.archetypes.map((x) => x.displayName)).toEqual(['Domain', 'Esper'])
+    })
+  })
+
+  describe('GET /api/v1/reports/* (#140)', () => {
+    it('needs a session, then answers privately for a member, and 422 for a bad filter', async () => {
+      expect((await fetch(`${base}/api/v1/reports/summary`)).status).toBe(401)
+      const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+      const teamId = randomUUID()
+      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const { userId } = (await signIn.json()) as { userId: string }
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      try {
+        await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Reports e2e'])
+        await pool.query(
+          `INSERT INTO membership (team_id, user_id, display_name) VALUES ($1, $2, 'Test Reports')`,
+          [teamId, userId],
+        )
+        const get = (q: string) =>
+          fetch(`${base}/api/v1/reports/summary${q}`, { headers: { cookie } })
+        const res = await get('?view=team')
+        expect(res.status).toBe(200)
+        expect(res.headers.get('cache-control')).toBe('private, no-store')
+        expect(summaryResponseSchema.parse(await res.json())).toMatchObject({
+          total: 0,
+          winRate: null,
+        })
+        expect((await get('?view=everyone')).status).toBe(422)
+        const report = (path: string) =>
+          fetch(`${base}/api/v1/reports/${path}`, { headers: { cookie } })
+        const matchups = await report('matchups?groupBy=opponentArchetype&view=team')
+        expect(matchups.status).toBe(200)
+        expect(matchupsResponseSchema.parse(await matchups.json()).rows).toEqual([])
+        expect((await report('matchups?groupBy=player')).status).toBe(422)
+        const players = await report('players')
+        expect(players.status).toBe(200)
+        expect(players.headers.get('cache-control')).toBe('private, no-store')
+        expect(playersResponseSchema.parse(await players.json())).toEqual({ rows: [] })
+        expect((await get(`?deck=${randomUUID()}`)).status).toBe(404)
+      } finally {
+        await pool.query('DELETE FROM membership WHERE team_id = $1', [teamId])
+        await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+        await pool.query('DELETE FROM "user" WHERE id = $1', [userId])
+        await pool.end()
+      }
     })
   })
 
@@ -233,7 +484,7 @@ describe('built server', () => {
       const post = (body: string) =>
         fetch(`${base}/api/v1/invites/preview`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', origin: base },
           body,
         })
       const res = await post(JSON.stringify({ token: 'x'.repeat(43) }))
