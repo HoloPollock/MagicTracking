@@ -1,12 +1,22 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AlertBox from './AlertBox.vue'
-import { authClient, providerLabels, type Provider } from '../lib/auth'
+import { authClient, providerLabels, rememberAttempt, type Provider } from '../lib/auth'
 
-const props = defineProps<{ callbackUrl: string }>()
+const props = defineProps<{
+  callbackUrl: string
+  /** Shown first as the primary choice (the account's provider after a conflict). */
+  primary?: Provider | null | undefined
+  /** The server reported that the last sign-in didn't finish (`/login?error=sign_in_failed`). */
+  failedBefore?: boolean
+}>()
 const emit = defineEmits<{ failed: [] }>()
 const pending = ref<Provider | null>(null)
-const failed = ref(false)
+const failed = ref(props.failedBefore ?? false)
+const providers = computed(() => {
+  const all = Object.keys(providerLabels) as Provider[]
+  return props.primary ? [props.primary, ...all.filter((p) => p !== props.primary)] : all
+})
 
 // Back from the provider can restore this page from the bfcache with the button still pending.
 const reset = () => (pending.value = null)
@@ -17,6 +27,7 @@ async function start(provider: Provider) {
   if (pending.value) return // aria-disabled keeps focus, so ignore repeat presses here
   pending.value = provider
   failed.value = false
+  rememberAttempt(provider)
   try {
     await authClient.signIn(provider, props.callbackUrl)
   } catch {
@@ -33,18 +44,19 @@ async function start(provider: Provider) {
   </AlertBox>
   <div class="mt-auth__actions">
     <button
-      v-for="(label, provider) in providerLabels"
+      v-for="provider in providers"
       :key="provider"
       type="button"
-      class="mt-button mt-button--secondary mt-button--block"
+      class="mt-button mt-button--block"
+      :class="provider === primary ? 'mt-button--primary' : 'mt-button--secondary'"
       :aria-busy="pending === provider ? 'true' : undefined"
       :aria-disabled="pending && pending !== provider ? 'true' : undefined"
       @click="start(provider)"
     >
       <template v-if="pending === provider">
-        <span class="mt-spinner" aria-hidden="true"></span>Opening {{ label }}…
+        <span class="mt-spinner" aria-hidden="true"></span>Opening {{ providerLabels[provider] }}…
       </template>
-      <template v-else>Continue with {{ label }}</template>
+      <template v-else>Continue with {{ providerLabels[provider] }}</template>
     </button>
   </div>
 </template>
