@@ -32,7 +32,7 @@ Take screenshots with the pre-installed Playwright (`require('playwright')`, `ch
    2. Read the referenced spec sections and the frontend architecture's page list (FRONTEND_ARCHITECTURE §3, §5, §6). Do not add fields, screens, or options the spec does not call for.
    3. Build the mockup and screenshots on your branch. Run `bunx prettier --write design/` and then `bun run format:check`.
    4. Open the PR (title `design: <screen>`, body starting with your tag and the plain-language summary from README §6, such as "Adds the logger screen design: one-tap Win/Loss/Draw buttons, …") with `Closes #<design issue>` or `Refs #<frontend issue>`. List each state with its screenshot link (`https://github.com/HoloPollock/MagicTracking/blob/<branch>/design/screenshots/<file>.png`).
-5. **Handing design PRs to QA.** You never merge. When your PR is ready, mark it ready (`gh api -X POST repos/HoloPollock/MagicTracking/pulls/<n>/ccr/ready_for_review`) and label the PR and its issue `status:in-review`, but only when **all** of these hold:
+5. **Handing design PRs to QA.** Before marking it ready, run the `mt-pre-ready` skill (its "Every PR" and "UI" sections) and paste the ticked checklist under `## Pre-ready checklist`. You never merge. When your PR is ready, mark it ready (`gh api -X POST repos/HoloPollock/MagicTracking/pulls/<n>/ccr/ready_for_review`) and label the PR and its issue `status:in-review`, but only when **all** of these hold:
    - It changes only files under `design/`.
    - It uses only existing tokens and components from the approved DESIGN_SYSTEM.md. Any new token, component, or visual direction needs a verified owner approval first (`status:needs-owner`).
    - `bun run format:check` passes.
