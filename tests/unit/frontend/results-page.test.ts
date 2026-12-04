@@ -167,7 +167,7 @@ describe('results page', () => {
     expect(w.get('.rs-stat__value').text()).toBe('66.7%')
   })
 
-  it('shows the summary and two table skeletons while loading', async () => {
+  it('shows the summary and three table skeletons while loading', async () => {
     let release: () => void = () => {}
     const w = await mountAt('/results', async () => {
       await new Promise<void>((resolve) => (release = resolve))
@@ -722,6 +722,94 @@ describe('results filters sheet', () => {
     sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
     await flushPromises()
     expect(w.router.currentRoute.value.query).toEqual({ format: 'pioneer' })
+    w.unmount()
+  })
+
+  it('drops an archetype chosen under another format, even before its catalog loads', async () => {
+    let release: () => void = () => {}
+    const archetypes = routes.find(([prefix]) => prefix === '/api/v1/archetypes')![1]
+    const slow: Route[] = [
+      [
+        '/api/v1/archetypes',
+        async (url) => {
+          if (url.includes('format=modern'))
+            await new Promise<void>((resolve) => (release = resolve))
+          return archetypes(url)
+        },
+      ],
+      ...routes,
+    ]
+    const w = await mountAt(
+      `/results?format=modern&opponentArchetype=${ids.murktide}`,
+      () => json(200, decisive),
+      true,
+      slow,
+    )
+    filtersButton(w).click()
+    await flushPromises()
+    radio('Pioneer').click()
+    release()
+    await flushPromises()
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ format: 'pioneer' })
+    w.unmount()
+  })
+
+  it('drops an archetype on Show results once a late catalog shows it is from another format', async () => {
+    let release: () => void = () => {}
+    const archetypes = routes.find(([prefix]) => prefix === '/api/v1/archetypes')![1]
+    const slow: Route[] = [
+      [
+        '/api/v1/archetypes',
+        async (url) => {
+          if (url.includes('format=modern'))
+            await new Promise<void>((resolve) => (release = resolve))
+          return archetypes(url)
+        },
+      ],
+      ...routes,
+    ]
+    // No format: the sheet loads every catalog, and Modern's answers only after Pioneer is chosen.
+    const w = await mountAt(
+      `/results?ownArchetype=${ids.murktide}&opponentArchetype=unknown`,
+      () => json(200, decisive),
+      true,
+      slow,
+    )
+    filtersButton(w).click()
+    await flushPromises()
+    radio('Pioneer').click()
+    release()
+    await flushPromises()
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({
+      format: 'pioneer',
+      opponentArchetype: 'unknown',
+    })
+    w.unmount()
+  })
+
+  it('says when the players could not load, and retries in place', async () => {
+    let down = true
+    const players = routes.find(([prefix]) => prefix === '/api/v1/reports/players')![1]
+    const flaky: Route[] = [
+      ['/api/v1/reports/players', (url) => (down ? json(500, {}) : players(url))],
+      ...routes,
+    ]
+    const w = await mountAt('/results?view=team', () => json(200, decisive), true, flaky)
+    filtersButton(w).click()
+    await flushPromises()
+    const alert = () => sheet()!.querySelector('[role="alert"]')
+    expect(alert()!.textContent).toContain("Couldn't load the players")
+    down = false
+    alert()!.querySelector('button')!.click()
+    await flushPromises()
+    expect(alert()).toBeNull()
+    expect(document.activeElement?.id).toBe('rs-f-player')
+    const player = sheet()!.querySelector<HTMLSelectElement>('#rs-f-player')!
+    expect([...player.options].map((o) => o.text.trim())).toContain('Alex Rivera · former member')
     w.unmount()
   })
 

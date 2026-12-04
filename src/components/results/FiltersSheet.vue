@@ -61,19 +61,22 @@ const formatOptions = [
 ]
 const formatValue = computed(() => draft.format ?? 'all')
 const catalog = shallowRef<Archetype[]>([])
+// Every archetype's format seen so far, including catalogs that arrive after the format changed.
+const formatOf = new Map<string, Format>()
+// An archetype is from another format if a catalog says so, or if it was chosen under another one.
+const fromOtherFormat = (id: string | undefined, format: Format, chosenUnder = format) =>
+  !!id && id !== 'unknown' && (chosenUnder !== format || (formatOf.get(id) ?? format) !== format)
+function dropOtherFormat(format: Format | undefined, chosenUnder = format) {
+  if (!format) return
+  const deck = props.decks.find((d) => d.id === draft.deck)
+  if (deck && deck.format !== format) draft.deck = undefined
+  if (fromOtherFormat(draft.ownArchetype, format, chosenUnder)) draft.ownArchetype = undefined
+  if (fromOtherFormat(draft.opponentArchetype, format, chosenUnder))
+    draft.opponentArchetype = undefined
+}
 function setFormat(value: string) {
   const format = value === 'all' ? undefined : (value as Format)
-  if (format) {
-    // Only drop an archetype known to be in another format (not one whose catalog is loading).
-    const other = (id: string | undefined) => {
-      const found = catalog.value.find((a) => a.id === id)
-      return !!found && found.format !== format
-    }
-    const deck = props.decks.find((d) => d.id === draft.deck)
-    if (deck && deck.format !== format) draft.deck = undefined
-    if (other(draft.ownArchetype)) draft.ownArchetype = undefined
-    if (other(draft.opponentArchetype)) draft.opponentArchetype = undefined
-  }
+  dropOtherFormat(format, draft.format ?? format)
   draft.format = format
 }
 const onFormatKey = (event: KeyboardEvent) =>
@@ -109,6 +112,7 @@ async function loadArchetypes() {
   catalogFailed.value = false
   try {
     const list = await loadFilterArchetypes(format)
+    for (const a of list) formatOf.set(a.id, a.format)
     if (draft.format === format) catalog.value = list
   } catch {
     if (draft.format === format) catalogFailed.value = true
@@ -145,11 +149,15 @@ const players = useReport(
 // Each draft change reloads the list; keep the last good rows so the choice keeps its name.
 const playerRows = shallowRef<PlayersResponse['rows']>([])
 watch(players.data, (data) => data && (playerRows.value = data.rows))
+function retryPlayers() {
+  // Try again's alert goes away as the reload starts; keep focus in the sheet.
+  dialog.value?.querySelector<HTMLElement>('#rs-f-player')?.focus()
+  return players.reload()
+}
 
 function showResults() {
-  // The deck list may have loaded after the format changed.
-  const deck = props.decks.find((d) => d.id === draft.deck)
-  if (deck && draft.format && deck.format !== draft.format) draft.deck = undefined
+  // The deck list or an archetype catalog may have loaded after the format changed.
+  dropOtherFormat(draft.format)
   emit('apply', { ...draft })
 }
 </script>
@@ -214,6 +222,12 @@ function showResults() {
             {{ r.player.displayName }}{{ r.player.formerMember ? ' · former member' : '' }}
           </option>
         </select>
+        <p v-if="players.status.value === 'failed'" class="mt-help" role="alert">
+          Couldn't load the players.
+          <button class="mt-button mt-button--tertiary" type="button" @click="retryPlayers">
+            Try again
+          </button>
+        </p>
       </div>
 
       <div class="mt-field">
