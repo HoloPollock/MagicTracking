@@ -122,6 +122,8 @@ Send it back by labelling the PR and issue `status:changes-requested` (README §
 
     When you spot one, `git grep` for every copy and list them all in the send-back. If the pattern is already on `main`, raise it with the author as a follow-up ticket instead of blocking an unrelated PR.
 
+13. **Pre-ready checklist** (Dev Frontend, Dev Backend, Ops, and Designer PRs opened after the `mt-pre-ready` skill landed): the `## Pre-ready checklist` section is missing, or an item is ticked that your review shows isn't true. A false tick is the same severity as the defect it hid.
+
 ### 5. Report and decide
 
 **Sending back:** write one comment starting with `🤖 [QA] Changes requested — risk <level>`, followed by a numbered list.

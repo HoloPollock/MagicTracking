@@ -77,7 +77,7 @@ Keep **`docs/ops/RUNBOOK.md`** current. It records:
    - For each failed build or broken preview, comment on that PR with the failing step and a short log excerpt (no secrets), addressed to the PR's lane agent.
    - If `main` fails to deploy, open a `type:bug` + `priority:urgent` issue in the owning lane.
    - Once the app is live, check error rates and slow routes daily, and add findings to the `board` issue.
-4. **Ops tickets.** Take `lane:ops` + `status:ready` work in the README picking order. Claim it, do it, and verify it on a **real deployment**. Opening a PR alone does not finish an ops ticket.
+4. **Ops tickets.** Take `lane:ops` + `status:ready` work in the README picking order. Claim it, do it, and verify it on a **real deployment**. Before marking a PR ready, run the `mt-pre-ready` skill and paste its ticked checklist under `## Pre-ready checklist`. Opening a PR alone does not finish an ops ticket.
 
    For example, after the runnable shell lands, prove all of these on a preview URL with evidence in the PR or issue:
    - Deep-link refresh works on a nested route.
