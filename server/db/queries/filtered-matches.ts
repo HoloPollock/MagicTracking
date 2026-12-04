@@ -1,0 +1,114 @@
+import { and, eq, isNull, sql, type SQL } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
+import type { ReportFilters } from '../../../shared/contracts/reports'
+import type { ResolvedMembership } from '../../policies/membership'
+import { AppError } from '../../utils/errors'
+import { archetype, deck } from '../schema/catalog'
+import { match } from '../schema/matches'
+import { membership } from '../schema/team'
+import type { Db } from '../types'
+
+/*
+ * The one filtered-match query behind every report (BACKEND_ARCHITECTURE §9). One row per stored
+ * match (games are never joined, so a three-game match counts once), with both archetypes
+ * resolved to their canonical reporting group. Former members and archived decks stay in.
+ */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const ownArchetype = alias(archetype, 'own_archetype')
+const opponentArchetype = alias(archetype, 'opponent_archetype')
+
+const notInTeam = (what: string) => new AppError('not_found', `That ${what} does not exist.`)
+
+/** A filter's id must exist in the viewer's team; a non-UUID cannot, so it is 404 without a query. */
+function need<T>(what: string, row: T | undefined): T {
+  if (row === undefined) throw notInTeam(what)
+  return row
+}
+
+/** Validate the filters against the viewer's team and turn them into WHERE conditions. */
+async function matchConditions(
+  db: Db,
+  viewer: ResolvedMembership,
+  filters: ReportFilters,
+): Promise<SQL[]> {
+  const { teamId } = viewer
+  const lookup = async <T>(id: string, read: () => Promise<T[]>) =>
+    UUID.test(id) ? (await read())[0] : undefined
+  const groupOf = async (id: string) =>
+    need(
+      'archetype',
+      await lookup(id, () =>
+        db
+          .select({ group: archetype.canonicalId })
+          .from(archetype)
+          .where(and(eq(archetype.id, id), eq(archetype.teamId, teamId))),
+      ),
+    ).group
+
+  const where: SQL[] = [eq(match.teamId, teamId)]
+  if (filters.view === 'my') where.push(eq(match.reporterMembershipId, viewer.membershipId))
+  const { player, deck: deckId, ownArchetype: own, opponentArchetype: opponent } = filters
+  if (player !== undefined) {
+    need(
+      'player',
+      await lookup(player, () =>
+        db
+          .select({ id: membership.id })
+          .from(membership)
+          .where(and(eq(membership.id, player), eq(membership.teamId, teamId))),
+      ),
+    )
+    where.push(eq(match.reporterMembershipId, player))
+  }
+  if (filters.format !== undefined) where.push(eq(match.format, filters.format))
+  if (deckId !== undefined) {
+    need(
+      'deck',
+      await lookup(deckId, () =>
+        db
+          .select({ id: deck.id })
+          .from(deck)
+          .where(and(eq(deck.id, deckId), eq(deck.teamId, teamId))),
+      ),
+    )
+    where.push(eq(match.deckId, deckId))
+  }
+  if (own !== undefined) where.push(eq(ownArchetype.canonicalId, await groupOf(own)))
+  if (opponent === 'unknown') where.push(isNull(match.opponentArchetypeId))
+  else if (opponent !== undefined) {
+    where.push(eq(opponentArchetype.canonicalId, await groupOf(opponent)))
+  }
+  return where
+}
+
+/**
+ * The filtered matches as a subquery `fm`: one row per stored match with its reporter, deck,
+ * outcome, and both canonical archetype groups (`opponentGroup` is null for Unknown).
+ * Validates every referenced id against the viewer's team first.
+ */
+export async function filteredMatches(db: Db, viewer: ResolvedMembership, filters: ReportFilters) {
+  const where = await matchConditions(db, viewer, filters)
+  return db
+    .select({
+      id: match.id,
+      reporterId: match.reporterMembershipId,
+      deckId: match.deckId,
+      outcome: match.outcome,
+      ownGroup: sql<string>`${ownArchetype.canonicalId}`.as('own_group'),
+      opponentGroup: sql<string | null>`${opponentArchetype.canonicalId}`.as('opponent_group'),
+    })
+    .from(match)
+    .innerJoin(ownArchetype, eq(ownArchetype.id, match.ownArchetypeId))
+    .leftJoin(opponentArchetype, eq(opponentArchetype.id, match.opponentArchetypeId))
+    .where(and(...where))
+    .as('fm')
+}
+export type FilteredMatches = Awaited<ReturnType<typeof filteredMatches>>
+
+/** W, L, D counts over `fm` (match outcomes, never game rows). */
+export const outcomeCounts = (fm: FilteredMatches) => ({
+  wins: sql<number>`count(*) filter (where ${fm.outcome} = 'W')`.mapWith(Number),
+  losses: sql<number>`count(*) filter (where ${fm.outcome} = 'L')`.mapWith(Number),
+  draws: sql<number>`count(*) filter (where ${fm.outcome} = 'D')`.mapWith(Number),
+})
