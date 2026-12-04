@@ -400,7 +400,7 @@ const deckName = props.deck?.name ?? ''
             {{
               deck?.hasMatches
                 ? "Locked: this deck has matches. A deck's format can't change after its first match."
-                : "A deck's format can't be changed here. To play another format, create a new deck."
+                : "You can't change the format here yet. To play another format, create a new deck."
             }}
           </p>
         </div>
@@ -660,6 +660,10 @@ const deckName = props.deck?.name ?? ''
   display: flex;
   flex-direction: column;
   gap: var(--mt-space-5);
+}
+/* The mockup's margin reset (see DecksPage): spacing comes from the flex gaps. */
+.dk-sheet :is(h2, p) {
+  margin: 0;
 }
 .dk-arch {
   display: flex;

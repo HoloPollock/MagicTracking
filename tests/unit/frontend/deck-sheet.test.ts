@@ -345,7 +345,7 @@ describe('deck sheet: edit', () => {
   it('locks the format on edit even with no matches, since the edit contract has none', async () => {
     const { wrapper } = await setup('/decks?edit=1', [deck('1')])
     expect(wrapper.find('[role="radiogroup"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain("A deck's format can't be changed here.")
+    expect(wrapper.text()).toContain("You can't change the format here yet.")
   })
 })
 
