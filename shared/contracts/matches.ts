@@ -83,3 +83,27 @@ export const matchSchema = z.strictObject({
   version: versionSchema,
 })
 export type Match = z.infer<typeof matchSchema>
+
+export const MATCH_LIST_LIMIT_DEFAULT = 20
+export const MATCH_LIST_LIMIT_MAX = 50
+
+/**
+ * `GET /matches` paging, alongside the report filters (`reportFiltersSchema`). `cursor` is the
+ * opaque `nextCursor` of the previous page; a malformed one is 422.
+ */
+export const matchListPageSchema = z.object({
+  cursor: z.string().min(1).max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(MATCH_LIST_LIMIT_MAX).default(MATCH_LIST_LIMIT_DEFAULT),
+})
+export type MatchListPage = z.infer<typeof matchListPageSchema>
+
+/** A listed match: `isOwn` is true only for the caller's own entries (admins included). */
+export const listedMatchSchema = matchSchema.extend({ isOwn: z.boolean() })
+export type ListedMatch = z.infer<typeof listedMatchSchema>
+
+/** Newest first (`loggedAt` desc, then id desc); `nextCursor` is null on the last page. */
+export const matchListResponseSchema = z.strictObject({
+  items: z.array(listedMatchSchema),
+  nextCursor: z.string().nullable(),
+})
+export type MatchListResponse = z.infer<typeof matchListResponseSchema>

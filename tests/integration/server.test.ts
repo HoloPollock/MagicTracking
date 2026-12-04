@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import { listArchetypesResponseSchema } from '../../shared/contracts/archetypes'
 import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
 import { deckSchema, listDecksResponseSchema } from '../../shared/contracts/decks'
-import { matchSchema } from '../../shared/contracts/matches'
+import { matchListResponseSchema, matchSchema } from '../../shared/contracts/matches'
 import { summaryResponseSchema } from '../../shared/contracts/reports'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
@@ -240,6 +240,10 @@ describe('built server', () => {
       expect((await post(body)).status).toBe(401)
     })
 
+    it('GET /api/v1/matches needs a session', async () => {
+      expect((await fetch(`${base}/api/v1/matches`)).status).toBe(401)
+    })
+
     it('saves once with 201, replays the same 201, and rejects a missing opponent', async () => {
       const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
       userId = ((await signIn.json()) as { userId: string }).userId
@@ -274,6 +278,15 @@ describe('built server', () => {
       const again = await post(body, cookie)
       expect(again.status).toBe(201)
       expect(((await again.json()) as { id: string }).id).toBe(saved.id)
+      // The recent list (#141) shows it as the caller's own, privately; a bad cursor is 422.
+      const listed = await fetch(`${base}/api/v1/matches?view=team`, { headers: { cookie } })
+      expect(listed.status).toBe(200)
+      expect(listed.headers.get('cache-control')).toBe('private, no-store')
+      const page = matchListResponseSchema.parse(await listed.json())
+      expect(page.items.map((i) => [i.id, i.isOwn])).toEqual([[saved.id, true]])
+      expect(page.nextCursor).toBeNull()
+      const badCursor = await fetch(`${base}/api/v1/matches?cursor=nope`, { headers: { cookie } })
+      expect(badCursor.status).toBe(422)
       // Trusted origin (#129 QA): a cross-site page cannot save with the member's cookie.
       const fresh = { ...body, idempotencyKey: randomUUID() }
       for (const [headers, status, code] of [

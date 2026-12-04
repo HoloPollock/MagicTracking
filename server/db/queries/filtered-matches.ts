@@ -95,6 +95,7 @@ export async function filteredMatches(db: Db, viewer: ResolvedMembership, filter
       reporterId: match.reporterMembershipId,
       deckId: match.deckId,
       outcome: match.outcome,
+      loggedAt: match.loggedAt,
       ownGroup: sql<string>`${ownArchetype.canonicalId}`.as('own_group'),
       opponentGroup: sql<string | null>`${opponentArchetype.canonicalId}`.as('opponent_group'),
     })
