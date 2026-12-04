@@ -547,14 +547,51 @@ describe('results filters sheet', () => {
     w.unmount()
   })
 
-  it('says when the archetypes could not load', async () => {
-    const failing: Route[] = [['/api/v1/archetypes', () => json(500, {})], ...routes]
-    const w = await mountAt('/results', () => json(200, decisive), true, failing)
+  it('says when the archetypes could not load, and retries in place', async () => {
+    let down = true
+    const archetypes = routes.find(([prefix]) => prefix === '/api/v1/archetypes')![1]
+    const flaky: Route[] = [
+      ['/api/v1/archetypes', (url) => (down ? json(500, {}) : archetypes(url))],
+      ...routes,
+    ]
+    const w = await mountAt('/results?format=pioneer', () => json(200, decisive), true, flaky)
     filtersButton(w).click()
     await flushPromises()
-    expect(sheet()!.querySelector('[role="alert"]')!.textContent).toContain(
-      "Couldn't load the archetypes",
+    const alert = () => sheet()!.querySelector('[role="alert"]')
+    expect(alert()!.textContent).toContain("Couldn't load the archetypes")
+    down = false
+    alert()!.querySelector('button')!.click()
+    await flushPromises()
+    expect(alert()).toBeNull()
+    w.unmount()
+  })
+
+  it('keeps a deck filter when the format changes before the deck list loads', async () => {
+    const noDecks: Route[] = [['/api/v1/decks', () => json(500, {})], ...routes]
+    const w = await mountAt(
+      `/results?deck=${ids.pioDeck}`,
+      () => json(200, decisive),
+      true,
+      noDecks,
     )
+    filtersButton(w).click()
+    await flushPromises()
+    radio('Pioneer').click()
+    await flushPromises()
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ format: 'pioneer', deck: ids.pioDeck })
+    w.unmount()
+  })
+
+  it('wraps arrow keys around the format options', async () => {
+    const w = await open('/results?format=pioneer')
+    radio('Pioneer').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    )
+    await flushPromises()
+    expect(radio('All').getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(radio('All'))
     w.unmount()
   })
 })

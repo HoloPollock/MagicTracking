@@ -80,6 +80,8 @@ function openFilters() {
   filtersOpen.value = true
 }
 async function closeFilters(next?: ReportFilters) {
+  // Unmounting closes the dialog, which fires close again: handle only the first.
+  if (!filtersOpen.value) return
   filtersOpen.value = false
   if (next) show(next)
   await nextTick()

@@ -60,8 +60,8 @@ function setFormat(value: string) {
       const found = catalog.value.find((a) => a.id === id)
       return !!found && found.format !== format
     }
-    if (draft.deck && props.decks.find((d) => d.id === draft.deck)?.format !== format)
-      draft.deck = undefined
+    const deck = props.decks.find((d) => d.id === draft.deck)
+    if (deck && deck.format !== format) draft.deck = undefined
     if (other(draft.ownArchetype)) draft.ownArchetype = undefined
     if (other(draft.opponentArchetype)) draft.opponentArchetype = undefined
   }
@@ -95,19 +95,17 @@ const deckLabel = (d: TeamDeck) =>
     .join(' · ')
 
 const catalogFailed = ref(false)
-watch(
-  () => draft.format,
-  async (format) => {
-    catalogFailed.value = false
-    try {
-      const list = await loadFilterArchetypes(format)
-      if (draft.format === format) catalog.value = list
-    } catch {
-      if (draft.format === format) catalogFailed.value = true
-    }
-  },
-  { immediate: true },
-)
+async function loadArchetypes() {
+  const format = draft.format
+  catalogFailed.value = false
+  try {
+    const list = await loadFilterArchetypes(format)
+    if (draft.format === format) catalog.value = list
+  } catch {
+    if (draft.format === format) catalogFailed.value = true
+  }
+}
+watch(() => draft.format, loadArchetypes, { immediate: true })
 // With All formats, a name can exist in several formats, so each option names its format.
 const pickable = computed(() =>
   draft.format
@@ -235,7 +233,10 @@ function showResults() {
         @clear="draft.opponentArchetype = undefined"
       />
       <p v-if="catalogFailed" class="mt-help" role="alert">
-        Couldn't load the archetypes. Close this and try again.
+        Couldn't load the archetypes.
+        <button class="mt-button mt-button--tertiary" type="button" @click="loadArchetypes">
+          Try again
+        </button>
       </p>
 
       <p class="mt-help">
