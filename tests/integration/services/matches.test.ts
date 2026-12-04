@@ -4,11 +4,20 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import type { FieldErrors } from '../../../shared/contracts/errors'
-import { matchSchema, type CreateMatchRequest } from '../../../shared/contracts/matches'
+import {
+  editMatchRequestSchema,
+  matchResponseSchema,
+  matchSchema,
+  type CreateMatchRequest,
+  type EditMatchRequest,
+} from '../../../shared/contracts/matches'
+import { reportFiltersSchema } from '../../../shared/contracts/reports'
 import { user } from '../../../server/db/schema/auth'
 import { archetype, deck } from '../../../server/db/schema/catalog'
 import { membership, team } from '../../../server/db/schema/team'
-import { createMatch } from '../../../server/services/matches'
+import type { ResolvedMembership } from '../../../server/policies/membership'
+import { createMatch, editMatch } from '../../../server/services/matches'
+import { readSummary } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
 
 const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 8 })
@@ -19,7 +28,7 @@ const id = () => randomUUID()
 const teams = { a: id(), b: id() }
 const m = { me: id(), mate: id(), gone: id(), other: id() }
 const a = { burn: id(), murktide: id(), rakdos: id(), otherBurn: id() }
-const d = { burn: id(), archived: id(), mate: id(), other: id(), failing: id() }
+const d = { burn: id(), archived: id(), mate: id(), other: id(), failing: id(), edit: id() }
 
 type Failure = { code: string; fieldErrors?: FieldErrors | undefined }
 const fail = (p: Promise<unknown>): Promise<Failure> =>
@@ -102,6 +111,7 @@ beforeAll(async () => {
       dk(d.mate, teams.a, m.mate, a.burn),
       dk(d.other, teams.b, m.other, a.otherBurn),
       dk(d.failing, teams.a, m.me, a.burn),
+      dk(d.edit, teams.a, m.me, a.burn),
     ])
   // Rollback test: game inserts fail only for matches on this test's own deck.
   await db.execute(
@@ -323,6 +333,160 @@ describe('createMatch', () => {
       await expect(createMatch(db, u('me'), req)).rejects.toThrow()
       expect(await count('match', sql`deck_id = ${d.failing}`)).toBe(0)
       expect(await count('idempotency_record', sql`key = ${req.idempotencyKey}`)).toBe(0)
+    })
+  })
+})
+
+describe('editMatch (#174)', () => {
+  const as = (membershipId: string, role: ResolvedMembership['role'] = 'member') => ({
+    membershipId,
+    teamId: teams.a,
+    role,
+    displayName: 'Viewer',
+  })
+  const me = as(m.me)
+  const log = (over: Partial<CreateMatchRequest> = {}) =>
+    createMatch(db, u('me'), request({ deckId: d.edit, ...over }))
+  const edit = (over: Partial<EditMatchRequest> = {}): EditMatchRequest => ({
+    opponent: { kind: 'known', archetypeId: a.burn },
+    result: { mode: 'games', games: ['L', 'W', 'L'] },
+    note: 'edited',
+    version: 1,
+    ...over,
+  })
+  /** Everything stored for a match, games included, to prove a failed edit changed nothing. */
+  const stored = async (matchId: string) => ({
+    row: (await db.execute(sql`SELECT * FROM match WHERE id = ${matchId}`)).rows[0],
+    games: (
+      await db.execute(sql`SELECT ordinal, result FROM game WHERE match_id = ${matchId} ORDER BY 1`)
+    ).rows,
+  })
+
+  it('replaces opponent, result, and note; keeps deck, format, archetype, and logged-at', async () => {
+    const saved = await log()
+    const edited = matchResponseSchema.parse(await editMatch(db, me, saved.id, edit()))
+    expect(edited).toMatchObject({
+      id: saved.id,
+      reporter: saved.reporter,
+      deck: saved.deck,
+      format: saved.format,
+      ownArchetype: saved.ownArchetype,
+      loggedAt: saved.loggedAt,
+      opponent: { kind: 'known', archetype: { id: a.burn, displayName: 'Burn' } },
+      mode: 'games',
+      games: ['L', 'W', 'L'],
+      outcome: 'L',
+      note: 'edited',
+      version: 2,
+      isOwn: true,
+    })
+    expect(edited.updatedAt).not.toBe(saved.updatedAt)
+    expect((await stored(saved.id)).games).toHaveLength(3)
+
+    // Games → match-only leaves no game rows; an omitted note clears it.
+    const again = await editMatch(db, me, saved.id, {
+      opponent: { kind: 'unknown' },
+      result: { mode: 'match_only', outcome: 'D' },
+      version: 2,
+    })
+    expect(again).toMatchObject({ mode: 'match_only', games: [], outcome: 'D', note: null })
+    expect(again.version).toBe(3)
+    expect((await stored(saved.id)).games).toHaveLength(0)
+  })
+
+  it('applies the create rules; a rejected edit changes nothing', async () => {
+    const saved = await log()
+    const before = await stored(saved.id)
+    const cases: [EditMatchRequest['result'], string, string][] = [
+      [{ mode: 'games', games: ['W', 'W', 'L'] }, 'games.2', 'games_after_match_decided'],
+      [{ mode: 'games', games: ['W', 'L'] }, 'drawConfirmed', 'draw_confirmation_required'],
+      [{ mode: 'games', games: [] }, 'games', 'games_required'],
+    ]
+    for (const [result, path, code] of cases) {
+      const f = await fail(editMatch(db, me, saved.id, edit({ result })))
+      expect(f.code).toBe('invalid_result')
+      expect(f.fieldErrors?.[path]?.map((e) => e.code)).toContain(code)
+    }
+    // Match-only needs an explicit outcome; server-derived fields are not part of an edit.
+    for (const bad of [
+      { ...edit(), result: { mode: 'match_only' } },
+      { ...edit(), deckId: d.burn },
+      { ...edit(), format: 'modern' },
+      { ...edit(), loggedAt: new Date().toISOString() },
+      { ...edit(), playerId: m.mate },
+    ]) {
+      expect(editMatchRequestSchema.safeParse(bad).success).toBe(false)
+    }
+    expect(await stored(saved.id)).toEqual(before)
+  })
+
+  it("checks a known opponent against the match's recorded format, in the team", async () => {
+    const saved = await log()
+    const before = await stored(saved.id)
+    for (const archetypeId of [a.rakdos, a.otherBurn, id(), 'not-a-uuid']) {
+      const f = await fail(
+        editMatch(db, me, saved.id, edit({ opponent: { kind: 'known', archetypeId } })),
+      )
+      expect(f.code).toBe('validation_failed')
+      expect(f.fieldErrors?.['opponent.archetypeId']?.[0]?.code).toBe('archetype_not_in_format')
+    }
+    expect(await stored(saved.id)).toEqual(before)
+    // The match's format, not the deck's: `match_deck_fk` (deck id, team, format) keeps them equal.
+    const fine = await editMatch(db, me, saved.id, edit())
+    expect(fine.opponent).toMatchObject({ archetype: { id: a.burn } })
+  })
+
+  it('a failure writing games rolls back the whole edit', async () => {
+    const saved = await createMatch(
+      db,
+      u('me'),
+      request({ deckId: d.failing, result: { mode: 'match_only', outcome: 'W' } }),
+    )
+    const before = await stored(saved.id)
+    expect((await fail(editMatch(db, me, saved.id, edit()))).code).toMatch(/insert into "game"/)
+    expect(await stored(saved.id)).toEqual(before)
+  })
+
+  it('a stale version → 409 stale_edit; of two concurrent edits at one version, one wins', async () => {
+    const saved = await log()
+    const before = await stored(saved.id)
+    expect((await fail(editMatch(db, me, saved.id, edit({ version: 7 })))).code).toBe('stale_edit')
+    expect(await stored(saved.id)).toEqual(before)
+
+    const outcomes = await Promise.all([
+      fail(editMatch(db, me, saved.id, edit({ note: 'tab one' }))),
+      fail(editMatch(db, me, saved.id, edit({ note: 'tab two' }))),
+    ])
+    expect(outcomes.map((o) => o.code).sort()).toEqual(['resolved', 'stale_edit'])
+    expect(before.row).toMatchObject({ version: 1 })
+    expect((await stored(saved.id)).row).toMatchObject({ version: 2 })
+  })
+
+  it("teammates, admins included, get 403; another team's, missing, or malformed id → 404", async () => {
+    const saved = await log()
+    expect((await fail(editMatch(db, as(m.mate, 'admin'), saved.id, edit()))).code).toBe(
+      'forbidden',
+    )
+    const other = { ...as(m.other, 'admin'), teamId: teams.b }
+    for (const [who, matchId] of [
+      [other, saved.id],
+      [me, id()],
+      [me, 'abc'],
+    ] as const) {
+      expect((await fail(editMatch(db, who, matchId, edit()))).code).toBe('not_found')
+    }
+  })
+
+  it('reports follow the edit', async () => {
+    const filters = reportFiltersSchema.parse({ view: 'my', deck: d.edit })
+    const saved = await log({ result: { mode: 'match_only', outcome: 'W' } })
+    const before = await readSummary(db, me, filters)
+    await editMatch(db, me, saved.id, edit({ result: { mode: 'match_only', outcome: 'L' } }))
+    const after = await readSummary(db, me, filters)
+    expect(after).toMatchObject({
+      wins: before.wins - 1,
+      losses: before.losses + 1,
+      total: before.total,
     })
   })
 })

@@ -7,6 +7,7 @@ import type { ListedMatch, MatchListPage, MatchListResponse } from '../../shared
 import type { ReportFilters } from '../../shared/contracts/reports'
 import { filteredMatches } from '../db/queries/filtered-matches'
 import { archetype, deck } from '../db/schema/catalog'
+import type { Db } from '../db/types'
 import { game, match } from '../db/schema/matches'
 import { membership } from '../db/schema/team'
 import type { ResolvedMembership } from '../policies/membership'
@@ -83,7 +84,7 @@ export async function listMatches(
 
 /** `GET /matches/:id`: any match in the viewer's team. Another team's, missing, or non-UUID: 404. */
 export async function getMatch(
-  db: NodePgDatabase,
+  db: Db,
   viewer: ResolvedMembership,
   id: string,
 ): Promise<ListedMatch> {
@@ -94,7 +95,7 @@ export async function getMatch(
 
 /** The listed shape of the viewer's team's matches with these ids, in the order given. */
 async function loadMatches(
-  db: NodePgDatabase,
+  db: Db,
   viewer: ResolvedMembership,
   wanted: string[],
 ): Promise<ListedMatch[]> {
