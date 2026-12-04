@@ -143,4 +143,68 @@ describe('recent matches', () => {
     expect(r.nextCursor.value).toBe('c1')
     scope.stop()
   })
+
+  it('drops a Load more page that was in flight when the filters changed', async () => {
+    const pending: ((r: Response) => void)[] = []
+    const fetch = vi.fn((url: string, init?: RequestInit) =>
+      url.includes('cursor=')
+        ? new Promise<Response>((resolve, reject) => {
+            pending.push(resolve)
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+          })
+        : Promise.resolve(
+            json({ items: [match(url.includes('team') ? 't1' : 'm1')], nextCursor: 'c1' }),
+          ),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const filters = ref<ReportFilters>({ view: 'my' })
+    const scope = effectScope()
+    const r = scope.run(() => useRecentMatches(() => ({ viewer: 'm-me', filters: filters.value })))!
+    await flushPromises()
+    const more = r.loadMore()
+    filters.value = { view: 'team' }
+    await flushPromises()
+    pending[0]?.(json({ items: [match('old')], nextCursor: null }))
+    await more
+    await flushPromises()
+    expect(r.items.value.map((m) => m.id)).toEqual(['t1'])
+    expect(r.nextCursor.value).toBe('c1')
+    expect(r.more.value).toBe('idle')
+    scope.stop()
+  })
+})
+
+describe('report loader', () => {
+  it('clears the previous rows when a newer selection fails', async () => {
+    let fail = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        fail
+          ? new Response(
+              JSON.stringify({ error: { code: 'internal', message: 'x', requestId: 'r' } }),
+              {
+                status: 500,
+              },
+            )
+          : json(summary(6, 3, 1)),
+      ),
+    )
+    const filters = ref<ReportFilters>({ view: 'my' })
+    const scope = effectScope()
+    const r = scope.run(() =>
+      useReport('/reports/summary', summaryResponseSchema, () => ({
+        viewer: 'm-me',
+        filters: filters.value,
+      })),
+    )!
+    await flushPromises()
+    expect(r.data.value?.wins).toBe(6)
+    fail = true
+    filters.value = { view: 'team' }
+    await flushPromises()
+    expect(r.status.value).toBe('failed')
+    expect(r.data.value).toBeNull()
+    scope.stop()
+  })
 })

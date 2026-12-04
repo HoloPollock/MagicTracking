@@ -113,10 +113,10 @@ describe('results page', () => {
       json(200, decisive),
     )
     expect(w.text()).toContain('Showing One player · Modern')
-    await w.get('[data-view="my"]').trigger('click')
+    await w.get('[data-value="my"]').trigger('click')
     await flushPromises()
     expect(w.router.currentRoute.value.query).toEqual({ format: 'modern' })
-    expect(w.get('[data-view="my"]').attributes('aria-checked')).toBe('true')
+    expect(w.get('[data-value="my"]').attributes('aria-checked')).toBe('true')
     await w.get('.mt-segmented').trigger('keydown', { key: 'ArrowRight' })
     await flushPromises()
     expect(w.router.currentRoute.value.query).toEqual({ view: 'team', format: 'modern' })
@@ -131,7 +131,7 @@ describe('results page', () => {
     await flushPromises()
     expect(w.router.currentRoute.value.query).toEqual({})
     // The clicked button is gone; focus lands on the selected view, not the page body.
-    expect(document.activeElement?.getAttribute('data-view')).toBe('my')
+    expect(document.activeElement?.getAttribute('data-value')).toBe('my')
     w.unmount()
     expect(w.text()).toContain('No matches yet')
   })
@@ -240,7 +240,7 @@ describe('results page', () => {
       version: 1,
       isOwn,
     })
-    const w = await mountAt('/results?view=team', () => json(200, decisive), false, [
+    const w = await mountAt('/results?view=team', () => json(200, decisive), true, [
       [
         '/api/v1/matches',
         (url) =>
@@ -262,5 +262,9 @@ describe('results page', () => {
     await flushPromises()
     expect(recent().findAll('tbody tr')).toHaveLength(3)
     expect(recent().find('.rs-more').exists()).toBe(false)
+    // The button is gone after the last page: focus stays in the table, and the rows are announced.
+    expect(document.activeElement).toBe(recent().element)
+    expect(recent().get('[aria-live="polite"]').text()).toBe('1 more match loaded.')
+    w.unmount()
   })
 })

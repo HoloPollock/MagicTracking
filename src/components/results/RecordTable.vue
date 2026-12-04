@@ -92,57 +92,16 @@ const sorted = computed(() =>
   </div>
 </template>
 
+<style scoped src="./results-table.css"></style>
+
 <style scoped>
-.rs-table-wrap {
-  /* Contains the absolutely positioned screen-reader text, so it can't widen the page. */
-  position: relative;
-  overflow-x: auto;
-  border: var(--mt-border-width) solid var(--mt-color-border);
-  border-radius: var(--mt-radius-lg);
-  background: var(--mt-color-surface);
-}
-.rs-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--mt-text-sm);
-  font-variant-numeric: tabular-nums;
-}
-caption {
-  padding: var(--mt-space-3) var(--mt-space-4);
-  text-align: left;
-  font-size: var(--mt-text-md);
-  font-weight: var(--mt-weight-semibold);
-}
-caption span {
-  display: block;
-  font-size: var(--mt-text-sm);
-  font-weight: var(--mt-weight-regular);
-  color: var(--mt-color-text-muted);
-}
 th,
 td {
-  padding: var(--mt-space-3);
-  border-top: var(--mt-border-width) solid var(--mt-color-border);
   text-align: right;
-  white-space: nowrap;
 }
 th:first-child {
   min-width: 128px;
-  padding-left: var(--mt-space-4);
-  text-align: left;
   white-space: normal;
-}
-tbody th {
-  font-weight: var(--mt-weight-semibold);
-}
-thead th {
-  font-size: var(--mt-text-xs);
-  font-weight: var(--mt-weight-semibold);
-  color: var(--mt-color-text-muted);
-  background: var(--mt-color-surface-sunken);
-}
-tbody tr:hover {
-  background: var(--mt-color-surface-sunken);
 }
 .rs-muted {
   color: var(--mt-color-text-subtle);
@@ -168,10 +127,5 @@ tbody tr:hover {
 }
 .rs-sort__icon--up {
   transform: rotate(180deg);
-}
-@media (min-width: 960px) {
-  .rs-swipe {
-    display: none;
-  }
 }
 </style>

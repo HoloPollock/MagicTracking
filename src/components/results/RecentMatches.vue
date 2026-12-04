@@ -1,15 +1,16 @@
 <script setup lang="ts">
+import { computed, nextTick, ref } from 'vue'
 import type { ListedMatch } from '../../../shared/contracts/matches'
 import { validateMatchResult } from '../../../shared/domain/match-result'
 
-defineProps<{
+const props = defineProps<{
   matches: ListedMatch[]
   team: boolean
   canLoadMore: boolean
   loadingMore: boolean
   moreFailed: boolean
+  loadMore: () => Promise<void>
 }>()
-defineEmits<{ loadMore: [] }>()
 
 const WORDS = { W: 'Win', L: 'Loss', D: 'Draw' } as const
 const TONES = { W: 'win', L: 'loss', D: 'draw' } as const
@@ -28,13 +29,33 @@ function result(m: ListedMatch) {
   const score = scored.ok ? ` ${scored.gameWins}–${scored.gameLosses}` : ''
   return `${m.outcome} · ${WORDS[m.outcome]}${score}`
 }
-const opponent = (m: ListedMatch) =>
-  m.opponent.kind === 'known' ? m.opponent.archetype.displayName : 'Unknown archetype'
-const firstName = (name: string) => name.split(' ')[0]
+const rows = computed(() =>
+  props.matches.map((m) => ({
+    m,
+    when: logged.format(new Date(m.loggedAt)),
+    result: result(m),
+    // The mockup shows first names in the team list.
+    player: m.reporter.displayName.split(' ')[0],
+    opponent: m.opponent.kind === 'known' ? m.opponent.archetype.displayName : 'Unknown archetype',
+  })),
+)
+
+const region = ref<HTMLElement | null>(null)
+const announcement = ref('')
+async function onLoadMore() {
+  const before = props.matches.length
+  await props.loadMore()
+  await nextTick()
+  const added = props.matches.length - before
+  if (added > 0) announcement.value = `${added} more ${added === 1 ? 'match' : 'matches'} loaded.`
+  // The button is gone after the last page; keep focus in the table rather than on the page body.
+  if (!props.canLoadMore && !props.moreFailed) region.value?.focus()
+}
 </script>
 
 <template>
   <div
+    ref="region"
     class="rs-table-wrap"
     tabindex="0"
     role="region"
@@ -60,28 +81,24 @@ const firstName = (name: string) => name.split(' ')[0]
         </tr>
       </thead>
       <tbody>
-        <tr v-for="m in matches" :key="m.id">
-          <th scope="row">{{ logged.format(new Date(m.loggedAt)) }}</th>
-          <td v-if="team">{{ firstName(m.reporter.displayName) }}</td>
-          <td>{{ m.deck.name }}</td>
-          <td>{{ opponent(m) }}</td>
+        <tr v-for="row in rows" :key="row.m.id">
+          <th scope="row">{{ row.when }}</th>
+          <td v-if="team">{{ row.player }}</td>
+          <td>{{ row.m.deck.name }}</td>
+          <td>{{ row.opponent }}</td>
           <td>
-            <span class="rs-outcome" :class="`rs-outcome--${TONES[m.outcome]}`">{{
-              result(m)
+            <span class="rs-outcome" :class="`rs-outcome--${TONES[row.m.outcome]}`">{{
+              row.result
             }}</span>
           </td>
           <td>
-            <RouterLink :to="`/matches/${m.id}`"
-              >View<span class="mt-sr-only">
-                match from {{ logged.format(new Date(m.loggedAt)) }}</span
-              ></RouterLink
+            <RouterLink :to="`/matches/${row.m.id}`"
+              >View<span class="mt-sr-only"> match from {{ row.when }}</span></RouterLink
             >
-            <template v-if="m.isOwn">
-              ·
-              <RouterLink :to="`/matches/${m.id}?edit=1`"
-                >Edit<span class="mt-sr-only">
-                  match from {{ logged.format(new Date(m.loggedAt)) }}</span
-                ></RouterLink
+            <template v-if="row.m.isOwn">
+              <span aria-hidden="true">·</span>
+              <RouterLink :to="`/matches/${row.m.id}?edit=1`"
+                >Edit<span class="mt-sr-only"> match from {{ row.when }}</span></RouterLink
               >
             </template>
           </td>
@@ -93,64 +110,22 @@ const firstName = (name: string) => name.split(' ')[0]
       <button
         class="mt-button mt-button--secondary"
         type="button"
-        :aria-busy="loadingMore"
-        :disabled="loadingMore"
-        @click="$emit('loadMore')"
+        :aria-disabled="loadingMore"
+        @click="onLoadMore"
       >
         {{ moreFailed ? 'Try again' : 'Load more' }}
       </button>
     </div>
+    <p class="mt-sr-only" aria-live="polite">{{ announcement }}</p>
   </div>
 </template>
 
+<style scoped src="./results-table.css"></style>
+
 <style scoped>
-.rs-table-wrap {
-  /* Contains the absolutely positioned screen-reader text, so it can't widen the page. */
-  position: relative;
-  overflow-x: auto;
-  border: var(--mt-border-width) solid var(--mt-color-border);
-  border-radius: var(--mt-radius-lg);
-  background: var(--mt-color-surface);
-}
-.rs-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--mt-text-sm);
-  font-variant-numeric: tabular-nums;
-}
-caption {
-  padding: var(--mt-space-3) var(--mt-space-4);
-  text-align: left;
-  font-size: var(--mt-text-md);
-  font-weight: var(--mt-weight-semibold);
-}
-caption span {
-  display: block;
-  font-size: var(--mt-text-sm);
-  font-weight: var(--mt-weight-regular);
-  color: var(--mt-color-text-muted);
-}
 th,
 td {
-  padding: var(--mt-space-3);
-  border-top: var(--mt-border-width) solid var(--mt-color-border);
   text-align: left;
-  white-space: nowrap;
-}
-th:first-child {
-  padding-left: var(--mt-space-4);
-}
-thead th {
-  font-size: var(--mt-text-xs);
-  font-weight: var(--mt-weight-semibold);
-  color: var(--mt-color-text-muted);
-  background: var(--mt-color-surface-sunken);
-}
-tbody th {
-  font-weight: var(--mt-weight-semibold);
-}
-tbody tr:hover {
-  background: var(--mt-color-surface-sunken);
 }
 .rs-outcome {
   font-weight: var(--mt-weight-semibold);
@@ -179,10 +154,5 @@ a {
   gap: var(--mt-space-3);
   padding: var(--mt-space-3);
   border-top: var(--mt-border-width) solid var(--mt-color-border);
-}
-@media (min-width: 960px) {
-  .rs-swipe {
-    display: none;
-  }
 }
 </style>

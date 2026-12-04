@@ -23,6 +23,7 @@ import {
   useReport,
 } from '../composables/useResults'
 import { useSession } from '../composables/useSession'
+import { onToggleRadioKey } from '../lib/radio'
 
 const route = useRoute()
 const router = useRouter()
@@ -54,11 +55,11 @@ function setView(view: ReportFilters['view']) {
   show({ ...filters.value, view, player: view === 'team' ? filters.value.player : undefined })
 }
 function onViewKey(event: KeyboardEvent) {
-  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
-  event.preventDefault()
-  const next = filters.value.view === 'my' ? 'team' : 'my'
-  setView(next)
-  ;(event.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-view="${next}"]`)?.focus()
+  onToggleRadioKey(event, () => {
+    const next = filters.value.view === 'my' ? 'team' : 'my'
+    setView(next)
+    return next
+  })
 }
 const hasFilters = computed(() =>
   Object.keys(filtersToQuery(filters.value)).some((k) => k !== 'view'),
@@ -116,13 +117,12 @@ const filterNames = computed(() => {
 // Grouped tables (mockup 43): My view groups by deck or own archetype, unless one deck is chosen;
 // the team view compares players. Every report shares the same filters as the summary.
 const groupBy = ref<'deck' | 'ownArchetype'>('deck')
-const groupSwitch = ref<HTMLElement | null>(null)
-function onGroupKey(event: KeyboardEvent) {
-  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
-  event.preventDefault()
-  groupBy.value = groupBy.value === 'deck' ? 'ownArchetype' : 'deck'
-  groupSwitch.value?.querySelector<HTMLElement>(`[data-group="${groupBy.value}"]`)?.focus()
-}
+const groupTitle = computed(() => (groupBy.value === 'deck' ? 'By saved deck' : 'By own archetype'))
+const onGroupKey = (event: KeyboardEvent) =>
+  onToggleRadioKey(
+    event,
+    () => (groupBy.value = groupBy.value === 'deck' ? 'ownArchetype' : 'deck'),
+  )
 const own = useReport('/reports/matchups', matchupsResponseSchema, key, () =>
   team.value || filters.value.deck ? null : { groupBy: groupBy.value },
 )
@@ -133,11 +133,10 @@ const players = useReport('/reports/players', playersResponseSchema, key, () =>
   team.value ? {} : null,
 )
 const recent = useRecentMatches(key)
-const tablesFailed = computed(() =>
-  [own, opponents, players].some((r) => r.status.value === 'failed'),
-)
+const tables = [own, opponents, players, recent]
+const tablesFailed = computed(() => tables.some((r) => r.status.value === 'failed'))
 function reloadTables() {
-  for (const r of [own, opponents, players]) if (r.status.value === 'failed') void r.reload()
+  for (const r of tables) if (r.status.value === 'failed') void r.reload()
 }
 
 function matchupRows(res: MatchupsResponse | null): RecordRow[] | null {
@@ -198,7 +197,7 @@ const summaryLabel = computed(
           class="mt-segmented__option"
           type="button"
           role="radio"
-          :data-view="v.view"
+          :data-value="v.view"
           :aria-checked="filters.view === v.view"
           :tabindex="filters.view === v.view ? 0 : -1"
           @click="setView(v.view)"
@@ -272,7 +271,6 @@ const summaryLabel = computed(
         <ResultsSummary :summary="summary" :team="team" :label="summaryLabel" />
         <div
           v-if="!team && !filters.deck"
-          ref="groupSwitch"
           class="mt-segmented rs-group"
           role="radiogroup"
           aria-label="Group my results by"
@@ -287,7 +285,7 @@ const summaryLabel = computed(
             class="mt-segmented__option"
             type="button"
             role="radio"
-            :data-group="g.group"
+            :data-value="g.group"
             :aria-checked="groupBy === g.group"
             :tabindex="groupBy === g.group ? 0 : -1"
             @click="groupBy = g.group"
@@ -308,10 +306,10 @@ const summaryLabel = computed(
           />
           <RecordTable
             v-if="ownRows"
-            :title="groupBy === 'deck' ? 'By saved deck' : 'By own archetype'"
+            :title="groupTitle"
             :subtitle="`My results · ${scope}`"
             :first-header="groupBy === 'deck' ? 'Deck' : 'Own archetype'"
-            :region-label="`${groupBy === 'deck' ? 'By saved deck' : 'By own archetype'} (my)`"
+            :region-label="`${groupTitle} (my)`"
             :rows="ownRows"
           />
           <RecordTable
@@ -329,13 +327,14 @@ const summaryLabel = computed(
             </button>
           </p>
           <RecentMatches
+            v-if="recent.status.value === 'ready'"
             class="rs-wide"
             :matches="recent.items.value"
             :team="team"
             :can-load-more="recent.nextCursor.value !== null"
             :loading-more="recent.more.value === 'loading'"
             :more-failed="recent.more.value === 'failed'"
-            @load-more="recent.loadMore"
+            :load-more="recent.loadMore"
           />
         </div>
       </template>
@@ -379,10 +378,6 @@ const summaryLabel = computed(
 }
 .mt-alert .mt-button--tertiary {
   padding-left: 0;
-}
-.rs-group {
-  align-self: flex-start;
-  min-width: 320px;
 }
 .rs-grid {
   display: grid;

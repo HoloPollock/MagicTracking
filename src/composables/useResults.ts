@@ -62,9 +62,10 @@ export function useReport<S extends z.ZodType>(
 
   async function load() {
     current?.abort()
+    // Never show the previous selection's rows under the new one, even while this loads.
+    data.value = null
     const more = extra()
     if (!more) {
-      data.value = null
       status.value = 'ready'
       return
     }
@@ -89,29 +90,25 @@ export function useReport<S extends z.ZodType>(
   return { data, status, reload: load }
 }
 
-/** Recent matches for the filters, newest first, with cursor paging ("Load more"). */
+/**
+ * Recent matches for the filters, newest first, with cursor paging ("Load more"). First pages and
+ * "Load more" share one controller, so a filter change cancels a page in flight and a cursor is
+ * only ever sent with the filters it came from.
+ */
 export function useRecentMatches(key: Key) {
   const items = shallowRef<ListedMatch[]>([])
-  const page = useReport('/matches', matchListResponseSchema, key)
   const nextCursor = ref<string | null>(null)
+  const status = ref<'loading' | 'ready' | 'failed'>('loading')
   const more = ref<'idle' | 'loading' | 'failed'>('idle')
   let current: AbortController | null = null
   onScopeDispose(() => current?.abort())
 
-  watch(page.data, (first) => {
+  async function fetchPage(cursor: string | null, onFail: () => void) {
     current?.abort()
-    more.value = 'idle'
-    items.value = first?.items ?? []
-    nextCursor.value = first?.nextCursor ?? null
-  })
-
-  async function loadMore() {
-    if (!nextCursor.value || more.value === 'loading') return
     const controller = (current = new AbortController())
-    more.value = 'loading'
     const params = new URLSearchParams({
       ...filtersToQuery(key().filters),
-      cursor: nextCursor.value,
+      ...(cursor && { cursor }),
     })
     try {
       const res = await apiRequest(`/matches?${params}`, {
@@ -119,15 +116,31 @@ export function useRecentMatches(key: Key) {
         signal: controller.signal,
         timeoutMs: LOAD_TIMEOUT_MS,
       })
-      items.value = [...items.value, ...res.items]
+      items.value = cursor ? [...items.value, ...res.items] : res.items
       nextCursor.value = res.nextCursor
-      more.value = 'idle'
+      return true
     } catch (error) {
-      if (controller.signal.aborted) return
-      more.value = 'failed'
+      if (controller.signal.aborted) return false
+      onFail()
       if (!(error instanceof ApiError)) throw error
+      return false
     }
   }
 
-  return { items, status: page.status, reload: page.reload, nextCursor, more, loadMore }
+  async function load() {
+    items.value = []
+    nextCursor.value = null
+    more.value = 'idle'
+    status.value = 'loading'
+    if (await fetchPage(null, () => (status.value = 'failed'))) status.value = 'ready'
+  }
+
+  async function loadMore() {
+    if (status.value !== 'ready' || !nextCursor.value || more.value === 'loading') return
+    more.value = 'loading'
+    if (await fetchPage(nextCursor.value, () => (more.value = 'failed'))) more.value = 'idle'
+  }
+
+  watch(() => JSON.stringify(key()), load, { immediate: true })
+  return { items, status, reload: load, nextCursor, more, loadMore }
 }
