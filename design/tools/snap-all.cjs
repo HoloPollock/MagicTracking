@@ -5,16 +5,30 @@ const path = require('path')
 const fs = require('fs')
 const out = process.argv[2]
 fs.mkdirSync(out, { recursive: true })
-const mockups = fs.readdirSync('design/mockups').filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -5))
+const mockups = fs
+  .readdirSync('design/mockups')
+  .filter((f) => f.endsWith('.html'))
+  .map((f) => f.slice(0, -5))
 ;(async () => {
   const b = await chromium.launch()
   let n = 0
   for (const name of mockups) {
-    for (const [vp, w, h] of [['m', 390, 844], ['d', 1280, 800]]) {
+    for (const [vp, w, h] of [
+      ['m', 390, 844],
+      ['d', 1280, 800],
+    ]) {
       for (const theme of ['light', 'dark']) {
-        const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: theme })
-        await p.goto('file://' + path.resolve(`design/mockups/${name}.html`) + '?theme=' + theme, { waitUntil: 'networkidle' })
-        await p.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important}' })
+        const p = await b.newPage({
+          viewport: { width: w, height: h },
+          deviceScaleFactor: 1,
+          colorScheme: theme,
+        })
+        await p.goto('file://' + path.resolve(`design/mockups/${name}.html`) + '?theme=' + theme, {
+          waitUntil: 'networkidle',
+        })
+        await p.addStyleTag({
+          content: '*,*::before,*::after{animation:none!important;transition:none!important}',
+        })
         await p.evaluate(() => document.fonts.ready)
         await p.waitForLoadState('networkidle')
         await p.waitForTimeout(150)
