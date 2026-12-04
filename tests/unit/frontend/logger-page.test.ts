@@ -195,6 +195,7 @@ describe('logger page', () => {
       .find((o) => o.text().includes('Murktide'))!
       .trigger('click')
     await flushPromises()
+    expect(pioneer).toBeTypeOf('function') // the pioneer load really was still pending
     pioneer(json(200, { archetypes: [arch('p1', 'pioneer', 'Rakdos Midrange')] })) // late
     await flushPromises()
 
@@ -202,6 +203,28 @@ describe('logger page', () => {
     expect(wrapper.findAll('#opp-list [role="option"]').map((o) => o.text())).toEqual([
       'Murktide Regenesis',
     ])
+  })
+
+  it('ignores a slow catalog failure for a format the deck no longer has', async () => {
+    const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
+    let pioneer!: (r: Response) => void
+    const { wrapper } = await setup(
+      { decks: [deck, modern], rememberedDeckId: 'd1' },
+      undefined,
+      (url) =>
+        url.includes('format=pioneer')
+          ? new Promise<Response>((r) => (pioneer = r))
+          : json(200, { archetypes: [] }),
+    )
+    await wrapper.get('button.mt-deck-picker').trigger('click')
+    await wrapper
+      .findAll('[role="option"]')
+      .find((o) => o.text().includes('Murktide'))!
+      .trigger('click')
+    await flushPromises()
+    pioneer(new Response('<html>', { status: 502 })) // the old format's load fails late
+    await flushPromises()
+    expect(wrapper.text()).not.toContain("Couldn't load the archetypes")
   })
 
   it('shows a server deck error on the deck, focuses it, and retries with the same key', async () => {

@@ -113,7 +113,7 @@ describe('game editor', () => {
     ['ArrowUp', 'D'],
     ['ArrowLeft', 'D'],
     ['ArrowDown', 'W'],
-  ])('with no outcome yet, %s picks the end of the list', async (key, expected) => {
+  ])('with no outcome yet, %s picks %s', async (key, expected) => {
     const { wrapper, draft } = setup()
     draft.setMode('match_only')
     await flushPromises()
@@ -128,6 +128,8 @@ describe('game editor', () => {
     await flushPromises()
     const region = wrapper.get('[aria-live]').element
     ;(button('Loss').element as HTMLButtonElement).click()
+    // announce() clears, awaits one tick (Vue renders ''), then sets the text; this tick runs
+    // after that render and before the next one, so it sees the cleared region.
     await nextTick()
     expect(region.textContent).toBe('') // rendered empty first…
     await flushPromises()
