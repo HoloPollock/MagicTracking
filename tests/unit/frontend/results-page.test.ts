@@ -218,6 +218,60 @@ describe('results page', () => {
     expect(w.find('[aria-label="By saved deck (my)"]').exists()).toBe(true)
   })
 
+  it('sorts most decisive first by default, with Win % and Decisive sort buttons', async () => {
+    const row = (id: string, name: string, wins: number, losses: number) => ({
+      group: { kind: 'archetype', id, displayName: name, format: 'pioneer' },
+      wins,
+      losses,
+      draws: 0,
+      total: wins + losses,
+      decisive: wins + losses,
+      winRate: wins + losses ? wins / (wins + losses) : null,
+    })
+    const w = await mountAt('/results', () => json(200, decisive), false, [
+      [
+        '/api/v1/reports/matchups?groupBy=opponentArchetype',
+        () =>
+          json(200, {
+            groupBy: 'opponentArchetype',
+            rows: [row('a', 'Alpha', 3, 2), row('n', 'None', 0, 0), row('b', 'Beta', 10, 10)],
+          }),
+      ],
+    ])
+    const table = () => w.get('[aria-label="By opposing archetype (my)"]')
+    const order = () =>
+      table()
+        .findAll('tbody th')
+        .map((th) => th.text())
+    const sortOf = (label: string) =>
+      table()
+        .findAll('thead th')
+        .find((th) => th.text().startsWith(label))!
+        .attributes('aria-sort')
+    expect(order()).toEqual(['Beta', 'Alpha', 'None'])
+    expect(sortOf('Decisive')).toBe('descending')
+    expect(sortOf('Win %')).toBeUndefined()
+
+    const winButton = table()
+      .findAll('thead button')
+      .find((b) => b.text() === 'Win %')!
+    await winButton.trigger('click')
+    expect(order()).toEqual(['Alpha', 'Beta', 'None'])
+    expect(sortOf('Win %')).toBe('descending')
+    expect(sortOf('Decisive')).toBeUndefined()
+    await winButton.trigger('click')
+    // Rows without decisive matches stay last in either direction.
+    expect(order()).toEqual(['Beta', 'Alpha', 'None'])
+    expect(sortOf('Win %')).toBe('ascending')
+
+    await table()
+      .findAll('thead button')
+      .find((b) => b.text() === 'Decisive')!
+      .trigger('click')
+    expect(order()).toEqual(['Beta', 'Alpha', 'None'])
+    expect(sortOf('Decisive')).toBe('descending')
+  })
+
   it('compares players in the team view, with intervals and former members marked', async () => {
     const w = await mountAt('/results?view=team', () => json(200, decisive), false, [
       [

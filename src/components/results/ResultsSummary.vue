@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
 import type { SummaryResponse } from '../../../shared/contracts/reports'
+import { percent } from '../../lib/results'
 
 const props = defineProps<{ summary: SummaryResponse; team: boolean; label: string }>()
 const helpOpen = ref(false)
 const helpId = useId()
 
-/** Server rates are fractions in [0, 1]; round for display only (PRODUCT_DESIGN §8). */
-const percent = (rate: number) => `${(rate * 100).toFixed(1)}%`
+const pc = (rate: number) => `${percent(rate)}%`
 const record = computed(
   () => `${props.summary.wins}–${props.summary.losses}–${props.summary.draws}`,
 )
@@ -21,19 +21,19 @@ const countLabel = computed(() => {
   <section class="rs-stat">
     <h2 class="rs-stat__label">{{ label }}</h2>
     <template v-if="summary.winRate !== null">
-      <p class="rs-stat__value">{{ percent(summary.winRate) }}</p>
+      <p class="rs-stat__value">{{ pc(summary.winRate) }}</p>
       <p class="rs-stat__ci">
         <abbr title="95% confidence interval">95% CI</abbr>{{ ' '
-        }}<strong>{{ percent(summary.ciLower) }} – {{ percent(summary.ciUpper) }}</strong>
+        }}<strong>{{ pc(summary.ciLower) }} – {{ pc(summary.ciUpper) }}</strong>
       </p>
       <div aria-hidden="true">
         <div class="rs-ci-bar">
           <span class="rs-ci-bar__mid" />
           <span
             class="rs-ci-bar__range"
-            :style="{ left: percent(summary.ciLower), right: percent(1 - summary.ciUpper) }"
+            :style="{ left: pc(summary.ciLower), right: pc(1 - summary.ciUpper) }"
           />
-          <span class="rs-ci-bar__point" :style="{ left: percent(summary.winRate) }" />
+          <span class="rs-ci-bar__point" :style="{ left: pc(summary.winRate) }" />
         </div>
         <div class="rs-ci-scale"><span>0%</span><span>50%</span><span>100%</span></div>
       </div>

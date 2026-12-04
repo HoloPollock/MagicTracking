@@ -353,7 +353,7 @@ describe('built server', () => {
       }
     })
 
-    it('GET and DELETE /api/v1/matches/:id: 401, 200, cross-site 403, 204, then 404 (#173)', async () => {
+    it('GET, PATCH, and DELETE /api/v1/matches/:id: 401, 200, 409, cross-site 403, 204, then 404 (#173, #174)', async () => {
       const one = (method = 'GET', headers: Record<string, string> = { origin: base, cookie }) =>
         fetch(`${base}/api/v1/matches/${savedId}`, { method, headers })
       expect((await one('GET', {})).status).toBe(401)
@@ -365,6 +365,42 @@ describe('built server', () => {
         id: savedId,
         isOwn: true,
       })
+      // PATCH (#174): signed out 401, server-derived fields 422, edit 200, stale version 409.
+      const version = matchResponseSchema.parse(await (await one()).json()).version
+      const patch = (b: object, headers: Record<string, string> = { origin: base, cookie }) =>
+        fetch(`${base}/api/v1/matches/${savedId}`, {
+          method: 'PATCH',
+          headers: { ...headers, 'content-type': 'application/json' },
+          body: JSON.stringify(b),
+        })
+      const edit = {
+        opponent: { kind: 'unknown' },
+        result: { mode: 'match_only', outcome: 'L' },
+        version,
+      }
+      expect((await patch(edit, { origin: base })).status).toBe(401)
+      for (const extra of [{ deckId: savedId }, { format: 'modern' }, { loggedAt: 'x' }]) {
+        const res = await patch({ ...edit, ...extra })
+        expect(res.status).toBe(422)
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          'validation_failed',
+        )
+      }
+      const edited = await patch(edit)
+      expect(edited.status).toBe(200)
+      expect(matchResponseSchema.parse(await edited.json())).toMatchObject({
+        id: savedId,
+        mode: 'match_only',
+        games: [],
+        outcome: 'L',
+        opponent: { kind: 'unknown' },
+        note: null,
+        version: version + 1,
+        isOwn: true,
+      })
+      const stale = await patch(edit)
+      expect(stale.status).toBe(409)
+      expect(((await stale.json()) as { error: { code: string } }).error.code).toBe('stale_edit')
       expect((await one('DELETE', { origin: 'https://evil.example', cookie })).status).toBe(403)
       expect((await one()).status).toBe(200)
       const deleted = await one('DELETE')
@@ -377,12 +413,12 @@ describe('built server', () => {
       const replay = await post(body, cookie)
       expect(replay.status).toBe(404)
       expect(((await replay.json()) as { error: { code: string } }).error.code).toBe('not_found')
-      // A removed member gets access_removed from both methods.
+      // A removed member gets access_removed from every method.
       await pool.query(
         `UPDATE membership SET status = 'removed', removed_at = now() WHERE user_id = $1`,
         [userId],
       )
-      for (const method of ['GET', 'DELETE']) {
+      for (const method of ['GET', 'PATCH', 'DELETE']) {
         const res = await one(method)
         expect(res.status).toBe(403)
         expect(((await res.json()) as { error: { code: string } }).error.code).toBe(

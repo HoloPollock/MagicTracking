@@ -2,13 +2,20 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { and, eq, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
-import type { CreateMatchRequest, Match } from '../../shared/contracts/matches'
+import type {
+  CreateMatchRequest,
+  EditMatchRequest,
+  ListedMatch,
+  Match,
+} from '../../shared/contracts/matches'
 import { validateMatchResult } from '../../shared/domain/match-result'
 import { archetype, deck } from '../db/schema/catalog'
 import { game, idempotencyRecord, match } from '../db/schema/matches'
+import type { Db } from '../db/types'
 import { resolveMembership, type ResolvedMembership } from '../policies/membership'
 import { canManageOwn } from '../policies/permissions'
 import { AppError } from '../utils/errors'
+import { getMatch } from './match-list'
 
 const OPERATION = 'match.create'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -28,6 +35,55 @@ function canonicalJson(value: unknown): string {
 const fieldError = (path: string, code: string, message: string) =>
   new AppError('validation_failed', message, { fieldErrors: { [path]: [{ code, message }] } })
 
+type ResultInput = CreateMatchRequest['result']
+
+/** An omitted `drawConfirmed` and `false` are the same request. */
+const toDomainResult = (result: ResultInput) =>
+  result.mode === 'games'
+    ? { mode: 'games' as const, games: result.games, drawConfirmed: result.drawConfirmed === true }
+    : result
+
+/** The domain's result rules; field paths are its own (`games.1`, `outcome`), as in the logger. */
+function checkResult(result: ReturnType<typeof toDomainResult>) {
+  const checked = validateMatchResult(result)
+  if (!checked.ok) {
+    throw new AppError('invalid_result', 'Check the match result.', {
+      fieldErrors: checked.fieldErrors,
+    })
+  }
+  return checked
+}
+
+/** A known opponent must be one of the team's archetypes in the match's format. */
+async function resolveOpponent(
+  tx: Db,
+  teamId: string,
+  format: string,
+  input: CreateMatchRequest['opponent'],
+): Promise<Match['opponent']> {
+  if (input.kind === 'unknown') return { kind: 'unknown' }
+  const [o] = UUID.test(input.archetypeId)
+    ? await tx
+        .select({ id: archetype.id, displayName: archetype.displayName })
+        .from(archetype)
+        .where(
+          and(
+            eq(archetype.id, input.archetypeId),
+            eq(archetype.teamId, teamId),
+            eq(archetype.format, format),
+          ),
+        )
+    : []
+  if (!o) {
+    throw fieldError(
+      'opponent.archetypeId',
+      'archetype_not_in_format',
+      'Choose an opponent archetype from this match’s format.',
+    )
+  }
+  return { kind: 'known', archetype: o }
+}
+
 /**
  * `POST /matches` (BACKEND_ARCHITECTURE §7). Player, team, format, own archetype, and logged-at
  * time come from the server. Everything, the idempotency record included, commits in one
@@ -39,29 +95,14 @@ export async function createMatch(
   input: CreateMatchRequest,
 ): Promise<Match> {
   const { idempotencyKey, ...request } = input
-  const { result } = request
-  // An omitted `drawConfirmed` and `false` are the same request.
-  const domainInput =
-    result.mode === 'games'
-      ? {
-          mode: 'games' as const,
-          games: result.games,
-          drawConfirmed: result.drawConfirmed === true,
-        }
-      : result
+  const domainInput = toDomainResult(request.result)
   const requestHash = createHash('sha256')
     .update(canonicalJson({ ...request, result: domainInput }))
     .digest('hex')
 
   return db.transaction(async (tx) => {
     const viewer = await resolveMembership(tx, user)
-    // Field paths are the domain's own (`games.1`, `outcome`), the same keys the logger checks.
-    const checked = validateMatchResult(domainInput)
-    if (!checked.ok) {
-      throw new AppError('invalid_result', 'Check the match result.', {
-        fieldErrors: checked.fieldErrors,
-      })
-    }
+    const checked = checkResult(domainInput)
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${viewer.membershipId}:${OPERATION}:${idempotencyKey}`}, 0))`,
     )
@@ -115,30 +156,7 @@ export async function createMatch(
     }
     if (d.archivedAt) throw fieldError('deckId', 'deck_archived', 'This deck is archived.')
 
-    let opponent: Match['opponent'] = { kind: 'unknown' }
-    if (request.opponent.kind === 'known') {
-      const opponentId = request.opponent.archetypeId
-      const [o] = UUID.test(opponentId)
-        ? await tx
-            .select({ id: archetype.id, displayName: archetype.displayName })
-            .from(archetype)
-            .where(
-              and(
-                eq(archetype.id, opponentId),
-                eq(archetype.teamId, viewer.teamId),
-                eq(archetype.format, d.format),
-              ),
-            )
-        : []
-      if (!o) {
-        throw fieldError(
-          'opponent.archetypeId',
-          'archetype_not_in_format',
-          'Choose an opponent archetype from this deck’s format.',
-        )
-      }
-      opponent = { kind: 'known', archetype: o }
-    }
+    const opponent = await resolveOpponent(tx, viewer.teamId, d.format, request.opponent)
 
     const games = request.result.mode === 'games' ? request.result.games : []
     const [row] = await tx
@@ -197,6 +215,26 @@ export async function createMatch(
   })
 }
 
+/** Lock the viewer's own match for a write: 404 outside the team or non-UUID, 403 for a teammate's. */
+async function lockOwnMatch(tx: Db, viewer: ResolvedMembership, id: string, action: string) {
+  const [row] = z.uuid().safeParse(id).success
+    ? await tx
+        .select({
+          reporter: match.reporterMembershipId,
+          format: match.format,
+          version: match.version,
+        })
+        .from(match)
+        .where(and(eq(match.id, id), eq(match.teamId, viewer.teamId)))
+        .for('update')
+    : []
+  if (!row) throw new AppError('not_found', 'That match does not exist.')
+  if (!canManageOwn(viewer, row.reporter)) {
+    throw new AppError('forbidden', `Only the player who logged this match can ${action} it.`)
+  }
+  return row
+}
+
 /**
  * `DELETE /matches/:id`: only the reporter, admins included (BACKEND_ARCHITECTURE §7). Another
  * team's, missing, or non-UUID: 404. Game rows go with the match (`ON DELETE CASCADE`).
@@ -207,17 +245,50 @@ export async function deleteMatch(
   id: string,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const [row] = z.uuid().safeParse(id).success
-      ? await tx
-          .select({ reporter: match.reporterMembershipId })
-          .from(match)
-          .where(and(eq(match.id, id), eq(match.teamId, viewer.teamId)))
-          .for('update')
-      : []
-    if (!row) throw new AppError('not_found', 'That match does not exist.')
-    if (!canManageOwn(viewer, row.reporter)) {
-      throw new AppError('forbidden', 'Only the player who logged this match can delete it.')
-    }
+    await lockOwnMatch(tx, viewer, id, 'delete')
     await tx.delete(match).where(eq(match.id, id))
+  })
+}
+
+/**
+ * `PATCH /matches/:id`: the reporter replaces opponent, result, and note at the stored version
+ * (BACKEND_ARCHITECTURE §7). Deck, format, own archetype, and logged-at time never change; the
+ * opponent is checked against the match's recorded format. Game rows are replaced in the same
+ * transaction, and the row lock makes a concurrent edit at the same version get `stale_edit`.
+ */
+export async function editMatch(
+  db: NodePgDatabase,
+  viewer: ResolvedMembership,
+  id: string,
+  input: EditMatchRequest,
+): Promise<ListedMatch> {
+  return db.transaction(async (tx) => {
+    const row = await lockOwnMatch(tx, viewer, id, 'edit')
+    if (input.version !== row.version) {
+      throw new AppError('stale_edit', 'This match changed since you opened it. Reload and retry.')
+    }
+    const checked = checkResult(toDomainResult(input.result))
+    const opponent = await resolveOpponent(tx, viewer.teamId, row.format, input.opponent)
+
+    await tx
+      .update(match)
+      .set({
+        opponentStatus: opponent.kind,
+        opponentArchetypeId: opponent.kind === 'known' ? opponent.archetype.id : null,
+        entryMode: input.result.mode,
+        outcome: checked.outcome,
+        note: input.note ?? null,
+        version: sql`${match.version} + 1`,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(match.id, id))
+    await tx.delete(game).where(eq(game.matchId, id))
+    const games = input.result.mode === 'games' ? input.result.games : []
+    if (games.length > 0) {
+      await tx
+        .insert(game)
+        .values(games.map((result, i) => ({ matchId: id, ordinal: i + 1, result })))
+    }
+    return getMatch(tx, viewer, id)
   })
 }

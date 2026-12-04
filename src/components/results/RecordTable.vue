@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { percent as pct } from '../../lib/results'
 
 export interface RecordRow {
   key: string
@@ -24,14 +25,23 @@ const props = defineProps<{
   swipeHint?: boolean
 }>()
 
-const pct = (rate: number) => (rate * 100).toFixed(1)
+type SortKey = 'decisive' | 'winRate'
+/** Most decisive first by default (mockup 43 notes); both columns sort on their header button. */
+const sortKey = ref<SortKey>('decisive')
 const descending = ref(true)
-/** Sorted by win %, rows without decisive matches always last. */
+function sortBy(key: SortKey) {
+  descending.value = sortKey.value === key ? !descending.value : true
+  sortKey.value = key
+}
+const ariaSort = (key: SortKey) =>
+  sortKey.value === key ? (descending.value ? 'descending' : 'ascending') : undefined
+/** Rows without decisive matches have no win % and always sort last on it. */
 const sorted = computed(() =>
   [...props.rows].sort((a, b) => {
-    if (a.winRate === null || b.winRate === null)
-      return (a.winRate === null ? 1 : 0) - (b.winRate === null ? 1 : 0)
-    return descending.value ? b.winRate - a.winRate : a.winRate - b.winRate
+    const x = a[sortKey.value]
+    const y = b[sortKey.value]
+    if (x === null || y === null) return (x === null ? 1 : 0) - (y === null ? 1 : 0)
+    return descending.value ? y - x : x - y
   }),
 )
 </script>
@@ -49,10 +59,11 @@ const sorted = computed(() =>
         <tr>
           <th scope="col">{{ firstHeader }}</th>
           <th scope="col">W–L–D</th>
-          <th scope="col" :aria-sort="descending ? 'descending' : 'ascending'">
-            <button class="rs-sort" type="button" @click="descending = !descending">
+          <th scope="col" :aria-sort="ariaSort('winRate')">
+            <button class="rs-sort" type="button" @click="sortBy('winRate')">
               Win %
               <svg
+                v-if="sortKey === 'winRate'"
                 class="rs-sort__icon"
                 :class="{ 'rs-sort__icon--up': !descending }"
                 viewBox="0 0 24 24"
@@ -63,7 +74,20 @@ const sorted = computed(() =>
             </button>
           </th>
           <th v-if="showCi" scope="col"><abbr title="95% confidence interval">95% CI</abbr></th>
-          <th scope="col">Decisive</th>
+          <th scope="col" :aria-sort="ariaSort('decisive')">
+            <button class="rs-sort" type="button" @click="sortBy('decisive')">
+              Decisive
+              <svg
+                v-if="sortKey === 'decisive'"
+                class="rs-sort__icon"
+                :class="{ 'rs-sort__icon--up': !descending }"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+          </th>
         </tr>
       </thead>
       <tbody>
