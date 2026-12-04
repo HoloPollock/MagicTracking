@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
 import { createAppRouter } from '../../../src/router'
-import { readySession } from './session-fixture'
+import { bootstrapFixture, readySession } from './session-fixture'
 
 const decisive = {
   wins: 6,
@@ -23,7 +23,7 @@ type Route = [prefix: string, answer: (url: string) => Response | Promise<Respon
 
 async function mountAt(
   path: string,
-  summary: () => Response,
+  summary: () => Response | Promise<Response>,
   attach = false,
   routes: Route[] = [],
 ) {
@@ -163,6 +163,20 @@ describe('results page', () => {
     expect(w.get('[role="alert"]').text()).toContain("Couldn't load results")
     fail = false
     await w.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(w.get('.rs-stat__value').text()).toBe('66.7%')
+  })
+
+  it('shows the summary and three table skeletons while loading', async () => {
+    let release: () => void = () => {}
+    const w = await mountAt('/results', async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return json(200, decisive)
+    })
+    const loading = w.get('[role="status"][aria-busy="true"]')
+    expect(loading.attributes('aria-label')).toBe('Loading results')
+    expect(loading.findAll('.mt-skeleton')).toHaveLength(3)
+    release()
     await flushPromises()
     expect(w.get('.rs-stat__value').text()).toBe('66.7%')
   })
@@ -390,5 +404,466 @@ describe('results page', () => {
     await flushPromises()
     expect(recent().findAll('tbody tr')).toHaveLength(2)
     expect(recent().find('.rs-more').exists()).toBe(false)
+  })
+})
+
+describe('results filters sheet', () => {
+  beforeAll(() => {
+    // happy-dom lacks the modal dialog methods; the browser provides them.
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.removeAttribute('open')
+    }
+  })
+
+  const me = bootstrapFixture.viewer.membershipId
+  const ids = {
+    pioDeck: '20000000-0000-4000-8000-000000000001',
+    modDeck: '20000000-0000-4000-8000-000000000002',
+    theirDeck: '20000000-0000-4000-8000-000000000003',
+    rakdos: '30000000-0000-4000-8000-000000000001',
+    phoenix: '30000000-0000-4000-8000-000000000002',
+    murktide: '30000000-0000-4000-8000-000000000003',
+    alex: '40000000-0000-4000-8000-000000000001',
+  }
+  const teamDeck = (id: string, name: string, format: string, owner = me) => ({
+    id,
+    name,
+    format,
+    archetype: { id: ids.rakdos, displayName: 'Rakdos Midrange' },
+    owner: { membershipId: owner, displayName: owner === me ? 'Sam' : 'Alex', formerMember: false },
+    archivedAt: null,
+    hasMatches: true,
+    matchCount: 1,
+    version: 1,
+  })
+  const archetype = (id: string, displayName: string, format: string) => ({
+    id,
+    format,
+    displayName,
+    canonicalId: id,
+  })
+  const catalogs: Record<string, unknown[]> = {
+    pioneer: [
+      archetype(ids.rakdos, 'Rakdos Midrange', 'pioneer'),
+      archetype(ids.phoenix, 'Izzet Phoenix', 'pioneer'),
+    ],
+    modern: [archetype(ids.murktide, 'Murktide', 'modern')],
+    standard: [],
+  }
+  const routes: Route[] = [
+    [
+      '/api/v1/decks',
+      () =>
+        json(200, {
+          decks: [
+            teamDeck(ids.pioDeck, 'Rakdos Midrange', 'pioneer'),
+            teamDeck(ids.modDeck, 'Murktide', 'modern'),
+            teamDeck(ids.theirDeck, 'Alex Phoenix', 'pioneer', ids.alex),
+          ],
+        }),
+    ],
+    [
+      '/api/v1/archetypes',
+      (url) =>
+        json(200, { archetypes: catalogs[new URL(url, 'http://x').searchParams.get('format')!] }),
+    ],
+    [
+      '/api/v1/reports/players',
+      () =>
+        json(200, {
+          rows: [
+            {
+              player: { membershipId: ids.alex, displayName: 'Alex Rivera', formerMember: true },
+              summary: { ...decisive, winRate: 6 / 9 },
+            },
+          ],
+        }),
+    ],
+  ]
+  const sheet = () =>
+    document.querySelector<HTMLDialogElement>('dialog[aria-labelledby="rs-filters-title"]')
+  const filtersButton = (w: { find: (s: string) => { element: Element } }) =>
+    w.find('.rs-filterbar button[aria-haspopup="dialog"]').element as HTMLButtonElement
+  async function open(path: string) {
+    const w = await mountAt(path, () => json(200, decisive), true, routes)
+    filtersButton(w).click()
+    await flushPromises()
+    return w
+  }
+  const radio = (label: string) =>
+    [...sheet()!.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+      (b) => b.textContent!.trim() === label,
+    )!
+  async function choose(input: string, option: string) {
+    const el = sheet()!.querySelector<HTMLInputElement>(`#${input}`)!
+    el.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    const li = [...sheet()!.querySelectorAll('[role="option"]')].find(
+      (o) => o.textContent!.trim() === option,
+    )!
+    li.dispatchEvent(new MouseEvent('mousedown'))
+    await flushPromises()
+  }
+
+  it('applies format, saved deck, and archetypes to the URL on Show results', async () => {
+    const w = await open('/results')
+    expect(sheet()!.hasAttribute('open')).toBe(true)
+    // My results: no Player filter, and only my decks are offered.
+    expect(sheet()!.querySelector('#rs-f-player')).toBeNull()
+    expect(sheet()!.textContent).toContain('Team results also have a Player filter.')
+    const deck = sheet()!.querySelector<HTMLSelectElement>('#rs-f-deck')!
+    expect([...deck.options].map((o) => o.text)).toEqual([
+      'All decks',
+      'Rakdos Midrange · Pioneer',
+      'Murktide · Modern',
+    ])
+
+    radio('Pioneer').click()
+    await flushPromises()
+    expect([...deck.options].map((o) => o.text)).toEqual(['All decks', 'Rakdos Midrange'])
+    deck.selectedIndex = 1
+    deck.dispatchEvent(new Event('change'))
+    await choose('rs-f-own-input', 'Rakdos Midrange')
+    await choose('rs-f-opp-input', 'Izzet Phoenix')
+    // Archetypes come from the Pioneer catalog only.
+    expect(sheet()!.textContent).not.toContain('Murktide ·')
+
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({
+      format: 'pioneer',
+      deck: ids.pioDeck,
+      ownArchetype: ids.rakdos,
+      opponentArchetype: ids.phoenix,
+    })
+    expect(sheet()).toBeNull()
+    expect(document.activeElement).toBe(filtersButton(w))
+    expect(w.text()).toContain(
+      'Showing Pioneer · Rakdos Midrange · Rakdos Midrange · vs Izzet Phoenix',
+    )
+    w.unmount()
+  })
+
+  it('offers Unknown but never Create, and drops choices from another format', async () => {
+    const w = await open(
+      `/results?format=modern&deck=${ids.modDeck}&opponentArchetype=${ids.murktide}`,
+    )
+    const input = () => sheet()!.querySelector<HTMLInputElement>('#rs-f-own-input')!
+    input().value = 'Brand new'
+    input().dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(sheet()!.textContent).not.toContain('Create')
+
+    radio('Pioneer').click()
+    await flushPromises()
+    expect(sheet()!.querySelector<HTMLSelectElement>('#rs-f-deck')!.selectedIndex).toBe(0)
+    expect(sheet()!.querySelector('#rs-f-opp-input')).not.toBeNull() // the chip is gone
+    // Opposing archetype offers Unknown; own archetype doesn't.
+    expect([...sheet()!.querySelectorAll('.mt-unknown-link')]).toHaveLength(1)
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ format: 'pioneer' })
+    w.unmount()
+  })
+
+  it('discards edits on Close, and Clear all keeps only the view', async () => {
+    const w = await open('/results?view=team&format=pioneer')
+    radio('Modern').click()
+    await flushPromises()
+    sheet()!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click()
+    await flushPromises()
+    expect(sheet()).toBeNull()
+    expect(w.router.currentRoute.value.query).toEqual({ view: 'team', format: 'pioneer' })
+    expect(document.activeElement).toBe(filtersButton(w))
+
+    filtersButton(w).click()
+    await flushPromises()
+    expect(radio('Pioneer').getAttribute('aria-checked')).toBe('true')
+    ;[...sheet()!.querySelectorAll('button')]
+      .find((b) => b.textContent!.includes('Clear all'))!
+      .click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ view: 'team' })
+    w.unmount()
+  })
+
+  it('lists players in the team view, former members included, and moves format with arrows', async () => {
+    const w = await open('/results?view=team')
+    const player = sheet()!.querySelector<HTMLSelectElement>('#rs-f-player')!
+    expect([...player.options].map((o) => o.text)).toEqual([
+      'All players',
+      'Alex Rivera · former member',
+    ])
+    // Team results offer teammates' decks too.
+    expect(sheet()!.querySelector('#rs-f-deck')!.textContent).toContain(
+      'Alex Phoenix · Pioneer · Alex',
+    )
+    expect(
+      w.fetch.mock.calls.some(([u]) => String(u).startsWith('/api/v1/reports/players?view=team')),
+    ).toBe(true)
+
+    radio('All').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    await flushPromises()
+    expect(radio('Pioneer').getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(radio('Pioneer'))
+
+    player.selectedIndex = 1
+    player.dispatchEvent(new Event('change'))
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({
+      view: 'team',
+      format: 'pioneer',
+      player: ids.alex,
+    })
+    w.unmount()
+  })
+
+  it('names each archetype option with its format when no format is chosen, and closes on Esc', async () => {
+    const w = await open('/results')
+    const input = sheet()!.querySelector<HTMLInputElement>('#rs-f-own-input')!
+    input.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    const options = [...sheet()!.querySelectorAll('#rs-f-own-list [role="option"]')].map((o) =>
+      o.textContent!.trim(),
+    )
+    expect(options).toEqual([
+      'Murktide · Modern',
+      'Rakdos Midrange · Pioneer',
+      'Izzet Phoenix · Pioneer',
+    ])
+    // Esc closes the native dialog, which fires close: the sheet goes and focus returns.
+    sheet()!.close()
+    sheet()!.dispatchEvent(new Event('close'))
+    await flushPromises()
+    expect(sheet()).toBeNull()
+    expect(document.activeElement).toBe(filtersButton(w))
+    w.unmount()
+  })
+
+  it('names an archetype filter chosen without a format', async () => {
+    const w = await mountAt(
+      `/results?opponentArchetype=${ids.murktide}`,
+      () => json(200, decisive),
+      false,
+      routes,
+    )
+    expect(w.text()).toContain('Showing vs Murktide')
+    w.unmount()
+  })
+
+  it('says when the archetypes could not load, and retries in place', async () => {
+    let down = true
+    const archetypes = routes.find(([prefix]) => prefix === '/api/v1/archetypes')![1]
+    const flaky: Route[] = [
+      ['/api/v1/archetypes', (url) => (down ? json(500, {}) : archetypes(url))],
+      ...routes,
+    ]
+    const w = await mountAt('/results?format=pioneer', () => json(200, decisive), true, flaky)
+    filtersButton(w).click()
+    await flushPromises()
+    const alert = () => sheet()!.querySelector('[role="alert"]')
+    expect(alert()!.textContent).toContain("Couldn't load the archetypes")
+    down = false
+    alert()!.querySelector('button')!.click()
+    await flushPromises()
+    expect(alert()).toBeNull()
+    expect(document.activeElement?.id).toBe('rs-f-own-input')
+    w.unmount()
+  })
+
+  it('keeps a deck filter when the format changes before the deck list loads', async () => {
+    const noDecks: Route[] = [['/api/v1/decks', () => json(500, {})], ...routes]
+    const w = await mountAt(
+      `/results?deck=${ids.pioDeck}`,
+      () => json(200, decisive),
+      true,
+      noDecks,
+    )
+    filtersButton(w).click()
+    await flushPromises()
+    // The chosen deck isn't in the (failed) list, so the select still shows it is set.
+    const deck = sheet()!.querySelector<HTMLSelectElement>('#rs-f-deck')!
+    expect(deck.options[deck.selectedIndex]!.text.trim()).toBe('Selected deck')
+    radio('Pioneer').click()
+    await flushPromises()
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ format: 'pioneer', deck: ids.pioDeck })
+    w.unmount()
+  })
+
+  it('drops a deck from another format on Show results once the deck list has loaded', async () => {
+    let release: () => void = () => {}
+    const slowDecks: Route[] = [
+      [
+        '/api/v1/decks',
+        async (url) => {
+          await new Promise<void>((resolve) => (release = resolve))
+          return routes[0]![1](url)
+        },
+      ],
+      ...routes,
+    ]
+    const w = await mountAt(
+      `/results?deck=${ids.modDeck}`,
+      () => json(200, decisive),
+      true,
+      slowDecks,
+    )
+    filtersButton(w).click()
+    await flushPromises()
+    radio('Pioneer').click()
+    release()
+    await flushPromises()
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ format: 'pioneer' })
+    w.unmount()
+  })
+
+  it('drops an archetype chosen under another format, even before its catalog loads', async () => {
+    let release: () => void = () => {}
+    const archetypes = routes.find(([prefix]) => prefix === '/api/v1/archetypes')![1]
+    const slow: Route[] = [
+      [
+        '/api/v1/archetypes',
+        async (url) => {
+          if (url.includes('format=modern'))
+            await new Promise<void>((resolve) => (release = resolve))
+          return archetypes(url)
+        },
+      ],
+      ...routes,
+    ]
+    const w = await mountAt(
+      `/results?format=modern&opponentArchetype=${ids.murktide}`,
+      () => json(200, decisive),
+      true,
+      slow,
+    )
+    filtersButton(w).click()
+    await flushPromises()
+    radio('Pioneer').click()
+    release()
+    await flushPromises()
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ format: 'pioneer' })
+    w.unmount()
+  })
+
+  it('drops an archetype on Show results once a late catalog shows it is from another format', async () => {
+    let release: () => void = () => {}
+    const archetypes = routes.find(([prefix]) => prefix === '/api/v1/archetypes')![1]
+    const slow: Route[] = [
+      [
+        '/api/v1/archetypes',
+        async (url) => {
+          if (url.includes('format=modern'))
+            await new Promise<void>((resolve) => (release = resolve))
+          return archetypes(url)
+        },
+      ],
+      ...routes,
+    ]
+    // No format: the sheet loads every catalog, and Modern's answers only after Pioneer is chosen.
+    const w = await mountAt(
+      `/results?ownArchetype=${ids.murktide}&opponentArchetype=unknown`,
+      () => json(200, decisive),
+      true,
+      slow,
+    )
+    filtersButton(w).click()
+    await flushPromises()
+    radio('Pioneer').click()
+    release()
+    await flushPromises()
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({
+      format: 'pioneer',
+      opponentArchetype: 'unknown',
+    })
+    w.unmount()
+  })
+
+  it('says when the players could not load, and retries in place', async () => {
+    let down = true
+    const players = routes.find(([prefix]) => prefix === '/api/v1/reports/players')![1]
+    const flaky: Route[] = [
+      ['/api/v1/reports/players', (url) => (down ? json(500, {}) : players(url))],
+      ...routes,
+    ]
+    const w = await mountAt('/results?view=team', () => json(200, decisive), true, flaky)
+    filtersButton(w).click()
+    await flushPromises()
+    const alert = () => sheet()!.querySelector('[role="alert"]')
+    expect(alert()!.textContent).toContain("Couldn't load the players")
+    down = false
+    alert()!.querySelector('button')!.click()
+    await flushPromises()
+    expect(alert()).toBeNull()
+    expect(document.activeElement?.id).toBe('rs-f-player')
+    const player = sheet()!.querySelector<HTMLSelectElement>('#rs-f-player')!
+    expect([...player.options].map((o) => o.text.trim())).toContain('Alex Rivera · former member')
+    w.unmount()
+  })
+
+  it('closes without applying when the URL changes under the open sheet', async () => {
+    const w = await open('/results')
+    radio('Modern').click()
+    await w.router.push('/results?view=team')
+    await flushPromises()
+    expect(sheet()).toBeNull()
+    expect(w.router.currentRoute.value.query).toEqual({ view: 'team' })
+    w.unmount()
+  })
+
+  it('keeps the chosen player named while the player list reloads', async () => {
+    let release: () => void = () => {}
+    const players = routes.find(([prefix]) => prefix === '/api/v1/reports/players')![1]
+    const slowPlayers: Route[] = [
+      [
+        '/api/v1/reports/players',
+        async (url) => {
+          if (url.includes('format=modern'))
+            await new Promise<void>((resolve) => (release = resolve))
+          return players(url)
+        },
+      ],
+      ...routes,
+    ]
+    const w = await mountAt(
+      `/results?view=team&player=${ids.alex}`,
+      () => json(200, decisive),
+      true,
+      slowPlayers,
+    )
+    filtersButton(w).click()
+    await flushPromises()
+    const player = () => sheet()!.querySelector<HTMLSelectElement>('#rs-f-player')!
+    const chosen = () => player().options[player().selectedIndex]!.text.trim()
+    expect(chosen()).toBe('Alex Rivera · former member')
+    radio('Modern').click()
+    await flushPromises()
+    expect(chosen()).toBe('Alex Rivera · former member')
+    release()
+    await flushPromises()
+    w.unmount()
+  })
+
+  it('wraps arrow keys around the format options', async () => {
+    const w = await open('/results?format=pioneer')
+    radio('Pioneer').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    )
+    await flushPromises()
+    expect(radio('All').getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(radio('All'))
+    w.unmount()
   })
 })
