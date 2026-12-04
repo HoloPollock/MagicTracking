@@ -7,7 +7,10 @@ const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
 export function onToggleRadioKey(event: KeyboardEvent, toggle: () => string) {
   if (!ARROWS.includes(event.key)) return
   event.preventDefault()
-  const value = toggle()
+  focusValue(event, toggle())
+}
+
+function focusValue(event: KeyboardEvent, value: string) {
   const group = event.currentTarget as HTMLElement
   group.querySelector<HTMLElement>(`[data-value="${value}"]`)?.focus()
 }
@@ -24,6 +27,5 @@ export function onRadioGroupKey(
   const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1
   const next = values[(values.indexOf(current) + step + values.length) % values.length]!
   select(next)
-  const group = event.currentTarget as HTMLElement
-  group.querySelector<HTMLElement>(`[data-value="${next}"]`)?.focus()
+  focusValue(event, next)
 }

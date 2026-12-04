@@ -513,4 +513,48 @@ describe('results filters sheet', () => {
     })
     w.unmount()
   })
+
+  it('names each archetype option with its format when no format is chosen, and closes on Esc', async () => {
+    const w = await open('/results')
+    const input = sheet()!.querySelector<HTMLInputElement>('#rs-f-own-input')!
+    input.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    const options = [...sheet()!.querySelectorAll('#rs-f-own-list [role="option"]')].map((o) =>
+      o.textContent!.trim(),
+    )
+    expect(options).toEqual([
+      'Murktide · Modern',
+      'Rakdos Midrange · Pioneer',
+      'Izzet Phoenix · Pioneer',
+    ])
+    // Esc closes the native dialog, which fires close: the sheet goes and focus returns.
+    sheet()!.close()
+    sheet()!.dispatchEvent(new Event('close'))
+    await flushPromises()
+    expect(sheet()).toBeNull()
+    expect(document.activeElement).toBe(filtersButton(w))
+    w.unmount()
+  })
+
+  it('names an archetype filter chosen without a format', async () => {
+    const w = await mountAt(
+      `/results?opponentArchetype=${ids.murktide}`,
+      () => json(200, decisive),
+      false,
+      routes,
+    )
+    expect(w.text()).toContain('Showing vs Murktide')
+    w.unmount()
+  })
+
+  it('says when the archetypes could not load', async () => {
+    const failing: Route[] = [['/api/v1/archetypes', () => json(500, {})], ...routes]
+    const w = await mountAt('/results', () => json(200, decisive), true, failing)
+    filtersButton(w).click()
+    await flushPromises()
+    expect(sheet()!.querySelector('[role="alert"]')!.textContent).toContain(
+      "Couldn't load the archetypes",
+    )
+    w.unmount()
+  })
 })

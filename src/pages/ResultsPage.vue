@@ -98,14 +98,18 @@ watch(
   (deck) => deck && void decks.load(),
   { immediate: true },
 )
+const catalogKey = () =>
+  filters.value.ownArchetype || filters.value.opponentArchetype
+    ? (filters.value.format ?? 'all')
+    : ''
 watch(
-  () => [filters.value.format, !!(filters.value.ownArchetype || filters.value.opponentArchetype)],
-  async ([format, named]) => {
+  catalogKey,
+  async (k) => {
     catalog.value = []
-    if (!named) return
+    if (!k) return
     const list = await loadFilterArchetypes(filters.value.format).catch(() => [])
-    // A slower catalog for an earlier format must not replace the current one.
-    if (filters.value.format === format) catalog.value = list
+    // A slower catalog for an earlier selection must not replace the current one.
+    if (catalogKey() === k) catalog.value = list
   },
   { immediate: true },
 )

@@ -55,8 +55,11 @@ const catalog = shallowRef<Archetype[]>([])
 function setFormat(value: string) {
   const format = value === 'all' ? undefined : (value as Format)
   if (format) {
-    const other = (id: string | undefined) =>
-      !!id && id !== 'unknown' && catalog.value.find((a) => a.id === id)?.format !== format
+    // Only drop an archetype known to be in another format (not one whose catalog is loading).
+    const other = (id: string | undefined) => {
+      const found = catalog.value.find((a) => a.id === id)
+      return !!found && found.format !== format
+    }
     if (draft.deck && props.decks.find((d) => d.id === draft.deck)?.format !== format)
       draft.deck = undefined
     if (other(draft.ownArchetype)) draft.ownArchetype = undefined
@@ -105,8 +108,11 @@ watch(
   },
   { immediate: true },
 )
+// With All formats, a name can exist in several formats, so each option names its format.
 const pickable = computed(() =>
-  catalog.value.filter((a) => !draft.format || a.format === draft.format),
+  draft.format
+    ? catalog.value.filter((a) => a.format === draft.format)
+    : catalog.value.map((a) => ({ ...a, displayName: `${a.displayName} · ${FORMATS[a.format]}` })),
 )
 const formatLabel = computed(() => (draft.format ? FORMATS[draft.format] : 'all'))
 function chip(id: string | undefined): DraftOpponent | null {
