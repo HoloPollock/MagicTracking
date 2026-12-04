@@ -32,7 +32,10 @@ export function loadCatalog(format: Format): Promise<Archetype[]> {
         if (pending.get(format) === request) catalogs.set(format, archetypes)
         return archetypes
       })
-      .finally(() => pending.delete(format))
+      .finally(() => {
+        // A sign-out and a new load may have replaced this entry; only remove our own.
+        if (pending.get(format) === request) pending.delete(format)
+      })
     pending.set(format, request)
   }
   return request

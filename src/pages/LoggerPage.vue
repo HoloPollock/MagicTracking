@@ -46,6 +46,7 @@ watch(
       const list = await loadCatalog(format)
       if (selectedDeck.value?.format === format) catalog.value = list // ignore a superseded load
     } catch {
+      if (selectedDeck.value?.format !== format) return // a superseded load's failure is moot
       opponentProblem.value =
         "Couldn't load the archetypes. Mark the opponent as Unknown, or reload the page to try again."
     }
