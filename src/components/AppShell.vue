@@ -77,7 +77,11 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
 
   <div class="shell">
     <nav class="sidebar" aria-label="Main">
-      <div class="sidebar__brand">MagicTracking</div>
+      <div class="sidebar__brand">
+        MagicTracking<span v-if="bootstrap" :title="bootstrap.team.name">{{
+          bootstrap.team.name
+        }}</span>
+      </div>
       <RouterLink v-for="item in primary" :key="item.to" :to="item.to" class="sidebar__link">
         <svg class="icon" aria-hidden="true"><use :href="`#${item.icon}`" /></svg>{{ item.label }}
       </RouterLink>
@@ -277,6 +281,15 @@ main:focus {
   font-weight: var(--mt-weight-bold);
   font-size: var(--mt-text-lg);
   line-height: var(--mt-leading-tight);
+}
+.sidebar__brand span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--mt-text-sm);
+  font-weight: var(--mt-weight-regular);
+  color: var(--mt-color-text-muted);
 }
 .sidebar__link {
   display: flex;
