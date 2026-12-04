@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { describe, expect, it } from 'vitest'
 import GameEditor from '../../../src/components/logger/GameEditor.vue'
 import { useMatchDraft } from '../../../src/composables/useMatchDraft'
@@ -39,7 +40,7 @@ describe('game editor', () => {
     expect(wrapper.text()).toContain('Match over: a side has 2 game wins. Undo to change a game.')
     expect(wrapper.get('[aria-live]').text()).toBe('Game 2: Win. Match over: Win 2–0.')
     // The result buttons are disabled now, so focus moved to Undo instead of being lost.
-    expect(document.activeElement?.textContent).toContain('Undo game 2')
+    expect(document.activeElement).toBe(button('Undo game 2').element)
 
     await button('Undo game 2').trigger('click')
     await flushPromises()
@@ -49,7 +50,7 @@ describe('game editor', () => {
 
     await button('Undo game 1').trigger('click')
     await flushPromises()
-    expect(document.activeElement?.textContent?.trim()).toBe('Win') // Undo is gone
+    expect(document.activeElement).toBe(button('Win').element) // Undo is gone
     wrapper.unmount()
   })
 
@@ -105,6 +106,34 @@ describe('game editor', () => {
     expect(draft.outcome.value).toBe('D')
     expect(group.get('[aria-checked="true"]').text()).toBe('Draw')
     expect(group.findAll('[tabindex="0"]').map((b) => b.text())).toEqual(['Draw'])
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['ArrowUp', 'D'],
+    ['ArrowLeft', 'D'],
+    ['ArrowDown', 'W'],
+  ])('with no outcome yet, %s picks %s', async (key, expected) => {
+    const { wrapper, draft } = setup()
+    draft.setMode('match_only')
+    await flushPromises()
+    await wrapper.get('[aria-label="Match result"]').trigger('keydown', { key })
+    expect(draft.outcome.value).toBe(expected)
+    wrapper.unmount()
+  })
+
+  it('empties the live region before each message, so a repeat is announced again', async () => {
+    const { wrapper, button } = setup()
+    await button('Win').trigger('click')
+    await flushPromises()
+    const region = wrapper.get('[aria-live]').element
+    ;(button('Loss').element as HTMLButtonElement).click()
+    // announce() clears, awaits one tick (Vue renders ''), then sets the text; this tick runs
+    // after that render and before the next one, so it sees the cleared region.
+    await nextTick()
+    expect(region.textContent).toBe('') // rendered empty first…
+    await flushPromises()
+    expect(region.textContent).toBe('Game 2: Loss. Score 1–1, tied.') // …then the message
     wrapper.unmount()
   })
 })

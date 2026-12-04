@@ -38,7 +38,9 @@ const json = (status: number, body: unknown) =>
 
 async function setup(
   boot: Partial<BootstrapResponse>,
-  onSave: () => Response = () => json(201, savedMatch),
+  onSave: () => Response | Promise<Response> = () => json(201, savedMatch),
+  onOther: (url: string) => Response | Promise<Response> = () =>
+    new Response(null, { status: 204 }),
 ) {
   resetSessionForTests()
   localStorage.clear()
@@ -47,7 +49,7 @@ async function setup(
       ? json(200, { ...bootstrapFixture, ...boot })
       : url.endsWith('/matches')
         ? onSave()
-        : new Response(null, { status: 204 }),
+        : onOther(url),
   )
   vi.stubGlobal('fetch', fetch)
   await loadSession()
@@ -151,6 +153,78 @@ describe('logger page', () => {
     expect(wrapper.get('button[type="submit"]').text()).toBe('Try again')
     expect(document.activeElement).toBe(wrapper.get('button[type="submit"]').element)
     expect(wrapper.get('.mt-selection').text()).toBe('Unknown archetype')
+  })
+
+  it('makes the fields inert while saving, and live again after', async () => {
+    let answer!: (r: Response) => void
+    const { wrapper, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      () => new Promise<Response>((r) => (answer = r)),
+    )
+    await button("Don't know?").trigger('click')
+    await button('Win').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('.mt-logger__fields').attributes('inert')).toBeDefined()
+
+    answer(json(201, savedMatch))
+    await flushPromises()
+    expect(wrapper.get('.mt-logger__fields').attributes('inert')).toBeUndefined()
+  })
+
+  it('ignores a slow catalog for a format the deck no longer has', async () => {
+    const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
+    const arch = (id: string, format: string, displayName: string) => ({
+      id,
+      format,
+      displayName,
+      canonicalId: id,
+    })
+    let pioneer!: (r: Response) => void
+    const { wrapper } = await setup(
+      { decks: [deck, modern], rememberedDeckId: 'd1' },
+      undefined,
+      (url) =>
+        url.includes('format=pioneer')
+          ? new Promise<Response>((r) => (pioneer = r))
+          : json(200, { archetypes: [arch('m1', 'modern', 'Murktide Regenesis')] }),
+    )
+    await wrapper.get('button.mt-deck-picker').trigger('click')
+    await wrapper
+      .findAll('[role="option"]')
+      .find((o) => o.text().includes('Murktide'))!
+      .trigger('click')
+    await flushPromises()
+    expect(pioneer).toBeTypeOf('function') // the pioneer load really was still pending
+    pioneer(json(200, { archetypes: [arch('p1', 'pioneer', 'Rakdos Midrange')] })) // late
+    await flushPromises()
+
+    await wrapper.get('input[role="combobox"]').trigger('focus')
+    expect(wrapper.findAll('#opp-list [role="option"]').map((o) => o.text())).toEqual([
+      'Murktide Regenesis',
+    ])
+  })
+
+  it('ignores a slow catalog failure for a format the deck no longer has', async () => {
+    const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
+    let pioneer!: (r: Response) => void
+    const { wrapper } = await setup(
+      { decks: [deck, modern], rememberedDeckId: 'd1' },
+      undefined,
+      (url) =>
+        url.includes('format=pioneer')
+          ? new Promise<Response>((r) => (pioneer = r))
+          : json(200, { archetypes: [] }),
+    )
+    await wrapper.get('button.mt-deck-picker').trigger('click')
+    await wrapper
+      .findAll('[role="option"]')
+      .find((o) => o.text().includes('Murktide'))!
+      .trigger('click')
+    await flushPromises()
+    pioneer(new Response('<html>', { status: 502 })) // the old format's load fails late
+    await flushPromises()
+    expect(wrapper.text()).not.toContain("Couldn't load the archetypes")
   })
 
   it('shows a server deck error on the deck, focuses it, and retries with the same key', async () => {

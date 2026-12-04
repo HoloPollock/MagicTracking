@@ -35,6 +35,27 @@ describe('archetype catalogs', () => {
     expect(fetch).toHaveBeenCalledOnce()
   })
 
+  it('keeps a newer request when an older one settles after a sign-out', async () => {
+    clearPrivateState('unauthenticated')
+    const answers: (() => void)[] = []
+    const fetch = vi.fn(
+      () =>
+        new Promise<Response>((resolve) =>
+          answers.push(() => resolve(json(200, { archetypes: [arch('m1', 'Murktide')] }))),
+        ),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const before = loadCatalog('modern') // the first visit
+    clearPrivateState('unauthenticated') // sign-out while it loads
+    const after = loadCatalog('modern') // signed in again: a new request
+    answers[0]!() // the first visit's answer arrives late
+    await before
+    void loadCatalog('modern') // must join the new request, not start a third
+    expect(fetch).toHaveBeenCalledTimes(2)
+    answers[1]!()
+    await after
+  })
+
   it('adds a created archetype to the catalog, and reuses an existing one by name', async () => {
     clearPrivateState('unauthenticated')
     seedCatalog('modern', [arch('m1', 'Murktide')])

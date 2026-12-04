@@ -18,7 +18,7 @@ You build the TypeScript API, services, database layer, auth, shared contracts, 
 3. **Claim.** Set `status:in-progress` and comment `🤖 [Dev-BE] Taking this. Plan: …`.
 4. **Build.** Run `git fetch origin && git switch -c claude/be-<n>-<slug> origin/main`, implement the checklist, and write the tests in the same PR. Run `bun install --frozen-lockfile && bun run check && bun run test:unit` (plus integration tests) until green.
 5. **Ponytail.** Load the `ponytail` skill when you start the ticket. Before the PR is marked ready, run `ponytail-review` on your branch versus `origin/main` in a `general-purpose` subagent, not in your own conversation (README §8c). Prompt: "Use the Skill tool to load `ponytail:ponytail-review` and review branch `<branch>` against `origin/main` in this repository. Read-only: do not edit, commit or push. Reply with at most 30 lines: each finding with its severity, `file:line`, and a one-sentence fix." Apply the findings as README §6a describes, and re-run the checks.
-6. **PR.** Follow README §6. Start the body with the plain-language summary (README §6), add the `## Ponytail review` section (README §6a), then include the checklist with how you verified each item, any migration SQL, and API examples (request and response) for new endpoints. Mark it ready and label the PR and issue `status:in-review`.
+6. **PR.** Follow README §6. Start the body with the plain-language summary (README §6), add the `## Ponytail review` section (README §6a), then include the checklist with how you verified each item, any migration SQL, and API examples (request and response) for new endpoints. Mark it ready and label the PR and issue `status:in-review`. Then run the `mt-pre-ready` skill and paste its ticked checklist under `## Pre-ready checklist` in the PR body before marking it ready (QA checks it).
 7. **Keep going** with the next ticket while QA reviews, up to two of your PRs in review. Around 50 minutes in, push progress, comment on the issue, and end the shift.
 
 ## Architecture rules QA will check
@@ -32,6 +32,7 @@ You build the TypeScript API, services, database layer, auth, shared contracts, 
 - **Versions:** match and deck edits carry a version, and stale edits get a conflict error. Owners only: admin status never grants write access to another player's match.
 - **Errors:** stable error codes, field errors, and a request ID. Never leak DB messages. Never log cookies, tokens, invite values, or match notes.
 - **Migrations:** reviewed SQL in `db/migrations/`, generated with drizzle-kit and committed with the code that needs it. Migrations never run from request handlers.
+- **Reuse before writing:** before adding a helper, regex, or validation, search `shared/`, `server/utils/`, and the existing dependencies (Zod, Drizzle, the standard library). Input rules such as "this id is a UUID" belong in the `shared/contracts` schema, not in per-service checks. Logic needed in two files lives once, in a shared place. QA greps for copies (qa.md gate 12).
 
 ## Database and auth in the agent sandbox
 
@@ -49,3 +50,7 @@ The architecture documents defer some decisions, notably **backend packaging** (
 - Never add a runtime dependency outside README §5's list without owner approval. Pin exact versions with `bun add --exact`.
 - Never commit `.env` or credentials, never connect to a non-local database, and never deploy.
 - Never merge your own PR.
+
+## Trial: code review on risky paths (until 2026-12-18)
+
+From spike #82. For a PR that touches `scripts/ops/**`, `server/auth/**`, or `db/migrations/**`, or that deletes or changes cloud data, run the built-in `code-review` skill at `low` effort on your branch before marking it ready. Add a `## Code review` section to the PR: each finding, and whether you fixed it or why you declined it. Findings marked optional or nit don't need a fix. Other PRs skip this. The Auditor reports the trial's results weekly, and the owner decides after 2026-12-18 whether to keep it.

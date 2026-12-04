@@ -107,7 +107,9 @@ function onOutcomeKey(event: KeyboardEvent) {
   if (!step) return
   event.preventDefault()
   const at = RESULTS.findIndex((r) => r.value === props.draft.outcome.value)
-  const picked = RESULTS[(at + step + RESULTS.length) % RESULTS.length]!
+  // With nothing chosen, Down/Right picks the first option and Up/Left the last (radio pattern).
+  const next = at < 0 ? (step > 0 ? 0 : RESULTS.length - 1) : at + step
+  const picked = RESULTS[(next + RESULTS.length) % RESULTS.length]!
   props.draft.setOutcome(picked.value)
   focusIn(`[data-outcome="${picked.value}"]`)
 }

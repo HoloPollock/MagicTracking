@@ -26,6 +26,7 @@ labels=(
   "priority:urgent|b60205|Take before anything else"
   "board|0e8a16|Pinned owner summary issue"
   "handoff|bfdadc|Per-agent handoff note (README §8b)"
+  "owner-todo|d93f0b|Pinned list of everything that needs the owner (README §4)"
   "from:auditor|5319e7|Problem found by the Auditor agent"
   "from:security|b60205|Finding or open question from the Security Auditor agent"
   "report|c5def5|Auditor weekly report"
