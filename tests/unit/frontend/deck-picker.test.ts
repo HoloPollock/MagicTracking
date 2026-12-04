@@ -67,6 +67,13 @@ describe('deck picker', () => {
     wrapper.unmount()
   })
 
+  it('gives no clearing warning while no opponent is chosen', async () => {
+    const wrapper = setup({ opponentChosen: false })
+    const subs = wrapper.findAll('.mt-option__sub').map((s) => s.text())
+    expect(subs).toEqual(['Arch 1', 'Arch 2'])
+    wrapper.unmount()
+  })
+
   it('warns that a deck in another format clears the chosen opponent', async () => {
     const wrapper = setup({ opponentChosen: true })
     const subs = wrapper.findAll('.mt-option__sub').map((s) => s.text())
@@ -91,7 +98,7 @@ describe('deck picker', () => {
       expect.stringContaining('Deck 7'),
     ])
     await search.trigger('keydown', { key: 'ArrowDown' })
-    expect(document.activeElement?.textContent).toContain('Deck 7')
+    expect(document.activeElement).toBe(wrapper.get('[role="option"]').element)
 
     await search.setValue('nothing like it')
     expect(wrapper.get('[role="status"]').text()).toBe('No decks match “nothing like it”.')
