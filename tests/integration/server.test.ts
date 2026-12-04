@@ -17,6 +17,7 @@ import {
   playersResponseSchema,
   summaryResponseSchema,
 } from '../../shared/contracts/reports'
+import { createInviteResponseSchema, inviteListResponseSchema } from '../../shared/contracts/team'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -420,6 +421,85 @@ describe('built server', () => {
       )
       for (const method of ['GET', 'PATCH', 'DELETE']) {
         const res = await one(method)
+        expect(res.status).toBe(403)
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          'access_removed',
+        )
+      }
+    })
+  })
+
+  describe('invite routes (#191)', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    let userId = ''
+    afterAll(async () => {
+      for (const table of ['invite', 'membership']) {
+        await pool.query(`DELETE FROM ${table} WHERE team_id = $1`, [teamId])
+      }
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = $1', [userId])
+      await pool.end()
+    })
+
+    it('signed out → 401 on all three routes', async () => {
+      const id = randomUUID()
+      for (const [method, path] of [
+        ['POST', '/invites'],
+        ['GET', '/invites'],
+        ['DELETE', `/invites/${id}`],
+      ] as const) {
+        const res = await fetch(`${base}/api/v1${path}`, {
+          method,
+          headers: { 'content-type': 'application/json', origin: base },
+          body: method === 'POST' ? JSON.stringify({ expiresIn: 'never' }) : null,
+        })
+        expect(res.status).toBe(401)
+      }
+    })
+
+    it('a sharer creates (201), lists, and revokes (204); the token never reaches the logs', async () => {
+      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      userId = ((await signIn.json()) as { userId: string }).userId
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Invites e2e'])
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name, role)
+         VALUES ($1, $2, 'Test Sharer', 'team_sharer')`,
+        [teamId, userId],
+      )
+      const send = (method: string, path: string, body?: unknown) =>
+        fetch(`${base}/api/v1${path}`, {
+          method,
+          headers: { 'content-type': 'application/json', origin: base, cookie },
+          body: body === undefined ? null : JSON.stringify(body),
+        })
+      const created = await send('POST', '/invites', { expiresIn: 'seven_days' })
+      expect(created.status).toBe(201)
+      expect(created.headers.get('cache-control')).toBe('private, no-store')
+      const invite = createInviteResponseSchema.parse(await created.json())
+      expect((await send('POST', '/invites', { expiresIn: 'forever' })).status).toBe(422)
+      expect((await send('POST', '/invites', {})).status).toBe(422)
+      const list = inviteListResponseSchema.parse(await (await send('GET', '/invites')).json())
+      expect(list.invites.map((i) => i.id)).toEqual([invite.id])
+      expect((await send('DELETE', `/invites/${invite.id}`)).status).toBe(204)
+      expect((await send('DELETE', `/invites/${invite.id}`)).status).toBe(204)
+      expect((await send('DELETE', '/invites/nope')).status).toBe(404)
+      expect(stderr).not.toContain(invite.token)
+      // A removed member gets access_removed from every route.
+      await pool.query(
+        `UPDATE membership SET status = 'removed', removed_at = now() WHERE user_id = $1`,
+        [userId],
+      )
+      for (const [method, path] of [
+        ['POST', '/invites'],
+        ['GET', '/invites'],
+        ['DELETE', `/invites/${invite.id}`],
+      ] as const) {
+        const res = await send(method, path, method === 'POST' ? { expiresIn: 'never' } : undefined)
         expect(res.status).toBe(403)
         expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
           'access_removed',
