@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import type { ListedMatch } from '../../../shared/contracts/matches'
-import { validateMatchResult } from '../../../shared/domain/match-result'
+import { RESULT_TONES, RESULT_WORDS, scoreGames } from '../../lib/results'
 
 const props = defineProps<{
   matches: ListedMatch[]
@@ -12,8 +12,6 @@ const props = defineProps<{
   loadMore: () => Promise<void>
 }>()
 
-const WORDS = { W: 'Win', L: 'Loss', D: 'Draw' } as const
-const TONES = { W: 'win', L: 'loss', D: 'draw' } as const
 const logged = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
@@ -24,10 +22,9 @@ const logged = new Intl.DateTimeFormat('en-GB', {
 
 /** "W · Win 2–1", or "W · Win match only"; the letter and word mean it never relies on colour. */
 function result(m: ListedMatch) {
-  if (m.mode === 'match_only') return `${m.outcome} · ${WORDS[m.outcome]} match only`
-  const scored = validateMatchResult({ mode: 'games', games: m.games, drawConfirmed: true })
-  const score = scored.ok ? ` ${scored.gameWins}–${scored.gameLosses}` : ''
-  return `${m.outcome} · ${WORDS[m.outcome]}${score}`
+  if (m.mode === 'match_only') return `${m.outcome} · ${RESULT_WORDS[m.outcome]} match only`
+  const scored = scoreGames(m.games)
+  return `${m.outcome} · ${RESULT_WORDS[m.outcome]}${scored ? ` ${scored.text}` : ''}`
 }
 const rows = computed(() =>
   props.matches.map((m) => ({
@@ -44,6 +41,8 @@ const region = ref<HTMLElement | null>(null)
 const announcement = ref('')
 async function onLoadMore() {
   const before = props.matches.length
+  // Clear first so a second page with the same count is announced again.
+  announcement.value = ''
   await props.loadMore()
   await nextTick()
   const added = props.matches.length - before
@@ -87,7 +86,7 @@ async function onLoadMore() {
           <td>{{ row.m.deck.name }}</td>
           <td>{{ row.opponent }}</td>
           <td>
-            <span class="rs-outcome" :class="`rs-outcome--${TONES[row.m.outcome]}`">{{
+            <span class="rs-outcome" :class="`rs-outcome--${RESULT_TONES[row.m.outcome]}`">{{
               row.result
             }}</span>
           </td>

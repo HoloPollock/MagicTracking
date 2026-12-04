@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { validateMatchResult, type GameResult } from '../../../shared/domain/match-result'
+import type { GameResult } from '../../../shared/domain/match-result'
+import { RESULT_TONES, RESULT_WORDS, scoreGames } from '../../lib/results'
 import type { useMatchDraft } from '../../composables/useMatchDraft'
 import FieldError from '../FieldError.vue'
 
@@ -13,23 +14,18 @@ const props = defineProps<{
 }>()
 
 const RESULTS = [
-  { value: 'W', word: 'Win', tone: 'win', icon: 'M4 12.5 9.5 18 20 6.5' },
-  { value: 'L', word: 'Loss', tone: 'loss', icon: 'M6 6l12 12M18 6 6 18' },
-  { value: 'D', word: 'Draw', tone: 'draw', icon: 'M5 9h14M5 15h14' },
+  { value: 'W', icon: 'M4 12.5 9.5 18 20 6.5' },
+  { value: 'L', icon: 'M6 6l12 12M18 6 6 18' },
+  { value: 'D', icon: 'M5 9h14M5 15h14' },
 ] as const
-const wordOf = (g: GameResult) => RESULTS.find((r) => r.value === g)!.word
-const toneOf = (g: GameResult) => RESULTS.find((r) => r.value === g)!.tone
+const wordOf = (g: GameResult) => RESULT_WORDS[g]
+const toneOf = (g: GameResult) => RESULT_TONES[g]
 
 const games = computed(() => props.draft.games.value)
 const next = computed(() => games.value.length + 1)
 /** The score as the shared rules count it; a tie is scored as if confirmed, to show "1–1". */
-const scored = computed(() => {
-  const r = validateMatchResult({ mode: 'games', games: games.value, drawConfirmed: true })
-  return r.ok ? r : null
-})
-const score = computed(() =>
-  scored.value ? `${scored.value.gameWins}–${scored.value.gameLosses}` : '',
-)
+const scored = computed(() => scoreGames(games.value))
+const score = computed(() => scored.value?.text ?? '')
 /** Game wins are level; `tied` is that state before the player confirms the draw. */
 const level = computed(() => scored.value?.outcome === 'D')
 const tied = computed(() => level.value && !props.draft.drawConfirmed.value)
@@ -177,14 +173,14 @@ function onOutcomeKey(event: KeyboardEvent) {
           v-for="r in RESULTS"
           :key="r.value"
           class="mt-result"
-          :class="`mt-result--${r.tone}`"
+          :class="`mt-result--${toneOf(r.value)}`"
           type="button"
           :disabled="!draft.canAdd.value"
           @click="add(r.value)"
         >
           <svg class="mt-icon mt-icon--lg" viewBox="0 0 24 24" aria-hidden="true">
             <path :d="r.icon" /></svg
-          >{{ r.word }}
+          >{{ wordOf(r.value) }}
         </button>
       </div>
       <p v-if="help" class="mt-help">{{ help }}</p>
@@ -241,7 +237,7 @@ function onOutcomeKey(event: KeyboardEvent) {
           v-for="r in RESULTS"
           :key="r.value"
           class="mt-result"
-          :class="`mt-result--${r.tone}`"
+          :class="`mt-result--${toneOf(r.value)}`"
           type="button"
           role="radio"
           :data-outcome="r.value"
@@ -251,7 +247,7 @@ function onOutcomeKey(event: KeyboardEvent) {
         >
           <svg class="mt-icon mt-icon--lg" viewBox="0 0 24 24" aria-hidden="true">
             <path :d="r.icon" /></svg
-          >{{ r.word }}
+          >{{ wordOf(r.value) }}
         </button>
       </div>
     </template>
