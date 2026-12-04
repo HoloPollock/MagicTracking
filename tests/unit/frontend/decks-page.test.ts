@@ -146,7 +146,7 @@ describe('decks page', () => {
     const search = wrapper.get('input[type="search"]')
     expect(search.attributes('placeholder')).toBe('Search decks, archetypes, players')
     await search.setValue('boros')
-    expect(wrapper.get('[role="status"]').text()).toBe('1 of 11 decks match “boros”')
+    expect(wrapper.get('#deck-search-status').text()).toBe('1 of 11 decks match “boros”')
     expect(wrapper.get('#h-own').text()).toBe('My decks · matching active')
     expect(wrapper.get('#h-team').text()).toBe('Team decks · 0')
     expect(wrapper.text()).toContain('No team decks match.')

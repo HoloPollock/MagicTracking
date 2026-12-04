@@ -1,0 +1,420 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import type { Archetype } from '../../../shared/contracts/archetypes'
+import type { TeamDeck } from '../../../shared/contracts/decks'
+import DecksPage from '../../../src/pages/DecksPage.vue'
+import { bootstrapFixture, readySession } from './session-fixture'
+
+const me = bootstrapFixture.viewer.membershipId
+const deck = (id: string, over: Partial<TeamDeck> = {}): TeamDeck => ({
+  id,
+  name: `Deck ${id}`,
+  format: 'pioneer',
+  archetype: { id: 'p1', displayName: 'Rakdos Midrange' },
+  owner: { membershipId: me, displayName: 'Sam', formerMember: false },
+  archivedAt: null,
+  hasMatches: false,
+  version: 3,
+  ...over,
+})
+/** Writes answer with a plain deck (no `formerMember`). */
+const saved = (d: TeamDeck) => ({ ...d, owner: { membershipId: me, displayName: 'Sam' } })
+const arch = (id: string, displayName: string, format = 'pioneer'): Archetype => ({
+  id,
+  format: format as Archetype['format'],
+  displayName,
+  canonicalId: id,
+})
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const apiError = (status: number, code: string, fieldErrors?: object) =>
+  json(status, {
+    error: { code, message: 'Nope.', requestId: 'r', ...(fieldErrors && { fieldErrors }) },
+  })
+
+type Route = (method: string, path: string, body: unknown) => Response | undefined
+const catalogs: Record<string, Archetype[]> = {
+  pioneer: [arch('p1', 'Rakdos Midrange'), arch('p2', 'Boros Convoke')],
+  modern: [arch('m1', 'Boros Energy', 'modern')],
+}
+
+async function setup(url: string, list: TeamDeck[], route: Route = () => undefined) {
+  await readySession() // also clears the archetype catalogs from the last test
+  const fetch = vi.fn(async (u: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const path = u.replace('/api/v1', '')
+    const body = init?.body ? JSON.parse(init.body as string) : undefined
+    const answer = route(method, path, body)
+    if (answer) return answer
+    if (path.startsWith('/archetypes?format=')) {
+      return json(200, { archetypes: catalogs[path.split('=')[1]!] })
+    }
+    return json(200, { decks: list })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/decks', component: DecksPage },
+      { path: '/', component: { template: '<p>logger</p>' } },
+    ],
+  })
+  await router.push(url)
+  const wrapper = mount(
+    { template: '<RouterView />' },
+    { global: { plugins: [router] }, attachTo: document.body },
+  )
+  await flushPromises()
+  const calls = () =>
+    fetch.mock.calls
+      .map(([u, i]) => `${i?.method ?? 'GET'} ${u.replace('/api/v1', '')}`)
+      .filter((c) => !c.startsWith('GET /archetypes'))
+  return { wrapper, router, fetch, calls }
+}
+
+beforeAll(() => {
+  // happy-dom lacks the modal dialog methods; the browser provides them.
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+  }
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.unstubAllGlobals()
+})
+
+const sheet = () =>
+  document.querySelector<HTMLDialogElement>('dialog[aria-labelledby="deck-sheet-title"]')
+const form = () => document.querySelector('form.dk-form')!
+const byText = (text: string, root: ParentNode = document) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.textContent?.trim() === text,
+  )
+
+async function chooseArchetype(wrapper: ReturnType<typeof mount>, typed: string, option: string) {
+  const input = wrapper.get('#deck-arch-input')
+  await input.trigger('focus')
+  await input.setValue(typed)
+  const li = [...document.querySelectorAll('#deck-arch-list [role="option"]')].find((o) =>
+    o.textContent?.includes(option),
+  )!
+  li.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+  await flushPromises()
+}
+
+describe('deck sheet: create', () => {
+  it('validates on Save with a summary, then creates the deck and names it', async () => {
+    const { wrapper, router, calls, fetch } = await setup('/decks?new=1', [deck('1')], (m, p) =>
+      m === 'POST' && p === '/decks'
+        ? json(
+            201,
+            saved(
+              deck('9', {
+                name: 'Boros Convoke',
+                archetype: { id: 'p2', displayName: 'Boros Convoke' },
+              }),
+            ),
+          )
+        : undefined,
+    )
+    expect(sheet()?.hasAttribute('open')).toBe(true)
+    expect(document.activeElement?.id).toBe('deck-name')
+    expect(document.querySelector('#deck-sheet-title')?.textContent).toBe('New deck')
+
+    await wrapper.get('form.dk-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Check 3 fields')
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      'Name the deck, choose a format and choose an archetype.',
+    )
+    expect(document.activeElement?.id).toBe('deck-name')
+
+    await wrapper.get('#deck-name').setValue('deck 1') // my existing "Deck 1", any case
+    await wrapper.get('form.dk-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('#deck-name-error').text()).toContain(
+      'You already have a deck called “deck 1”. Choose another name.',
+    )
+
+    await wrapper.get('#deck-name').setValue('Boros Convoke')
+    await byText('Pioneer')!.click()
+    await flushPromises()
+    await chooseArchetype(wrapper, 'boros', 'Boros Convoke')
+    await wrapper.get('form.dk-form').trigger('submit')
+    await flushPromises()
+
+    const post = fetch.mock.calls.find(([, i]) => i?.method === 'POST')!
+    expect(JSON.parse(post[1]!.body as string)).toEqual({
+      name: 'Boros Convoke',
+      format: 'pioneer',
+      archetypeId: 'p2',
+    })
+    expect(calls().slice(-2)).toEqual(['POST /decks', 'GET /decks'])
+    expect(router.currentRoute.value.query).toEqual({})
+    expect(sheet()).toBeNull()
+    expect(wrapper.text()).toContain('Deck created: Boros Convoke')
+    expect(wrapper.find('[role="status"] a[href="/"]').text()).toBe('Log a match')
+    expect(document.activeElement?.textContent?.trim()).toBe('New deck')
+  })
+
+  it('moves the format with arrow keys and clears the archetype on a change', async () => {
+    const { wrapper } = await setup('/decks?new=1', [])
+    const radios = () => wrapper.findAll('[role="radio"]')
+    expect(radios().map((r) => r.attributes('tabindex'))).toEqual(['0', '-1', '-1'])
+    await radios()[2]!.trigger('click')
+    await flushPromises()
+    await chooseArchetype(wrapper, 'rak', 'Rakdos Midrange')
+    expect(wrapper.text()).toContain('Rakdos Midrange')
+
+    await radios()[2]!.trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(radios()[0]!.attributes('aria-checked')).toBe('true')
+    expect(document.activeElement?.textContent?.trim()).toBe('Modern')
+    expect(wrapper.find('#deck-arch-input').attributes('placeholder')).toBe(
+      'Search Modern archetypes',
+    )
+    expect(wrapper.text()).not.toContain('Unknown')
+  })
+
+  it('selects an existing archetype instead of a duplicate, and says so', async () => {
+    const { wrapper } = await setup('/decks?new=1', [], (m, p) =>
+      m === 'POST' && p === '/archetypes'
+        ? json(200, { archetype: arch('p9', 'Izzet Phoenix'), created: false })
+        : undefined,
+    )
+    await byText('Pioneer')!.click()
+    await flushPromises()
+    await chooseArchetype(wrapper, 'Izzet Phoenix', 'Create')
+    expect(wrapper.get('[role="group"] .mt-selection__text').text()).toBe('Izzet Phoenix')
+    expect(wrapper.text()).toContain(
+      "“Izzet Phoenix” already exists in Pioneer, so it's selected instead of creating a duplicate.",
+    )
+  })
+
+  it('keeps every field when saving fails, and offers Try again', async () => {
+    const { wrapper } = await setup('/decks?new=1', [], (m) =>
+      m === 'POST' ? new Response('<html>', { status: 502 }) : undefined,
+    )
+    await wrapper.get('#deck-name').setValue('Mono-Red')
+    await byText('Pioneer')!.click()
+    await flushPromises()
+    await chooseArchetype(wrapper, 'rak', 'Rakdos Midrange')
+    await wrapper.get('form.dk-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't save the deck")
+    expect(wrapper.get('.mt-button--save').text()).toBe('Try again')
+    expect((wrapper.get('#deck-name').element as HTMLInputElement).value).toBe('Mono-Red')
+    expect(sheet()?.hasAttribute('open')).toBe(true)
+  })
+})
+
+describe('deck sheet: edit', () => {
+  it('locks the format of a deck with matches and archives it, with Undo', async () => {
+    const used = deck('1', { hasMatches: true, version: 7 })
+    let archived = false
+    const { wrapper, fetch } = await setup('/decks?edit=1', [], (m, p, body) => {
+      if (m === 'PATCH') {
+        archived = (body as { archived: boolean }).archived
+        return json(
+          200,
+          saved({ ...used, version: 8, archivedAt: archived ? '2026-12-04T00:00:00Z' : null }),
+        )
+      }
+      if (m === 'GET' && p === '/decks')
+        return json(200, {
+          decks: [
+            {
+              ...used,
+              version: archived ? 8 : 7,
+              archivedAt: archived ? '2026-12-04T00:00:00Z' : null,
+            },
+          ],
+        })
+      return undefined
+    })
+    expect(document.querySelector('#deck-sheet-title')?.textContent).toBe('Edit deck')
+    expect(wrapper.find('[role="radiogroup"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain("Locked: this deck has matches. A deck's format can't change")
+    expect(byText('Delete deck', form())).toBeUndefined()
+    expect(wrapper.text()).toContain('Renaming changes this deck')
+
+    await byText('Archive deck')!.click()
+    await flushPromises()
+    const patch = fetch.mock.calls.find(([, i]) => i?.method === 'PATCH')!
+    expect(JSON.parse(patch[1]!.body as string)).toEqual({ archived: true, version: 7 })
+    expect(sheet()).toBeNull()
+    expect(wrapper.text()).toContain('Deck 1 archived')
+    expect(document.activeElement?.id).toBe('h-own')
+
+    await byText('Undo')!.click()
+    await flushPromises()
+    const undo = fetch.mock.calls.filter(([, i]) => i?.method === 'PATCH')[1]!
+    expect(JSON.parse(undo[1]!.body as string)).toEqual({ archived: false, version: 8 })
+    expect(wrapper.text()).not.toContain('Deck 1 archived')
+  })
+
+  it('confirms a delete with Cancel focused, and falls back to Archive if the deck now has matches', async () => {
+    const { wrapper } = await setup('/decks?edit=1', [deck('1')], (m) =>
+      m === 'DELETE'
+        ? apiError(409, 'in_use', { id: [{ code: 'deck_has_matches', message: 'Has matches' }] })
+        : undefined,
+    )
+    await byText('Delete deck', form())!.click()
+    await flushPromises()
+    const confirm = document.querySelector(
+      '[role="alertdialog"][aria-labelledby="deck-delete-title"]',
+    )!
+    expect(confirm.hasAttribute('open')).toBe(true)
+    expect(confirm.textContent).toContain('Delete “Deck 1”?')
+    expect(document.activeElement?.textContent?.trim()).toBe('Cancel')
+
+    await byText('Delete deck', confirm)!.click()
+    await flushPromises()
+    expect(wrapper.text()).toContain("This deck has matches now, so it can't be deleted.")
+    expect(document.activeElement?.textContent?.trim()).toBe('Archive deck')
+  })
+
+  it('deletes a deck with no matches and says so', async () => {
+    let gone = false
+    const { wrapper } = await setup('/decks?edit=1', [], (m, p) => {
+      if (m === 'DELETE') return ((gone = true), new Response(null, { status: 204 }))
+      if (p === '/decks') return json(200, { decks: gone ? [] : [deck('1')] })
+      return undefined
+    })
+    await byText('Delete deck', form())!.click()
+    const confirm = document.querySelector('[aria-labelledby="deck-delete-title"]')!
+    await byText('Delete deck', confirm)!.click()
+    await flushPromises()
+    expect(sheet()).toBeNull()
+    expect(wrapper.text()).toContain('Deck 1 deleted')
+  })
+
+  it('stops a stale edit and reloads the latest version', async () => {
+    let fresh = false
+    const { wrapper } = await setup('/decks?edit=1', [], (m, p) => {
+      if (m === 'PATCH') return apiError(409, 'stale_edit')
+      if (p === '/decks')
+        return json(200, {
+          decks: [fresh ? deck('1', { name: 'Renamed', version: 4 }) : deck('1')],
+        })
+      return undefined
+    })
+    await wrapper.get('#deck-name').setValue('Mine')
+    await wrapper.get('form.dk-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('This deck changed somewhere else')
+    expect(document.activeElement?.textContent?.trim()).toBe('Reload latest version')
+    expect(wrapper.get('.dk-fields').attributes('inert')).toBeDefined()
+
+    fresh = true
+    await byText('Reload latest version')!.click()
+    await flushPromises()
+    expect((wrapper.get('#deck-name').element as HTMLInputElement).value).toBe('Renamed')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('asks before discarding changes, and closes a clean sheet straight back to its row', async () => {
+    const { wrapper, router } = await setup('/decks?edit=1', [deck('1')])
+    await wrapper.get('#deck-name').setValue('Changed')
+    await wrapper.get('[aria-label="Close"]').trigger('click')
+    await flushPromises()
+    const discard = document.querySelector('[aria-labelledby="deck-discard-title"]')!
+    expect(discard.hasAttribute('open')).toBe(true)
+    expect(discard.textContent).toContain("Your edits to “Deck 1” haven't been saved.")
+    expect(document.activeElement?.textContent?.trim()).toBe('Keep editing')
+
+    await byText('Keep editing')!.click()
+    await flushPromises()
+    expect(discard.hasAttribute('open')).toBe(false)
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Close')
+    expect((wrapper.get('#deck-name').element as HTMLInputElement).value).toBe('Changed')
+
+    await wrapper.get('#deck-name').setValue('Deck 1')
+    await wrapper.get('[aria-label="Close"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({})
+    expect(sheet()).toBeNull()
+    expect(document.activeElement?.getAttribute('data-deck-id')).toBe('1')
+  })
+
+  it('locks the format on edit even with no matches, since the edit contract has none', async () => {
+    const { wrapper } = await setup('/decks?edit=1', [deck('1')])
+    expect(wrapper.find('[role="radiogroup"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain("You can't change the format here yet.")
+  })
+})
+
+describe('deck sheet: closing', () => {
+  it('lets Esc close the archetype list without closing the sheet', async () => {
+    const { wrapper } = await setup('/decks?edit=1', [deck('1')])
+    await wrapper.get('[aria-label="Clear archetype"]').trigger('click')
+    await flushPromises()
+    const input = wrapper.get('#deck-arch-input')
+    await input.trigger('focus')
+    expect(input.attributes('aria-expanded')).toBe('true')
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    input.element.dispatchEvent(esc)
+    await flushPromises()
+    expect(esc.defaultPrevented).toBe(true)
+    expect(input.attributes('aria-expanded')).toBe('false')
+    expect(sheet()?.hasAttribute('open')).toBe(true)
+  })
+
+  it('treats a native close (a second Esc) as a close request', async () => {
+    await setup('/decks?edit=1', [deck('1')])
+    const name = document.querySelector<HTMLInputElement>('#deck-name')!
+    name.value = 'Changed'
+    name.dispatchEvent(new Event('input'))
+    sheet()!.close()
+    sheet()!.dispatchEvent(new Event('close'))
+    await flushPromises()
+    expect(sheet()?.hasAttribute('open')).toBe(true)
+    expect(
+      document.querySelector('[aria-labelledby="deck-discard-title"]')?.hasAttribute('open'),
+    ).toBe(true)
+  })
+
+  it('asks before Back throws away unsaved changes', async () => {
+    const { wrapper, router } = await setup('/decks', [deck('1')])
+    await router.push('/decks?edit=1')
+    await flushPromises()
+    await wrapper.get('#deck-name').setValue('Changed')
+    router.back()
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ edit: '1' })
+    expect(
+      document.querySelector('[aria-labelledby="deck-discard-title"]')?.hasAttribute('open'),
+    ).toBe(true)
+    await byText('Discard changes')!.click()
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({})
+    expect(sheet()).toBeNull()
+  })
+
+  it('explains a link to a deck that can no longer be edited', async () => {
+    const { wrapper, router } = await setup('/decks?edit=gone', [deck('1')])
+    await flushPromises()
+    expect(sheet()).toBeNull()
+    expect(router.currentRoute.value.query).toEqual({})
+    expect(wrapper.text()).toContain("That deck can't be edited")
+  })
+
+  it('moves focus to Try again when saving fails from the keyboard', async () => {
+    const { wrapper } = await setup('/decks?edit=1', [deck('1')], (m) =>
+      m === 'PATCH' ? new Response('<html>', { status: 502 }) : undefined,
+    )
+    const name = wrapper.get('#deck-name')
+    await name.setValue('Renamed')
+    ;(name.element as HTMLInputElement).focus()
+    await wrapper.get('form.dk-form').trigger('submit')
+    await flushPromises()
+    expect(document.activeElement?.textContent?.trim()).toBe('Try again')
+  })
+})
