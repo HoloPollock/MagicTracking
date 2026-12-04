@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
 import { createAppRouter } from '../../../src/router'
-import { readySession } from './session-fixture'
+import { bootstrapFixture, readySession } from './session-fixture'
 
 const decisive = {
   wins: 6,
@@ -297,5 +297,220 @@ describe('results page', () => {
     await flushPromises()
     expect(recent().findAll('tbody tr')).toHaveLength(2)
     expect(recent().find('.rs-more').exists()).toBe(false)
+  })
+})
+
+describe('results filters sheet', () => {
+  beforeAll(() => {
+    // happy-dom lacks the modal dialog methods; the browser provides them.
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.removeAttribute('open')
+    }
+  })
+
+  const me = bootstrapFixture.viewer.membershipId
+  const ids = {
+    pioDeck: '20000000-0000-4000-8000-000000000001',
+    modDeck: '20000000-0000-4000-8000-000000000002',
+    theirDeck: '20000000-0000-4000-8000-000000000003',
+    rakdos: '30000000-0000-4000-8000-000000000001',
+    phoenix: '30000000-0000-4000-8000-000000000002',
+    murktide: '30000000-0000-4000-8000-000000000003',
+    alex: '40000000-0000-4000-8000-000000000001',
+  }
+  const teamDeck = (id: string, name: string, format: string, owner = me) => ({
+    id,
+    name,
+    format,
+    archetype: { id: ids.rakdos, displayName: 'Rakdos Midrange' },
+    owner: { membershipId: owner, displayName: owner === me ? 'Sam' : 'Alex', formerMember: false },
+    archivedAt: null,
+    hasMatches: true,
+    version: 1,
+  })
+  const archetype = (id: string, displayName: string, format: string) => ({
+    id,
+    format,
+    displayName,
+    canonicalId: id,
+  })
+  const catalogs: Record<string, unknown[]> = {
+    pioneer: [
+      archetype(ids.rakdos, 'Rakdos Midrange', 'pioneer'),
+      archetype(ids.phoenix, 'Izzet Phoenix', 'pioneer'),
+    ],
+    modern: [archetype(ids.murktide, 'Murktide', 'modern')],
+    standard: [],
+  }
+  const routes: Route[] = [
+    [
+      '/api/v1/decks',
+      () =>
+        json(200, {
+          decks: [
+            teamDeck(ids.pioDeck, 'Rakdos Midrange', 'pioneer'),
+            teamDeck(ids.modDeck, 'Murktide', 'modern'),
+            teamDeck(ids.theirDeck, 'Alex Phoenix', 'pioneer', ids.alex),
+          ],
+        }),
+    ],
+    [
+      '/api/v1/archetypes',
+      (url) =>
+        json(200, { archetypes: catalogs[new URL(url, 'http://x').searchParams.get('format')!] }),
+    ],
+    [
+      '/api/v1/reports/players',
+      () =>
+        json(200, {
+          rows: [
+            {
+              player: { membershipId: ids.alex, displayName: 'Alex Rivera', formerMember: true },
+              summary: { ...decisive, winRate: 6 / 9 },
+            },
+          ],
+        }),
+    ],
+  ]
+  const sheet = () =>
+    document.querySelector<HTMLDialogElement>('dialog[aria-labelledby="rs-filters-title"]')
+  const filtersButton = (w: { find: (s: string) => { element: Element } }) =>
+    w.find('.rs-filterbar button[aria-haspopup="dialog"]').element as HTMLButtonElement
+  async function open(path: string) {
+    const w = await mountAt(path, () => json(200, decisive), true, routes)
+    filtersButton(w).click()
+    await flushPromises()
+    return w
+  }
+  const radio = (label: string) =>
+    [...sheet()!.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+      (b) => b.textContent!.trim() === label,
+    )!
+  async function choose(input: string, option: string) {
+    const el = sheet()!.querySelector<HTMLInputElement>(`#${input}`)!
+    el.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    const li = [...sheet()!.querySelectorAll('[role="option"]')].find(
+      (o) => o.textContent!.trim() === option,
+    )!
+    li.dispatchEvent(new MouseEvent('mousedown'))
+    await flushPromises()
+  }
+
+  it('applies format, saved deck, and archetypes to the URL on Show results', async () => {
+    const w = await open('/results')
+    expect(sheet()!.hasAttribute('open')).toBe(true)
+    // My results: no Player filter, and only my decks are offered.
+    expect(sheet()!.querySelector('#rs-f-player')).toBeNull()
+    expect(sheet()!.textContent).toContain('Team results also have a Player filter.')
+    const deck = sheet()!.querySelector<HTMLSelectElement>('#rs-f-deck')!
+    expect([...deck.options].map((o) => o.text)).toEqual([
+      'All decks',
+      'Rakdos Midrange · Pioneer',
+      'Murktide · Modern',
+    ])
+
+    radio('Pioneer').click()
+    await flushPromises()
+    expect([...deck.options].map((o) => o.text)).toEqual(['All decks', 'Rakdos Midrange'])
+    deck.selectedIndex = 1
+    deck.dispatchEvent(new Event('change'))
+    await choose('rs-f-own-input', 'Rakdos Midrange')
+    await choose('rs-f-opp-input', 'Izzet Phoenix')
+    // Archetypes come from the Pioneer catalog only.
+    expect(sheet()!.textContent).not.toContain('Murktide ·')
+
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({
+      format: 'pioneer',
+      deck: ids.pioDeck,
+      ownArchetype: ids.rakdos,
+      opponentArchetype: ids.phoenix,
+    })
+    expect(sheet()).toBeNull()
+    expect(document.activeElement).toBe(filtersButton(w))
+    expect(w.text()).toContain(
+      'Showing Pioneer · Rakdos Midrange · Rakdos Midrange · vs Izzet Phoenix',
+    )
+    w.unmount()
+  })
+
+  it('offers Unknown but never Create, and drops choices from another format', async () => {
+    const w = await open(
+      `/results?format=modern&deck=${ids.modDeck}&opponentArchetype=${ids.murktide}`,
+    )
+    const input = () => sheet()!.querySelector<HTMLInputElement>('#rs-f-own-input')!
+    input().value = 'Brand new'
+    input().dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(sheet()!.textContent).not.toContain('Create')
+
+    radio('Pioneer').click()
+    await flushPromises()
+    expect(sheet()!.querySelector<HTMLSelectElement>('#rs-f-deck')!.selectedIndex).toBe(0)
+    expect(sheet()!.querySelector('#rs-f-opp-input')).not.toBeNull() // the chip is gone
+    // Opposing archetype offers Unknown; own archetype doesn't.
+    expect([...sheet()!.querySelectorAll('.mt-unknown-link')]).toHaveLength(1)
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ format: 'pioneer' })
+    w.unmount()
+  })
+
+  it('discards edits on Close, and Clear all keeps only the view', async () => {
+    const w = await open('/results?view=team&format=pioneer')
+    radio('Modern').click()
+    await flushPromises()
+    sheet()!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click()
+    await flushPromises()
+    expect(sheet()).toBeNull()
+    expect(w.router.currentRoute.value.query).toEqual({ view: 'team', format: 'pioneer' })
+    expect(document.activeElement).toBe(filtersButton(w))
+
+    filtersButton(w).click()
+    await flushPromises()
+    expect(radio('Pioneer').getAttribute('aria-checked')).toBe('true')
+    ;[...sheet()!.querySelectorAll('button')]
+      .find((b) => b.textContent!.includes('Clear all'))!
+      .click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ view: 'team' })
+    w.unmount()
+  })
+
+  it('lists players in the team view, former members included, and moves format with arrows', async () => {
+    const w = await open('/results?view=team')
+    const player = sheet()!.querySelector<HTMLSelectElement>('#rs-f-player')!
+    expect([...player.options].map((o) => o.text)).toEqual([
+      'All players',
+      'Alex Rivera · former member',
+    ])
+    // Team results offer teammates' decks too.
+    expect(sheet()!.querySelector('#rs-f-deck')!.textContent).toContain(
+      'Alex Phoenix · Pioneer · Alex',
+    )
+    expect(
+      w.fetch.mock.calls.some(([u]) => String(u).startsWith('/api/v1/reports/players?view=team')),
+    ).toBe(true)
+
+    radio('All').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    await flushPromises()
+    expect(radio('Pioneer').getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(radio('Pioneer'))
+
+    player.selectedIndex = 1
+    player.dispatchEvent(new Event('change'))
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({
+      view: 'team',
+      format: 'pioneer',
+      player: ids.alex,
+    })
+    w.unmount()
   })
 })

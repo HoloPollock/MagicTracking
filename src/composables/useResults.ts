@@ -1,9 +1,12 @@
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import type { z } from 'zod'
+import type { Archetype } from '../../shared/contracts/archetypes'
+import { FORMATS, type Format } from '../../shared/contracts/common'
 import { matchListResponseSchema, type ListedMatch } from '../../shared/contracts/matches'
 import { reportFiltersSchema, type ReportFilters } from '../../shared/contracts/reports'
 import { ApiError, apiRequest } from '../lib/api'
+import { loadCatalog } from './useArchetypes'
 
 const LOAD_TIMEOUT_MS = 15_000
 const FILTER_KEYS = Object.keys(reportFiltersSchema.shape) as (keyof ReportFilters)[]
@@ -39,6 +42,12 @@ export function filtersToQuery(filters: ReportFilters): Record<string, string> {
     if (value !== undefined && !(key === 'view' && value === 'my')) query[key] = value
   }
   return query
+}
+
+/** The archetypes a filter can name: one format's catalog, or every format's with no format. */
+export async function loadFilterArchetypes(format: Format | undefined): Promise<Archetype[]> {
+  const formats = format ? [format] : (Object.keys(FORMATS) as Format[])
+  return (await Promise.all(formats.map(loadCatalog))).flat()
 }
 
 type Key = () => { viewer: string; filters: ReportFilters }

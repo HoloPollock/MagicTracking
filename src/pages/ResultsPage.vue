@@ -11,13 +11,14 @@ import {
   type ReportFilters,
 } from '../../shared/contracts/reports'
 import AlertBox from '../components/AlertBox.vue'
+import FiltersSheet from '../components/results/FiltersSheet.vue'
 import RecentMatches from '../components/results/RecentMatches.vue'
 import RecordTable, { type RecordRow } from '../components/results/RecordTable.vue'
 import ResultsSummary from '../components/results/ResultsSummary.vue'
-import { loadCatalog } from '../composables/useArchetypes'
 import { useDecks } from '../composables/useDecks'
 import {
   filtersToQuery,
+  loadFilterArchetypes,
   parseFilters,
   useRecentMatches,
   useReport,
@@ -72,6 +73,19 @@ async function clearFilters() {
   viewGroup.value?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
 }
 
+const filtersOpen = ref(false)
+const filtersButton = ref<HTMLButtonElement | null>(null)
+function openFilters() {
+  void decks.load()
+  filtersOpen.value = true
+}
+async function closeFilters(next?: ReportFilters) {
+  filtersOpen.value = false
+  if (next) show(next)
+  await nextTick()
+  filtersButton.value?.focus()
+}
+
 const key = () => ({ viewer: viewer(), filters: filters.value })
 const team = computed(() => filters.value.view === 'team')
 const { data: summary, status, reload } = useReport('/reports/summary', summaryResponseSchema, key)
@@ -85,11 +99,11 @@ watch(
   { immediate: true },
 )
 watch(
-  () => filters.value.format,
-  async (format) => {
+  () => [filters.value.format, !!(filters.value.ownArchetype || filters.value.opponentArchetype)],
+  async ([format, named]) => {
     catalog.value = []
-    if (!format) return
-    const list = await loadCatalog(format).catch(() => [])
+    if (!named) return
+    const list = await loadFilterArchetypes(filters.value.format).catch(() => [])
     // A slower catalog for an earlier format must not replace the current one.
     if (filters.value.format === format) catalog.value = list
   },
@@ -207,11 +221,33 @@ const summaryLabel = computed(
       </div>
     </div>
 
+    <FiltersSheet
+      v-if="filtersOpen"
+      :filters="filters"
+      :viewer="viewer()"
+      :decks="decks.decks.value"
+      @close="closeFilters()"
+      @apply="closeFilters"
+    />
+
     <AlertBox v-if="droppedNotice" tone="info" title="Some filters were removed">
       The link had a filter that isn't valid, so it was left out.
     </AlertBox>
 
     <div class="rs-filterbar">
+      <button
+        ref="filtersButton"
+        class="mt-button mt-button--secondary"
+        type="button"
+        aria-haspopup="dialog"
+        @click="openFilters"
+      >
+        <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="6" />
+          <path d="m20 20-4.5-4.5" />
+        </svg>
+        Filters
+      </button>
       <span class="mt-help" role="status">{{
         hasFilters ? `Showing ${filterNames.join(' · ')}` : 'All formats, all decks'
       }}</span>
