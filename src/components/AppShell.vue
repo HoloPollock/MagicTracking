@@ -138,6 +138,15 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
               <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes
             </RouterLink>
           </li>
+          <li class="more-menu__account">
+            <span class="more-menu__name"
+              ><span class="visually-hidden">Signed in as </span
+              >{{ bootstrap?.viewer.displayName }}</span
+            >
+            <button type="button" class="sidebar__link more-menu__button" @click="onSignOut">
+              Sign out
+            </button>
+          </li>
         </ul>
       </div>
     </nav>
@@ -238,6 +247,26 @@ main:focus {
   background: var(--mt-color-surface);
   border: var(--mt-border-width) solid var(--mt-color-border);
   border-radius: var(--mt-radius-md);
+}
+
+.more-menu__account {
+  margin-top: var(--mt-space-2);
+  padding-top: var(--mt-space-2);
+  border-top: var(--mt-border-width) solid var(--mt-color-border);
+}
+.more-menu__name {
+  display: block;
+  padding: var(--mt-space-1) var(--mt-space-3);
+  font-size: var(--mt-text-sm);
+  color: var(--mt-color-text-muted);
+}
+.more-menu__button {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: var(--mt-weight-semibold);
+  cursor: pointer;
 }
 
 /* Desktop: left sidebar */
