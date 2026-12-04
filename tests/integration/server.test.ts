@@ -5,6 +5,7 @@ import { createServer } from 'node:net'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
+import { deckSchema, listDecksResponseSchema } from '../../shared/contracts/decks'
 import { matchSchema } from '../../shared/contracts/matches'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
@@ -306,6 +307,76 @@ describe('built server', () => {
           'validation_failed',
         )
       }
+    })
+  })
+
+  describe('deck routes (#93)', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    const archetypeId = randomUUID()
+    let userId = ''
+    afterAll(async () => {
+      await pool.query(
+        'DELETE FROM member_preference WHERE membership_id IN (SELECT id FROM membership WHERE team_id = $1)',
+        [teamId],
+      )
+      for (const table of ['deck', 'archetype', 'membership']) {
+        await pool.query(`DELETE FROM ${table} WHERE team_id = $1`, [teamId])
+      }
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = $1', [userId])
+      await pool.end()
+    })
+
+    it('GET /api/v1/decks needs a session', async () => {
+      expect((await fetch(`${base}/api/v1/decks`)).status).toBe(401)
+    })
+
+    it('a member creates (201), lists, remembers (204), and deletes (204) a deck', async () => {
+      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      userId = ((await signIn.json()) as { userId: string }).userId
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Decks e2e'])
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name) VALUES ($1, $2, 'Test Decks')`,
+        [teamId, userId],
+      )
+      await pool.query(
+        `INSERT INTO archetype (id, team_id, format, display_name, normalized_name, canonical_id)
+         VALUES ($1, $2, 'standard', 'Domain', 'domain', $1)`,
+        [archetypeId, teamId],
+      )
+      const send = (method: string, path: string, body?: unknown) =>
+        fetch(`${base}/api/v1${path}`, {
+          method,
+          headers: { 'content-type': 'application/json', origin: base, cookie },
+          body: body === undefined ? null : JSON.stringify(body),
+        })
+      const created = await send('POST', '/decks', {
+        name: 'Domain',
+        format: 'standard',
+        archetypeId,
+      })
+      expect(created.status).toBe(201)
+      const deck = deckSchema.parse(await created.json())
+      const list = listDecksResponseSchema.parse(await (await send('GET', '/decks')).json())
+      expect(list.decks.map((x) => x.id)).toEqual([deck.id])
+      expect((await send('PATCH', '/me/preferences', { lastDeckId: deck.id })).status).toBe(204)
+      expect(
+        (
+          await send('PATCH', `/decks/${deck.id}`, {
+            name: 'x',
+            archetypeId,
+            version: 1,
+            format: 'modern',
+          })
+        ).status,
+      ).toBe(422)
+      expect((await send('DELETE', `/decks/${deck.id}`)).status).toBe(204)
+      expect((await send('DELETE', `/decks/${deck.id}`)).status).toBe(404)
     })
   })
 
