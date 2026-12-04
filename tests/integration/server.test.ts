@@ -116,6 +116,8 @@ describe('built server', () => {
       headers: { origin: 'https://evil.example' },
     })
     expect(crossSite.status).toBe(403)
+    // stderr arrives asynchronously; give a late log line time to land.
+    await new Promise((r) => setTimeout(r, 100))
     expect(stderr.slice(before.length)).toBe('')
   })
 

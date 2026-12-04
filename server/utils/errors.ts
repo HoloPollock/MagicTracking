@@ -45,7 +45,7 @@ export function toErrorResponse(err: unknown, requestId: string): ErrorResponse 
       Object.entries(err.fieldErrors ?? {}).filter(([, problems]) => problems.length > 0),
     )
     return {
-      status: ERROR_STATUS[err.code],
+      status: err.status,
       body: {
         error: {
           code: err.code,

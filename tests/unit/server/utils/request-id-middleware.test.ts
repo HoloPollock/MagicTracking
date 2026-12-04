@@ -24,12 +24,13 @@ describe('request-ID middleware', () => {
     expect(error.cause).toBe(appError)
   })
 
-  it.each([new AppError('internal', 'boom'), new Error('db down')])(
-    'leaves real failures unwrapped, so h3 still logs them: %s',
-    async (thrown) => {
-      await expect(run(thrown)).rejects.toBe(thrown)
-    },
-  )
+  it.each([
+    new AppError('internal', 'boom'),
+    new AppError('unavailable', 'db down'),
+    new Error('db down'),
+  ])('leaves real failures unwrapped, so h3 still logs them: %s', async (thrown) => {
+    await expect(run(thrown)).rejects.toBe(thrown)
+  })
 
   it('sets the request ID header and passes a normal response through', async () => {
     const event = new H3Event(new Request('http://localhost/api/v1/x'))

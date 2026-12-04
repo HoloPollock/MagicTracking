@@ -4,7 +4,7 @@ import { createRequestId } from './request-id'
 
 /**
  * Gives every API request an ID, echoed in the `x-request-id` header.
- * h3 logs any thrown non-`HTTPError` as unhandled, so expected AppErrors are rethrown as
+ * h3 logs any thrown non-`HTTPError` as unhandled, so expected (4xx) AppErrors are rethrown as
  * handled `HTTPError`s (the AppError is the `cause`) and stay out of the error logs (#152).
  */
 export default defineMiddleware(async (event, next) => {
@@ -14,7 +14,7 @@ export default defineMiddleware(async (event, next) => {
   try {
     return await next()
   } catch (error) {
-    if (error instanceof AppError && error.code !== 'internal') throw new HTTPError(error)
+    if (error instanceof AppError && error.status < 500) throw new HTTPError(error)
     throw error
   }
 })
