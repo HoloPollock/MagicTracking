@@ -8,7 +8,11 @@ import { listArchetypesResponseSchema } from '../../shared/contracts/archetypes'
 import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
 import { deckSchema, listDecksResponseSchema } from '../../shared/contracts/decks'
 import { matchSchema } from '../../shared/contracts/matches'
-import { summaryResponseSchema } from '../../shared/contracts/reports'
+import {
+  matchupsResponseSchema,
+  playersResponseSchema,
+  summaryResponseSchema,
+} from '../../shared/contracts/reports'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -399,7 +403,7 @@ describe('built server', () => {
     })
   })
 
-  describe('GET /api/v1/reports/summary (#140)', () => {
+  describe('GET /api/v1/reports/* (#140)', () => {
     it('needs a session, then answers privately for a member, and 422 for a bad filter', async () => {
       expect((await fetch(`${base}/api/v1/reports/summary`)).status).toBe(401)
       const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
@@ -426,6 +430,16 @@ describe('built server', () => {
           winRate: null,
         })
         expect((await get('?view=everyone')).status).toBe(422)
+        const report = (path: string) =>
+          fetch(`${base}/api/v1/reports/${path}`, { headers: { cookie } })
+        const matchups = await report('matchups?groupBy=opponentArchetype&view=team')
+        expect(matchups.status).toBe(200)
+        expect(matchupsResponseSchema.parse(await matchups.json()).rows).toEqual([])
+        expect((await report('matchups?groupBy=player')).status).toBe(422)
+        const players = await report('players')
+        expect(players.status).toBe(200)
+        expect(players.headers.get('cache-control')).toBe('private, no-store')
+        expect(playersResponseSchema.parse(await players.json())).toEqual({ rows: [] })
         expect((await get(`?deck=${randomUUID()}`)).status).toBe(404)
       } finally {
         await pool.query('DELETE FROM membership WHERE team_id = $1', [teamId])
