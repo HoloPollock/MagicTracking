@@ -36,8 +36,9 @@ export const listArchetypesResponseSchema = z.strictObject({
 export type ListArchetypesResponse = z.infer<typeof listArchetypesResponseSchema>
 
 /**
- * `POST /archetypes` response. A name whose normalized form (trimmed, lowercased) already exists
- * in that format returns the existing archetype with `created: false` and status 200; a new one
+ * `POST /archetypes` response. A name whose normalized form (`normalizeArchetypeName`: trimmed,
+ * spacing collapsed, lowercased) already exists in that format returns the existing canonical
+ * archetype with `created: false` and status 200; a new one
  * returns 201 with `created: true`. Either way the client uses the returned archetype.
  */
 export const createArchetypeResponseSchema = z.strictObject({
