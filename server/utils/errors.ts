@@ -11,6 +11,8 @@ export const INTERNAL_ERROR_MESSAGE = 'Something went wrong on our side. Please 
 /** An expected, client-safe failure. Its message is shown to the user. */
 export class AppError extends Error {
   readonly code: ErrorCode
+  /** HTTP status; h3 reads it when the error is wrapped in an `HTTPError`. */
+  readonly status: number
   readonly fieldErrors: FieldErrors | undefined
 
   constructor(
@@ -21,6 +23,7 @@ export class AppError extends Error {
     super(message, options.cause === undefined ? undefined : { cause: options.cause })
     this.name = 'AppError'
     this.code = code
+    this.status = ERROR_STATUS[code]
     this.fieldErrors = options.fieldErrors
   }
 }

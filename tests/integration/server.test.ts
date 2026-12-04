@@ -17,6 +17,8 @@ import {
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
 let base: string
+// Everything the server writes to stderr, where h3 logs unhandled errors (#152).
+let stderr = ''
 
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -44,8 +46,9 @@ beforeAll(async () => {
       AUTH_TEST_MODE: '1',
       NODE_ENV: 'test',
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', 'pipe'],
   })
+  server.stderr?.on('data', (chunk: Buffer) => (stderr += chunk.toString()))
   for (let i = 0; i < 100; i++) {
     if (
       await fetch(`${base}/api/v1/health`).then(
@@ -103,6 +106,18 @@ describe('built server', () => {
       })
     },
   )
+
+  it('expected 4xx errors return their status without being logged as unhandled (#152)', async () => {
+    const before = stderr
+    expect((await fetch(`${base}/api/v1/bootstrap`)).status).toBe(401)
+    expect((await fetch(`${base}/api/v1/does-not-exist`)).status).toBe(404)
+    const crossSite = await fetch(`${base}/api/v1/matches`, {
+      method: 'POST',
+      headers: { origin: 'https://evil.example' },
+    })
+    expect(crossSite.status).toBe(403)
+    expect(stderr.slice(before.length)).toBe('')
+  })
 
   it('test-mode sign-in sets an HttpOnly, SameSite session cookie that resolves the user', async () => {
     const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
