@@ -56,6 +56,23 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const match = (id: string, isOwn: boolean) => ({
+  id,
+  reporter: { membershipId: isOwn ? 'm1' : 'm2', displayName: isOwn ? 'Sam' : 'Alex Rivera' },
+  deck: { id: 'd1', name: 'Rakdos Midrange' },
+  format: 'pioneer',
+  ownArchetype: { id: 'a1', displayName: 'Rakdos Midrange' },
+  opponent: { kind: 'unknown' },
+  mode: 'games',
+  games: ['W', 'L', 'W'],
+  outcome: 'W',
+  note: null,
+  loggedAt: '2026-12-02T20:10:00Z',
+  updatedAt: '2026-12-02T20:10:00Z',
+  version: 1,
+  isOwn,
+})
+
 describe('results page', () => {
   it('shows a 6–3–1 record as 66.7%, 10 matches, and 9 decisive, with the interval', async () => {
     const w = await mountAt('/results', () => json(200, decisive))
@@ -224,22 +241,6 @@ describe('results page', () => {
   })
 
   it('links recent matches, offers Edit only on own entries, and loads more', async () => {
-    const match = (id: string, isOwn: boolean) => ({
-      id,
-      reporter: { membershipId: isOwn ? 'm1' : 'm2', displayName: isOwn ? 'Sam' : 'Alex Rivera' },
-      deck: { id: 'd1', name: 'Rakdos Midrange' },
-      format: 'pioneer',
-      ownArchetype: { id: 'a1', displayName: 'Rakdos Midrange' },
-      opponent: { kind: 'unknown' },
-      mode: 'games',
-      games: ['W', 'L', 'W'],
-      outcome: 'W',
-      note: null,
-      loggedAt: '2026-12-02T20:10:00Z',
-      updatedAt: '2026-12-02T20:10:00Z',
-      version: 1,
-      isOwn,
-    })
     const w = await mountAt('/results?view=team', () => json(200, decisive), true, [
       [
         '/api/v1/matches',
@@ -266,5 +267,35 @@ describe('results page', () => {
     expect(document.activeElement).toBe(recent().element)
     expect(recent().get('[aria-live="polite"]').text()).toBe('1 more match loaded.')
     w.unmount()
+  })
+
+  it('keeps the loaded rows and offers Try again when Load more fails', async () => {
+    let failNext = true
+    const w = await mountAt('/results', () => json(200, decisive), false, [
+      [
+        '/api/v1/matches',
+        (url) => {
+          if (!url.includes('cursor=c1')) {
+            return json(200, { items: [match('x1', true)], nextCursor: 'c1' })
+          }
+          if (failNext) {
+            failNext = false
+            return json(500, { error: { code: 'internal', message: 'boom' } })
+          }
+          return json(200, { items: [match('x2', true)], nextCursor: null })
+        },
+      ],
+    ])
+    const recent = () => w.get('[aria-label="Recent matches (my)"]')
+    await recent().get('.rs-more button').trigger('click')
+    await flushPromises()
+    expect(recent().findAll('tbody tr')).toHaveLength(1)
+    expect(recent().get('[role="alert"]').text()).toBe("Couldn't load more matches.")
+    expect(recent().get('.rs-more button').text()).toBe('Try again')
+
+    await recent().get('.rs-more button').trigger('click')
+    await flushPromises()
+    expect(recent().findAll('tbody tr')).toHaveLength(2)
+    expect(recent().find('.rs-more').exists()).toBe(false)
   })
 })
