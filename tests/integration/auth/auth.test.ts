@@ -11,7 +11,7 @@ import { toSignInError } from '../../../server/auth/sign-in-error'
 const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 3 })
 const db = drizzle(pool)
 const hmacKey = randomBytes(32).toString('hex')
-const run = Math.random().toString(36).slice(2, 8)
+const run = randomBytes(4).toString('hex')
 const email = `Sam.${run}@Example.com`
 
 const env = {
