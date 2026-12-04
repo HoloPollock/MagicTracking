@@ -361,6 +361,11 @@ async function retry() {
   flex-direction: column;
   gap: var(--mt-space-2);
 }
+/* The mockup resets heading and paragraph margins; the app's base.css doesn't, so the section
+   gap is the only spacing here. */
+.dk-page :is(h1, h2, p) {
+  margin: 0;
+}
 .dk-section h2 {
   font-size: var(--mt-text-lg);
   line-height: var(--mt-leading-tight);
