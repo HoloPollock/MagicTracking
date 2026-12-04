@@ -14,7 +14,7 @@ import { game, idempotencyRecord, match } from '../db/schema/matches'
 import type { Db } from '../db/types'
 import { resolveMembership, type ResolvedMembership } from '../policies/membership'
 import { canManageOwn } from '../policies/permissions'
-import { AppError } from '../utils/errors'
+import { AppError, fieldError } from '../utils/errors'
 import { getMatch } from './match-list'
 
 const OPERATION = 'match.create'
@@ -30,9 +30,6 @@ function canonicalJson(value: unknown): string {
   }
   return JSON.stringify(value)
 }
-
-const fieldError = (path: string, code: string, message: string) =>
-  new AppError('validation_failed', message, { fieldErrors: { [path]: [{ code, message }] } })
 
 type ResultInput = CreateMatchRequest['result']
 
