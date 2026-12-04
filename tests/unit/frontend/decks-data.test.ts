@@ -11,11 +11,13 @@ const deck = (id: string, owner: string, archivedAt: string | null = null): Team
   owner: { membershipId: owner, displayName: owner, formerMember: false },
   archivedAt,
   hasMatches: false,
+  matchCount: 0,
   version: 2,
 })
-/** Writes return a plain `Deck` (no `formerMember` on the owner). */
+/** Writes return a plain `Deck` (no `formerMember` on the owner, no `matchCount`). */
 const saved = (id: string) => {
-  const { owner, ...rest } = deck(id, me)
+  const { owner, matchCount, ...rest } = deck(id, me)
+  void matchCount
   return { ...rest, owner: { membershipId: owner.membershipId, displayName: owner.displayName } }
 }
 const json = (status: number, body: unknown) =>

@@ -15,6 +15,7 @@ const deck = (id: string, over: Partial<TeamDeck> = {}): TeamDeck => ({
   owner: { membershipId: me, displayName: 'Sam', formerMember: false },
   archivedAt: null,
   hasMatches: false,
+  matchCount: 0,
   version: 1,
   ...over,
 })
@@ -99,8 +100,11 @@ describe('decks page', () => {
   it('moves focus to My decks once the last archived deck is unarchived', async () => {
     let restored = false
     const { wrapper } = await setup((init) => {
-      if (init?.method === 'PATCH')
-        return json(200, { ...deck('2'), owner: { membershipId: me, displayName: 'Sam' } })
+      if (init?.method === 'PATCH') {
+        const { matchCount, ...plain } = deck('2')
+        void matchCount
+        return json(200, { ...plain, owner: { membershipId: me, displayName: 'Sam' } })
+      }
       if (restored) return json(200, { decks: [deck('2', { version: 5 })] })
       return json(200, { decks: [deck('2', { archivedAt: '2026-12-01T00:00:00Z', version: 4 })] })
     })
