@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
+import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import pg from 'pg'
 import { afterAll, describe, expect, inject, it, vi } from 'vitest'
 import { readDatabaseHealth } from '../../../server/db/health'
@@ -67,25 +68,42 @@ describe('readDatabaseHealth', () => {
   })
 
   it('cancels timed-out checks in Postgres, so they cannot exhaust the pool (#117 QA)', async () => {
-    // Stand-in for a slow database: hold a lock on the migrations table from another session.
-    const locker = await pool.connect()
-    const healthPool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 5 })
+    // Its own migrated database: the lock below must not reach other test files that share the
+    // integration database, such as the built server's health check (#126).
+    const name = `health_lock_${Math.random().toString(36).slice(2, 8)}`
+    const admin = drizzle(pool)
+    await admin.execute(sql.raw(`CREATE DATABASE ${name}`))
+    const url = new URL(inject('databaseUrl'))
+    url.pathname = `/${name}`
+    const own = new pg.Pool({ connectionString: url.toString(), max: 1 })
     try {
-      await locker.query('BEGIN')
-      await locker.query('LOCK TABLE drizzle.__drizzle_migrations IN ACCESS EXCLUSIVE MODE')
-      const db = drizzle(healthPool)
-      const results = await Promise.allSettled(
-        Array.from({ length: 6 }, () => readDatabaseHealth(db)),
-      )
-      expect(results.every((r) => r.status === 'rejected')).toBe(true)
-      // The lock is still held, yet Postgres cancelled the checks and the pool serves other work.
-      const started = Date.now()
-      await healthPool.query('select 1')
-      expect(Date.now() - started).toBeLessThan(1000)
+      await migrate(drizzle(own), { migrationsFolder: 'db/migrations' })
+      // Stand-in for a slow database: hold a lock on the migrations table from another session.
+      const locker = await own.connect()
+      try {
+        await locker.query('BEGIN')
+        await locker.query('LOCK TABLE drizzle.__drizzle_migrations IN ACCESS EXCLUSIVE MODE')
+        const healthPool = new pg.Pool({ connectionString: url.toString(), max: 5 })
+        try {
+          const db = drizzle(healthPool)
+          const results = await Promise.allSettled(
+            Array.from({ length: 6 }, () => readDatabaseHealth(db)),
+          )
+          expect(results.every((r) => r.status === 'rejected')).toBe(true)
+          // The lock is still held, yet Postgres cancelled the checks and the pool serves other work.
+          const started = Date.now()
+          await healthPool.query('select 1')
+          expect(Date.now() - started).toBeLessThan(1000)
+        } finally {
+          await healthPool.end()
+        }
+      } finally {
+        await locker.query('ROLLBACK')
+        locker.release()
+      }
     } finally {
-      await locker.query('ROLLBACK')
-      locker.release()
-      await healthPool.end()
+      await own.end()
+      await admin.execute(sql.raw(`DROP DATABASE IF EXISTS ${name}`))
     }
   }, 20_000)
 
