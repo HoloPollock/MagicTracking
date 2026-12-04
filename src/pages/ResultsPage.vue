@@ -275,6 +275,8 @@ const summaryLabel = computed(
       aria-label="Loading results"
     >
       <span class="mt-skeleton" />
+      <span class="mt-skeleton" />
+      <span class="mt-skeleton" />
     </div>
     <div v-else-if="status === 'failed'" class="mt-alert mt-alert--danger" role="alert">
       <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -414,8 +416,16 @@ const summaryLabel = computed(
 .rs-filterbar .mt-help {
   margin: 0;
 }
+.rs-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-4);
+}
 .rs-loading .mt-skeleton {
   width: 100%;
+  height: 160px;
+}
+.rs-loading .mt-skeleton:first-child {
   height: 190px;
 }
 .mt-alert .mt-button--tertiary {

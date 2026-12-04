@@ -23,7 +23,7 @@ type Route = [prefix: string, answer: (url: string) => Response | Promise<Respon
 
 async function mountAt(
   path: string,
-  summary: () => Response,
+  summary: () => Response | Promise<Response>,
   attach = false,
   routes: Route[] = [],
 ) {
@@ -163,6 +163,20 @@ describe('results page', () => {
     expect(w.get('[role="alert"]').text()).toContain("Couldn't load results")
     fail = false
     await w.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(w.get('.rs-stat__value').text()).toBe('66.7%')
+  })
+
+  it('shows the summary and two table skeletons while loading', async () => {
+    let release: () => void = () => {}
+    const w = await mountAt('/results', async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return json(200, decisive)
+    })
+    const loading = w.get('[role="status"][aria-busy="true"]')
+    expect(loading.attributes('aria-label')).toBe('Loading results')
+    expect(loading.findAll('.mt-skeleton')).toHaveLength(3)
+    release()
     await flushPromises()
     expect(w.get('.rs-stat__value').text()).toBe('66.7%')
   })
@@ -422,6 +436,7 @@ describe('results filters sheet', () => {
     owner: { membershipId: owner, displayName: owner === me ? 'Sam' : 'Alex', formerMember: false },
     archivedAt: null,
     hasMatches: true,
+    matchCount: 1,
     version: 1,
   })
   const archetype = (id: string, displayName: string, format: string) => ({
