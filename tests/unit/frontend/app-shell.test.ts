@@ -79,8 +79,12 @@ describe('app navigation shell', () => {
     expect(wrapper.router.currentRoute.value.name).toBe('login')
   })
 
-  it('offers Sign out at the end of More for members and admins, using the shared sign-out', async () => {
-    for (const session of [undefined, admin]) {
+  it.each([
+    ['member', undefined],
+    ['admin', admin],
+  ])(
+    'offers Sign out at the end of More for a %s, using the shared sign-out',
+    async (_, session) => {
       const signOut = vi.spyOn(authClient, 'signOut').mockResolvedValue()
       const wrapper = await mountAt('/', { session })
       await wrapper.get('button[aria-controls="more-menu"]').trigger('click')
@@ -94,10 +98,8 @@ describe('app navigation shell', () => {
       await flushPromises()
       expect(signOut).toHaveBeenCalledOnce()
       expect(wrapper.router.currentRoute.value.name).toBe('login')
-      wrapper.unmount()
-      vi.restoreAllMocks()
-    }
-  })
+    },
+  )
 
   it('reaches Team and Archetypes through More on mobile', async () => {
     const wrapper = await mountAt('/', { session: admin })

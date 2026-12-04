@@ -259,6 +259,7 @@ main:focus {
   padding: var(--mt-space-1) var(--mt-space-3);
   font-size: var(--mt-text-sm);
   color: var(--mt-color-text-muted);
+  overflow-wrap: anywhere;
 }
 .more-menu__button {
   width: 100%;
