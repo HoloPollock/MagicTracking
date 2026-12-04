@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { signInErrorSchema } from '../../shared/contracts/access'
 import AlertBox from '../components/AlertBox.vue'
@@ -23,6 +23,9 @@ const tried = lastAttempt()
 const accountProvider = computed<Provider | null>(() =>
   conflict.value && tried ? (tried === 'google' ? 'discord' : 'google') : null,
 )
+// The conflict alert is inserted after mount so screen readers announce it.
+const mounted = ref(false)
+onMounted(() => (mounted.value = true))
 const quiet = computed(() => failed.value || serverError.value !== null)
 </script>
 
@@ -32,7 +35,7 @@ const quiet = computed(() => failed.value || serverError.value !== null)
       <h1 class="mt-page-title">Sign in</h1>
       <p v-if="!quiet">Log your matches and see how your team's decks are doing.</p>
     </div>
-    <template v-if="conflict">
+    <template v-if="conflict && mounted">
       <AlertBox
         v-if="accountProvider && tried"
         tone="danger"

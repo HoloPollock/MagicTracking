@@ -12,7 +12,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ failed: [] }>()
 const pending = ref<Provider | null>(null)
-const failed = ref(props.failedBefore ?? false)
+const failed = ref(false)
 const providers = computed(() => {
   const all = Object.keys(providerLabels) as Provider[]
   return props.primary ? [props.primary, ...all.filter((p) => p !== props.primary)] : all
@@ -20,7 +20,11 @@ const providers = computed(() => {
 
 // Back from the provider can restore this page from the bfcache with the button still pending.
 const reset = () => (pending.value = null)
-onMounted(() => window.addEventListener('pageshow', reset))
+onMounted(() => {
+  window.addEventListener('pageshow', reset)
+  // Inserted after mount, so screen readers announce the alert (one present on load often isn't).
+  if (props.failedBefore) failed.value = true
+})
 onBeforeUnmount(() => window.removeEventListener('pageshow', reset))
 
 async function start(provider: Provider) {

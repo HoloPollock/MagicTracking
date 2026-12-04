@@ -16,7 +16,7 @@ import { bootstrapFixture, readySession } from './session-fixture'
 async function mountAt(path: string, { settle = true } = {}) {
   const router = createAppRouter(createMemoryHistory())
   installSessionGuards(router)
-  const wrapper = mount(App, { global: { plugins: [router] } })
+  const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
   const navigation = router.push(path)
   if (settle) await navigation
   await flushPromises()
@@ -28,6 +28,7 @@ const button = (wrapper: ReturnType<typeof mount>, text: string) =>
 
 beforeEach(() => resetSessionForTests())
 afterEach(() => {
+  document.body.innerHTML = ''
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -153,10 +154,11 @@ describe('join', () => {
     expect(wrapper.text()).not.toContain('Continue with')
   })
 
-  it('treats a malformed or missing token as invalid without asking the server', async () => {
+  it('asks for the link again when there is no token (a reload after it left the URL)', async () => {
     const fetch = api({})
-    const { wrapper } = await mountAt('/join/not a token!')
-    expect(wrapper.get('h1').text()).toBe("This invite link doesn't work")
+    const { wrapper } = await mountAt('/join')
+    expect(wrapper.get('h1').text()).toBe('Open your invite link again')
+    expect(document.title).toBe('Open your invite link again · MagicTracking')
     expect(fetch.mock.calls.some(([u]) => u.includes('/invites/preview'))).toBe(false)
   })
 
@@ -174,6 +176,7 @@ describe('join', () => {
     await button(wrapper, 'Try again').trigger('click')
     await flushPromises()
     expect(wrapper.get('h1').text()).toBe('Join Team Thursday')
+    expect(document.activeElement).toBe(wrapper.get('h1').element)
   })
 
   it('says sign-in did not finish when the provider flow cannot start', async () => {
