@@ -27,6 +27,7 @@ import {
   NOTE_MAX,
   createMatchRequestSchema,
   editMatchRequestSchema,
+  matchResponseSchema,
   matchSchema,
 } from '../../../../shared/contracts/matches'
 import { summaryResponseSchema } from '../../../../shared/contracts/reports'
@@ -127,6 +128,9 @@ describe('valid examples of every request and response parse', () => {
       outcome: 'W',
       note: 'gg',
     })
+    // GET /matches/:id is a list item: `isOwn` is required (#173).
+    ok(matchResponseSchema, { ...match, isOwn: false })
+    expect(matchResponseSchema.safeParse(match).success).toBe(false)
   })
 
   it('summary, with and without decisive matches (the shape summarizeRecord returns, #29)', () => {

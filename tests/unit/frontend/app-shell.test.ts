@@ -37,6 +37,14 @@ afterEach(() => {
 })
 
 describe('app navigation shell', () => {
+  it('shows the bootstrap team name under the brand in the sidebar', async () => {
+    const wrapper = await mountAt('/', { session: { team: { name: 'Team Thursday' } } })
+    const brand = wrapper.get('.sidebar__brand')
+    // The hidden separator keeps the two names apart for screen readers.
+    expect(brand.element.textContent?.trim()).toBe('MagicTracking / Team Thursday')
+    expect(brand.get('.sidebar__team').attributes('title')).toBe('Team Thursday')
+  })
+
   it('shows Log, Results, and Decks in both navs', async () => {
     const wrapper = await mountAt('/')
     const navs = wrapper.findAll('nav[aria-label="Main"]')
