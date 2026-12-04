@@ -12,6 +12,8 @@ export type Role = z.infer<typeof roleSchema>
  */
 export const bootstrapResponseSchema = z.strictObject({
   viewer: z.strictObject({ membershipId: idSchema, displayName: z.string(), role: roleSchema }),
+  /** The viewer's own team: its name only (#138), shown in the sidebar. */
+  team: z.strictObject({ name: z.string() }),
   /** Derived from the role on the server (PRODUCT_DESIGN §4); the UI only reads them. */
   capabilities: z.strictObject({
     canInvite: z.boolean(),

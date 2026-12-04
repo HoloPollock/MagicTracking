@@ -5,6 +5,7 @@ import { account, user } from '../../server/db/schema/auth'
 import { archetype, deck } from '../../server/db/schema/catalog'
 import { game, match } from '../../server/db/schema/matches'
 import { membership, team } from '../../server/db/schema/team'
+import { normalizeArchetypeName } from '../../shared/domain/archetype-name'
 import { validateMatchResult } from '../../shared/domain/match-result'
 import { ARCHETYPES, DECKS, MATCHES, PLAYERS, TEAM } from './data'
 
@@ -100,7 +101,7 @@ export async function seed(db: NodePgDatabase): Promise<void> {
           teamId: TEAM.id,
           format: a.format,
           displayName: a.name,
-          normalizedName: a.name.trim().toLowerCase(),
+          normalizedName: normalizeArchetypeName(a.name),
           canonicalId: byKey(ARCHETYPES, a.canonical).id,
         })
         .onConflictDoNothing()

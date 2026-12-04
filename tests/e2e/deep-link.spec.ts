@@ -7,6 +7,7 @@ const bootstrap = {
     displayName: 'Sam',
     role: 'member',
   },
+  team: { name: 'Test Team' },
   capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
   formats: [],
   decks: [],

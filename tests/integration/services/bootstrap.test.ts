@@ -138,6 +138,7 @@ describe('readBootstrap', () => {
       displayName: 'Test Viewer',
       role: 'team_sharer',
     })
+    expect(body.team).toEqual({ name: `Boot A ${run}` })
     expect(body.capabilities).toEqual({
       canInvite: true,
       canManageMembers: false,
