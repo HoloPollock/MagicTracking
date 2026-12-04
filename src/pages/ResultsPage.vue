@@ -3,12 +3,12 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { Archetype } from '../../shared/contracts/archetypes'
 import { FORMATS } from '../../shared/contracts/common'
-import type { ReportFilters } from '../../shared/contracts/reports'
+import { summaryResponseSchema, type ReportFilters } from '../../shared/contracts/reports'
 import AlertBox from '../components/AlertBox.vue'
 import ResultsSummary from '../components/results/ResultsSummary.vue'
 import { loadCatalog } from '../composables/useArchetypes'
 import { useDecks } from '../composables/useDecks'
-import { filtersToQuery, parseFilters, useResultsSummary } from '../composables/useResults'
+import { filtersToQuery, parseFilters, useReport } from '../composables/useResults'
 import { useSession } from '../composables/useSession'
 
 const route = useRoute()
@@ -58,10 +58,8 @@ async function clearFilters() {
   viewGroup.value?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
 }
 
-const { summary, status, reload } = useResultsSummary(() => ({
-  viewer: viewer(),
-  filters: filters.value,
-}))
+const key = () => ({ viewer: viewer(), filters: filters.value })
+const { data: summary, status, reload } = useReport('/reports/summary', summaryResponseSchema, key)
 
 // Names for the "Showing …" line: decks from the team list, archetypes from the format catalog.
 const decks = useDecks(viewer)

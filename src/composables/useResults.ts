@@ -1,11 +1,8 @@
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { LocationQuery } from 'vue-router'
-import {
-  reportFiltersSchema,
-  summaryResponseSchema,
-  type ReportFilters,
-  type SummaryResponse,
-} from '../../shared/contracts/reports'
+import type { z } from 'zod'
+import { matchListResponseSchema, type ListedMatch } from '../../shared/contracts/matches'
+import { reportFiltersSchema, type ReportFilters } from '../../shared/contracts/reports'
 import { ApiError, apiRequest } from '../lib/api'
 
 const LOAD_TIMEOUT_MS = 15_000
@@ -44,12 +41,20 @@ export function filtersToQuery(filters: ReportFilters): Record<string, string> {
   return query
 }
 
+type Key = () => { viewer: string; filters: ReportFilters }
+
 /**
- * The results page's summary owner. A newer filter selection (or a different viewer) cancels the
- * older request, so a slow earlier answer never overwrites the current one.
+ * One report request owned by the results page. Every report uses the same normalized filters
+ * (FRONTEND_ARCHITECTURE §6); a newer selection (or a different viewer) cancels the older request,
+ * so a slow earlier answer never overwrites the current one. `extra` adds fixed params (groupBy).
  */
-export function useResultsSummary(key: () => { viewer: string; filters: ReportFilters }) {
-  const summary = shallowRef<SummaryResponse | null>(null)
+export function useReport<S extends z.ZodType>(
+  path: string,
+  schema: S,
+  key: Key,
+  extra: Record<string, string> = {},
+) {
+  const data = shallowRef<z.infer<S> | null>(null)
   const status = ref<'loading' | 'ready' | 'failed'>('loading')
   let current: AbortController | null = null
   onScopeDispose(() => current?.abort())
@@ -58,10 +63,10 @@ export function useResultsSummary(key: () => { viewer: string; filters: ReportFi
     current?.abort()
     const controller = (current = new AbortController())
     status.value = 'loading'
-    const params = new URLSearchParams(filtersToQuery(key().filters))
+    const params = new URLSearchParams({ ...filtersToQuery(key().filters), ...extra })
     try {
-      summary.value = await apiRequest(`/reports/summary?${params}`, {
-        schema: summaryResponseSchema,
+      data.value = await apiRequest(`${path}?${params}`, {
+        schema,
         signal: controller.signal,
         timeoutMs: LOAD_TIMEOUT_MS,
       })
@@ -74,5 +79,48 @@ export function useResultsSummary(key: () => { viewer: string; filters: ReportFi
   }
 
   watch(() => JSON.stringify(key()), load, { immediate: true })
-  return { summary, status, reload: load }
+  return { data, status, reload: load }
+}
+
+/** Recent matches for the filters, newest first, with cursor paging ("Load more"). */
+export function useRecentMatches(key: Key) {
+  const items = shallowRef<ListedMatch[]>([])
+  const page = useReport('/matches', matchListResponseSchema, key)
+  const nextCursor = ref<string | null>(null)
+  const more = ref<'idle' | 'loading' | 'failed'>('idle')
+  let current: AbortController | null = null
+  onScopeDispose(() => current?.abort())
+
+  watch(page.data, (first) => {
+    current?.abort()
+    more.value = 'idle'
+    items.value = first?.items ?? []
+    nextCursor.value = first?.nextCursor ?? null
+  })
+
+  async function loadMore() {
+    if (!nextCursor.value || more.value === 'loading') return
+    const controller = (current = new AbortController())
+    more.value = 'loading'
+    const params = new URLSearchParams({
+      ...filtersToQuery(key().filters),
+      cursor: nextCursor.value,
+    })
+    try {
+      const res = await apiRequest(`/matches?${params}`, {
+        schema: matchListResponseSchema,
+        signal: controller.signal,
+        timeoutMs: LOAD_TIMEOUT_MS,
+      })
+      items.value = [...items.value, ...res.items]
+      nextCursor.value = res.nextCursor
+      more.value = 'idle'
+    } catch (error) {
+      if (controller.signal.aborted) return
+      more.value = 'failed'
+      if (!(error instanceof ApiError)) throw error
+    }
+  }
+
+  return { items, status: page.status, reload: page.reload, nextCursor, more, loadMore }
 }
