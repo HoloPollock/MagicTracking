@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
+import { isPathId } from '../../shared/contracts/common'
 import { and, eq, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type {
@@ -18,7 +18,6 @@ import { AppError } from '../utils/errors'
 import { getMatch } from './match-list'
 
 const OPERATION = 'match.create'
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Key order must not change the hash, so objects are serialized with sorted keys. */
 function canonicalJson(value: unknown): string {
@@ -62,7 +61,7 @@ async function resolveOpponent(
   input: CreateMatchRequest['opponent'],
 ): Promise<Match['opponent']> {
   if (input.kind === 'unknown') return { kind: 'unknown' }
-  const [o] = UUID.test(input.archetypeId)
+  const [o] = isPathId(input.archetypeId)
     ? await tx
         .select({ id: archetype.id, displayName: archetype.displayName })
         .from(archetype)
@@ -134,7 +133,7 @@ export async function createMatch(
     }
 
     // FOR SHARE: a concurrent edit or archive waits, so the snapshot matches the checked deck.
-    const [d] = UUID.test(request.deckId)
+    const [d] = isPathId(request.deckId)
       ? await tx
           .select({
             id: deck.id,
@@ -217,7 +216,7 @@ export async function createMatch(
 
 /** Lock the viewer's own match for a write: 404 outside the team or non-UUID, 403 for a teammate's. */
 async function lockOwnMatch(tx: Db, viewer: ResolvedMembership, id: string, action: string) {
-  const [row] = z.uuid().safeParse(id).success
+  const [row] = isPathId(id)
     ? await tx
         .select({
           reporter: match.reporterMembershipId,

@@ -3,11 +3,15 @@ import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
-import { deckSchema, listDecksResponseSchema } from '../../../shared/contracts/decks'
+import {
+  DECK_FORMAT_LOCKED,
+  deckSchema,
+  listDecksResponseSchema,
+} from '../../../shared/contracts/decks'
 import type { FieldErrors } from '../../../shared/contracts/errors'
 import { user } from '../../../server/db/schema/auth'
 import { archetype, deck, memberPreference } from '../../../server/db/schema/catalog'
-import { match } from '../../../server/db/schema/matches'
+import { game, match } from '../../../server/db/schema/matches'
 import { membership, team } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
 import {
@@ -154,6 +158,35 @@ describe('listDecks', () => {
     })
     expect(decks[3]?.archivedAt).toBe('2026-01-01T00:00:00.000Z')
   })
+
+  it('counts matches per deck, once per match whatever its games, archived decks included', async () => {
+    const logged = (deckId: string, archetypeId: string, entryMode: string) =>
+      db
+        .insert(match)
+        .values({
+          teamId: teams.a,
+          reporterMembershipId: m.me,
+          deckId,
+          format: 'modern',
+          ownArchetypeId: archetypeId,
+          opponentStatus: 'unknown',
+          entryMode,
+          outcome: 'W',
+        })
+        .returning({ id: match.id })
+    const [multi] = await logged(d.used, a.burn, 'games')
+    await db
+      .insert(game)
+      .values(['W', 'L', 'W'].map((result, i) => ({ matchId: multi!.id, ordinal: i + 1, result })))
+    await logged(d.archived, a.murktide, 'match_only')
+    const { decks } = listDecksResponseSchema.parse(await listDecks(db, me))
+    expect(decks.map((x) => [x.id, x.matchCount, x.hasMatches])).toEqual([
+      [d.used, 2, true],
+      [d.mate, 0, false],
+      [d.goneDeck, 0, false],
+      [d.archived, 1, true],
+    ])
+  })
 })
 
 describe('createDeck', () => {
@@ -211,6 +244,36 @@ describe('patchDeck', () => {
       archivedAt: null,
       version: 4,
     })
+  })
+
+  it('changes the format of a deck with no matches, checking the archetype against it', async () => {
+    const x = await fresh()
+    const edit = { name: 'Moved', format: 'pioneer' as const, version: 1 }
+    const wrong = await fail(patchDeck(db, me, x.id, { ...edit, archetypeId: a.burn }))
+    expect(firstFieldCode(wrong)).toBe('archetype_not_in_format')
+    const moved = await patchDeck(db, me, x.id, { ...edit, archetypeId: a.rakdos })
+    expect(moved).toMatchObject({ format: 'pioneer', archetype: { id: a.rakdos }, version: 2 })
+  })
+
+  it('refuses a format change once the deck has a match: 422 deck_format_locked', async () => {
+    const f = await fail(
+      patchDeck(db, me, d.used, {
+        name: 'A Used Burn',
+        format: 'pioneer',
+        archetypeId: a.rakdos,
+        version: 1,
+      }),
+    )
+    expect([f.code, firstFieldCode(f)]).toEqual(['validation_failed', DECK_FORMAT_LOCKED])
+    expect(f.fieldErrors?.format).toBeDefined()
+    // The same format, or none, is not a change: other edits still work.
+    const same = await patchDeck(db, me, d.used, {
+      name: 'A Used Burn',
+      format: 'modern',
+      archetypeId: a.burn,
+      version: 1,
+    })
+    expect(same).toMatchObject({ format: 'modern', version: 2 })
   })
 
   it('refuses an archetype outside the deck’s format', async () => {

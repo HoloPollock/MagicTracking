@@ -1390,7 +1390,9 @@
                             </svg>
                           </button>
                         </th>
-                        <th scope="col">Decisive</th>
+                        <th scope="col">
+                          <button class="mt-sort" type="button">Decisive</button>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1430,7 +1432,9 @@
                             </svg>
                           </button>
                         </th>
-                        <th scope="col">Decisive</th>
+                        <th scope="col">
+                          <button class="mt-sort" type="button">Decisive</button>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1781,7 +1785,9 @@
                             </svg>
                           </button>
                         </th>
-                        <th scope="col">Decisive</th>
+                        <th scope="col">
+                          <button class="mt-sort" type="button">Decisive</button>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2129,7 +2135,7 @@
                 >
                   <table class="mt-table">
                     <caption>
-                      By opposing archetype<span>Pioneer · Rakdos Midrange</span>
+                      By opposing archetype<span>My results · Pioneer · Rakdos Midrange</span>
                     </caption>
                     <thead>
                       <tr>
@@ -2142,7 +2148,9 @@
                             </svg>
                           </button>
                         </th>
-                        <th scope="col">Decisive</th>
+                        <th scope="col">
+                          <button class="mt-sort" type="button">Decisive</button>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2388,7 +2396,9 @@
                           </button>
                         </th>
                         <th scope="col"><abbr title="95% confidence interval">95% CI</abbr></th>
-                        <th scope="col">Decisive</th>
+                        <th scope="col">
+                          <button class="mt-sort" type="button">Decisive</button>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2444,7 +2454,9 @@
                             </svg>
                           </button>
                         </th>
-                        <th scope="col">Decisive</th>
+                        <th scope="col">
+                          <button class="mt-sort" type="button">Decisive</button>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2748,9 +2760,11 @@
           <li>
             <strong>Tables:</strong> native tables with a caption that includes the active filter,
             <code>th scope="col"</code> headers, a <code>th scope="row"</code> first cell, and
-            sortable headers as buttons with <code>aria-sort</code>. Default sort is most decisive
-            first; the mockup shows Win % sorted. Each wrapper is a labelled, focusable region so
-            keyboard users can scroll it on narrow screens.
+            sortable headers as buttons with <code>aria-sort</code>. Win % and Decisive are both
+            sortable; <code>aria-sort</code> sits only on the active column, and ties sort by name.
+            Default sort is most decisive first; the mockup shows Win % sorted. The caption always
+            keeps the My results / Team reports prefix before the filter summary. Each wrapper is a
+            labelled, focusable region so keyboard users can scroll it on narrow screens.
           </li>
           <li>
             <strong>Focus order:</strong> skip link → My/Team radio group (arrows) → Filters → Clear

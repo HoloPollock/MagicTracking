@@ -19,12 +19,18 @@ export const createDeckRequestSchema = z.strictObject({
 })
 export type CreateDeckRequest = z.infer<typeof createDeckRequestSchema>
 
-/** `PATCH /decks/:id`. Format is fixed after the first match, so it is not editable here. */
+/**
+ * `PATCH /decks/:id`. `format` may change only while the deck has no matches (PRODUCT_DESIGN §5);
+ * after that it is 422 with a `DECK_FORMAT_LOCKED` field error on `format`. `archetypeId` is
+ * always checked against the deck's (new) format, so a format change sends a matching archetype.
+ */
 export const editDeckRequestSchema = z.strictObject({
   name: nameSchema(DECK_NAME_MAX),
+  format: formatSchema.optional(),
   archetypeId: idSchema,
   version: versionSchema,
 })
+export const DECK_FORMAT_LOCKED = 'deck_format_locked'
 export type EditDeckRequest = z.infer<typeof editDeckRequestSchema>
 
 export const deckSchema = z.strictObject({
@@ -42,6 +48,8 @@ export type Deck = z.infer<typeof deckSchema>
 /** A deck as `GET /decks` lists it: the owner says whether they have left the team. */
 export const teamDeckSchema = deckSchema.extend({
   owner: memberRefSchema.extend({ formerMember: z.boolean() }),
+  /** Matches logged with this deck (one per match, not per game). */
+  matchCount: z.number().int().nonnegative(),
 })
 export type TeamDeck = z.infer<typeof teamDeckSchema>
 
