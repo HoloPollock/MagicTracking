@@ -55,13 +55,13 @@ const signIn = (provider: 'google' | 'discord', token: string) =>
     asResponse: true,
   })
 
+// Delete only this file's users: every one carries `run` in its account id or email. Test-mode
+// sign-ins from other files (`test-<uuid>@users.invalid`) share this database (#146, #166).
 afterAll(async () => {
   await db.execute(
     sql`DELETE FROM "user" WHERE id IN (SELECT user_id FROM account WHERE account_id LIKE ${`%${run}%`})`,
   )
-  await db.execute(
-    sql`DELETE FROM "user" WHERE email LIKE 'test-%@users.invalid' OR email LIKE ${`%${run}%`}`,
-  )
+  await db.execute(sql`DELETE FROM "user" WHERE email LIKE ${`%${run}%`}`)
   await pool.end()
 })
 
