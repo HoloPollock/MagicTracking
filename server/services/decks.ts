@@ -2,6 +2,7 @@ import { and, asc, eq, exists, isNull, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { Format } from '../../shared/contracts/common'
 import {
+  DECK_FORMAT_LOCKED,
   DECK_HAS_MATCHES,
   type CreateDeckRequest,
   type Deck,
@@ -43,12 +44,7 @@ function deckRows(db: Db, teamId: string) {
       ownerStatus: membership.status,
       archivedAt: deck.archivedAt,
       version: deck.version,
-      hasMatches: exists(
-        db
-          .select({ one: sql`1` })
-          .from(match)
-          .where(eq(match.deckId, deck.id)),
-      ),
+      matchCount: db.$count(match, eq(match.deckId, deck.id)),
     })
     .from(deck)
     .innerJoin(archetype, eq(archetype.id, deck.archetypeId))
@@ -65,7 +61,7 @@ const toDeck = (r: DeckRow): Deck => ({
   archetype: { id: r.archetypeId, displayName: r.archetypeName },
   owner: { membershipId: r.ownerId, displayName: r.ownerName },
   archivedAt: r.archivedAt?.toISOString() ?? null,
-  hasMatches: r.hasMatches as boolean,
+  hasMatches: r.matchCount > 0,
   version: r.version,
 })
 
@@ -89,6 +85,7 @@ export async function listDecks(
         displayName: r.ownerName,
         formerMember: r.ownerStatus === 'removed',
       },
+      matchCount: r.matchCount,
     })),
   }
 }
@@ -177,8 +174,14 @@ export async function patchDeck(
       // Archiving an archived deck keeps its original archive time.
       changes = { archivedAt: input.archived ? (current.archivedAt ?? sql`now()`) : null }
     } else {
-      await assertArchetype(tx, viewer.teamId, current.format, input.archetypeId)
-      changes = { name: input.name, archetypeId: input.archetypeId }
+      const format = input.format ?? current.format
+      // The deck row is locked and match creation takes FOR SHARE on it, so no match sneaks in.
+      if (format !== current.format && (await tx.$count(match, eq(match.deckId, id))) > 0) {
+        const message = 'This deck has matches, so its format can no longer change.'
+        throw fieldError('format', DECK_FORMAT_LOCKED, message)
+      }
+      await assertArchetype(tx, viewer.teamId, format, input.archetypeId)
+      changes = { name: input.name, format, archetypeId: input.archetypeId }
     }
     await tx
       .update(deck)

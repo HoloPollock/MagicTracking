@@ -153,12 +153,12 @@ describe('server-derived fields are not accepted from the client', () => {
     bad(editMatchRequestSchema, { ...editMatch, loggedAt: ts })
     bad(editMatchRequestSchema, { ...editMatch, deckId: 'd2' })
     bad(createDeckRequestSchema, { name: 'x', format: 'modern', archetypeId: 'a1', ownerId: 'm2' })
-    bad(editDeckRequestSchema, { name: 'x', archetypeId: 'a1', version: 1, format: 'pioneer' })
+    bad(editDeckRequestSchema, { name: 'x', archetypeId: 'a1', version: 1, ownerId: 'm2' })
   })
 })
 
 describe('decks and archetypes contracts (#120)', () => {
-  const teamDeck = { ...deck, owner: { ...deck.owner, formerMember: false } }
+  const teamDeck = { ...deck, owner: { ...deck.owner, formerMember: false }, matchCount: 2 }
 
   it('valid examples parse', () => {
     ok(listDecksResponseSchema, { decks: [] })
@@ -171,6 +171,7 @@ describe('decks and archetypes contracts (#120)', () => {
     ok(archiveDeckRequestSchema, { archived: true, version: 3 })
     ok(patchDeckRequestSchema, { archived: false, version: 3 })
     ok(patchDeckRequestSchema, { name: 'Boros Burn v2', archetypeId: 'a1', version: 3 })
+    ok(patchDeckRequestSchema, { name: 'x', format: 'pioneer', archetypeId: 'a1', version: 3 })
     ok(listArchetypesQuerySchema, { format: 'pioneer' })
     ok(listArchetypesResponseSchema, { archetypes: [archetype] })
     ok(createArchetypeResponseSchema, { archetype, created: false })
@@ -189,6 +190,9 @@ describe('decks and archetypes contracts (#120)', () => {
 
   it('needs formerMember on listed owners and a version on every PATCH', () => {
     bad(listDecksResponseSchema, { decks: [deck] })
+    bad(listDecksResponseSchema, { decks: [{ ...teamDeck, matchCount: undefined }] })
+    bad(listDecksResponseSchema, { decks: [{ ...teamDeck, matchCount: -1 }] })
+    bad(patchDeckRequestSchema, { name: 'x', format: 'vintage', archetypeId: 'a1', version: 3 })
     bad(patchDeckRequestSchema, { archived: true })
     bad(patchDeckRequestSchema, { name: 'x', archetypeId: 'a1' })
   })
