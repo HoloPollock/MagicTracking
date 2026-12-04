@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { listArchetypesResponseSchema } from '../../shared/contracts/archetypes'
 import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
 import { deckSchema, listDecksResponseSchema } from '../../shared/contracts/decks'
 import { matchSchema } from '../../shared/contracts/matches'
@@ -377,6 +378,22 @@ describe('built server', () => {
       ).toBe(422)
       expect((await send('DELETE', `/decks/${deck.id}`)).status).toBe(204)
       expect((await send('DELETE', `/decks/${deck.id}`)).status).toBe(404)
+      // Archetypes (#93, 2 of 2): 422 without a valid format; create is 201, then 200 for the same name.
+      expect((await send('GET', '/archetypes')).status).toBe(422)
+      expect((await send('GET', '/archetypes?format=legacy')).status).toBe(422)
+      expect((await send('GET', '/archetypes?format=standard&_=1')).status).toBe(200)
+      const made = await send('POST', '/archetypes', { format: 'standard', displayName: 'Esper' })
+      expect(made.status).toBe(201)
+      const again = await send('POST', '/archetypes', {
+        format: 'standard',
+        displayName: ' esper ',
+      })
+      expect(again.status).toBe(200)
+      expect(((await again.json()) as { created: boolean }).created).toBe(false)
+      const catalog = listArchetypesResponseSchema.parse(
+        await (await send('GET', '/archetypes?format=standard')).json(),
+      )
+      expect(catalog.archetypes.map((x) => x.displayName)).toEqual(['Domain', 'Esper'])
     })
   })
 
