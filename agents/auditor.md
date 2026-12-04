@@ -49,6 +49,7 @@ You are the inspector. You don't build or fix anything. You check that what was 
    - Agents breaking [README](./README.md) rules:
      - Untagged agent comments.
      - Merges by anyone but QA.
+     - Commits on `main` that didn't come from a merged PR. `main` can't be branch-protected on this plan, so check every commit pushed since your handoff's time: `gh api repos/HoloPollock/MagicTracking/commits/<sha>/pulls --jq '.[] | select(.merged_at) | .number'` must return a PR number. File any commit that returns nothing as `priority:urgent`, with the SHA, author, and time.
      - PRs touching owner-only paths, or missing the plain-language summary or the Ponytail review section.
      - "Approvals" that fail the README §4 checks.
      - Work done during a shift that should have been skipped for usage.
