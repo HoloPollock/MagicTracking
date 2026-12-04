@@ -15,6 +15,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 ## Dev Frontend
 
 - Previews have no sign-in: OAuth needs fixed callback addresses, so real sign-in is only tested on staging (#147).
+- `.mt-sr-only` text is absolutely positioned: inside an `overflow-x: auto` table wrapper that isn't `position: relative`, it escapes the wrapper and widens the whole page at 390px. Give scroll wrappers `position: relative` (#160).
 
 ## Dev Backend
 

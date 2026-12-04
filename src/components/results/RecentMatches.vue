@@ -105,6 +105,8 @@ const firstName = (name: string) => name.split(' ')[0]
 
 <style scoped>
 .rs-table-wrap {
+  /* Contains the absolutely positioned screen-reader text, so it can't widen the page. */
+  position: relative;
   overflow-x: auto;
   border: var(--mt-border-width) solid var(--mt-color-border);
   border-radius: var(--mt-radius-lg);

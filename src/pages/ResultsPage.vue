@@ -386,6 +386,8 @@ const summaryLabel = computed(
 }
 .rs-grid {
   display: grid;
+  /* minmax(0, …) lets wide tables scroll inside their wrapper instead of widening the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mt-space-5);
 }
 @media (min-width: 960px) {
