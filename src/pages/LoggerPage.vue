@@ -61,7 +61,7 @@ async function createOpponent(displayName: string) {
   opponentProblem.value = null
   creating.value = true
   try {
-    const archetype = await createArchetype(format, displayName)
+    const { archetype } = await createArchetype(format, displayName)
     const list = await loadCatalog(format)
     // The deck may have changed format meanwhile; never select another format's archetype.
     if (selectedDeck.value?.format !== format) return

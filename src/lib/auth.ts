@@ -24,3 +24,25 @@ export const authClient = {
     await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'same-origin' })
   },
 }
+
+/*
+ * The provider a sign-in last started with, for this tab only. The server's `provider_conflict`
+ * doesn't say which provider the account uses; with two providers it's the one not pressed.
+ * Storage can be blocked (private mode), so both calls tolerate failure.
+ */
+const ATTEMPT_KEY = 'mt:sign-in-provider'
+export function rememberAttempt(provider: Provider) {
+  try {
+    sessionStorage.setItem(ATTEMPT_KEY, provider)
+  } catch {
+    // Without it, the conflict message just can't name the provider.
+  }
+}
+export function lastAttempt(): Provider | null {
+  try {
+    const value = sessionStorage.getItem(ATTEMPT_KEY)
+    return value === 'google' || value === 'discord' ? value : null
+  } catch {
+    return null
+  }
+}

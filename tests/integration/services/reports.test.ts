@@ -15,6 +15,7 @@ import {
 } from '../../../shared/contracts/reports'
 import { user } from '../../../server/db/schema/auth'
 import { archetype, deck } from '../../../server/db/schema/catalog'
+import { match } from '../../../server/db/schema/matches'
 import { membership, team } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
 import { readMatchups, readPlayers, readSummary } from '../../../server/services/reports'
@@ -83,9 +84,23 @@ beforeAll(async () => {
     format: 'modern',
     archetypeId: otherArchetype,
   })
+  // Three wins in another team: no report of the seed team may ever count them (#153 QA).
+  await db.insert(match).values(
+    Array.from({ length: 3 }, () => ({
+      teamId: otherTeam,
+      reporterMembershipId: otherMember,
+      deckId: otherDeck,
+      format: 'modern',
+      ownArchetypeId: otherArchetype,
+      opponentStatus: 'unknown',
+      entryMode: 'match_only',
+      outcome: 'W',
+    })),
+  )
 })
 
 afterAll(async () => {
+  await db.execute(sql`DELETE FROM match WHERE team_id = ${otherTeam}`)
   await db.execute(sql`DELETE FROM deck WHERE team_id = ${otherTeam}`)
   await db.execute(sql`DELETE FROM archetype WHERE team_id = ${otherTeam}`)
   await db.execute(sql`DELETE FROM membership WHERE team_id = ${otherTeam}`)
@@ -108,6 +123,23 @@ describe('readSummary on the seed', () => {
     expect(await summary('A', { view: 'team', player: player('E').membershipId })).toEqual(
       expected.players['Test Player E'],
     )
+  })
+
+  it('never counts another team’s matches, with or without other filters', async () => {
+    // The other team has three modern Unknown-opponent wins; the seed team's totals are unchanged.
+    expect(await summary('A', { view: 'team' })).toEqual(expected.team)
+    expect(await counts('A', { view: 'team', format: 'modern' })).toEqual({
+      wins: 6,
+      losses: 1,
+      draws: 0,
+      total: 7,
+    })
+    expect(await counts('A', { view: 'team', opponentArchetype: 'unknown' })).toEqual({
+      wins: 1,
+      losses: 1,
+      draws: 1,
+      total: 3,
+    })
   })
 
   it('counts each match once, however many games it had', async () => {
