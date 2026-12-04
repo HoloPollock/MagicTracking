@@ -20,6 +20,9 @@ async function sqlState(promise: Promise<unknown>): Promise<unknown> {
   return 'no error'
 }
 
+/** `ON DELETE RESTRICT`: Postgres 18 reports 23001 (restrict_violation), earlier versions 23503 (#133). */
+const RESTRICT_VIOLATION = ['23001', '23503']
+
 // Synthetic identities only. Unique per run so the tests don't depend on each other.
 const run = Math.random().toString(36).slice(2, 8)
 let teamId = ''
@@ -87,9 +90,9 @@ describe('identity and team migration', () => {
       .where(eq(membership.teamId, teamId))
   })
 
-  it('restricts deleting a user or team that has a membership (23503)', async () => {
-    expect(await sqlState(db.delete(user).where(eq(user.id, userId)))).toBe('23503')
-    expect(await sqlState(db.delete(team).where(eq(team.id, teamId)))).toBe('23503')
+  it('restricts deleting a user or team that has a membership (23001 on Postgres 18, 23503 before)', async () => {
+    expect(RESTRICT_VIOLATION).toContain(await sqlState(db.delete(user).where(eq(user.id, userId))))
+    expect(RESTRICT_VIOLATION).toContain(await sqlState(db.delete(team).where(eq(team.id, teamId))))
   })
 
   it('removes sessions and accounts with their user, as Better Auth expects', async () => {

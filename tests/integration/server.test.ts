@@ -1,7 +1,12 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import pg from 'pg'
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
+import { deckSchema, listDecksResponseSchema } from '../../shared/contracts/decks'
+import { matchSchema } from '../../shared/contracts/matches'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -21,7 +26,18 @@ beforeAll(async () => {
   const port = await freePort()
   base = `http://127.0.0.1:${port}`
   server = spawn(process.execPath, ['.output/server/index.mjs'], {
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' },
+    env: {
+      ...process.env,
+      PORT: String(port),
+      HOST: '127.0.0.1',
+      // Auth needs a database and its keys; test values are generated per run, never committed.
+      DATABASE_URL: inject('databaseUrl'),
+      BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
+      BETTER_AUTH_URL: base,
+      AUTH_EMAIL_HMAC_KEY: randomBytes(32).toString('hex'),
+      AUTH_TEST_MODE: '1',
+      NODE_ENV: 'test',
+    },
     stdio: 'ignore',
   })
   for (let i = 0; i < 100; i++) {
@@ -55,6 +71,19 @@ describe('built server', () => {
     expect(await res.json()).toEqual({ status: 'ok' })
   })
 
+  it('GET /api/v1/health/db reports the latest migration, privately, with no other data', async () => {
+    const res = await fetch(`${base}/api/v1/health/db`)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('private, no-store')
+    const body = (await res.json()) as Record<string, unknown>
+    expect(Object.keys(body).sort()).toEqual(['migration', 'status'])
+    expect(body.status).toBe('ok')
+    expect(body.migration).toEqual({
+      id: expect.stringMatching(/^[0-9a-f]{64}$/),
+      createdAt: expect.any(String),
+    })
+  })
+
   it.each(['/api/v1/does-not-exist', '/api/auth/nope/deep'])(
     'GET %s returns a JSON 404 in the error format, even when HTML is accepted',
     async (path) => {
@@ -68,6 +97,343 @@ describe('built server', () => {
       })
     },
   )
+
+  it('test-mode sign-in sets an HttpOnly, SameSite session cookie that resolves the user', async () => {
+    const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+    expect(res.status).toBe(200)
+    const { userId } = (await res.json()) as { userId: string }
+    const cookies = res.headers.getSetCookie()
+    const session = cookies.find((c) => c.includes('session_token='))
+    expect(session).toMatch(/HttpOnly/)
+    expect(session).toMatch(/SameSite=Lax/)
+    // The test server runs on plain-http 127.0.0.1, the one place Secure may be off.
+    expect(session).not.toMatch(/Secure/)
+    const expires = /Expires=([^;]+)/.exec(session ?? '')?.[1]
+    expect(Date.parse(expires ?? '')).toBeGreaterThan(Date.now())
+    const cookie = cookies.map((c) => c.split(';')[0]).join('; ')
+    const me = await fetch(`${base}/api/auth/get-session`, { headers: { cookie } })
+    expect(((await me.json()) as { user?: { id: string } }).user?.id).toBe(userId)
+    const anonymous = await fetch(`${base}/api/auth/get-session`)
+    expect(await anonymous.json()).toBeNull()
+  })
+
+  it.each(['/api/auth/update-user', '/api/auth/link-social', '/api/auth/sign-up/email'])(
+    'Better Auth routes the app does not use are a JSON 404: %s',
+    async (path) => {
+      const res = await fetch(base + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Real Name' }),
+      })
+      expect(res.status).toBe(404)
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe('not_found')
+    },
+  )
+
+  describe('GET /api/v1/bootstrap', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    const userIds: string[] = []
+    afterAll(async () => {
+      await pool.query('DELETE FROM membership WHERE team_id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.end()
+    })
+
+    const signIn = async () => {
+      const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const { userId } = (await res.json()) as { userId: string }
+      userIds.push(userId)
+      const cookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      return { userId, get: () => fetch(`${base}/api/v1/bootstrap`, { headers: { cookie } }) }
+    }
+    const errorCode = async (res: Response) =>
+      ((await res.json()) as { error: { code: string } }).error.code
+
+    it('no session → 401 unauthenticated, not cacheable', async () => {
+      const res = await fetch(`${base}/api/v1/bootstrap`)
+      expect(res.status).toBe(401)
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      expect(await errorCode(res)).toBe('unauthenticated')
+    })
+
+    it('signed in with no membership, then a removed one → 403 access_removed', async () => {
+      const { userId, get } = await signIn()
+      let res = await get()
+      expect(res.status).toBe(403)
+      expect(await errorCode(res)).toBe('access_removed')
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+        teamId,
+        'Bootstrap e2e',
+      ])
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name, status, removed_at)
+         VALUES ($1, $2, 'Test Removed', 'removed', now())`,
+        [teamId, userId],
+      )
+      res = await get()
+      expect(res.status).toBe(403)
+      expect(await errorCode(res)).toBe('access_removed')
+    })
+
+    it('an active member gets their view, privately, with no email or provider data', async () => {
+      const { userId, get } = await signIn()
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+        teamId,
+        'Bootstrap e2e',
+      ])
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name) VALUES ($1, $2, 'Test Member')`,
+        [teamId, userId],
+      )
+      const res = await get()
+      expect(res.status).toBe(200)
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      const text = await res.text()
+      const body = bootstrapResponseSchema.parse(JSON.parse(text))
+      expect(body.viewer).toMatchObject({ displayName: 'Test Member', role: 'member' })
+      expect(body).toMatchObject({ decks: [], rememberedDeckId: null, archetypes: [] })
+      expect(text).not.toMatch(/@|users\.invalid|token/i)
+    })
+  })
+
+  describe('POST /api/v1/matches (#122)', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    const archetypeId = randomUUID()
+    const deckId = randomUUID()
+    let userId = ''
+    afterAll(async () => {
+      await pool.query(
+        'DELETE FROM idempotency_record WHERE actor_membership_id IN (SELECT id FROM membership WHERE team_id = $1)',
+        [teamId],
+      )
+      for (const table of ['match', 'deck', 'archetype', 'membership']) {
+        await pool.query(`DELETE FROM ${table} WHERE team_id = $1`, [teamId])
+      }
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = $1', [userId])
+      await pool.end()
+    })
+
+    const post = (body: unknown, cookie = '', headers: Record<string, string> = {}) =>
+      fetch(`${base}/api/v1/matches`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: base, cookie, ...headers },
+        body: JSON.stringify(body),
+      })
+    const body = {
+      deckId,
+      opponent: { kind: 'unknown' },
+      result: { mode: 'games', games: ['W', 'W'] },
+      idempotencyKey: randomUUID(),
+    }
+
+    it('no session → 401', async () => {
+      expect((await post(body)).status).toBe(401)
+    })
+
+    it('saves once with 201, replays the same 201, and rejects a missing opponent', async () => {
+      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      userId = ((await signIn.json()) as { userId: string }).userId
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Matches e2e'])
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO membership (team_id, user_id, display_name) VALUES ($1, $2, 'Test Logger') RETURNING id`,
+        [teamId, userId],
+      )
+      await pool.query(
+        `INSERT INTO archetype (id, team_id, format, display_name, normalized_name, canonical_id)
+         VALUES ($1, $2, 'pioneer', 'Rakdos', 'rakdos', $1)`,
+        [archetypeId, teamId],
+      )
+      await pool.query(
+        `INSERT INTO deck (id, team_id, owner_membership_id, name, format, archetype_id)
+         VALUES ($1, $2, $3, 'Rakdos', 'pioneer', $4)`,
+        [deckId, teamId, rows[0]?.id, archetypeId],
+      )
+      const first = await post(body, cookie)
+      expect(first.status).toBe(201)
+      expect(first.headers.get('cache-control')).toBe('private, no-store')
+      const saved = matchSchema.parse(await first.json())
+      expect(saved).toMatchObject({
+        format: 'pioneer',
+        outcome: 'W',
+        opponent: { kind: 'unknown' },
+      })
+      const again = await post(body, cookie)
+      expect(again.status).toBe(201)
+      expect(((await again.json()) as { id: string }).id).toBe(saved.id)
+      // Trusted origin (#129 QA): a cross-site page cannot save with the member's cookie.
+      const fresh = { ...body, idempotencyKey: randomUUID() }
+      for (const [headers, status, code] of [
+        [{ origin: 'https://evil.example' }, 403, 'forbidden'],
+        [{ origin: '' }, 403, 'forbidden'],
+        [{ 'content-type': 'text/plain' }, 422, 'validation_failed'],
+      ] as const) {
+        const res = await post(fresh, cookie, headers)
+        expect(res.status).toBe(status)
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(code)
+      }
+      // Without Origin, only a browser-attested same-origin fetch passes.
+      const noOrigin = (site: string) =>
+        fetch(`${base}/api/v1/matches`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie, 'sec-fetch-site': site },
+          body: JSON.stringify(fresh),
+        })
+      expect((await noOrigin('cross-site')).status).toBe(403)
+      expect((await noOrigin('same-origin')).status).toBe(201)
+      expect(
+        await pool
+          .query('SELECT 1 FROM idempotency_record WHERE key = $1', [fresh.idempotencyKey])
+          .then((r) => r.rowCount),
+      ).toBe(1)
+      // Server-derived fields from the client are refused, and so is a missing opponent.
+      for (const bad of [
+        { ...body, format: 'modern' },
+        { ...body, opponent: undefined },
+      ]) {
+        const res = await post(bad, cookie)
+        expect(res.status).toBe(422)
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          'validation_failed',
+        )
+      }
+    })
+  })
+
+  describe('deck routes (#93)', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    const archetypeId = randomUUID()
+    let userId = ''
+    afterAll(async () => {
+      await pool.query(
+        'DELETE FROM member_preference WHERE membership_id IN (SELECT id FROM membership WHERE team_id = $1)',
+        [teamId],
+      )
+      for (const table of ['deck', 'archetype', 'membership']) {
+        await pool.query(`DELETE FROM ${table} WHERE team_id = $1`, [teamId])
+      }
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = $1', [userId])
+      await pool.end()
+    })
+
+    it('GET /api/v1/decks needs a session', async () => {
+      expect((await fetch(`${base}/api/v1/decks`)).status).toBe(401)
+    })
+
+    it('a member creates (201), lists, remembers (204), and deletes (204) a deck', async () => {
+      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      userId = ((await signIn.json()) as { userId: string }).userId
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Decks e2e'])
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name) VALUES ($1, $2, 'Test Decks')`,
+        [teamId, userId],
+      )
+      await pool.query(
+        `INSERT INTO archetype (id, team_id, format, display_name, normalized_name, canonical_id)
+         VALUES ($1, $2, 'standard', 'Domain', 'domain', $1)`,
+        [archetypeId, teamId],
+      )
+      const send = (method: string, path: string, body?: unknown) =>
+        fetch(`${base}/api/v1${path}`, {
+          method,
+          headers: { 'content-type': 'application/json', origin: base, cookie },
+          body: body === undefined ? null : JSON.stringify(body),
+        })
+      const created = await send('POST', '/decks', {
+        name: 'Domain',
+        format: 'standard',
+        archetypeId,
+      })
+      expect(created.status).toBe(201)
+      const deck = deckSchema.parse(await created.json())
+      const list = listDecksResponseSchema.parse(await (await send('GET', '/decks')).json())
+      expect(list.decks.map((x) => x.id)).toEqual([deck.id])
+      expect((await send('PATCH', '/me/preferences', { lastDeckId: deck.id })).status).toBe(204)
+      expect(
+        (
+          await send('PATCH', `/decks/${deck.id}`, {
+            name: 'x',
+            archetypeId,
+            version: 1,
+            format: 'modern',
+          })
+        ).status,
+      ).toBe(422)
+      expect((await send('DELETE', `/decks/${deck.id}`)).status).toBe(204)
+      expect((await send('DELETE', `/decks/${deck.id}`)).status).toBe(404)
+    })
+  })
+
+  describe('pre-access routes (#109)', () => {
+    it.each([
+      ['account_not_linked', 'provider_conflict'],
+      ['invalid_code', 'sign_in_failed'],
+      ['', 'sign_in_failed'],
+    ])(
+      'sign-in error %j redirects to /login?error=%s, dropping the description',
+      async (raw, code) => {
+        const res = await fetch(
+          `${base}/api/v1/sign-in-error?error=${raw}&error_description=sam%40example.test`,
+          { redirect: 'manual' },
+        )
+        expect(res.status).toBe(302)
+        expect(res.headers.get('location')).toBe(`/login?error=${code}`)
+      },
+    )
+
+    it('GET /api/v1/access needs a session, then reports no access for a new user', async () => {
+      expect((await fetch(`${base}/api/v1/access`)).status).toBe(401)
+      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      const res = await fetch(`${base}/api/v1/access`, { headers: { cookie } })
+      expect(res.status).toBe(200)
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      expect(await res.json()).toEqual({ access: 'none', teamName: null })
+    })
+
+    it('POST /api/v1/invites/preview: unknown or truncated token → invalid; bad or oversized body → 422', async () => {
+      const post = (body: string) =>
+        fetch(`${base}/api/v1/invites/preview`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: base },
+          body,
+        })
+      const res = await post(JSON.stringify({ token: 'x'.repeat(43) }))
+      expect(res.status).toBe(200)
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      expect(await res.json()).toEqual({ status: 'invalid' })
+      for (const body of [
+        '{',
+        JSON.stringify({ token: 'x'.repeat(200) }),
+        JSON.stringify({ token: 'x'.repeat(2000) }),
+      ]) {
+        const r = await post(body)
+        expect(r.status).toBe(422)
+        const text = await r.text()
+        expect(JSON.parse(text).error.code).toBe('validation_failed')
+        expect(text).not.toContain('xxxxxxxx')
+      }
+    })
+  })
 
   it('refreshing a nested SPA route returns the app shell', async () => {
     const res = await fetch(`${base}/matches/abc`, { headers: { accept: 'text/html' } })

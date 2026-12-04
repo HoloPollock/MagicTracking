@@ -78,7 +78,9 @@ Variables injected by the integration (names only; all `sensitive`, scoped Produ
 
 **Preview data isolation (open, #63).** Previews copy the parent branch. Today the database is empty, so nothing leaks. Before production holds real data, previews must branch from a synthetic `dev` branch, never from production. The owner deferred this to the go-live checklist (option A on #63, 2026-12-02): it must be done, without moving production off its branch, before real data goes in.
 
-**Reset a preview branch:** redeploy the preview. The integration creates a fresh branch per deployment, and Neon removes branches for deleted deployments. Manual cleanup of stray preview branches uses the Neon CLI (`neon@9.12.0`, `--api-key proxy-injected`). Never touch the production branch.
+**Reset a preview branch:** redeploy the preview. The integration creates the branch `preview/<git-branch>` for a branch's first preview deployment.
+
+**Branch limit and pruning.** The Free plan allows **10 branches per project**, and the integration **does not delete** a preview branch when its PR merges or its Git branch is deleted. When the limit is reached, new previews fail before building with `BUILD_FAILED`, "Resource provisioning failed" (#96). Every Ops shift runs `scripts/ops/prune-preview-branches.sh` (a dry run), then `--apply`. It deletes only `preview/*` branches whose Git branch no longer exists, and never touches `main`. A failed preview can then be redeployed.
 
 ## Migration release step
 
