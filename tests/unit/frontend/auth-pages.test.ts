@@ -241,7 +241,7 @@ describe('bootstrap gate', () => {
 
     answer(new Response(JSON.stringify(bootstrapFixture), { status: 200 }))
     await vi.waitFor(() => expect(wrapper.find('nav').exists()).toBe(true))
-    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Loading your team…')
   })
 
   it('offers Try again when the bootstrap fails, and retries', async () => {
@@ -255,7 +255,9 @@ describe('bootstrap gate', () => {
     fetch.mockResolvedValue(new Response(JSON.stringify(bootstrapFixture), { status: 200 }))
     await button(wrapper, 'Try again').trigger('click')
     await flushPromises()
-    expect(fetch).toHaveBeenCalledTimes(2)
+    // The results page then loads its own data; count only the bootstrap requests.
+    const calls = fetch.mock.calls as unknown as [string][]
+    expect(calls.filter(([url]) => url === '/api/v1/bootstrap')).toHaveLength(2)
     expect(wrapper.find('nav').exists()).toBe(true)
   })
 })
