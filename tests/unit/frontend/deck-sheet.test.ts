@@ -16,11 +16,16 @@ const deck = (id: string, over: Partial<TeamDeck> = {}): TeamDeck => ({
   owner: { membershipId: me, displayName: 'Sam', formerMember: false },
   archivedAt: null,
   hasMatches: false,
+  matchCount: 0,
   version: 3,
   ...over,
 })
-/** Writes answer with a plain deck (no `formerMember`). */
-const saved = (d: TeamDeck) => ({ ...d, owner: { membershipId: me, displayName: 'Sam' } })
+/** Writes answer with a plain deck (no `formerMember`, no `matchCount`). */
+const saved = (d: TeamDeck) => {
+  const { matchCount, ...rest } = d
+  void matchCount
+  return { ...rest, owner: { membershipId: me, displayName: 'Sam' } }
+}
 const arch = (id: string, displayName: string, format = 'pioneer'): Archetype => ({
   id,
   format: format as Archetype['format'],
