@@ -4,7 +4,9 @@
  * grants write access to another player's matches or decks.
  */
 
-export type Role = 'member' | 'team_sharer' | 'admin'
+import type { Role } from '../../shared/contracts/bootstrap'
+
+export type { Role }
 
 export type Viewer = { membershipId: string; role: Role }
 
