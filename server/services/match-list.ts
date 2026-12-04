@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { z } from 'zod'
 import { alias } from 'drizzle-orm/pg-core'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { Format } from '../../shared/contracts/common'
@@ -17,8 +18,8 @@ import { AppError } from '../utils/errors'
  * Postgres's own text form of logged_at, so no microseconds are lost to a JavaScript Date.
  */
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PG_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:\d{2})?$/
+const cursorSchema = z.tuple([z.string().regex(PG_TIMESTAMP), z.uuid()])
 
 type Cursor = { at: string; id: string }
 const encodeCursor = (c: Cursor) => Buffer.from(JSON.stringify([c.at, c.id])).toString('base64url')
@@ -31,20 +32,16 @@ const invalidCursor = () => {
 }
 
 function decodeCursor(raw: string): Cursor {
+  let json: unknown
   try {
-    const [at, id] = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as unknown[]
-    if (
-      typeof at === 'string' &&
-      typeof id === 'string' &&
-      PG_TIMESTAMP.test(at) &&
-      UUID.test(id)
-    ) {
-      return { at, id }
-    }
+    json = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'))
   } catch {
-    // Falls through to the 422.
+    throw invalidCursor()
   }
-  throw invalidCursor()
+  const parsed = cursorSchema.safeParse(json)
+  if (!parsed.success) throw invalidCursor()
+  const [at, id] = parsed.data
+  return { at, id }
 }
 
 /** A well-shaped but impossible timestamp (month 13, Feb 30) fails Postgres's cast: still 422. */

@@ -23,6 +23,7 @@ const burn = randomUUID()
 const murktide = randomUUID()
 const decks = { mine: randomUUID(), admins: randomUUID() }
 const otherArchetype = randomUUID()
+const other = { membership: randomUUID(), deck: randomUUID() }
 const created: string[] = []
 
 const viewer = (membershipId: string, role: ResolvedMembership['role']): ResolvedMembership => ({
@@ -93,7 +94,7 @@ async function insertMatch(
 }
 
 beforeAll(async () => {
-  for (const k of ['me', 'admin']) {
+  for (const k of ['me', 'admin', 'other']) {
     await db.insert(user).values({
       id: `ml-${k}-${run}`,
       name: 'Player',
@@ -107,6 +108,12 @@ beforeAll(async () => {
   await db.insert(membership).values([
     { id: m.me, teamId, userId: `ml-me-${run}`, displayName: 'Test Me' },
     { id: m.admin, teamId, userId: `ml-admin-${run}`, displayName: 'Test Admin', role: 'admin' },
+    {
+      id: other.membership,
+      teamId: otherTeam,
+      userId: `ml-other-${run}`,
+      displayName: 'Test Other',
+    },
   ])
   const arch = (id: string, t: string, name: string) => ({
     id,
@@ -140,7 +147,27 @@ beforeAll(async () => {
       format: 'modern',
       archetypeId: burn,
     },
+    {
+      id: other.deck,
+      teamId: otherTeam,
+      ownerMembershipId: other.membership,
+      name: 'Other',
+      format: 'modern',
+      archetypeId: otherArchetype,
+    },
   ])
+  // Another team's match, newer than all of ours: it must never appear in a page.
+  await db.insert(match).values({
+    teamId: otherTeam,
+    reporterMembershipId: other.membership,
+    deckId: other.deck,
+    format: 'modern',
+    ownArchetypeId: otherArchetype,
+    opponentStatus: 'unknown',
+    entryMode: 'match_only',
+    outcome: 'W',
+    loggedAt: sql`'2030-01-01 00:00:00+00'::timestamptz`,
+  })
   // 25 matches: one microsecond apart, then five sharing one timestamp (the id breaks the tie).
   for (let i = 0; i < 20; i++) {
     const reporter = i % 4 === 0 ? m.admin : m.me
@@ -156,8 +183,8 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await db.execute(sql`DELETE FROM match WHERE team_id = ${teamId}`)
   for (const t of [teamId, otherTeam]) {
+    await db.execute(sql`DELETE FROM match WHERE team_id = ${t}`)
     for (const table of ['deck', 'archetype', 'membership'])
       await db.execute(sql`DELETE FROM ${sql.raw(table)} WHERE team_id = ${t}`)
     await db.execute(sql`DELETE FROM team WHERE id = ${t}`)
