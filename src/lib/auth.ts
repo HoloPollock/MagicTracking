@@ -46,3 +46,26 @@ export function lastAttempt(): Provider | null {
     return null
   }
 }
+
+/*
+ * The team an invite sign-in is joining, for this tab only: it tells the join page it's back from
+ * the provider and names the team on "Joining <team>…". Never the token (that never leaves memory).
+ */
+const JOINING_KEY = 'mt:joining-team'
+export function rememberJoining(teamName: string) {
+  try {
+    sessionStorage.setItem(JOINING_KEY, teamName)
+  } catch {
+    // Without it, the page back from the provider asks for the invite link again.
+  }
+}
+/** Read once: a later visit to /join is not a return from the provider. */
+export function takeJoining(): string | null {
+  try {
+    const value = sessionStorage.getItem(JOINING_KEY)
+    sessionStorage.removeItem(JOINING_KEY)
+    return value
+  } catch {
+    return null
+  }
+}
