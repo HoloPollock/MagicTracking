@@ -6,17 +6,18 @@ Status (2026-12-03): the `magictracking` Vercel project is live on previews and 
 
 ## Vercel account
 
-| Item                  | Value                                                                                                                                                            |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Team                  | **Goodbyte** (slug `goodbyte`), confirmed by the owner on #10, 2026-12-02                                                                                        |
-| Project               | `magictracking` (`prj_lXBCGket20WGxJudIJDGGFf0J3Qc`), the only MagicTracking project; a second one needs the owner                                               |
-| Git repository        | `HoloPollock/MagicTracking`, production branch `main`                                                                                                            |
-| Function region       | `pdx1` (Portland, Oregon), next to the Neon store in the same region. Moved from `iad1` with owner approval on #63 (2026-12-02)                                  |
-| Node.js               | `24.x`, matching `.nvmrc` and `package.json` `engines`                                                                                                           |
-| Install command       | `bun install --frozen-lockfile`                                                                                                                                  |
-| Framework preset      | `nitro` (Nitro 3 RC Vite plugin, #3 option b). On Vercel, Nitro emits `.vercel/output` (Build Output API v3)                                                     |
-| Build command         | `bun run build` (`vite build`)                                                                                                                                   |
-| Deployment protection | Vercel Authentication on all deployments except custom domains (`all_except_custom_domains`), so previews and `*.vercel.app` production URLs need a Vercel login |
+| Item                  | Value                                                                                                                                                                                        |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Team                  | **Goodbyte** (slug `goodbyte`), confirmed by the owner on #10, 2026-12-02                                                                                                                    |
+| Project               | `magictracking` (`prj_lXBCGket20WGxJudIJDGGFf0J3Qc`), the only MagicTracking project; a second one needs the owner                                                                           |
+| Git repository        | `HoloPollock/MagicTracking`, production branch `main`                                                                                                                                        |
+| Function region       | `pdx1` (Portland, Oregon), next to the Neon store in the same region. Moved from `iad1` with owner approval on #63 (2026-12-02)                                                              |
+| Node.js               | `24.x`, matching `.nvmrc` and `package.json` `engines`                                                                                                                                       |
+| Install command       | `bun install --frozen-lockfile`                                                                                                                                                              |
+| Framework preset      | `nitro` (Nitro 3 RC Vite plugin, #3 option b). On Vercel, Nitro emits `.vercel/output` (Build Output API v3)                                                                                 |
+| Build command         | `bun run build` (`vite build`)                                                                                                                                                               |
+| Ignored build step    | Skips only `claude/security-audit-runs` (record-only branch, no `package.json`); every other branch builds. A project setting, because `vercel.json` is read from the deployed commit (#237) |
+| Deployment protection | Vercel Authentication on all deployments except custom domains (`all_except_custom_domains`), so previews and `*.vercel.app` production URLs need a Vercel login                             |
 
 The Goodbyte team also hosts unrelated live sites. Ops touches only the `magictracking` project.
 
