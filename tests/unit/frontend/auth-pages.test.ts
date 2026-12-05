@@ -239,8 +239,18 @@ const joinBodies = (fetch: ReturnType<typeof api>) =>
   fetch.mock.calls
     .filter(([u]) => u.endsWith('/join'))
     .map(([, i]) => JSON.parse(String(i!.body)) as unknown)
-/** Signed out on a valid link, then back from the provider at /join (a fresh page load). */
-async function returnFromProvider(join: (init?: RequestInit) => Response) {
+/** Types a name into the join form's field and presses "Join team" (or "Try again"). */
+async function submitName(wrapper: ReturnType<typeof mount>, name = '  Mina Torres ') {
+  await wrapper.get('#join-name').setValue(name)
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+}
+/**
+ * Signed out on a valid link, then back from the provider at /join (a fresh page load), where the
+ * name form waits; `submit` types a name and presses Join team.
+ */
+async function returnFromProvider(join: (init?: RequestInit) => Response, { submit = true } = {}) {
+  resetSessionForTests()
   api({ '/invites/preview': valid })
   const spy = vi.spyOn(authClient, 'signIn').mockResolvedValue()
   const first = await mountAt(`/join#${TOKEN}`)
@@ -256,18 +266,33 @@ async function returnFromProvider(join: (init?: RequestInit) => Response) {
     },
     '/bootstrap': () => (joined ? json(200, bootstrapFixture) : NO_ACCESS()),
   })
-  return { fetch, ...(await mountAt('/join')) }
+  const mounted = await mountAt('/join')
+  if (submit) await submitName(mounted.wrapper)
+  return { fetch, ...mounted }
 }
 
 describe('join: redeeming the invite', () => {
-  it('signed out: back from the provider it joins with an empty body and welcomes on the logger', async () => {
+  it('signed out: back from the provider it asks for a name, joins with only that name, and welcomes on the logger', async () => {
     let answer!: (r: Response) => void
     const { fetch, wrapper, router } = await returnFromProvider(
       () => new Promise<Response>((r) => (answer = r)) as unknown as Response,
+      { submit: false },
     )
-    expect(wrapper.get('[role="status"] h1').text()).toBe('Joining Team Thursday…')
+    expect(wrapper.get('h1').text()).toBe('Join Team Thursday')
     expect(document.title).toBe('Join Team Thursday · MagicTracking')
-    expect(joinBodies(fetch)).toEqual([{}])
+    expect(joinBodies(fetch)).toEqual([]) // joining no longer starts by itself
+    const field = wrapper.get('#join-name')
+    expect(wrapper.get('label[for="join-name"]').text()).toBe('Your name on this team')
+    expect(field.attributes('aria-describedby')).toBe('join-name-help')
+    expect((field.element as HTMLInputElement).value).toBe('')
+
+    await submitName(wrapper)
+    expect(button(wrapper, 'Joining Team Thursday…').attributes('aria-busy')).toBe('true')
+    expect(wrapper.get('.jn-fields').attributes('inert')).toBeDefined()
+    expect(joinBodies(fetch)).toEqual([{ displayName: 'Mina Torres' }])
+    // The name never went into storage or the URL.
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain('Mina')
+    expect(router.currentRoute.value.fullPath).toBe('/join')
 
     answer(json(200, { outcome: 'joined', teamName: 'Team Thursday' }))
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/'))
@@ -287,10 +312,11 @@ describe('join: redeeming the invite', () => {
     expect(wrapper.text()).not.toContain('Continue with')
     expect(button(wrapper, 'Not you? Sign out')).toBeDefined()
 
-    await button(wrapper, 'Join team').trigger('click')
-    await button(wrapper, 'Joining…').trigger('click')
+    await submitName(wrapper)
+    await wrapper.get('form').trigger('submit')
+    await button(wrapper, 'Not you? Sign out').trigger('click')
     await flushPromises()
-    expect(joinBodies(fetch)).toEqual([{ token: TOKEN }])
+    expect(joinBodies(fetch)).toEqual([{ token: TOKEN, displayName: 'Mina Torres' }])
 
     fetch.mockImplementation(async (url) =>
       url.endsWith('/bootstrap') ? json(200, bootstrapFixture) : json(404, {}),
@@ -367,6 +393,53 @@ describe('join: redeeming the invite', () => {
     expect(sessionStorage.getItem('mt:joining-team')).toBeNull()
   })
 
+  it.each([
+    ['', 'Enter your name.'],
+    ['   ', 'Enter your name.'],
+    ['x'.repeat(41), 'Use 40 characters or fewer.'],
+  ])('checks the name %j on Join team without sending it', async (name, message) => {
+    const fetch = api({ '/invites/preview': valid, '/bootstrap': NO_ACCESS })
+    const { wrapper } = await mountAt(`/join#${TOKEN}`)
+    await submitName(wrapper, name)
+    const field = wrapper.get('#join-name')
+    expect(wrapper.get('#join-name-error').text()).toBe(message)
+    expect(field.attributes('aria-invalid')).toBe('true')
+    expect(field.attributes('aria-describedby')).toBe('join-name-error join-name-help')
+    expect(document.activeElement).toBe(field.element)
+    expect(joinBodies(fetch)).toEqual([])
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false) // one field: no error summary
+  })
+
+  it('shows a 422 name error from the server on the field, not as a page alert', async () => {
+    const { wrapper } = await returnFromProvider(() =>
+      json(422, {
+        error: {
+          code: 'validation_failed',
+          message: 'x',
+          requestId: 'r',
+          fieldErrors: { displayName: [{ code: 'too_small', message: 'Name is required.' }] },
+        },
+      }),
+    )
+    expect(wrapper.get('h1').text()).toBe('Join Team Thursday')
+    expect(wrapper.get('#join-name-error').text()).toBe('Name is required.')
+    expect(document.activeElement).toBe(wrapper.get('#join-name').element)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('goes straight to the logger when the provider brings back someone already on the team', async () => {
+    api({ '/invites/preview': valid })
+    vi.spyOn(authClient, 'signIn').mockResolvedValue()
+    const first = await mountAt(`/join#${TOKEN}`)
+    await button(first.wrapper, 'Continue with Google').trigger('click')
+    first.wrapper.unmount()
+    resetSessionForTests()
+    const fetch = api({ '/bootstrap': () => json(200, bootstrapFixture) })
+    const { router } = await mountAt('/join')
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/'))
+    expect(joinBodies(fetch)).toEqual([])
+  })
+
   it('retries a failed Join team with the same token', async () => {
     let up = false
     const fetch = api({
@@ -379,13 +452,16 @@ describe('join: redeeming the invite', () => {
     })
     vi.spyOn(authClient, 'signOut').mockResolvedValue()
     const { wrapper } = await mountAt(`/join#${TOKEN}`)
-    await button(wrapper, 'Join team').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't join the team")
+    await submitName(wrapper)
+    expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't join Team Thursday")
+    expect(wrapper.get('[role="alert"]').text()).toContain('Your name is still here.')
+    expect((wrapper.get('#join-name').element as HTMLInputElement).value).toBe('  Mina Torres ')
     up = true
-    await button(wrapper, 'Try again').trigger('click')
+    expect(button(wrapper, 'Try again')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(joinBodies(fetch)).toEqual([{ token: TOKEN }, { token: TOKEN }])
+    const body = { token: TOKEN, displayName: 'Mina Torres' }
+    expect(joinBodies(fetch)).toEqual([body, body])
     expect(wrapper.get('h1').text()).toBe("This invite link doesn't work")
   })
 
@@ -413,11 +489,12 @@ describe('join: redeeming the invite', () => {
         ? json(200, { outcome: 'joined', teamName: 'Team Thursday' })
         : new Response('<html>', { status: 502 }),
     )
-    expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't join the team")
+    expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't join Team Thursday")
     up = true
-    await button(wrapper, 'Try again').trigger('click')
+    await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/'))
-    expect(joinBodies(fetch)).toEqual([{}, {}])
+    const body = { displayName: 'Mina Torres' }
+    expect(joinBodies(fetch)).toEqual([body, body])
   })
 
   it('asks for the link again if the sign-in never completed', async () => {
@@ -425,6 +502,19 @@ describe('join: redeeming the invite', () => {
       json(401, { error: { code: 'unauthenticated', message: 'x', requestId: 'r' } }),
     )
     expect(wrapper.get('h1').text()).toBe('Open your invite link again')
+  })
+
+  it('asks for the link again when the provider brings back no session', async () => {
+    api({ '/invites/preview': valid })
+    vi.spyOn(authClient, 'signIn').mockResolvedValue()
+    const first = await mountAt(`/join#${TOKEN}`)
+    await button(first.wrapper, 'Continue with Google').trigger('click')
+    first.wrapper.unmount()
+    resetSessionForTests()
+    const fetch = api({}) // bootstrap answers 401
+    const { wrapper } = await mountAt('/join')
+    expect(wrapper.get('h1').text()).toBe('Open your invite link again')
+    expect(joinBodies(fetch)).toEqual([])
   })
 })
 

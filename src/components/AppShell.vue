@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { signOut, useSession } from '../composables/useSession'
+import NameSheet from './NameSheet.vue'
 
 const primary = [
   { to: '/', label: 'Log', icon: 'i-log' },
@@ -24,10 +25,32 @@ async function onSignOut() {
 const current = (to: string) => (route.path === to || route.meta.nav === to ? 'page' : undefined)
 const moreOpen = ref(false)
 const inTeam = computed(() => route.name === 'team' || route.name === 'admin-archetypes')
+/** "Name saved" stays until the player navigates or opens the sheet again (mockup 228). */
+const nameSaved = ref<string | null>(null)
 watch(
   () => route.fullPath,
-  () => (moreOpen.value = false),
+  () => {
+    moreOpen.value = false
+    nameSaved.value = null
+  },
 )
+
+// ---- "Your name": opening closes the More menu; closing returns focus to whatever opened it,
+// which is the More tab on mobile because the menu has gone.
+const nameOpen = ref(false)
+let nameOpener: HTMLElement | null = null
+function openName(fromMenu: boolean, event: MouseEvent) {
+  nameOpener = fromMenu ? moreButton.value : (event.currentTarget as HTMLElement)
+  moreOpen.value = false
+  nameSaved.value = null
+  nameOpen.value = true
+}
+async function closeName(saved?: string) {
+  nameOpen.value = false
+  if (saved) nameSaved.value = saved
+  await nextTick()
+  nameOpener?.focus()
+}
 
 const moreWrap = ref<HTMLElement | null>(null)
 const moreButton = ref<HTMLButtonElement | null>(null)
@@ -71,6 +94,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
       <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
     </symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
     <symbol id="i-tag" viewBox="0 0 24 24">
       <path d="M3 12V4h8l10 10-8 8z" />
       <circle cx="7.5" cy="8.5" r="1.5" />
@@ -104,7 +128,17 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
         <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes
       </RouterLink>
       <div class="sidebar__footer">
-        <span class="visually-hidden">Signed in as </span>{{ bootstrap?.viewer.displayName }}
+        <button
+          type="button"
+          class="name-entry"
+          aria-haspopup="dialog"
+          @click="openName(false, $event)"
+        >
+          <span class="name-entry__text"
+            ><span class="name-entry__label">Your name</span
+            ><span class="name-entry__name">{{ bootstrap?.viewer.displayName }}</span></span
+          ><svg class="icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+        </button>
         <button type="button" class="mt-button mt-button--tertiary" @click="onSignOut">
           Sign out
         </button>
@@ -112,6 +146,15 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
     </nav>
 
     <main id="main" tabindex="-1">
+      <div v-if="nameSaved" class="mt-alert mt-alert--success name-saved" role="status">
+        <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 12.5 9.5 18 20 6.5" />
+        </svg>
+        <div class="mt-alert__body">
+          <span class="mt-alert__title">Name saved</span
+          ><span>Teammates now see you as {{ nameSaved }}.</span>
+        </div>
+      </div>
       <slot />
     </main>
 
@@ -160,10 +203,19 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
             </RouterLink>
           </li>
           <li class="more-menu__account">
-            <span class="more-menu__name"
-              ><span class="visually-hidden">Signed in as </span
-              >{{ bootstrap?.viewer.displayName }}</span
+            <button
+              type="button"
+              class="name-entry"
+              aria-haspopup="dialog"
+              @click="openName(true, $event)"
             >
+              <span class="name-entry__text"
+                ><span class="name-entry__label">Your name</span
+                ><span class="name-entry__name">{{ bootstrap?.viewer.displayName }}</span></span
+              ><svg class="icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+            </button>
+          </li>
+          <li>
             <button type="button" class="sidebar__link more-menu__button" @click="onSignOut">
               Sign out
             </button>
@@ -172,6 +224,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
       </div>
     </nav>
   </div>
+  <NameSheet v-if="nameOpen" @close="closeName()" @saved="closeName" />
 </template>
 
 <style scoped>
@@ -275,12 +328,46 @@ main:focus {
   padding-top: var(--mt-space-2);
   border-top: var(--mt-border-width) solid var(--mt-color-border);
 }
-.more-menu__name {
-  display: block;
-  padding: var(--mt-space-1) var(--mt-space-3);
+/* The "Your name" entry: label on top, the current name below (wrapping), chevron at the end. */
+.name-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--mt-space-3);
+  width: 100%;
+  min-height: var(--mt-touch-min);
+  padding: var(--mt-space-2) var(--mt-space-3);
+  border: 0;
+  border-radius: var(--mt-radius-md);
+  background: none;
+  color: var(--mt-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.name-entry__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.name-entry__label {
   font-size: var(--mt-text-sm);
   color: var(--mt-color-text-muted);
+}
+.name-entry__name {
+  font-weight: var(--mt-weight-semibold);
   overflow-wrap: anywhere;
+}
+.name-entry .icon {
+  color: var(--mt-color-text-subtle);
+}
+.sidebar__footer .name-entry {
+  margin: 0 calc(-1 * var(--mt-space-3)) var(--mt-space-1);
+  width: calc(100% + 2 * var(--mt-space-3));
+  font-size: var(--mt-text-md);
+}
+.name-saved {
+  margin-bottom: var(--mt-space-4);
 }
 .more-menu__button {
   width: 100%;
