@@ -1,0 +1,67 @@
+# First-admin bootstrap (BACKEND_ARCHITECTURE §6 "Initial admin"). Staging only: targets the synthetic `dev` Neon branch.
+# Run: Actions → Bootstrap first admin (staging) → Run workflow. Refuses if the team already has members.
+name: Bootstrap first admin (staging)
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: Provider you signed in with on staging
+        type: choice
+        options: [google, discord]
+        default: google
+      display_name:
+        description: Your display name in the app
+        type: string
+        required: true
+      team_name:
+        description: Team name
+        type: string
+        required: true
+
+concurrency:
+  group: db-migrations
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NEON_PROJECT_ID: snowy-glade-83479529
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    environment: preview-dev
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: npm install -g neon@9.12.0
+
+      - name: Resolve dev connection string (masked, never printed)
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          url="$(neon connection-string dev --project-id "$NEON_PROJECT_ID" --api-key "$NEON_API_KEY")"
+          echo "::add-mask::$url"
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+
+      - name: Bootstrap the only account for the chosen provider
+        env:
+          PROVIDER: ${{ inputs.provider }}
+          DISPLAY_NAME: ${{ inputs.display_name }}
+          TEAM_NAME: ${{ inputs.team_name }}
+        run: |
+          case "$PROVIDER" in google|discord) ;; *) echo "::error::bad provider"; exit 1 ;; esac
+          n="$(psql "$DATABASE_URL" -At -c "select count(*) from account where provider_id = '$PROVIDER'")"
+          if [ "$n" != "1" ]; then
+            echo "::error::Expected exactly 1 $PROVIDER account on dev, found $n. Sign in once on staging first."
+            exit 1
+          fi
+          id="$(psql "$DATABASE_URL" -At -c "select account_id from account where provider_id = '$PROVIDER'")"
+          echo "::add-mask::$id"
+          bun run admin:bootstrap -- "$PROVIDER" "$id" "$DISPLAY_NAME" "$TEAM_NAME"
