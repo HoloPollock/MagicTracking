@@ -166,6 +166,10 @@ const sheetTitle = computed(() => {
 
     <template v-if="!canManage">
       <div class="mt-alert mt-alert--info">
+        <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="5" y="11" width="14" height="9" rx="2" />
+          <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+        </svg>
         <div class="mt-alert__body">
           <span class="mt-alert__title">Only admins can manage archetypes</span
           ><span>Ask an admin if two archetypes should be renamed or merged.</span>
@@ -182,6 +186,9 @@ const sheetTitle = computed(() => {
       </p>
       <div role="status">
         <div v-if="notice" class="mt-alert mt-alert--success">
+          <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 12.5 9.5 18 20 6.5" />
+          </svg>
           <div class="mt-alert__body">
             <span class="mt-alert__title">Merged into {{ notice }}</span
             ><span>Reports now combine both names. Original records are unchanged.</span>
@@ -216,13 +223,17 @@ const sheetTitle = computed(() => {
       </div>
       <template v-else-if="status === 'failed'">
         <div class="mt-alert mt-alert--danger" role="alert">
+          <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7.5v5.5M12 16.5v.01" />
+          </svg>
           <div class="mt-alert__body">
             <span class="mt-alert__title">Couldn't load archetypes</span
             ><span>Check your connection, then try again.</span>
           </div>
         </div>
         <button
-          class="mt-button mt-button--secondary mt-button--block"
+          class="mt-button mt-button--primary mt-button--block"
           type="button"
           @click="admin.load()"
         >
@@ -380,6 +391,10 @@ const sheetTitle = computed(() => {
           </OpponentPicker>
           <template v-if="sheet.target">
             <div class="mt-alert mt-alert--info">
+              <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 11v5.5M12 7.5v.01" />
+              </svg>
               <div class="mt-alert__body">
                 <span class="mt-alert__title">What happens</span>
                 <span
