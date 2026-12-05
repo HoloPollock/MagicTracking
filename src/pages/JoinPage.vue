@@ -26,7 +26,8 @@ let token = route.hash.slice(1)
 const preview = shallowRef<InvitePreviewResponse | null>(null)
 const failed = ref(false)
 /** The team named on "Joining <team>…" when this page is the provider's callback. */
-const returning = ref(token ? null : takeJoining())
+const joiningTeam = takeJoining() // read once either way: a new link replaces an old sign-in
+const returning = ref(token ? null : joiningTeam)
 /** No token: a reload after it left the URL, or a bare /join. The link itself may be fine. */
 const missing = ref(!token && !returning.value)
 /** Signed in without team access: one "Join team" button instead of the provider buttons. */
@@ -51,7 +52,7 @@ async function check() {
       signal: request.signal,
       timeoutMs: 10_000,
     })
-    if (preview.value.status === 'valid') await whoIsHere(preview.value.teamName)
+    if (preview.value.status === 'valid') await whoIsHere()
   } catch {
     if (!request.signal.aborted) failed.value = true
   } finally {
@@ -59,15 +60,20 @@ async function check() {
   }
 }
 /** A member goes straight to the logger with no message; anyone else signs in or joins here. */
-async function whoIsHere(teamName: string) {
+async function whoIsHere() {
   const session = await loadSession()
   if (session === 'ready') {
     token = ''
     await router.replace('/')
     return
   }
+  if (session === 'failed') {
+    // Can't tell who this is, so neither sign-in nor Join would be right: offer Try again.
+    preview.value = null
+    failed.value = true
+    return
+  }
   signedIn.value = session === 'no-access'
-  if (!signedIn.value) rememberJoining(teamName)
 }
 
 /**
@@ -95,23 +101,40 @@ async function join(body: JoinRequest) {
     } else if (result.outcome === 'access_removed') {
       await router.replace({ name: 'access-required' }) // only an admin can restore it
     } else {
-      returning.value = null
-      preview.value = { status: result.outcome }
+      await show({ status: result.outcome })
     }
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
-    if (error.code === 'unauthenticated') {
+    if (error.status === 0 || error.status >= 500) {
+      joinFailed.value = true // only a lost connection or a server fault is worth retrying
+      joining.value = false
+      await nextTick()
+      heading.value?.focus()
+    } else if (error.code === 'unauthenticated') {
       returning.value = null // the sign-in didn't complete: the link has to be opened again
       missing.value = true
-    } else joinFailed.value = true
+      await nextTick()
+      heading.value?.focus()
+    } else if (error.code === 'access_removed' || error.code === 'forbidden') {
+      clearPrivateState('no-access')
+      await router.replace({ name: 'access-required' })
+    } else {
+      await show({ status: 'invalid' }) // e.g. a 422 for a malformed token
+    }
   } finally {
     joining.value = false
   }
 }
+/** Swaps to an outcome screen and moves focus to its heading, as the spinner or button is gone. */
+async function show(outcome: Exclude<InvitePreviewResponse, { status: 'valid' }>) {
+  returning.value = null
+  preview.value = outcome
+  await nextTick()
+  heading.value?.focus()
+}
 async function onSignOut() {
   await signOut()
   signedIn.value = false
-  if (preview.value?.status === 'valid') rememberJoining(preview.value.teamName)
 }
 
 /** Try again disappears with the result, so focus goes to the new heading. */
@@ -129,6 +152,7 @@ onBeforeRouteUpdate((to) => {
   request?.abort()
   request = null
   token = to.hash.slice(1)
+  takeJoining()
   missing.value = !token
   preview.value = null
   failed.value = false
@@ -174,7 +198,7 @@ watchEffect(() => {
   <AuthLayout>
     <template v-if="missing">
       <div class="mt-auth__intro">
-        <h1 class="mt-page-title">Open your invite link again</h1>
+        <h1 ref="heading" tabindex="-1" class="mt-page-title">Open your invite link again</h1>
         <p>
           For your security, the invite isn't kept on this page. Open the link from the message you
           were sent.
@@ -187,7 +211,7 @@ watchEffect(() => {
 
     <template v-else-if="returning && joinFailed">
       <div class="mt-auth__intro">
-        <h1 class="mt-page-title">Join {{ returning }}</h1>
+        <h1 ref="heading" tabindex="-1" class="mt-page-title">Join {{ returning }}</h1>
       </div>
       <AlertBox tone="danger" title="Couldn't join the team">
         Check your connection, then try again.
@@ -239,7 +263,7 @@ watchEffect(() => {
         </p>
       </div>
       <!-- Back from the provider, this page redeems the invite from the server's join-state cookie. -->
-      <ProviderButtons callback-url="/join" />
+      <ProviderButtons callback-url="/join" @started="rememberJoining(preview.teamName)" />
       <AlertBox tone="info" title="Pick one and stick with it"
         >Google and Discord make separate accounts, and they can't be joined later. Choose the one
         you'll use every time.</AlertBox

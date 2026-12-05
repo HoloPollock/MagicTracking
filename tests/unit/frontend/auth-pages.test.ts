@@ -79,6 +79,9 @@ const json = (status: number, body: unknown) =>
 function api(routes: Record<string, (init?: RequestInit) => Response>) {
   const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
     const path = url.replace('/api/v1', '')
+    if (path === '/bootstrap' && !routes[path]) {
+      return json(401, { error: { code: 'unauthenticated', message: 'x', requestId: 'r' } })
+    }
     return (
       routes[path]?.(init) ??
       json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } })
@@ -324,7 +327,69 @@ describe('join: redeeming the invite', () => {
   ])('shows the %s screen from POST /join without the team name', async (outcome, heading) => {
     const { wrapper } = await returnFromProvider(() => json(200, { outcome }))
     expect(wrapper.get('h1').text()).toBe(heading)
+    expect(document.activeElement).toBe(wrapper.get('h1').element)
     expect(wrapper.text()).not.toContain('Team Thursday')
+  })
+
+  it('treats a refused join as a broken link, and lost access as removed access, without retrying', async () => {
+    const bad = await returnFromProvider(() =>
+      json(422, { error: { code: 'validation_failed', message: 'x', requestId: 'r' } }),
+    )
+    expect(bad.wrapper.get('h1').text()).toBe("This invite link doesn't work")
+    expect(bad.wrapper.text()).not.toContain('Try again')
+    bad.wrapper.unmount()
+    const gone = await returnFromProvider(NO_ACCESS)
+    await vi.waitFor(() => expect(gone.router.currentRoute.value.name).toBe('access-required'))
+  })
+
+  it('does not treat a later /join as a return when the invite was only viewed', async () => {
+    api({ '/invites/preview': valid })
+    const first = await mountAt(`/join#${TOKEN}`)
+    expect(first.wrapper.get('h1').text()).toBe('Join Team Thursday')
+    first.wrapper.unmount()
+    const fetch = api({})
+    const { wrapper } = await mountAt('/join')
+    expect(wrapper.get('h1').text()).toBe('Open your invite link again')
+    expect(joinBodies(fetch)).toEqual([])
+  })
+
+  it('retries a failed Join team with the same token', async () => {
+    let up = false
+    const fetch = api({
+      '/invites/preview': valid,
+      '/bootstrap': NO_ACCESS,
+      '/join': () =>
+        up
+          ? json(200, { outcome: 'invalid' })
+          : json(503, { error: { code: 'internal', message: 'x', requestId: 'r' } }),
+    })
+    vi.spyOn(authClient, 'signOut').mockResolvedValue()
+    const { wrapper } = await mountAt(`/join#${TOKEN}`)
+    await button(wrapper, 'Join team').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't join the team")
+    up = true
+    await button(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(joinBodies(fetch)).toEqual([{ token: TOKEN }, { token: TOKEN }])
+    expect(wrapper.get('h1').text()).toBe("This invite link doesn't work")
+  })
+
+  it('offers the providers again after Not you? Sign out', async () => {
+    api({ '/invites/preview': valid, '/bootstrap': NO_ACCESS })
+    vi.spyOn(authClient, 'signOut').mockResolvedValue()
+    const { wrapper } = await mountAt(`/join#${TOKEN}`)
+    await button(wrapper, 'Not you? Sign out').trigger('click')
+    await flushPromises()
+    expect(button(wrapper, 'Continue with Google')).toBeDefined()
+    expect(wrapper.text()).not.toContain('Join team')
+  })
+
+  it('offers Try again when it cannot tell whether you are signed in', async () => {
+    api({ '/invites/preview': valid, '/bootstrap': () => new Response('<html>', { status: 502 }) })
+    const { wrapper } = await mountAt(`/join#${TOKEN}`)
+    expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't check this invite link")
+    expect(wrapper.text()).not.toContain('Continue with')
   })
 
   it('offers Try again after a failed join, re-sending the same request', async () => {
