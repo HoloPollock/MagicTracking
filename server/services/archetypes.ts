@@ -1,16 +1,27 @@
 import { randomUUID } from 'node:crypto'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
-import type {
-  Archetype,
-  CreateArchetypeRequest,
-  CreateArchetypeResponse,
-  ListArchetypesResponse,
+import {
+  ARCHETYPE_MERGE_FORMAT_MISMATCH,
+  ARCHETYPE_MERGE_SELF,
+  ARCHETYPE_MERGE_TARGET_ALIAS,
+  ARCHETYPE_NAME_TAKEN,
+  type AdminArchetypeCatalogResponse,
+  type Archetype,
+  type CreateArchetypeRequest,
+  type CreateArchetypeResponse,
+  type ListArchetypesResponse,
+  type MergeArchetypeRequest,
+  type MergeArchetypeResponse,
+  type RenameArchetypeRequest,
+  type RenameArchetypeResponse,
 } from '../../shared/contracts/archetypes'
-import type { Format } from '../../shared/contracts/common'
+import { isPathId, type Format } from '../../shared/contracts/common'
 import { normalizeArchetypeName } from '../../shared/domain/archetype-name'
 import { archetype } from '../db/schema/catalog'
 import type { ResolvedMembership } from '../policies/membership'
+import { canManageArchetypes } from '../policies/permissions'
+import { AppError, fieldError } from '../utils/errors'
 
 const columns = {
   id: archetype.id,
@@ -20,6 +31,15 @@ const columns = {
 }
 const toArchetype = (r: { id: string; format: string; displayName: string; canonicalId: string }) =>
   ({ ...r, format: r.format as Format }) satisfies Archetype
+/** The stored display name: the contract already trimmed it; inner spacing collapses to one. */
+const cleanName = (name: string) => name.replace(/\s+/g, ' ')
+const notFound = () => new AppError('not_found', 'That archetype does not exist.')
+
+function assertAdmin(viewer: ResolvedMembership) {
+  if (!canManageArchetypes(viewer)) {
+    throw new AppError('forbidden', 'Only admins can rename or merge archetypes.')
+  }
+}
 
 /** `GET /archetypes?format=`: the team's canonical entries for one format (merged aliases left out). */
 export async function listArchetypes(
@@ -53,7 +73,7 @@ export async function createArchetype(
   input: CreateArchetypeRequest,
 ): Promise<CreateArchetypeResponse> {
   const normalizedName = normalizeArchetypeName(input.displayName)
-  const displayName = input.displayName.replace(/\s+/g, ' ')
+  const displayName = cleanName(input.displayName)
   const id = randomUUID()
   const [created] = await db
     .insert(archetype)
@@ -93,4 +113,129 @@ export async function createArchetype(
     )
   if (!existing) throw new Error('archetype conflict without an existing row')
   return { archetype: toArchetype(existing), created: false }
+}
+
+/**
+ * `GET /archetypes?format=&view=admin` (admins only): canonical entries with the decks and matches
+ * that resolve to them and the aliases merged into them. A mirror match counts once.
+ */
+export async function listAdminArchetypes(
+  db: NodePgDatabase,
+  viewer: ResolvedMembership,
+  format: Format,
+): Promise<AdminArchetypeCatalogResponse> {
+  assertAdmin(viewer)
+  const { teamId } = viewer
+  const rows = await db
+    .select(columns)
+    .from(archetype)
+    .where(and(eq(archetype.teamId, teamId), eq(archetype.format, format)))
+    .orderBy(asc(archetype.displayName), asc(archetype.id))
+  const count = async (query: ReturnType<typeof sql>) =>
+    new Map((await db.execute<{ grp: string; n: number }>(query)).rows.map((r) => [r.grp, r.n]))
+  const decks = await count(sql`
+    SELECT a.canonical_id AS grp, count(*)::int AS n
+    FROM deck d JOIN archetype a ON a.id = d.archetype_id
+    WHERE d.team_id = ${teamId} AND d.format = ${format} AND d.archived_at IS NULL
+    GROUP BY 1`)
+  const matches = await count(sql`
+    SELECT s.grp, count(DISTINCT s.id)::int AS n FROM (
+      SELECT m.id, a.canonical_id AS grp
+      FROM match m JOIN archetype a ON a.id = m.own_archetype_id
+      WHERE m.team_id = ${teamId} AND m.format = ${format}
+      UNION ALL
+      SELECT m.id, a.canonical_id
+      FROM match m JOIN archetype a ON a.id = m.opponent_archetype_id
+      WHERE m.team_id = ${teamId} AND m.format = ${format}
+    ) s GROUP BY 1`)
+  return {
+    archetypes: rows
+      .filter((r) => r.canonicalId === r.id)
+      .map((r) => ({
+        id: r.id,
+        format: r.format as Format,
+        displayName: r.displayName,
+        deckCount: decks.get(r.id) ?? 0,
+        matchCount: matches.get(r.id) ?? 0,
+        aliases: rows
+          .filter((x) => x.canonicalId === r.id && x.id !== r.id)
+          .map((x) => ({ id: x.id, displayName: x.displayName })),
+      })),
+  }
+}
+
+/**
+ * `PATCH /archetypes/:id` (admins only): only the display name and its normalized form change.
+ * The unique index decides a duplicate, so a simultaneous rename to the same name also fails.
+ */
+export async function renameArchetype(
+  db: NodePgDatabase,
+  viewer: ResolvedMembership,
+  id: string,
+  input: RenameArchetypeRequest,
+): Promise<RenameArchetypeResponse> {
+  assertAdmin(viewer)
+  if (!isPathId(id)) throw notFound()
+  const displayName = cleanName(input.displayName)
+  let row
+  try {
+    ;[row] = await db
+      .update(archetype)
+      .set({ displayName, normalizedName: normalizeArchetypeName(displayName) })
+      .where(and(eq(archetype.id, id), eq(archetype.teamId, viewer.teamId)))
+      .returning(columns)
+  } catch (err) {
+    const e = err as { code?: string; cause?: { code?: string } }
+    if ((e.cause?.code ?? e.code) !== '23505') throw err
+    const message = 'Another archetype in this format already has that name.'
+    throw fieldError('displayName', ARCHETYPE_NAME_TAKEN, message)
+  }
+  if (!row) throw notFound()
+  return { archetype: toArchetype(row) }
+}
+
+/**
+ * `POST /archetypes/:id/merge` (admins only, BACKEND_ARCHITECTURE §5): in one transaction, every
+ * archetype reporting as the source (itself and its earlier aliases) reports as the target. Only
+ * `canonical_id` changes, so decks and matches keep their original archetype ids, and mappings
+ * stay flat. Both rows are locked, so racing merges see each other's result.
+ */
+export async function mergeArchetype(
+  db: NodePgDatabase,
+  viewer: ResolvedMembership,
+  id: string,
+  input: MergeArchetypeRequest,
+): Promise<MergeArchetypeResponse> {
+  assertAdmin(viewer)
+  if (!isPathId(id)) throw notFound()
+  const { targetId } = input
+  if (id === targetId) {
+    throw fieldError('targetId', ARCHETYPE_MERGE_SELF, 'An archetype cannot merge into itself.')
+  }
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select(columns)
+      .from(archetype)
+      .where(and(eq(archetype.teamId, viewer.teamId), inArray(archetype.id, [id, targetId])))
+      .orderBy(asc(archetype.id))
+      .for('update')
+    const source = rows.find((r) => r.id === id)
+    const target = rows.find((r) => r.id === targetId)
+    // An alias is not listed in the catalog; merging it alone would split its group.
+    if (!source || source.canonicalId !== source.id || !target) throw notFound()
+    if (target.format !== source.format) {
+      const message = 'Only archetypes of the same format can be merged.'
+      throw fieldError('targetId', ARCHETYPE_MERGE_FORMAT_MISMATCH, message)
+    }
+    if (target.canonicalId !== target.id) {
+      const message = 'That archetype is already merged into another one. Merge into that one.'
+      throw fieldError('targetId', ARCHETYPE_MERGE_TARGET_ALIAS, message)
+    }
+    const merged = await tx
+      .update(archetype)
+      .set({ canonicalId: target.id })
+      .where(and(eq(archetype.teamId, viewer.teamId), eq(archetype.canonicalId, source.id)))
+      .returning(columns)
+    return { target: toArchetype(target), merged: merged.map(toArchetype) }
+  })
 }
