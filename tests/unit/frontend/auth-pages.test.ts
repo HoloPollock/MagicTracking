@@ -501,6 +501,25 @@ describe('join: redeeming the invite', () => {
     expect(wrapper.find('[role="status"]').exists()).toBe(false) // not stuck on "Checking…"
   })
 
+  it('ignores a pending join once another invite link opens in the tab', async () => {
+    let answer!: (r: Response) => void
+    const fetch = api({
+      '/invites/preview': valid,
+      '/bootstrap': NO_ACCESS,
+      '/join': () => new Promise<Response>((r) => (answer = r)) as unknown as Response,
+    })
+    const { wrapper, router } = await mountAt(`/join#${TOKEN}`)
+    await submitName(wrapper)
+    const NEXT = 'n'.repeat(40)
+    await router.push(`/join#${NEXT}`)
+    await flushPromises()
+    answer(json(200, { outcome: 'expired' }))
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Join Team Thursday') // the new link, not "expired"
+    await submitName(wrapper)
+    expect(joinBodies(fetch).at(-1)).toEqual({ token: NEXT, displayName: 'Mina Torres' })
+  })
+
   it('offers the providers again after Not you? Sign out', async () => {
     api({ '/invites/preview': valid, '/bootstrap': NO_ACCESS })
     vi.spyOn(authClient, 'signOut').mockResolvedValue()

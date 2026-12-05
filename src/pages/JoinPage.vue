@@ -121,7 +121,8 @@ async function join() {
       schema: joinResponseSchema,
       timeoutMs: 15_000,
     })
-    if (token === sent) token = '' // a link opened meanwhile keeps its own token
+    if (token !== sent) return // another invite link opened meanwhile: this answer is stale
+    token = ''
     if (result.outcome === 'joined' || result.outcome === 'already_member') {
       clearPrivateState('no-access') // membership changed: the next page re-runs the bootstrap
       if (result.outcome === 'joined') welcomeTeam.value = result.teamName
@@ -133,6 +134,7 @@ async function join() {
     }
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
+    if (token !== sent) return
     const serverProblem = error.fieldErrors?.displayName?.[0]?.message
     if (serverProblem) {
       joining.value = false // un-inert the field before focusing it
@@ -163,13 +165,14 @@ async function show(outcome: Exclude<InvitePreviewResponse, { status: 'valid' }>
 }
 async function onSignOut() {
   if (joining.value) return
-  await signOut()
+  // Hide the form first, so Join can't be pressed while signing out. Back from the provider
+  // there's no token to sign in with again: the link has to be reopened.
   signedIn.value = false
-  // Back from the provider there's no token to sign in with again: the link has to be reopened.
   if (returning.value) {
     returning.value = null
     missing.value = true
   }
+  await signOut()
   await nextTick()
   heading.value?.focus() // the button is gone
 }
