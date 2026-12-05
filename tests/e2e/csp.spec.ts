@@ -5,9 +5,10 @@ import { expect, test, type Page } from '@playwright/test'
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as {
   headers: { headers: { key: string; value: string }[] }[]
 }
-const csp = vercel.headers
-  .flatMap((h) => h.headers)
-  .find((h) => h.key === 'Content-Security-Policy')!.value
+const csp =
+  vercel.headers.flatMap((h) => h.headers).find((h) => h.key === 'Content-Security-Policy')
+    ?.value ?? ''
+if (!csp) throw new Error('vercel.json has no Content-Security-Policy header')
 
 const bootstrap = {
   viewer: {
@@ -52,12 +53,17 @@ test('sign-in loads under the production CSP without a violation', async ({ page
   expect(await violations(page)).toEqual([])
 })
 
-test('a signed-in page parses the bootstrap under the production CSP without a violation', async ({
+test('signed-in pages, including lazy-loaded ones, run under the production CSP without a violation', async ({
   page,
 }) => {
   await withCsp(page)
   await page.route('**/api/v1/bootstrap', (route) => route.fulfill({ json: bootstrap }))
   await page.goto('/')
   await expect(page.getByRole('navigation', { name: 'Main' }).first()).toBeAttached()
+  // Client-side navigation loads the lazy route chunks (and their schemas) in this same page.
+  for (const name of ['Results', 'Decks']) {
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).first().click()
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  }
   expect(await violations(page)).toEqual([])
 })
