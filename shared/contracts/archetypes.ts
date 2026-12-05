@@ -59,10 +59,7 @@ export type CreateArchetypeResponse = z.infer<typeof createArchetypeResponseSche
  * `matchCount` counts logged matches whose own or opponent archetype resolves to it, each match
  * once (a mirror match counts once). `aliases` are the archetypes merged into it.
  */
-export const adminArchetypeSchema = z.strictObject({
-  id: idSchema,
-  format: formatSchema,
-  displayName: z.string(),
+export const adminArchetypeSchema = archetypeSchema.omit({ canonicalId: true }).extend({
   deckCount: z.number().int().nonnegative(),
   matchCount: z.number().int().nonnegative(),
   aliases: z.array(archetypeRefSchema),
