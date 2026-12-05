@@ -1,5 +1,5 @@
 import { defineMiddleware, HTTPError, type H3Event } from 'nitro/h3'
-import { AppError, toErrorResponse } from './errors'
+import { toErrorResponse } from './errors'
 import { createRequestId } from './request-id'
 
 /** Requests at least this slow are logged whatever their status (#244). */
@@ -7,9 +7,10 @@ export const SLOW_REQUEST_MS = 1000
 
 /**
  * Gives every API request an ID, echoed in the `x-request-id` header.
- * h3 logs any thrown non-`HTTPError` as unhandled, so expected (4xx) AppErrors are rethrown as
- * handled `HTTPError`s (the AppError is the `cause`) and stay out of the error logs (#152).
- * Failed (5xx) and slow requests write one JSON line with the ID (#244).
+ * h3 prints any thrown non-`HTTPError` in full, and a database error's message holds the query's
+ * parameters (match notes, emails). So every thrown error is rethrown as a handled `HTTPError` (the
+ * original is the `cause`, which the error handler reads), and failed (5xx) and slow requests
+ * write one JSON line with the ID instead (#152, #244).
  */
 export default defineMiddleware(async (event, next) => {
   const requestId = createRequestId()
@@ -27,8 +28,7 @@ export default defineMiddleware(async (event, next) => {
     return result
   } catch (error) {
     ;[failed, failure] = [true, error]
-    if (error instanceof AppError && error.status < 500) throw new HTTPError(error)
-    throw error
+    throw HTTPError.isError(error) ? error : new HTTPError(error as Error)
   } finally {
     logRequest(event, requestId, status, performance.now() - start, failed, failure)
   }
@@ -46,15 +46,17 @@ function logRequest(
   failed: boolean,
   failure: unknown,
 ) {
-  let error: { errorName: string; errorCode: string } | undefined
+  let error: { errorName: string; errorCode: string; dbCode?: string } | undefined
   if (failed) {
     // The same unwrapping and status as the error handler, so the log matches the response.
     const cause = HTTPError.isError(failure) ? (failure.cause ?? failure) : failure
     const response = toErrorResponse(cause, requestId)
     status = response.status
     error = {
-      errorName: cause instanceof Error ? cause.name : typeof cause,
+      // The class name: Drizzle's errors leave `name` as 'Error'. The bundle keeps class names.
+      errorName: cause instanceof Error ? cause.constructor.name || cause.name : typeof cause,
       errorCode: response.body.error.code,
+      ...sqlState(cause),
     }
   }
   if (status < 500 && durationMs < SLOW_REQUEST_MS) return
@@ -69,4 +71,13 @@ function logRequest(
   })
   if (status >= 500) console.error(line)
   else console.warn(line)
+}
+
+/** The Postgres SQLSTATE (for example `23505`) of a database error or its cause, never its message. */
+function sqlState(error: unknown): { dbCode?: string } {
+  for (let e = error, depth = 0; e instanceof Error && depth < 3; e = e.cause, depth++) {
+    const code = (e as { code?: unknown }).code
+    if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) return { dbCode: code }
+  }
+  return {}
 }

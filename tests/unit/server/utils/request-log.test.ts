@@ -1,4 +1,5 @@
 import { H3, type HTTPEvent, type HTTPError } from 'nitro/h3'
+import { DrizzleQueryError } from 'drizzle-orm/errors'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import errorHandler from '../../../../server/utils/error-handler'
 import { AppError } from '../../../../server/utils/errors'
@@ -13,8 +14,12 @@ function app() {
     })
       .use(middleware)
       .post('/api/v1/boom', async (event) => {
-        await event.req.text()
-        throw new Error('relation "match" does not exist')
+        // What Drizzle throws: its message holds the query's parameters.
+        const { notes } = (await event.req.json()) as { notes: string }
+        const pgError = Object.assign(new Error('value too long for type character varying'), {
+          code: '22001',
+        })
+        throw new DrizzleQueryError('insert into "match" ("notes") values ($1)', [notes], pgError)
       })
       .get('/api/v1/slow', () => {
         clock += SLOW_REQUEST_MS
@@ -92,15 +97,18 @@ describe('request logging (#244)', () => {
         path: '/api/v1/boom',
         status: 500,
         durationMs: 0,
-        errorName: 'Error',
+        errorName: 'DrizzleQueryError',
         errorCode: 'internal',
+        dbCode: '22001',
       },
     ])
     const all = logged.join('\n')
     for (const value of [...Object.values(secrets), 'auth-secret', 'query-secret-000']) {
       expect(all).not.toContain(value)
     }
-    expect(JSON.stringify(failed)).not.toContain('does not exist')
+    // Not even the raw database error, which h3 would print for an unhandled throw.
+    expect(all).not.toContain('too long')
+    expect(all).not.toContain('Failed query')
   })
 
   it('logs a slow request whatever its status', async () => {
