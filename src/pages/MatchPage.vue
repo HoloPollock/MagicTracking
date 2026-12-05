@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FORMATS } from '../../shared/contracts/common'
 import type { ListedMatch } from '../../shared/contracts/matches'
+import MatchEditForm from '../components/match/MatchEditForm.vue'
 import { useMatch } from '../composables/useMatch'
 import { RESULT_ICONS, RESULT_TONES, RESULT_WORDS, scoreGames } from '../lib/results'
 
@@ -45,6 +46,40 @@ const view = computed(() => {
   }
 })
 
+// ---- Edit mode (mockup 71): opening focuses its heading; leaving returns focus to Edit match.
+const editing = ref(false)
+const savedNotice = ref(false)
+const editButton = ref<HTMLButtonElement | null>(null)
+watch(
+  () => route.params.id,
+  () => {
+    editing.value = false
+    savedNotice.value = false
+  },
+)
+function startEdit() {
+  savedNotice.value = false
+  editing.value = true
+}
+async function endEdit() {
+  editing.value = false
+  await nextTick()
+  editButton.value?.focus()
+}
+function onSaved(saved: ListedMatch) {
+  match.value = saved // the server's refreshed record, new version included
+  savedNotice.value = true
+  return endEdit()
+}
+async function reloadLatest() {
+  editing.value = false
+  await reload()
+  await nextTick()
+  // Not found has no Edit button: start keyboard users at the top of the page instead.
+  if (editButton.value) editButton.value.focus()
+  else document.getElementById('main')?.focus()
+}
+
 // ---- Delete: an alertdialog whose first focus is Cancel; it stays open on failure.
 const deleteDialog = ref<HTMLDialogElement | null>(null)
 const deleteCancel = ref<HTMLButtonElement | null>(null)
@@ -52,6 +87,7 @@ const deleteButton = ref<HTMLButtonElement | null>(null)
 const deleting = ref(false)
 const deleteError = ref('')
 async function askDelete() {
+  savedNotice.value = false
   deleteError.value = ''
   deleteDialog.value?.showModal()
   await nextTick()
@@ -91,7 +127,16 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <div class="mx-page">
+  <div v-if="editing && view" class="mx-page">
+    <MatchEditForm
+      :match="view.m"
+      :logged="view.logged"
+      @saved="onSaved"
+      @close="endEdit"
+      @reload="reloadLatest"
+    />
+  </div>
+  <div v-else class="mx-page">
     <RouterLink class="mt-button mt-button--tertiary mx-back" :to="resultsPath">
       <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg
@@ -136,6 +181,18 @@ async function confirmDelete() {
     </template>
 
     <template v-else-if="view">
+      <!-- Always present, so "Changes saved" is announced when it appears. -->
+      <div class="mt-live" role="status">
+        <div v-if="savedNotice" class="mt-alert mt-alert--success">
+          <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 12.5 9.5 18 20 6.5" />
+          </svg>
+          <div class="mt-alert__body">
+            <span class="mt-alert__title">Changes saved</span
+            ><span>Your results and the team's are updated.</span>
+          </div>
+        </div>
+      </div>
       <div class="mt-score">
         <h1 class="mt-page-title">Match details</h1>
         <span
@@ -210,6 +267,14 @@ async function confirmDelete() {
       <!-- Hidden, not disabled, for anyone but the reporter, admins included (PRODUCT_DESIGN §4). -->
       <template v-if="view.m.isOwn">
         <div class="mx-actions">
+          <button
+            ref="editButton"
+            class="mt-button mt-button--primary"
+            type="button"
+            @click="startEdit"
+          >
+            Edit match
+          </button>
           <button
             ref="deleteButton"
             class="mt-button mt-button--danger"

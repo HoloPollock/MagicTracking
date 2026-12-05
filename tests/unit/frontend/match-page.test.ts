@@ -359,3 +359,230 @@ describe('match details: delete', () => {
     await vi.waitFor(() => expect(w.find('.mt-alert--success').exists()).toBe(true))
   })
 })
+
+describe('match details: edit', () => {
+  const catalog = {
+    archetypes: [
+      { id: 'a2', format: 'pioneer', displayName: 'Izzet Phoenix', canonicalId: 'a2' },
+      { id: 'a3', format: 'pioneer', displayName: 'Azorius Control', canonicalId: 'a3' },
+    ],
+  }
+  /** Answers GET with `loaded()` (so a reload can see a newer record) and PATCH with `patch`. */
+  async function mountEdit(
+    patch: (body: unknown) => Response | Promise<Response>,
+    loaded: () => ListedMatch = () => match(),
+  ) {
+    const bodies: unknown[] = []
+    const w = await mountAt('/matches/x1', (m, u) => {
+      if (u.startsWith('/api/v1/archetypes?')) return json(200, catalog)
+      if (u !== '/api/v1/matches/x1') return undefined
+      if (m === 'GET') return json(200, loaded())
+      return undefined
+    })
+    const base = w.fetch.getMockImplementation()!
+    w.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') {
+        bodies.push(JSON.parse(String(init.body)))
+        return patch(bodies.at(-1))
+      }
+      return base(url, init)
+    })
+    byText('Edit match')!.click()
+    await flushPromises()
+    return Object.assign(w, { bodies })
+  }
+  const fields = () => document.querySelector('.mt-logger__fields')!
+  const typeNote = async (text: string) => {
+    const note = document.querySelector('textarea')!
+    note.value = text
+    note.dispatchEvent(new Event('input'))
+    await flushPromises()
+  }
+  const confirm = (answer: boolean) => {
+    const spy = vi.fn(() => answer)
+    vi.stubGlobal('confirm', spy)
+    return spy
+  }
+
+  it('opens prefilled from a games record, with the deck locked and focus on the heading', async () => {
+    const w = await mountEdit(() => json(200, match()))
+    const heading = w.get('h1')
+    expect(heading.text()).toBe('Edit match')
+    expect(document.activeElement).toBe(heading.element)
+    expect(w.get('.mt-selection--unknown').text()).toContain('Rakdos Midrange')
+    expect(w.text()).toContain('delete this match and log it again')
+    expect(w.text()).toMatch(/Logged .+\. The logged time never changes\./)
+    expect(w.findAll('.mt-selection__text').map((s) => s.text())).toContain('Izzet Phoenix')
+    expect(w.findAll('.mt-sequence .mt-game .mt-sr-only').map((s) => s.text())).toEqual([
+      'Game 1: Win',
+      'Game 2: Loss',
+      'Game 3: Win',
+    ])
+    expect(w.get('[aria-controls="note-panel"]').attributes('aria-expanded')).toBe('true')
+    expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('Boarded in 2 Duress.')
+    expect(w.find('a.mx-back').exists()).toBe(false)
+  })
+
+  it('opens a match-only record with Unknown opponent and no note, and Cancel leaves directly', async () => {
+    const ask = confirm(false)
+    const w = await mountEdit(
+      () => json(200, match()),
+      () =>
+        match({
+          mode: 'match_only',
+          games: [],
+          outcome: 'D',
+          opponent: { kind: 'unknown' },
+          note: null,
+        }),
+    )
+    expect(w.get('[data-mode="match_only"]').attributes('aria-checked')).toBe('true')
+    expect(w.get('[data-outcome="D"]').attributes('aria-checked')).toBe('true')
+    expect(w.get('.mt-selection__text:not(:has(.mt-badge))').text()).toBe('Unknown archetype')
+    expect(w.get('[aria-controls="note-panel"]').attributes('aria-expanded')).toBe('false')
+    byText('Cancel')!.click()
+    await flushPromises()
+    expect(ask).not.toHaveBeenCalled()
+    expect(w.get('h1').text()).toBe('Match details')
+    expect(document.activeElement).toBe(byText('Edit match'))
+  })
+
+  it('sends the version and shows “Saving…” with inert fields, then the refreshed details', async () => {
+    let finish!: () => void
+    const saved = match({ games: ['W', 'W'], version: 2, updatedAt: '2026-12-03T00:52:00.000Z' })
+    const w = await mountEdit(
+      () => new Promise<Response>((resolve) => (finish = () => resolve(json(200, saved)))),
+    )
+    byText('Undo game 3')!.click()
+    await flushPromises()
+    byText('Undo game 2')!.click()
+    await flushPromises()
+    byText('Win')!.click()
+    await flushPromises()
+    byText('Save changes')!.click()
+    await flushPromises()
+    expect(w.bodies).toEqual([
+      {
+        opponent: { kind: 'known', archetypeId: 'a2' },
+        result: { mode: 'games', games: ['W', 'W'], drawConfirmed: false },
+        note: 'Boarded in 2 Duress.',
+        version: 1,
+      },
+    ])
+    expect(byText('Saving…')!.getAttribute('aria-disabled')).toBe('true')
+    expect(fields().hasAttribute('inert')).toBe(true)
+    expect(byText('Cancel')!.getAttribute('aria-disabled')).toBe('true')
+    byText('Cancel')!.click() // ignored while saving
+    await flushPromises()
+    expect(w.get('h1').text()).toBe('Edit match')
+    finish()
+    await flushPromises()
+    expect(w.get('h1').text()).toBe('Match details')
+    expect(w.get('[role="status"]').text()).toContain('Changes saved')
+    expect(w.get('.mt-score').text()).toContain('2–0')
+    expect(w.get('.mx-dl').text()).toContain('Edited')
+    expect(document.activeElement).toBe(byText('Edit match'))
+  })
+
+  it('keeps the edits and offers “Try again” when the save fails', async () => {
+    const w = await mountEdit(() =>
+      json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } }),
+    )
+    await typeNote('Edited note')
+    byText('Save changes')!.click()
+    await flushPromises()
+    expect(w.get('[role="alert"]').text()).toContain("Couldn't save your changes")
+    expect(byText('Try again')).toBeDefined()
+    expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('Edited note')
+    expect(fields().hasAttribute('inert')).toBe(false)
+  })
+
+  it('locks the form on a stale version and reloads the latest record on request', async () => {
+    let latest = match()
+    const w = await mountEdit(
+      () => apiError(409, 'stale_edit'),
+      () => latest,
+    )
+    await typeNote('Edited note')
+    byText('Save changes')!.click()
+    await flushPromises()
+    expect(w.get('[role="alert"]').text()).toContain('This match changed somewhere else')
+    expect(fields().hasAttribute('inert')).toBe(true)
+    expect(byText('Save changes')).toBeUndefined()
+    expect(byText('Try again')).toBeUndefined()
+    expect(document.activeElement).toBe(byText('Reload latest version'))
+    latest = match({ games: ['L', 'L'], outcome: 'L', version: 3 })
+    const ask = confirm(false)
+    byText('Reload latest version')!.click()
+    await flushPromises()
+    expect(ask).not.toHaveBeenCalled()
+    expect(w.bodies).toHaveLength(1)
+    expect(w.get('h1').text()).toBe('Match details')
+    expect(w.get('.mt-score').text()).toContain('0–2')
+  })
+
+  it('asks “Discard your changes?” before Cancel or navigation drops unsaved edits', async () => {
+    const w = await mountEdit(() => json(200, match()))
+    byText('Undo game 3')!.click()
+    await flushPromises()
+    const ask = confirm(false)
+    byText('Cancel')!.click()
+    await flushPromises()
+    expect(ask).toHaveBeenCalledWith('Discard your changes?')
+    expect(w.get('h1').text()).toBe('Edit match')
+    await w.router.push('/results')
+    await flushPromises()
+    expect(w.router.currentRoute.value.path).toBe('/matches/x1')
+    confirm(true)
+    byText('Cancel')!.click()
+    await flushPromises()
+    expect(w.get('h1').text()).toBe('Match details')
+    expect(w.findAll('.mt-sequence .mt-game')).toHaveLength(3) // the saved record, unchanged
+  })
+
+  it('asks for the draw confirmation on Save for a tied sequence, without sending', async () => {
+    const w = await mountEdit(() => json(200, match()))
+    byText('Undo game 3')!.click()
+    await flushPromises()
+    byText('Save changes')!.click()
+    await flushPromises()
+    expect(w.bodies).toHaveLength(0)
+    expect(w.get('[role="alert"]').text()).toContain('Confirm the draw, or add the missing game.')
+    expect(w.find('.mt-check input').exists()).toBe(true)
+    expect(document.activeElement).toBe(w.get('.mt-check input').element)
+  })
+
+  it('shows server field errors on the matching control', async () => {
+    // A drawn 1–1 sequence, saved with the draw confirmed, so the tie prompt is showing.
+    const drawn = () => match({ games: ['W', 'L', 'D'], outcome: 'D' })
+    const w = await mountEdit(
+      () =>
+        json(422, {
+          error: {
+            code: 'invalid_result',
+            message: 'Check the match result.',
+            requestId: 'r',
+            fieldErrors: {
+              'opponent.archetypeId': [
+                { code: 'invalid', message: 'Choose an opponent archetype.' },
+              ],
+              drawConfirmed: [
+                {
+                  code: 'draw_confirmation_required',
+                  message: 'Game wins are tied. Confirm the match ended in a draw.',
+                },
+              ],
+            },
+          },
+        }),
+      drawn,
+    )
+    byText('Save changes')!.click()
+    await flushPromises()
+    const errors = w.findAll('.mt-error').map((e) => e.text())
+    expect(errors).toContain('Choose an opponent archetype.')
+    expect(errors).toContain('Game wins are tied. Confirm the match ended in a draw.')
+    // Focus goes to the first invalid control: Clear, since an opponent is chosen.
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear opponent')
+  })
+})
