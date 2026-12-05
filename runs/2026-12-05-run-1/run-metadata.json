@@ -1,0 +1,42 @@
+{
+ "run_id": "2026-12-05-run-1",
+ "repo": "HoloPollock/MagicTracking",
+ "target": "/home/user/MagicTracking",
+ "source_ref": {
+  "commit": "926451c645356db09cde57a6ffbc58de5d302378",
+  "branch": "origin/main",
+  "dirty": false
+ },
+ "profile": "quick",
+ "scope_paths": [
+  "."
+ ],
+ "budget": {
+  "max_agent_invocations": 25,
+  "spent": 11
+ },
+ "execution_policy": "sandboxed-source-and-local-only",
+ "selected_companions": [
+  "WEB-PROTOCOL-AND-AUTH.md",
+  "DATA-ISOLATION-AND-LIFECYCLE.md",
+  "CLIENT-SIDE.md",
+  "SUPPLY-CHAIN-AND-RELEASE.md"
+ ],
+ "prior_runs": [],
+ "prior_runs_note": "First run: branch claude/security-audit-runs does not exist; no prior coverage-ledger.json or findings.json.",
+ "shared_file_owners": {
+  "run-metadata.json": "parent",
+  "architecture.md": "parent",
+  "coverage-ledger.json": "parent",
+  "findings.json": "parent",
+  "REPORT.md": "parent",
+  "FINDINGS-DETAIL.md": "parent",
+  "NEEDS-VALIDATION.md": "parent"
+ },
+ "budget_plan": "4 recon + 1 final critic (quick) reserved + validation reserve 6; hunters <= 14",
+ "run_status": "complete",
+ "local_execution": "unavailable: node_modules absent; skill forbids installing or fetching dependencies. All checks source-only; source-proven candidates stay needs_validation.",
+ "prompt_delivery": "Hunter prompts were assembled verbatim (parts 1-9 in HUNTING.md order) into per-agent files; each agent was told to read its file in full first.",
+ "hunter_priority": "Unauthenticated/lowest-trust surfaces first (auth, invite preview/join), then cross-member/cross-team writes, admin actions, reads, CI/CLI.",
+ "final_critic": "crit-final: 2 missing units accepted and deferred (quick_profile_final_critic); 0 reassignments"
+}
