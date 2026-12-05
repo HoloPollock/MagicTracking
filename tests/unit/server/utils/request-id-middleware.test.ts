@@ -25,12 +25,19 @@ describe('request-ID middleware', () => {
   })
 
   it.each([
-    new AppError('internal', 'boom'),
-    new AppError('unavailable', 'db down'),
-    new Error('db down'),
-  ])('leaves real failures unwrapped, so h3 still logs them: %s', async (thrown) => {
-    await expect(run(thrown)).rejects.toBe(thrown)
-  })
+    [new AppError('internal', 'boom'), 500],
+    [new AppError('unavailable', 'db down'), 503],
+    [new Error('db down'), 500],
+  ])(
+    'rethrows a real failure as a handled HTTPError, so h3 never prints its message (#244): %s',
+    async (thrown, status) => {
+      const error = (await run(thrown).catch((e: unknown) => e)) as HTTPError
+      expect(HTTPError.isError(error)).toBe(true)
+      expect(error.status).toBe(status)
+      expect(error.unhandled).toBeFalsy()
+      expect(error.cause).toBe(thrown)
+    },
+  )
 
   it('sets the request ID header and passes a normal response through', async () => {
     const event = new H3Event(new Request('http://localhost/api/v1/x'))
