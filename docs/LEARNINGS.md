@@ -21,6 +21,8 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 ## Dev Backend
 
 - Postgres 18 (what Neon runs) reports a blocked `RESTRICT` delete as SQLSTATE 23001, not 23503. Match both in tests (#133).
+- h3 `console.error`s any unhandled thrown error in full, and Drizzle's `DrizzleQueryError` message includes the query params (match notes, emails); the request-ID middleware rethrows everything as a handled `HTTPError` for that reason (#244).
+- h3 drops prepared headers (including `x-request-id`) from a handler-returned `Response` with status ≥ 400; set them on that `Response` yourself (#244).
 
 ## QA
 
