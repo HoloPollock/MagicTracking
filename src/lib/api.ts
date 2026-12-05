@@ -51,9 +51,14 @@ export function setAuthFailureHandler(handler: typeof authFailureHandler) {
   authFailureHandler = handler
 }
 
+/** Ends the session or team access the same way a failed request does (sign-in or access-required). */
+export function reportAuthFailure(code: AuthFailureCode) {
+  authFailureHandler?.(code)
+}
+
 function fail(error: ApiError): never {
   if (error.code === 'unauthenticated' || error.code === 'access_removed') {
-    authFailureHandler?.(error.code)
+    reportAuthFailure(error.code)
   }
   throw error
 }

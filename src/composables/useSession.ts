@@ -1,6 +1,6 @@
 import { readonly, ref, shallowRef } from 'vue'
 import { bootstrapResponseSchema, type BootstrapResponse } from '../../shared/contracts/bootstrap'
-import { ApiError, apiRequest } from '../lib/api'
+import { ApiError, apiRequest, reportAuthFailure } from '../lib/api'
 import { authClient } from '../lib/auth'
 
 /** `no-access`: signed in, but without an active team membership. */
@@ -69,6 +69,28 @@ export async function signOut() {
 export function retrySession() {
   if (status.value === 'failed') status.value = 'loading'
   return loadSession()
+}
+
+/**
+ * Re-reads the bootstrap after the viewer's own role changed, so capabilities follow it. A newer
+ * load wins. A lost session or lost access ends the session like any request; any other failure
+ * keeps the current session (the change itself already succeeded).
+ */
+export async function refreshSession() {
+  const started = ++generation
+  request = null
+  try {
+    const data = await apiRequest('/bootstrap', {
+      schema: bootstrapResponseSchema,
+      timeoutMs: BOOTSTRAP_TIMEOUT_MS,
+    })
+    if (started === generation) bootstrap.value = data
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error
+    // `unauthenticated` and `access_removed` already went to the handler; a bootstrap `forbidden`
+    // also means no active membership (see loadSession).
+    if (error.code === 'forbidden') reportAuthFailure('access_removed')
+  }
 }
 
 export function useSession() {
