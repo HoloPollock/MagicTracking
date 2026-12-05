@@ -76,12 +76,13 @@ describe('app navigation shell', () => {
     expect(owner.find('.sidebar a[href="/admin/archetypes"]').exists()).toBe(true)
   })
 
-  it('shows who is signed in at the foot of the sidebar, with Sign out', async () => {
+  it('shows the "Your name" entry at the foot of the sidebar, then Sign out', async () => {
     const signOut = vi.spyOn(authClient, 'signOut').mockResolvedValue()
     const wrapper = await mountAt('/')
-    const footer = wrapper.get('.sidebar__footer')
-    expect(footer.text()).toContain(bootstrapFixture.viewer.displayName)
-    await footer.get('button').trigger('click')
+    const [entry, signOutButton] = wrapper.get('.sidebar__footer').findAll('button')
+    expect(entry!.text()).toBe(`Your name${bootstrapFixture.viewer.displayName}`)
+    expect(entry!.attributes('aria-haspopup')).toBe('dialog')
+    await signOutButton!.trigger('click')
     await flushPromises()
     expect(signOut).toHaveBeenCalledOnce()
     expect(wrapper.router.currentRoute.value.name).toBe('login')
@@ -96,9 +97,9 @@ describe('app navigation shell', () => {
       const signOut = vi.spyOn(authClient, 'signOut').mockResolvedValue()
       const wrapper = await mountAt('/', { session })
       await wrapper.get('button[aria-controls="more-menu"]').trigger('click')
-      const account = wrapper.get('#more-menu li:last-child')
-      expect(account.text()).toContain(`Signed in as ${bootstrapFixture.viewer.displayName}`)
-      // The name is plain text; Sign out is the menu's last control, after the links.
+      // "Your name" sits in the account group, and Sign out is the menu's last control.
+      const entry = wrapper.get('#more-menu .more-menu__account button')
+      expect(entry.text()).toBe(`Your name${bootstrapFixture.viewer.displayName}`)
       const controls = wrapper.get('#more-menu').findAll('a, button')
       expect(controls.at(-1)!.text()).toBe('Sign out')
       expect(controls.at(-1)!.element.tagName).toBe('BUTTON')

@@ -1,5 +1,9 @@
 import { readonly, ref, shallowRef } from 'vue'
-import { bootstrapResponseSchema, type BootstrapResponse } from '../../shared/contracts/bootstrap'
+import {
+  bootstrapResponseSchema,
+  updateNameResponseSchema,
+  type BootstrapResponse,
+} from '../../shared/contracts/bootstrap'
 import { ApiError, apiRequest, reportAuthFailure } from '../lib/api'
 import { authClient } from '../lib/auth'
 
@@ -91,6 +95,23 @@ export async function refreshSession() {
     // also means no active membership (see loadSession).
     if (error.code === 'forbidden') reportAuthFailure('access_removed')
   }
+}
+
+/**
+ * `PATCH /me/name`: renames the viewer, then swaps the returned viewer into the bootstrap so every
+ * place showing the viewer's name updates at once. Throws ApiError like any request.
+ */
+export async function updateName(displayName: string) {
+  const viewer = await apiRequest('/me/name', {
+    method: 'PATCH',
+    body: { displayName },
+    schema: updateNameResponseSchema,
+    timeoutMs: 15_000,
+  })
+  // Only into the same viewer's session: a sign-out meanwhile leaves nothing to update.
+  if (bootstrap.value?.viewer.membershipId === viewer.membershipId)
+    bootstrap.value = { ...bootstrap.value, viewer }
+  return viewer
 }
 
 export function useSession() {
