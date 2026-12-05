@@ -165,7 +165,18 @@ Until go-live, production's `/api/v1/health/db` returns 503 `no_migrations`. Tha
 
 ## First admin bootstrap
 
-To do: written with the auth tickets.
+The first admin is created by an operator, never by the first visitor (BACKEND_ARCHITECTURE §6 "Initial admin"). The command is `bun run admin:bootstrap -- <google|discord> <provider-account-id> "<display name>" "<team name>"` (`server/cli/first-admin.run.ts`). It runs in one transaction and refuses once any membership exists, so a second run changes nothing.
+
+**Staging** (done 2026-12-05, #147: the owner, via Google):
+
+1. The person who becomes admin signs in once on `magictracking-staging.vercel.app` with the chosen provider. They land on the access-required page; that creates their provider account row.
+2. GitHub **Actions → Bootstrap first admin (staging) → Run workflow** (`.github/workflows/bootstrap-admin.yml`). Pick the provider, type the display name and team name.
+3. The workflow resolves the `dev` branch connection string from the Neon API (masked), checks there is exactly one account for that provider, and runs the command with that account's id. Neither the connection string nor the account id is printed.
+4. Sign in again on staging: the admin now reaches the app.
+
+Agents' sandboxes can't reach Neon's database hosts, so this runs in GitHub Actions, like migrations. It shares the `db-migrations` concurrency group, so it never overlaps a migration.
+
+**Production** (at go-live, with the owner, after the go-live approval): the workflow targets only `dev` today. Extend it with a `main` target that requires a typed confirmation and the `production` GitHub environment, as `migrate.yml` does (owner-only file). The owner signs in once on the production domain, then runs it. Tracked on the go-live checklist (#233).
 
 ## Owner to-do list
 
@@ -175,7 +186,8 @@ To do: written with the auth tickets.
 - [x] Two-factor authentication on the Vercel account and required for the Neon organization (owner, 2026-12-03).
 - [x] Neon installed from the Vercel Marketplace (`neon-erin-island`, Free, `pdx1`) and connected to `magictracking`.
 - [x] Staging approved (#147, 2026-12-04): custom environment `staging` at `magictracking-staging.vercel.app`.
-- [ ] Now: Google and/or Discord OAuth clients for staging, added to Vercel scoped to `staging` only. Callback URLs are on #147.
+- [x] Google and Discord OAuth clients for staging, scoped to `staging` only; both sign-ins work (#147, 2026-12-05).
+- [x] First admin on staging bootstrapped (owner, via Google, 2026-12-05).
 - [ ] Later: production OAuth clients for `mtgmatchtracking.net`.
 - [ ] Later: attach the production domain `mtgmatchtracking.net` (chosen by the owner, 2026-12-04) and set DNS at go-live.
 - [ ] Later: approve go-live.
