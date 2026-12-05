@@ -1,0 +1,138 @@
+import { onScopeDispose, ref, shallowRef } from 'vue'
+import { z } from 'zod'
+import {
+  createInviteResponseSchema,
+  inviteListResponseSchema,
+  LAST_ADMIN,
+  memberListResponseSchema,
+  memberSchema,
+  type CreateInviteRequest,
+  type Invite,
+  type Member,
+  type UpdateMemberRequest,
+} from '../../shared/contracts/team'
+import { ApiError, apiRequest, reportAuthFailure } from '../lib/api'
+import { LOAD_TIMEOUT_MS } from './useResults'
+import { onClearPrivateState, refreshSession, useSession } from './useSession'
+
+export type TeamWriteResult = { ok: true } | { ok: false; error: ApiError; lastAdmin: boolean }
+
+/** `<origin>/join#<token>`: the token stays in the fragment, so no request or Referer sees it (#159). */
+export const inviteLink = (token: string) => `${window.location.origin}/join#${token}`
+
+/**
+ * The team page's one data owner (mockup 95): the roster and, for team sharers and admins, the
+ * invite links the server lets them see. Every write refreshes both. Page-scoped.
+ */
+export function useTeam(canInvite: () => boolean) {
+  const members = shallowRef<Member[]>([])
+  const invites = shallowRef<Invite[]>([])
+  const status = ref<'loading' | 'ready' | 'failed'>('loading')
+  let current: AbortController | null = null
+  onScopeDispose(() => current?.abort())
+  onScopeDispose(
+    onClearPrivateState(() => {
+      current?.abort()
+      members.value = []
+      invites.value = []
+      status.value = 'loading' // the skeleton, not an empty roster, while the app navigates away
+    }),
+  )
+
+  /** A newer load cancels an older one; once the page shows, a failed refresh keeps it. */
+  async function load() {
+    current?.abort()
+    const controller = (current = new AbortController())
+    const get = <S extends z.ZodType>(path: string, schema: S) =>
+      apiRequest(path, { schema, signal: controller.signal, timeoutMs: LOAD_TIMEOUT_MS })
+    try {
+      const [roster, links] = await Promise.all([
+        get('/members', memberListResponseSchema),
+        canInvite() ? get('/invites', inviteListResponseSchema) : { invites: [] },
+      ])
+      members.value = roster.members
+      invites.value = links.invites
+      status.value = 'ready'
+    } catch (error) {
+      if (controller.signal.aborted) return
+      if (!(error instanceof ApiError)) throw error
+      if (status.value !== 'ready') status.value = 'failed'
+    }
+  }
+
+  const failure = (error: unknown): Extract<TeamWriteResult, { ok: false }> => {
+    if (!(error instanceof ApiError)) throw error
+    const lastAdmin = Object.values(error.fieldErrors ?? {}).some((problems) =>
+      problems.some((p) => p.code === LAST_ADMIN),
+    )
+    return { ok: false, error, lastAdmin }
+  }
+  async function write(run: () => Promise<unknown>): Promise<TeamWriteResult> {
+    try {
+      await run()
+    } catch (error) {
+      return failure(error)
+    }
+    await load()
+    return { ok: true }
+  }
+
+  /**
+   * Creates a link and returns it for the caller to show once. The token is never kept here,
+   * so closing the sheet that shows it is the end of it.
+   */
+  async function createInvite(
+    expiresIn: CreateInviteRequest['expiresIn'],
+  ): Promise<{ ok: true; link: string; invite: Invite } | Extract<TeamWriteResult, { ok: false }>> {
+    let created: z.infer<typeof createInviteResponseSchema> | undefined
+    const result = await write(async () => {
+      created = await apiRequest('/invites', {
+        method: 'POST',
+        body: { expiresIn },
+        schema: createInviteResponseSchema,
+      })
+    })
+    if (!result.ok) return result
+    const { token, ...invite } = created!
+    return { ok: true, link: inviteLink(token), invite }
+  }
+
+  /** Revoking is idempotent on the server (204). */
+  const revokeInvite = (invite: Pick<Invite, 'id'>) =>
+    write(() =>
+      apiRequest(`/invites/${encodeURIComponent(invite.id)}`, {
+        method: 'DELETE',
+        schema: z.undefined(),
+      }),
+    )
+
+  /**
+   * A role change, removal, or restore. Changing your own role re-runs the bootstrap so the
+   * page's capabilities match; removing yourself ends access (FRONTEND_ARCHITECTURE §7).
+   */
+  async function updateMember(member: Member, change: UpdateMemberRequest) {
+    const send = () =>
+      apiRequest(`/members/${encodeURIComponent(member.membershipId)}`, {
+        method: 'PATCH',
+        body: change,
+        schema: memberSchema,
+      })
+    if (!member.isSelf) return write(send)
+    try {
+      await send()
+    } catch (error) {
+      return failure(error)
+    }
+    if ('status' in change && change.status === 'removed') {
+      // Clears private state and goes to access-required, as any request that finds access gone.
+      reportAuthFailure('access_removed')
+    } else {
+      // Capabilities first, so the reload asks only for what the new role may see.
+      await refreshSession()
+      if (useSession().status.value === 'ready') await load() // the refresh may have ended access
+    }
+    return { ok: true } as const
+  }
+
+  return { members, invites, status, load, createInvite, revokeInvite, updateMember }
+}
