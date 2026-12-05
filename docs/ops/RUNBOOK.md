@@ -94,7 +94,14 @@ To do: written when the first migration lands. Rule: migrations never run from a
 ## Rollback
 
 - **Preview:** push a fix to the branch (a new preview replaces the old one), or redeploy an earlier preview: `bunx vercel@68.2.0 redeploy <deployment-url> --scope goodbyte --token proxyinjected`. Ops may do this at any time.
-- **Production:** `bunx vercel@68.2.0 rollback <previous-production-deployment-url> --scope goodbyte --token proxyinjected` points the production aliases back at an earlier `main` deployment without rebuilding. List candidates with `bunx vercel@68.2.0 ls magictracking --environment production --scope goodbyte --token proxyinjected`. Before go-live, nobody uses production. After go-live, a production rollback needs a verified owner approval, unless it's undoing a broken deploy, which the owner should then be told about right away.
+- **Production, fast (seconds, no rebuild):**
+  1. List candidates: `bunx vercel@68.2.0 ls magictracking --environment production --scope goodbyte --token proxyinjected`.
+  2. `bunx vercel@68.2.0 rollback <previous-production-deployment-url> --scope goodbyte --token proxyinjected`, then `bunx vercel@68.2.0 rollback status magictracking --scope goodbyte --token proxyinjected`. On the Hobby plan only the immediately previous production deployment is allowed; Pro can pick any.
+  3. Check `/api/v1/health` and `/` on the production domain (connector `web_fetch_vercel_url`), and the 5xx count with `get_runtime_errors`.
+  4. **After a rollback, new pushes to `main` no longer reach the production domains** until a deployment is promoted. Once the fix is merged and its `main` build is READY: `bunx vercel@68.2.0 promote <fixed-deployment-url> --scope goodbyte --token proxyinjected`. That restores automatic production deploys.
+- **Production, durable (revert the change):** revert the squashed PR on GitHub (the PR page's **Revert** button opens a revert PR). It goes through QA like any PR; merging it deploys `main` again. Use this after a fast rollback, so `main` matches what production serves.
+- **Who may roll back production:** before go-live, nobody uses production. After go-live, a production rollback needs a verified owner approval, unless it's undoing a broken deploy, which the owner should then be told about right away.
+- **Staging** (rehearsal target): `bunx vercel@68.2.0 redeploy <earlier main deployment url> --target staging --scope goodbyte --token proxyinjected` rebuilds that commit into staging (about 15 s), and the same command with the latest `main` deployment rolls it forward. Rehearsed on 2026-12-05 (#233): staging went from 7a28b8c to 6b7698b (the served asset hashes changed) and back, `/api/v1/health` returned 200 after.
 - A rollback never reverts the database. Migrations are additive and backward compatible (see the migration step), so the previous app version keeps working on the newer schema.
 
 ## First admin bootstrap
