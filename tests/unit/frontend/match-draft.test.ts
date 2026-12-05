@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { listedMatchSchema } from '../../../shared/contracts/matches'
 import { SAVE_TIMEOUT_MS, useMatchDraft } from '../../../src/composables/useMatchDraft'
 
 const pioneer = { id: 'd1', format: 'pioneer' as const }
@@ -263,5 +264,36 @@ describe('match draft', () => {
       result: { mode: 'match_only', outcome: 'L' },
     })
     expect(body).not.toHaveProperty('note')
+  })
+})
+
+describe('useMatchDraft: edit mode', () => {
+  const editing = listedMatchSchema.parse({ ...savedMatch, note: 'Kept', version: 4, isOwn: true })
+
+  it('is dirty only while it differs from the saved match', () => {
+    const draft = useMatchDraft(editing)
+    expect(draft.isDirty.value).toBe(false)
+    draft.removeGame(1)
+    expect(draft.isDirty.value).toBe(true)
+    draft.addGame('W')
+    expect(draft.isDirty.value).toBe(false)
+    draft.setNote('Kept  ')
+    expect(draft.isDirty.value).toBe(false) // the server trims, so trailing spaces aren't a change
+  })
+
+  it('PATCHes the match without a deck or idempotency key, clearing a removed note', async () => {
+    const { fetch } = stubSaves(() => json(200, { ...editing, note: null, version: 5 }))
+    const draft = useMatchDraft(editing)
+    draft.setNote('')
+    const saved = await draft.saveEdit()
+    expect(saved?.version).toBe(5)
+    const [url, init] = fetch.mock.calls[0]!
+    expect(url).toBe('/api/v1/matches/m1')
+    expect(init.method).toBe('PATCH')
+    expect(JSON.parse(String(init.body))).toEqual({
+      opponent: { kind: 'known', archetypeId: 'a1' },
+      result: { mode: 'games', games: ['W', 'W'], drawConfirmed: false },
+      version: 4,
+    })
   })
 })

@@ -149,14 +149,22 @@ async function clear() {
 }
 defineExpose({
   focus: () => {
+    // With a choice shown (edit mode, or a server error after one), Clear is the control.
+    if (!input.value) return clearButton.value?.focus()
     quietFocus = true
-    input.value?.focus()
+    input.value.focus()
   },
 })
 </script>
 
 <template>
-  <div v-if="value" class="mt-field" role="group" :aria-labelledby="id('label')">
+  <div
+    v-if="value"
+    class="mt-field"
+    role="group"
+    :aria-labelledby="id('label')"
+    :aria-describedby="error ? id('error') : undefined"
+  >
     <span :id="id('label')" class="mt-label">{{ label }}</span>
     <div class="mt-selection" :class="{ 'mt-selection--unknown': value.kind === 'unknown' }">
       <span class="mt-selection__text">{{
@@ -174,6 +182,7 @@ defineExpose({
         </svg>
       </button>
     </div>
+    <FieldError v-if="error" :id="id('error')">{{ error }}</FieldError>
     <slot />
   </div>
   <div v-else class="mt-field">
@@ -324,26 +333,6 @@ mark {
   font-weight: var(--mt-weight-bold);
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-.mt-selection {
-  display: flex;
-  align-items: center;
-  gap: var(--mt-space-2);
-  min-height: var(--mt-control-height);
-  padding: var(--mt-space-1) var(--mt-space-1) var(--mt-space-1) var(--mt-space-4);
-  background: var(--mt-color-accent-soft);
-  border: var(--mt-border-width) solid var(--mt-color-accent);
-  border-radius: var(--mt-radius-md);
-  font-weight: var(--mt-weight-semibold);
-}
-.mt-selection__text {
-  flex: 1;
-  min-width: 0;
-}
-.mt-selection--unknown {
-  background: var(--mt-color-surface-sunken);
-  border-style: dashed;
-  border-color: var(--mt-color-border-strong);
 }
 .mt-unknown-link {
   align-self: flex-start;

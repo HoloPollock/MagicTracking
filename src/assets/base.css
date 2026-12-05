@@ -21,7 +21,8 @@ body {
   font-size: var(--mt-text-md);
   line-height: var(--mt-leading-normal);
 }
-button {
+button,
+textarea {
   font: inherit;
 }
 :focus-visible {
