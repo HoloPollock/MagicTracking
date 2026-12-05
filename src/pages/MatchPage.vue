@@ -66,10 +66,11 @@ async function endEdit() {
   await nextTick()
   editButton.value?.focus()
 }
-function onSaved(saved: ListedMatch) {
+async function onSaved(saved: ListedMatch) {
   match.value = saved // the server's refreshed record, new version included
+  await endEdit()
+  // After the details (and their empty live region) are back, so the notice is announced.
   savedNotice.value = true
-  return endEdit()
 }
 async function reloadLatest() {
   editing.value = false

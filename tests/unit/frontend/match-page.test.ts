@@ -521,6 +521,45 @@ describe('match details: edit', () => {
     expect(w.get('.mt-score').text()).toContain('0–2')
   })
 
+  it('shows Not found when the match was deleted elsewhere before the save', async () => {
+    let gone = false
+    const w = await mountEdit(
+      () => {
+        gone = true
+        return apiError(404, 'not_found')
+      },
+      () => match(),
+    )
+    const base = w.fetch.getMockImplementation()!
+    w.fetch.mockImplementation(async (url: string, init?: RequestInit) =>
+      gone && url === '/api/v1/matches/x1' && (init?.method ?? 'GET') === 'GET'
+        ? apiError(404, 'not_found')
+        : base(url, init),
+    )
+    await typeNote('Edited note')
+    byText('Save changes')!.click()
+    await flushPromises()
+    expect(w.get('h1').text()).toBe('Match not found')
+  })
+
+  it('closes without a request when nothing changed, and guards unloading only unsaved edits', async () => {
+    const w = await mountEdit(() => json(200, match()))
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(unload()).toBe(false)
+    await typeNote('Edited note')
+    expect(unload()).toBe(true)
+    await typeNote('Boarded in 2 Duress.')
+    byText('Save changes')!.click()
+    await flushPromises()
+    expect(w.bodies).toHaveLength(0)
+    expect(w.get('h1').text()).toBe('Match details')
+    expect(unload()).toBe(false)
+  })
+
   it('asks “Discard your changes?” before Cancel or navigation drops unsaved edits', async () => {
     const w = await mountEdit(() => json(200, match()))
     byText('Undo game 3')!.click()
@@ -577,6 +616,7 @@ describe('match details: edit', () => {
         }),
       drawn,
     )
+    await typeNote('Edited note')
     byText('Save changes')!.click()
     await flushPromises()
     const errors = w.findAll('.mt-error').map((e) => e.text())

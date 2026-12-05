@@ -39,7 +39,9 @@ const focus = (selector: string) => root.value?.querySelector<HTMLElement>(selec
 onMounted(() => heading.value?.focus())
 
 async function onSubmit() {
-  if (conflict.value) return
+  if (conflict.value || draft.pending.value) return
+  // Nothing changed: leave without a save, which would only bump the version and "Edited".
+  if (!draft.isDirty.value) return emit('close')
   saveAttempted.value = true
   const saved = await draft.saveEdit()
   if (saved) return emit('saved', saved)
