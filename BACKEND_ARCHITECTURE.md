@@ -134,6 +134,7 @@ Bootstrap the first admin through an operator-controlled setup tied to an expect
 2. The invitee opens the link. Exchange the token for short-lived server-managed join state before OAuth redirects, keeping it out of callback URLs and logs.
 3. After authentication, revalidate the pending invite, its expiry/revocation, and the inviter's current authority. Create member access transactionally.
 4. Existing active members do not receive a role change from redeeming a link. New members always start as members.
+5. The invitee gives their own display name (1–40 characters, trimmed) when joining; it names only a new membership, never an existing one. Each member can change their own name later with `PATCH /me/name`; admins cannot rename others ([#222](https://github.com/HoloPollock/MagicTracking/issues/222)).
 
 Links are reusable, expire after seven days by default, and may be non-expiring. Admins revoke any link; team sharers revoke their own. Invalidate an inviter's links when they lose invitation authority. Proposed removal behavior: removed memberships are not reactivated by ordinary invite redemption; an admin explicitly restores access. This avoids a retained reusable link immediately undoing access removal and is a technical policy to confirm during review.
 
@@ -167,6 +168,7 @@ This is a resource outline, not a frozen endpoint specification. Keep authentica
 | --- | --- |
 | `GET /bootstrap` | Viewer/capabilities, owned active decks, remembered deck, formats, selected-format catalog |
 | `PATCH /me/preferences` | Update the owned last-selected deck |
+| `PATCH /me/name` | Rename the caller's own membership (1–40 trimmed characters, #222) |
 | `GET/POST /decks`, `PATCH/DELETE /decks/:id` | Team reads, owner create/edit/archive, unused-deck deletion |
 | `GET/POST /archetypes` | Format-specific catalog and inline creation |
 | `PATCH /archetypes/:id`, `POST /archetypes/:id/merge` | Admin rename/merge |
@@ -174,7 +176,7 @@ This is a resource outline, not a frozen endpoint specification. Keep authentica
 | `GET /reports/summary` | Personal/team W–L–D, sample sizes, win percentage and Wilson interval |
 | `GET /reports/matchups`, `GET /reports/players` | Deck/archetype/opponent groupings and player comparison rows |
 | `GET/POST /invites`, `DELETE /invites/:id` | Authorized link creation/listing/revocation |
-| `POST /join` | Server-validated invite redemption after authentication |
+| `POST /join` | Server-validated invite redemption after authentication, with the new member's name |
 | `GET /members`, `PATCH /members/:id` | Roster; admin role/status management |
 
 Each listed path is relative to `/api/v1`. All reads and filters are scoped to the active team, and referenced IDs are validated within it. An invite list returns metadata, not stored raw tokens. Use cursor pagination for match lists and allowlisted sort/grouping options for reports.

@@ -107,6 +107,7 @@ Offer Google and Discord sign-in. A player chooses one provider for P0. Linking 
 - Expire after seven days by default.
 - A non-expiring option is available.
 - Revoked or expired links cannot grant access.
+- New members give their own name (1–40 characters) when they join, and can change it later; nobody renames another member ([#222](https://github.com/HoloPollock/MagicTracking/issues/222)).
 
 ### Removing members
 

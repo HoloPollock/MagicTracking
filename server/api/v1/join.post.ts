@@ -19,11 +19,12 @@ import { readJsonBody } from '../../utils/validate'
 export default defineHandler(async (event) => {
   const user = await getCurrentUser(event.req)
   if (!user) throw new AppError('unauthenticated', 'Sign in to continue.')
-  const { token } = await readJsonBody(event, joinRequestSchema, 1024)
+  const body = await readJsonBody(event, joinRequestSchema, 1024)
   const inviteId = readJoinState(getCookie(event, JOIN_STATE_COOKIE), joinStateSecret())
   const { db } = await import('../../db/client')
-  // Auth keeps no provider name (#79), so this is the neutral placeholder until a rename exists.
-  const displayName = user.name.trim() || PLACEHOLDER_NAME
+  // Auth keeps no provider name (#79): without a given name, the neutral placeholder (until #231).
+  const displayName = body.displayName ?? (user.name.trim() || PLACEHOLDER_NAME)
+  const { token } = body
   const ref = token !== undefined ? { token } : inviteId ? { inviteId } : null
   const result = await redeemInvite(db, { id: user.id, displayName }, ref)
   // Only after an outcome: a server error keeps the pending invite for a retry.

@@ -10,7 +10,7 @@ import { match } from '../../../server/db/schema/matches'
 import type { ResolvedMembership } from '../../../server/policies/membership'
 import { resolveMembership } from '../../../server/policies/membership'
 import { listMatches } from '../../../server/services/match-list'
-import { listMembers, updateMember } from '../../../server/services/members'
+import { listMembers, renameSelf, updateMember } from '../../../server/services/members'
 import { readPlayers } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
 
@@ -248,5 +248,20 @@ describe('updateMember', () => {
     expect((await resolveMembership(db, { id: v.gone!.userId })).role).toBe('member')
     const same = await updateMember(db, v.admin!, v.member!.membershipId, { status: 'active' })
     expect(same).toMatchObject({ status: 'active', role: 'member', removedAt: null })
+  })
+})
+
+describe('renameSelf', () => {
+  it('a member removed mid-request (stale viewer) is refused and keeps their name', async () => {
+    const v = await setup({ gone: 'removed' })
+    // The viewer was resolved while still active; the removal landed before the update.
+    expect(await code(renameSelf(db, v.gone!, 'New'))).toBe('access_removed')
+    expect(
+      (
+        await db.execute(
+          sql`SELECT display_name FROM membership WHERE id = ${v.gone!.membershipId}`,
+        )
+      ).rows[0],
+    ).toEqual({ display_name: 'Test gone' })
   })
 })
