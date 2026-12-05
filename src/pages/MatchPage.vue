@@ -289,7 +289,7 @@ async function confirmDelete() {
         </div>
         <dialog
           ref="deleteDialog"
-          class="mt-sheet mx-sheet"
+          class="mt-sheet"
           role="alertdialog"
           aria-labelledby="match-delete-title"
           aria-describedby="match-delete-desc"
