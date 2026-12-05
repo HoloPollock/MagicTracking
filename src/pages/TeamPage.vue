@@ -6,7 +6,7 @@ import { useSession } from '../composables/useSession'
 import { useTeam, type TeamWriteResult } from '../composables/useTeam'
 import { copyText } from '../lib/clipboard'
 
-const { bootstrap } = useSession()
+const { bootstrap, status: session } = useSession()
 const canInvite = () => bootstrap.value?.capabilities.canInvite ?? false
 const isAdmin = computed(() => bootstrap.value?.capabilities.canManageMembers ?? false)
 const team = useTeam(canInvite)
@@ -90,7 +90,8 @@ async function run(write: () => Promise<TeamWriteResult>, done: () => void = clo
     const result = await write()
     pending.value = false
     if (!result.ok) problem.value = result.lastAdmin ? 'last_admin' : 'failed'
-    else done()
+    // A write that ended your own access has already left the page: no notice, no refocus.
+    else if (session.value === 'ready') done()
   } finally {
     pending.value = false
   }

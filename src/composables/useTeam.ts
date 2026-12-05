@@ -13,7 +13,7 @@ import {
 } from '../../shared/contracts/team'
 import { ApiError, apiRequest, reportAuthFailure } from '../lib/api'
 import { LOAD_TIMEOUT_MS } from './useResults'
-import { onClearPrivateState, refreshSession } from './useSession'
+import { onClearPrivateState, refreshSession, useSession } from './useSession'
 
 export type TeamWriteResult = { ok: true } | { ok: false; error: ApiError; lastAdmin: boolean }
 
@@ -35,6 +35,7 @@ export function useTeam(canInvite: () => boolean) {
       current?.abort()
       members.value = []
       invites.value = []
+      status.value = 'loading' // the skeleton, not an empty roster, while the app navigates away
     }),
   )
 
@@ -128,7 +129,7 @@ export function useTeam(canInvite: () => boolean) {
     } else {
       // Capabilities first, so the reload asks only for what the new role may see.
       await refreshSession()
-      await load()
+      if (useSession().status.value === 'ready') await load() // the refresh may have ended access
     }
     return { ok: true } as const
   }

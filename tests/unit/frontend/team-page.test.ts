@@ -316,6 +316,7 @@ describe('team page: members', () => {
     // The access-required page is a lazy chunk, so the navigation can outlast one flush.
     await vi.waitFor(() => expect(w.router.currentRoute.value.name).toBe('access-required'))
     expect(document.body.textContent).not.toContain('Loading your team')
+    expect(document.body.textContent).not.toContain('was removed')
   })
 
   it('follows your own demotion: fresh capabilities first, then the roster for the new role', async () => {
@@ -398,6 +399,8 @@ describe('team page: members', () => {
       await flushPromises()
       expect(useSession().bootstrap.value).toBeNull()
       await vi.waitFor(() => expect(w.router.currentRoute.value.name).toBe(route))
+      // No roster or links reload once the refresh ended access.
+      expect(w.calls().slice(w.calls().indexOf('GET /bootstrap'))).not.toContain('GET /members')
       expect(byText('Change role')).toBeUndefined()
     },
   )
