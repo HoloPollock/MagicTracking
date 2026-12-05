@@ -4,7 +4,12 @@ import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
-import { listArchetypesResponseSchema } from '../../shared/contracts/archetypes'
+import {
+  adminArchetypeCatalogResponseSchema,
+  listArchetypesResponseSchema,
+  mergeArchetypeResponseSchema,
+  renameArchetypeResponseSchema,
+} from '../../shared/contracts/archetypes'
 import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
 import { deckSchema, listDecksResponseSchema } from '../../shared/contracts/decks'
 import {
@@ -712,6 +717,112 @@ describe('built server', () => {
         userIds.at(-1),
       ])
       expect(rowCount).toBe(0)
+    })
+  })
+
+  describe('admin archetype routes (#206)', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    const ids = { burn: randomUUID(), boros: randomUUID() }
+    const userIds: string[] = []
+    afterAll(async () => {
+      await pool.query('UPDATE archetype SET canonical_id = id WHERE team_id = $1', [teamId])
+      for (const table of ['archetype', 'membership']) {
+        await pool.query(`DELETE FROM ${table} WHERE team_id = $1`, [teamId])
+      }
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
+      await pool.end()
+    })
+    const member = async (role: string) => {
+      const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const { userId } = (await res.json()) as { userId: string }
+      userIds.push(userId)
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name, role) VALUES ($1, $2, 'T', $3)`,
+        [teamId, userId, role],
+      )
+      const cookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      return (method: string, path: string, body?: unknown, origin = base) =>
+        fetch(`${base}/api/v1${path}`, {
+          method,
+          headers: { 'content-type': 'application/json', origin, cookie },
+          body: body === undefined ? null : JSON.stringify(body),
+        })
+    }
+    const errorOf = async (res: Response) =>
+      ((await res.json()) as { error: { code: string; fieldErrors?: object } }).error
+
+    it('admin renames, merges, and reads the catalog; others get 403; cross-site is refused', async () => {
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Arch e2e'])
+      for (const [id, name] of [
+        [ids.burn, 'Burn'],
+        [ids.boros, 'Boros'],
+      ]) {
+        await pool.query(
+          `INSERT INTO archetype (id, team_id, format, display_name, normalized_name, canonical_id)
+           VALUES ($1, $2, 'modern', $3, lower($3), $1)`,
+          [id, teamId, name],
+        )
+      }
+      const adm = await member('admin')
+      for (const role of ['member', 'team_sharer']) {
+        const send = await member(role)
+        expect((await send('PATCH', `/archetypes/${ids.burn}`, { displayName: 'X' })).status).toBe(
+          403,
+        )
+        const merge = await send('POST', `/archetypes/${ids.boros}/merge`, { targetId: ids.burn })
+        expect(merge.status).toBe(403)
+        expect((await send('GET', '/archetypes?format=modern&view=admin')).status).toBe(403)
+        expect((await send('GET', '/archetypes?format=modern')).status).toBe(200)
+      }
+      const crossSite = await adm(
+        'PATCH',
+        `/archetypes/${ids.burn}`,
+        { displayName: 'X' },
+        'https://evil.example',
+      )
+      expect(crossSite.status).toBe(403)
+      expect((await adm('GET', '/archetypes?format=modern&view=nope')).status).toBe(422)
+
+      const renamed = await adm('PATCH', `/archetypes/${ids.burn}`, { displayName: 'Burn  Deck' })
+      expect(renamed.status).toBe(200)
+      expect(renameArchetypeResponseSchema.parse(await renamed.json()).archetype.displayName).toBe(
+        'Burn Deck',
+      )
+      const taken = await adm('PATCH', `/archetypes/${ids.boros}`, { displayName: 'burn deck' })
+      expect(taken.status).toBe(422)
+      expect(await errorOf(taken)).toMatchObject({
+        code: 'validation_failed',
+        fieldErrors: { displayName: [{ code: 'archetype_name_taken' }] },
+      })
+      expect((await adm('PATCH', `/archetypes/${randomUUID()}`, { displayName: 'Y' })).status).toBe(
+        404,
+      )
+
+      const self = await adm('POST', `/archetypes/${ids.boros}/merge`, { targetId: ids.boros })
+      expect(self.status).toBe(422)
+      const merged = await adm('POST', `/archetypes/${ids.boros}/merge`, { targetId: ids.burn })
+      expect(merged.status).toBe(200)
+      expect(
+        mergeArchetypeResponseSchema.parse(await merged.json()).merged.map((r) => r.id),
+      ).toEqual([ids.boros])
+      const catalog = adminArchetypeCatalogResponseSchema.parse(
+        await (await adm('GET', '/archetypes?format=modern&view=admin')).json(),
+      )
+      expect(catalog.archetypes).toEqual([
+        {
+          id: ids.burn,
+          format: 'modern',
+          displayName: 'Burn Deck',
+          deckCount: 0,
+          matchCount: 0,
+          aliases: [{ id: ids.boros, displayName: 'Boros' }],
+        },
+      ])
     })
   })
 

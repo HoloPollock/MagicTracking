@@ -616,23 +616,6 @@ const deckName = props.deck?.name ?? ''
   font-size: var(--mt-text-md);
   font-weight: var(--mt-weight-semibold);
 }
-.mt-selection {
-  display: flex;
-  align-items: center;
-  gap: var(--mt-space-2);
-  min-height: var(--mt-control-height);
-  padding: var(--mt-space-1) var(--mt-space-1) var(--mt-space-1) var(--mt-space-4);
-  border-radius: var(--mt-radius-md);
-  font-weight: var(--mt-weight-semibold);
-}
-.mt-selection__text {
-  flex: 1;
-  min-width: 0;
-}
-.mt-selection--unknown {
-  background: var(--mt-color-surface-sunken);
-  border: var(--mt-border-width) dashed var(--mt-color-border-strong);
-}
 .mt-input--invalid {
   border-color: var(--mt-color-danger) !important;
   border-width: var(--mt-border-width-strong) !important;

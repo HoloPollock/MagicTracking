@@ -1,7 +1,13 @@
 import { computed, readonly, ref } from 'vue'
 import type { Format } from '../../shared/contracts/common'
 import type { FieldErrors } from '../../shared/contracts/errors'
-import { matchSchema, type CreateMatchRequest, type Match } from '../../shared/contracts/matches'
+import {
+  matchResponseSchema,
+  matchSchema,
+  type CreateMatchRequest,
+  type ListedMatch,
+  type Match,
+} from '../../shared/contracts/matches'
 import {
   canAddGame,
   validateMatchResult,
@@ -23,15 +29,32 @@ export type DraftOpponent =
 /**
  * The logger's draft and save flow (FRONTEND_ARCHITECTURE §5). Page-scoped: each logger page
  * creates its own. The result rules come from shared/domain; the server re-checks everything.
+ * Given a saved match, the draft starts from it for edit mode (FRONTEND_ARCHITECTURE §6), and
+ * `saveEdit` sends it with the version it was loaded at.
  */
-export function useMatchDraft() {
-  const deck = ref<DraftDeck | null>(null)
-  const opponent = ref<DraftOpponent | null>(null)
-  const mode = ref<'games' | 'match_only'>('games')
-  const games = ref<GameResult[]>([])
-  const outcome = ref<MatchOutcome | null>(null)
-  const drawConfirmed = ref(false)
-  const note = ref('')
+export function useMatchDraft(editing?: ListedMatch) {
+  const deck = ref<DraftDeck | null>(
+    editing ? { id: editing.deck.id, format: editing.format } : null,
+  )
+  const opponent = ref<DraftOpponent | null>(
+    editing?.opponent.kind === 'known'
+      ? {
+          kind: 'known',
+          archetype: {
+            id: editing.opponent.archetype.id,
+            displayName: editing.opponent.archetype.displayName,
+          },
+        }
+      : editing
+        ? { kind: 'unknown' }
+        : null,
+  )
+  const mode = ref<'games' | 'match_only'>(editing?.mode ?? 'games')
+  const games = ref<GameResult[]>(editing?.mode === 'games' ? [...editing.games] : [])
+  const outcome = ref<MatchOutcome | null>(editing?.mode === 'match_only' ? editing.outcome : null)
+  // A saved tie was confirmed as a draw when it was logged.
+  const drawConfirmed = ref(editing?.mode === 'games' && editing.outcome === 'D')
+  const note = ref(editing?.note ?? '')
 
   const pending = ref(false)
   const failed = ref<ApiError | null>(null)
@@ -52,6 +75,18 @@ export function useMatchDraft() {
   const isEmpty = computed(
     () => !opponent.value && games.value.length === 0 && !outcome.value && !note.value.trim(),
   )
+  /** Edit mode: whether anything differs from the saved match the draft started from. */
+  const snapshot = () =>
+    JSON.stringify([
+      opponent.value,
+      mode.value,
+      games.value,
+      outcome.value,
+      drawConfirmed.value,
+      note.value.trim(),
+    ])
+  const initial = snapshot()
+  const isDirty = computed(() => snapshot() !== initial)
 
   /**
    * Every edit is ignored while a save is pending (the brief pending-state lock). An edit clears
@@ -117,17 +152,33 @@ export function useMatchDraft() {
     }
   }
 
-  /** Resolves with the saved match only after the server confirms it, otherwise with null. */
-  async function save(): Promise<Match | null> {
+  /** Validates, holds the pending lock while `send` runs, and keeps the draft on failure. */
+  async function submit<T>(
+    send: (request: Omit<CreateMatchRequest, 'idempotencyKey'>) => Promise<T>,
+  ): Promise<T | null> {
     if (pending.value) return null
     const request = validate()
     if (!request) return null
-    const payload = JSON.stringify(request)
-    if (submission?.payload !== payload) submission = { payload, id: crypto.randomUUID() }
-
     pending.value = true
     failed.value = null
     try {
+      return await send(request)
+    } catch (error) {
+      // Without a caller signal, apiRequest only throws ApiError; anything else is a bug.
+      if (!(error instanceof ApiError)) throw error
+      failed.value = error
+      if (error.fieldErrors) fieldErrors.value = error.fieldErrors
+      return null
+    } finally {
+      pending.value = false
+    }
+  }
+
+  /** Resolves with the saved match only after the server confirms it, otherwise with null. */
+  const save = (): Promise<Match | null> =>
+    submit(async (request) => {
+      const payload = JSON.stringify(request)
+      if (submission?.payload !== payload) submission = { payload, id: crypto.randomUUID() }
       const match = await apiRequest('/matches', {
         method: 'POST',
         body: { ...request, idempotencyKey: submission.id },
@@ -143,16 +194,23 @@ export function useMatchDraft() {
       note.value = ''
       submission = null
       return match
-    } catch (error) {
-      // Without a caller signal, apiRequest only throws ApiError; anything else is a bug.
-      if (!(error instanceof ApiError)) throw error
-      failed.value = error
-      if (error.fieldErrors) fieldErrors.value = error.fieldErrors
-      return null
-    } finally {
-      pending.value = false
-    }
-  }
+    })
+
+  /**
+   * Edit mode: replaces the saved match at the version it was loaded at. A newer version on the
+   * server fails with `stale_edit` and nothing is overwritten. The draft is kept either way.
+   */
+  const saveEdit = (): Promise<ListedMatch | null> =>
+    submit(({ opponent, result, note }) => {
+      if (!editing) throw new Error('saveEdit needs a match to edit')
+      return apiRequest(`/matches/${encodeURIComponent(editing.id)}`, {
+        method: 'PATCH',
+        // The deck can't change; a missing note clears it (editMatchRequestSchema).
+        body: { opponent, result, note, version: editing.version },
+        schema: matchResponseSchema,
+        timeoutMs: SAVE_TIMEOUT_MS,
+      })
+    })
 
   // Read-only outside: every change goes through an action, so the pending lock holds.
   return {
@@ -170,6 +228,7 @@ export function useMatchDraft() {
     canAdd,
     needsDrawConfirmation,
     isEmpty,
+    isDirty,
     selectDeck,
     selectOpponent,
     clearOpponent,
@@ -180,5 +239,6 @@ export function useMatchDraft() {
     confirmDraw,
     setNote,
     save,
+    saveEdit,
   }
 }

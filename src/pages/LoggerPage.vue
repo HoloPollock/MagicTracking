@@ -2,16 +2,15 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { FORMATS } from '../../shared/contracts/common'
-import type { Archetype } from '../../shared/contracts/archetypes'
 import type { Deck } from '../../shared/contracts/decks'
-import { NOTE_MAX, type Match } from '../../shared/contracts/matches'
-import { MATCH_FIELD_CODES as C } from '../../shared/domain/match-result'
-import FieldError from '../components/FieldError.vue'
+import type { Match } from '../../shared/contracts/matches'
 import GameEditor from '../components/logger/GameEditor.vue'
 import DeckPicker from '../components/logger/DeckPicker.vue'
+import NoteField from '../components/logger/NoteField.vue'
 import OpponentPicker from '../components/logger/OpponentPicker.vue'
 import { useMatchDraft } from '../composables/useMatchDraft'
-import { createArchetype, loadCatalog, seedCatalog } from '../composables/useArchetypes'
+import { useDraftErrors, useOpponentCatalog } from '../composables/useMatchForm'
+import { seedCatalog } from '../composables/useArchetypes'
 import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
 import { useSession } from '../composables/useSession'
 import { RESULT_WORDS, scoreGames } from '../lib/results'
@@ -35,55 +34,8 @@ for (const format of new Set(bootstrap.value?.archetypes.map((a) => a.format))) 
     bootstrap.value!.archetypes.filter((a) => a.format === format),
   )
 }
-const catalog = ref<readonly Archetype[]>([])
-const opponentProblem = ref<string | null>(null)
-watch(
-  () => selectedDeck.value?.format,
-  async (format) => {
-    catalog.value = []
-    opponentProblem.value = null
-    if (!format) return
-    try {
-      const list = await loadCatalog(format)
-      if (selectedDeck.value?.format === format) catalog.value = list // ignore a superseded load
-    } catch {
-      if (selectedDeck.value?.format !== format) return // a superseded load's failure is moot
-      opponentProblem.value =
-        "Couldn't load the archetypes. Mark the opponent as Unknown, or reload the page to try again."
-    }
-  },
-  { immediate: true },
-)
-
-/** Inline create (mockup 31): the server returns the existing archetype for a known name. */
-const creating = ref(false)
-async function createOpponent(displayName: string) {
-  const format = selectedDeck.value?.format
-  if (!format || draft.pending.value || creating.value) return
-  opponentProblem.value = null
-  creating.value = true
-  try {
-    const { archetype } = await createArchetype(format, displayName)
-    const list = await loadCatalog(format)
-    // The deck may have changed format meanwhile; never select another format's archetype.
-    if (selectedDeck.value?.format !== format) return
-    catalog.value = list
-    draft.selectOpponent({
-      kind: 'known',
-      archetype: { id: archetype.id, displayName: archetype.displayName },
-    })
-  } catch {
-    if (selectedDeck.value?.format === format) {
-      opponentProblem.value = "Couldn't create the archetype. Check your connection and try again."
-    }
-  } finally {
-    creating.value = false
-  }
-}
-function selectOpponent(opponent: Parameters<typeof draft.selectOpponent>[0]) {
-  opponentProblem.value = null
-  draft.selectOpponent(opponent)
-}
+const opponents = useOpponentCatalog(() => selectedDeck.value?.format, draft)
+const { catalog, problem: opponentProblem, creating } = opponents
 
 function chooseDeck(deck: Deck) {
   if (draft.pending.value) return // the draft ignores edits while saving; so does the preference
@@ -92,46 +44,8 @@ function chooseDeck(deck: Deck) {
   if (bootstrap.value) rememberDeck(bootstrap.value, deck.id)
 }
 
-// Field copy from mockup 31; the server repeats the same codes, so both map here.
-const COPY: Record<string, string> = {
-  required_deckId: 'Choose a deck.',
-  required_opponent: "Choose the opponent's archetype, or mark it as Unknown.",
-  [C.gamesRequired]: 'Enter at least one game result, or switch to Match only.',
-  [C.outcomeRequired]: 'Choose Win, Loss or Draw.',
-  [C.drawConfirmationRequired]: 'Confirm the draw, or add the missing game.',
-  [C.gamesAfterMatchDecided]:
-    'This match was already decided after an earlier game. Undo the extra games.',
-}
-function errorFor(...paths: string[]) {
-  for (const [path, problems] of Object.entries(draft.fieldErrors.value)) {
-    if (paths.some((p) => path === p || path.startsWith(`${p}.`))) {
-      const { code, message } = problems[0]!
-      if (path === 'deckId' && code !== 'required') {
-        return 'That deck is no longer available. Choose a deck.'
-      }
-      return COPY[`${code}_${path}`] ?? COPY[code] ?? message
-    }
-  }
-  return undefined
-}
-const deckError = computed(() => errorFor('deckId'))
-const opponentError = computed(() => errorFor('opponent'))
-const resultError = computed(() => errorFor('games', 'outcome'))
-const drawError = computed(() => errorFor('drawConfirmed'))
-const noteError = computed(() => errorFor('note'))
-
-/** The summary names what actually failed (mockup copy for the usual opponent + result case). */
-const summary = computed(() => {
-  const failed = [deckError, opponentError, resultError, drawError, noteError]
-    .map((e) => e.value)
-    .filter(Boolean)
-  if (failed.length === 0) return null
-  if (drawError.value && failed.length === 1) return drawError.value
-  if (!deckError.value && !noteError.value && opponentError.value && resultError.value) {
-    return "Choose the opponent's archetype and enter a result."
-  }
-  return failed.join(' ')
-})
+const { deckError, opponentError, resultError, noteError, summary, focusFirstInvalid } =
+  useDraftErrors(draft)
 
 const saveAttempted = ref(false)
 const noteOpen = ref(false)
@@ -154,15 +68,6 @@ function savedTitle(match: Match) {
 
 const focus = (selector: string) => root.value?.querySelector<HTMLElement>(selector)?.focus()
 
-/** First invalid field, in form order (mockup 31: focus goes to the first invalid field). */
-function focusFirstInvalid() {
-  if (deckError.value) return focus('.mt-deck-picker')
-  if (opponentError.value) return opponentPicker.value?.focus()
-  if (resultError.value) return focus('.mt-results button:not([disabled])')
-  if (drawError.value) return focus('.mt-check input')
-  if (noteError.value) return focus('textarea')
-}
-
 async function onSubmit() {
   saveAttempted.value = true
   saved.value = null
@@ -178,7 +83,7 @@ async function onSubmit() {
   } else if (summary.value) {
     if (noteError.value) noteOpen.value = true
     await nextTick()
-    focusFirstInvalid()
+    focusFirstInvalid(root.value, () => opponentPicker.value?.focus())
   } else if (draft.failed.value) {
     focus('button[type="submit"]') // the fields were inert while saving, so focus fell out
   }
@@ -218,7 +123,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 
     <template v-else>
       <!-- Always present, so the success message is announced when it appears. -->
-      <div class="lg-status" role="status">
+      <div class="mt-live" role="status">
         <div v-if="saved" class="mt-alert mt-alert--success">
           <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 12.5 9.5 18 20 6.5" />
@@ -269,37 +174,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
           :value="draft.opponent.value"
           :error="opponentError ?? opponentProblem ?? undefined"
           :creating="creating"
-          @select="selectOpponent"
+          @select="opponents.select"
           @clear="draft.clearOpponent"
-          @create="createOpponent"
+          @create="opponents.create"
         />
         <GameEditor :draft="draft" :save-attempted="saveAttempted" :error="resultError" />
-        <div>
-          <button
-            class="mt-disclosure"
-            type="button"
-            :aria-expanded="noteOpen"
-            aria-controls="note-panel"
-            @click="noteOpen = !noteOpen"
-          >
-            <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path :d="noteOpen ? 'm6 15 6-6 6 6' : 'M12 5v14M5 12h14'" /></svg
-            >{{ noteOpen ? 'Note' : 'Add note' }} <span class="mt-help">(optional)</span>
-          </button>
-          <div id="note-panel" :hidden="!noteOpen">
-            <textarea
-              class="mt-textarea"
-              aria-label="Note"
-              :aria-invalid="noteError ? 'true' : undefined"
-              :aria-describedby="noteError ? 'note-error note-help' : 'note-help'"
-              :maxlength="NOTE_MAX"
-              :value="draft.note.value"
-              @input="draft.setNote(($event.target as HTMLTextAreaElement).value)"
-            ></textarea>
-            <FieldError v-if="noteError" id="note-error">{{ noteError }}</FieldError>
-            <p id="note-help" class="mt-help">Teammates can read notes. Only you can edit them.</p>
-          </div>
-        </div>
+        <NoteField v-model:open="noteOpen" :draft="draft" :error="noteError" />
       </div>
 
       <button
@@ -315,41 +195,3 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
     </template>
   </form>
 </template>
-
-<style scoped>
-/* An empty live region must not take a flex gap of its own. */
-.lg-status {
-  display: contents;
-}
-.mt-disclosure {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--mt-space-2);
-  min-height: var(--mt-touch-min);
-  padding: 0 var(--mt-space-1);
-  border: 0;
-  background: transparent;
-  color: var(--mt-color-accent-text);
-  font-weight: var(--mt-weight-semibold);
-  cursor: pointer;
-}
-.mt-disclosure .mt-help {
-  font-weight: var(--mt-weight-regular);
-}
-.mt-logger {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mt-space-5);
-  max-width: var(--mt-content-narrow);
-  margin: 0 auto;
-  padding: 0; /* AppShell's main already pads the page */
-}
-.mt-logger__fields[inert] {
-  opacity: 0.6;
-}
-.mt-logger__fields {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mt-space-5);
-}
-</style>

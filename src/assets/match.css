@@ -86,3 +86,50 @@
   color: var(--mt-color-text-muted);
   font-weight: var(--mt-weight-regular);
 }
+
+/* The logger form and match edit mode (mockups 31 and 71). */
+.mt-logger {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-5);
+  max-width: var(--mt-content-narrow);
+  margin: 0 auto;
+  padding: 0; /* AppShell's main already pads the page */
+}
+.mt-logger__fields[inert] {
+  opacity: 0.6;
+}
+.mt-logger__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-5);
+}
+/*
+ * An always-present live region (so its message is announced). Not `display: contents`, which
+ * drops the status role in some browsers; when empty it cancels the flex gap it would add.
+ */
+.mt-live:empty {
+  margin-bottom: calc(-1 * var(--mt-space-5));
+}
+
+/* A chosen value shown as a chip: the opponent, a locked format (deck sheet) or deck (match edit). */
+.mt-selection {
+  display: flex;
+  align-items: center;
+  gap: var(--mt-space-2);
+  min-height: var(--mt-control-height);
+  padding: var(--mt-space-1) var(--mt-space-1) var(--mt-space-1) var(--mt-space-4);
+  background: var(--mt-color-accent-soft);
+  border: var(--mt-border-width) solid var(--mt-color-accent);
+  border-radius: var(--mt-radius-md);
+  font-weight: var(--mt-weight-semibold);
+}
+.mt-selection__text {
+  flex: 1;
+  min-width: 0;
+}
+.mt-selection--unknown {
+  background: var(--mt-color-surface-sunken);
+  border-style: dashed;
+  border-color: var(--mt-color-border-strong);
+}
