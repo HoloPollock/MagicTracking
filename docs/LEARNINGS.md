@@ -29,8 +29,6 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 
 ## Ops
 
-- `neon branches create --parent <timestamp>` always branches from the default (production) branch; for a point-in-time copy of another branch, call the API with `parent_id` + `parent_timestamp`. Agent sandboxes can't resolve Neon database hosts, so `psql` fails; `neon diff` (schema) works through the API. (#233)
-
 ## Auditor
 
 ## Security Auditor
