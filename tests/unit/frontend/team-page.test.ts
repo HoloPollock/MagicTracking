@@ -1,0 +1,318 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
+import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
+import type { Invite, Member } from '../../../shared/contracts/team'
+import App from '../../../src/App.vue'
+import { useSession } from '../../../src/composables/useSession'
+import { createAppRouter } from '../../../src/router'
+import { bootstrapFixture, readySession } from './session-fixture'
+
+const me = bootstrapFixture.viewer.membershipId
+const uid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
+const member = (n: number, over: Partial<Member> = {}): Member => ({
+  membershipId: uid(n),
+  displayName: `Player ${n}`,
+  role: 'member',
+  status: 'active',
+  removedAt: null,
+  isSelf: false,
+  ...over,
+})
+const self = (role: Member['role']) =>
+  member(0, { membershipId: me, displayName: 'Sam', role, isSelf: true })
+const invite = (over: Partial<Invite> = {}): Invite => ({
+  id: uid(9),
+  creator: { membershipId: me, displayName: 'Sam' },
+  status: 'active',
+  expiresAt: null,
+  createdAt: '2026-12-05T06:00:00.000Z',
+  revokedAt: null,
+  ...over,
+})
+const TOKEN = 'q7Hf2abcdefghijklmnopqrstuvwxyz0123456789ABC'
+const json = (status: number, body: unknown) =>
+  new Response(status === 204 ? null : JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+
+const ROLES = {
+  member: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
+  team_sharer: { canInvite: true, canManageMembers: false, canManageArchetypes: false },
+  admin: { canInvite: true, canManageMembers: true, canManageArchetypes: true },
+} as const
+type Answer = (method: string, path: string, body: unknown) => Response | undefined
+
+async function mountTeam(
+  role: keyof typeof ROLES,
+  roster: Member[],
+  invites: Invite[] = [],
+  answer: Answer = () => undefined,
+) {
+  const boot: Partial<BootstrapResponse> = {
+    viewer: { ...bootstrapFixture.viewer, role },
+    capabilities: ROLES[role],
+  }
+  await readySession(boot)
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const path = url.replace('/api/v1', '')
+    const res = answer(method, path, init?.body ? JSON.parse(String(init.body)) : undefined)
+    if (res) return res
+    if (path === '/members') return json(200, { members: roster })
+    if (path === '/invites') return json(200, { invites })
+    if (path === '/bootstrap') return json(200, { ...bootstrapFixture, ...boot })
+    throw new Error(`unexpected ${method} ${path}`)
+  })
+  vi.stubGlobal('fetch', fetch)
+  const router = createAppRouter(createMemoryHistory())
+  await router.push('/team')
+  await router.isReady()
+  const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  const calls = () =>
+    fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${String(u).replace('/api/v1', '')}`)
+  return Object.assign(wrapper, { fetch, calls })
+}
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+  }
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.unstubAllGlobals()
+})
+
+const byText = (text: string, root: ParentNode = document) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.textContent?.trim() === text,
+  )
+const byLabel = (label: string) =>
+  document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
+const sheet = () => document.querySelector('dialog')!
+const roster = [
+  self('member'),
+  member(1, { role: 'admin' }),
+  member(2, { status: 'removed', removedAt: '2026-11-28T10:00:00.000Z' }),
+]
+
+describe('team page: who sees what', () => {
+  it('shows a member the roster only, with no invite or member actions', async () => {
+    const w = await mountTeam('member', roster)
+    expect(w.calls()).toEqual(['GET /members'])
+    expect(w.get('h1').text()).toBe('Test Team')
+    expect(w.text()).toContain('Only team sharers and admins can invite people.')
+    expect(w.text()).toContain('Members · 2 active')
+    expect(w.text()).toContain('Sam (you)')
+    expect(w.text()).not.toContain('Invite links')
+    expect(byText('Change role')).toBeUndefined()
+    expect(byText('Remove')).toBeUndefined()
+    byText('Former members (1)')!.click()
+    await flushPromises()
+    expect(w.text()).toContain('Removed')
+    expect(byText('Restore access')).toBeUndefined()
+  })
+
+  it('shows a team sharer their links with Revoke on active ones, and no member actions', async () => {
+    const w = await mountTeam(
+      'team_sharer',
+      [self('team_sharer'), member(1)],
+      [invite(), invite({ id: uid(8), status: 'expired', expiresAt: '2026-12-01T00:00:00.000Z' })],
+    )
+    expect(w.text()).toContain('You can invite people. Only admins change roles or remove members.')
+    expect(w.text()).toContain('Links you created')
+    expect(w.findAll('button').filter((b) => b.text() === 'Revoke')).toHaveLength(1)
+    expect(byLabel('Revoke invite link created by You, Never expires')).not.toBeNull()
+    expect(byText('Change role')).toBeUndefined()
+  })
+
+  it('shows a team sharer with no links the empty state', async () => {
+    const w = await mountTeam('team_sharer', [self('team_sharer')])
+    expect(w.text()).toContain('No invite links yet')
+  })
+
+  it('shows an admin every action, including Restore access for former members', async () => {
+    const w = await mountTeam(
+      'admin',
+      [self('admin'), member(1), member(2, { status: 'removed' })],
+      [
+        invite({ creator: { membershipId: uid(1), displayName: 'Player 1' } }),
+        invite({ id: uid(8), status: 'revoked', revokedAt: '2026-12-02T00:00:00.000Z' }),
+      ],
+    )
+    expect(w.text()).toContain('All links on the team')
+    expect(byLabel('Change role for Player 1')).not.toBeNull()
+    expect(byLabel('Remove Sam from the team')).not.toBeNull()
+    expect(byLabel('Restore access for Player 2')).not.toBeNull()
+    expect(byLabel('Revoke invite link created by Player 1, Never expires')).not.toBeNull()
+    expect(w.findAll('button').filter((b) => b.text() === 'Revoke')).toHaveLength(1)
+  })
+
+  it('offers Try again when loading fails', async () => {
+    let up = false
+    const w = await mountTeam('member', roster, [], (m, p) =>
+      !up && p === '/members'
+        ? json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } })
+        : undefined,
+    )
+    expect(w.text()).toContain("Couldn't load the team")
+    up = true
+    byText('Try again')!.click()
+    await flushPromises()
+    expect(w.text()).toContain('Members · 2 active')
+  })
+})
+
+describe('team page: invite links', () => {
+  it('shows a new link once as <origin>/join#<token>, and drops it on close', async () => {
+    const created: unknown[] = []
+    const w = await mountTeam('team_sharer', [self('team_sharer')], [], (m, p, body) => {
+      if (m !== 'POST') return undefined
+      created.push(body)
+      return json(201, { ...invite(), token: TOKEN })
+    })
+    const writeText = vi.fn(async () => undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    byText('Create invite link')!.click()
+    await flushPromises()
+    expect(sheet().textContent).toContain('Create invite link')
+    byText('Never', sheet())!.click()
+    await flushPromises()
+    byText('Create link', sheet())!.click()
+    await flushPromises()
+    expect(created).toEqual([{ expiresIn: 'never' }])
+    const link = `${window.location.origin}/join#${TOKEN}`
+    expect((sheet().querySelector('input') as HTMLInputElement).value).toBe(link)
+    expect(sheet().textContent).toContain('Invite link · never expires')
+    byText('Copy link', sheet())!.click()
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith(link)
+    expect(byText('Copied', sheet())).toBeDefined()
+    expect(sheet().textContent).toContain('Link copied.')
+    // The list never carries the token.
+    expect(w.get('.tm-list').text()).not.toContain(TOKEN)
+    byText('Done', sheet())!.click()
+    await flushPromises()
+    expect(sheet().hasAttribute('open')).toBe(false)
+    expect(document.body.innerHTML).not.toContain(TOKEN)
+    expect(w.text()).not.toContain(TOKEN)
+  })
+
+  it('confirms Revoke with Cancel focused, then sends DELETE and refreshes', async () => {
+    const w = await mountTeam('team_sharer', [self('team_sharer')], [invite()], (m) =>
+      m === 'DELETE' ? json(204, null) : undefined,
+    )
+    byText('Revoke')!.click()
+    await flushPromises()
+    expect(sheet().getAttribute('role')).toBe('alertdialog')
+    expect(sheet().textContent).toContain('Revoke this invite link?')
+    expect(document.activeElement).toBe(byText('Cancel', sheet()))
+    byText('Revoke link', sheet())!.click()
+    await flushPromises()
+    expect(w.calls().slice(-3)).toEqual([
+      `DELETE /invites/${uid(9)}`,
+      'GET /members',
+      'GET /invites',
+    ])
+    expect(sheet().hasAttribute('open')).toBe(false)
+  })
+})
+
+describe('team page: members', () => {
+  it('saves a new role and refreshes the roster', async () => {
+    const sent: unknown[] = []
+    const w = await mountTeam('admin', [self('admin'), member(1)], [], (m, p, body) => {
+      if (m !== 'PATCH') return undefined
+      sent.push([p, body])
+      return json(200, member(1, { role: 'team_sharer' }))
+    })
+    byLabel('Change role for Player 1')!.click()
+    await flushPromises()
+    expect(sheet().textContent).toContain('Role for Player 1')
+    const listbox = sheet().querySelector<HTMLElement>('[role="listbox"]')!
+    expect(document.activeElement).toBe(listbox)
+    listbox.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))
+    await flushPromises()
+    expect(listbox.getAttribute('aria-activedescendant')).toBe('tm-role-team_sharer')
+    byText('Save role', sheet())!.click()
+    await flushPromises()
+    expect(sent).toEqual([[`/members/${uid(1)}`, { role: 'team_sharer' }]])
+    expect(w.calls().at(-1)).toBe('GET /invites')
+  })
+
+  it('shows the last-admin message and keeps the sheet open on a LAST_ADMIN refusal', async () => {
+    const w = await mountTeam('admin', [self('admin')], [], (m) =>
+      m === 'PATCH'
+        ? json(422, {
+            error: {
+              code: 'validation_failed',
+              message: 'x',
+              requestId: 'r',
+              fieldErrors: { role: [{ code: 'last_admin', message: 'x' }] },
+            },
+          })
+        : undefined,
+    )
+    byLabel('Change role for Sam')!.click()
+    await flushPromises()
+    expect(sheet().textContent).toContain('Role for Sam (you)')
+    sheet().querySelector<HTMLElement>('#tm-role-member')!.click()
+    await flushPromises()
+    byText('Save role', sheet())!.click()
+    await flushPromises()
+    expect(sheet().hasAttribute('open')).toBe(true)
+    expect(sheet().textContent).toContain("You're the only admin")
+    expect(w.text()).toContain('Admin') // the roster is unchanged
+  })
+
+  it('confirms Remove, then shows who was removed', async () => {
+    const w = await mountTeam('admin', [self('admin'), member(1)], [], (m) =>
+      m === 'PATCH' ? json(200, member(1, { status: 'removed' })) : undefined,
+    )
+    byLabel('Remove Player 1 from the team')!.click()
+    await flushPromises()
+    expect(sheet().textContent).toContain('Remove Player 1 from the team?')
+    expect(document.activeElement).toBe(byText('Cancel', sheet()))
+    byText('Remove from team', sheet())!.click()
+    await flushPromises()
+    expect(w.get('[role="status"]').text()).toContain('Player 1 was removed')
+  })
+
+  it('ends access when you remove yourself', async () => {
+    await mountTeam('admin', [self('admin'), member(1, { role: 'admin' })], [], (m) =>
+      m === 'PATCH' ? json(200, self('admin')) : undefined,
+    )
+    byLabel('Remove Sam from the team')!.click()
+    await flushPromises()
+    byText('Remove from team', sheet())!.click()
+    await flushPromises()
+    expect(useSession().status.value).toBe('no-access')
+    expect(useSession().bootstrap.value).toBeNull()
+  })
+
+  it('restores a former member', async () => {
+    const sent: unknown[] = []
+    await mountTeam(
+      'admin',
+      [self('admin'), member(2, { status: 'removed' })],
+      [],
+      (m, p, body) => {
+        if (m !== 'PATCH') return undefined
+        sent.push(body)
+        return json(200, member(2))
+      },
+    )
+    byText('Former members (1)')!.click()
+    await flushPromises()
+    byLabel('Restore access for Player 2')!.click()
+    await flushPromises()
+    expect(sent).toEqual([{ status: 'active' }])
+  })
+})
