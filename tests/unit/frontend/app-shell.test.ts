@@ -188,7 +188,7 @@ describe('app navigation shell', () => {
     wrapper.unmount()
   })
 
-  it.each(['/login', '/join/abc', '/access-required'])(
+  it.each(['/login', '/join#abc', '/access-required'])(
     'renders %s without navigation',
     async (path) => {
       const wrapper = await mountAt(path)

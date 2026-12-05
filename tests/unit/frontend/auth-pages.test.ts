@@ -73,11 +73,12 @@ const TOKEN = 'k'.repeat(40) // a well-formed invite token (base64url, 32-128 ch
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 /** Stubs the API by path; records request bodies so tests can check what was sent. */
-function api(routes: Record<string, () => Response>) {
-  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
+function api(routes: Record<string, (init?: RequestInit) => Response>) {
+  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
     const path = url.replace('/api/v1', '')
     return (
-      routes[path]?.() ?? json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } })
+      routes[path]?.(init) ??
+      json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } })
     )
   })
   vi.stubGlobal('fetch', fetch)
@@ -126,9 +127,9 @@ describe('join', () => {
     const fetch = api({
       '/invites/preview': () => json(200, { status: 'valid', teamName: 'Team Thursday' }),
     })
-    const { wrapper, router } = await mountAt(`/join/${TOKEN}`)
+    const { wrapper, router } = await mountAt(`/join#${TOKEN}`)
 
-    expect(router.currentRoute.value.path).toBe('/join')
+    expect(router.currentRoute.value.fullPath).toBe('/join')
     expect(wrapper.html()).not.toContain(TOKEN)
     const [url, init] = fetch.mock.calls.find(([u]) => u.includes('/invites/preview'))!
     expect(url).not.toContain(TOKEN)
@@ -147,19 +148,54 @@ describe('join', () => {
     ['invalid', "This invite link doesn't work", "Invite link doesn't work"],
   ])('shows the %s state without the team name', async (status, heading, title) => {
     api({ '/invites/preview': () => json(200, { status }) })
-    const { wrapper } = await mountAt(`/join/${TOKEN}`)
+    const { wrapper } = await mountAt(`/join#${TOKEN}`)
     expect(wrapper.get('h1').text()).toBe(heading)
     expect(document.title).toBe(`${title} · MagicTracking`)
     expect(wrapper.find('a[href="/login"]').text()).toBe('Already on the team? Sign in')
     expect(wrapper.text()).not.toContain('Continue with')
   })
 
-  it('asks for the link again when there is no token (a reload after it left the URL)', async () => {
+  it.each(['/join', '/join#'])(
+    'asks for the link again with no token at %s (a reload after it left the URL)',
+    async (path) => {
+      const fetch = api({})
+      const { wrapper } = await mountAt(path)
+      expect(wrapper.get('h1').text()).toBe('Open your invite link again')
+      expect(document.title).toBe('Open your invite link again · MagicTracking')
+      expect(fetch.mock.calls.some(([u]) => u.includes('/invites/preview'))).toBe(false)
+    },
+  )
+
+  it('checks a second invite link opened in the same tab', async () => {
+    const fetch = api({
+      '/invites/preview': (init) =>
+        json(200, {
+          status: 'valid',
+          teamName: JSON.parse(init!.body as string).token === 'second' ? 'Team Two' : 'Team One',
+        }),
+    })
+    const { wrapper, router } = await mountAt(`/join#${TOKEN}`)
+    expect(wrapper.get('h1').text()).toBe('Join Team One')
+
+    await router.push('/join#second')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/join')
+    expect(wrapper.get('h1').text()).toBe('Join Team Two')
+    const bodies = fetch.mock.calls
+      .filter(([u]) => u.includes('/invites/preview'))
+      .map(([, i]) => JSON.parse(i!.body as string).token)
+    expect(bodies).toEqual([TOKEN, 'second'])
+  })
+
+  it('ignores a token in the old /join/<token> path form and never sends it', async () => {
     const fetch = api({})
-    const { wrapper } = await mountAt('/join')
+    const { wrapper, router } = await mountAt(`/join/${TOKEN}`)
+    expect(router.currentRoute.value.fullPath).toBe('/join')
     expect(wrapper.get('h1').text()).toBe('Open your invite link again')
-    expect(document.title).toBe('Open your invite link again · MagicTracking')
-    expect(fetch.mock.calls.some(([u]) => u.includes('/invites/preview'))).toBe(false)
+    expect(wrapper.html()).not.toContain(TOKEN)
+    expect(
+      fetch.mock.calls.some(([u, i]) => u.includes(TOKEN) || String(i?.body).includes(TOKEN)),
+    ).toBe(false)
   })
 
   it('offers Try again when the preview fails, keeping the token in memory', async () => {
@@ -170,7 +206,7 @@ describe('join', () => {
           ? json(200, { status: 'valid', teamName: 'Team Thursday' })
           : new Response('<html>', { status: 502 }),
     })
-    const { wrapper } = await mountAt(`/join/${TOKEN}`)
+    const { wrapper } = await mountAt(`/join#${TOKEN}`)
     expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't check this invite link")
     up = true
     await button(wrapper, 'Try again').trigger('click')
@@ -182,7 +218,7 @@ describe('join', () => {
   it('says sign-in did not finish when the provider flow cannot start', async () => {
     api({ '/invites/preview': () => json(200, { status: 'valid', teamName: 'Team Thursday' }) })
     vi.spyOn(authClient, 'signIn').mockRejectedValue(new Error('down'))
-    const { wrapper } = await mountAt(`/join/${TOKEN}`)
+    const { wrapper } = await mountAt(`/join#${TOKEN}`)
     await button(wrapper, 'Continue with Discord').trigger('click')
     await flushPromises()
 

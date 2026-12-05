@@ -96,9 +96,9 @@ describe('route guards', () => {
     expect((await routerAt('/')).currentRoute.value.name).toBe('access-required')
   })
 
-  it.each(['/login', '/join/tok', '/access-required'])('%s needs no bootstrap', async (path) => {
+  it.each(['/login', '/join#tok', '/access-required'])('%s needs no bootstrap', async (path) => {
     const fetch = stubApi(() => apiError(401, 'unauthenticated'))
-    expect((await routerAt(path)).currentRoute.value.path).toBe(path)
+    expect((await routerAt(path)).currentRoute.value.fullPath).toBe(path)
     expect(fetch).not.toHaveBeenCalled()
   })
 
