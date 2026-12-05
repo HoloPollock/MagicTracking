@@ -758,46 +758,12 @@ const confirmation = computed(
 .mt-option__check {
   color: var(--mt-color-accent-text);
 }
-/* The design system's sheet on a native modal <dialog>, as on the match page (#221 shares it). */
-.mt-sheet {
-  background: var(--mt-color-surface-raised);
-  border: var(--mt-border-width) solid var(--mt-color-border);
-  box-shadow: var(--mt-shadow-raised);
-}
-.mt-sheet__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: var(--mt-control-height);
-  padding: var(--mt-space-2) var(--mt-space-2) var(--mt-space-2) var(--mt-space-4);
-  border-bottom: var(--mt-border-width) solid var(--mt-color-border);
-}
-.mt-sheet__title {
-  font-size: var(--mt-text-md);
-  font-weight: var(--mt-weight-semibold);
-}
-dialog.tm-sheet {
-  position: fixed;
-  inset: auto 0 0;
-  width: 100%;
-  max-width: none;
-  max-height: 92vh;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  color: inherit;
-  border-radius: var(--mt-radius-lg) var(--mt-radius-lg) 0 0;
-}
-dialog.tm-sheet::backdrop {
-  background: var(--mt-color-overlay);
-}
+/* The shared sheet (src/assets/sheet.css), centred in the content column beside the sidebar. */
 @media (min-width: 960px) {
   dialog.tm-sheet {
-    /* Centred in the content column beside the sidebar (mockup 95). */
     inset: var(--mt-space-10) auto auto
       calc(var(--mt-sidebar-width) + (100% - var(--mt-sidebar-width) - 480px) / 2);
-    width: 480px;
-    border-radius: var(--mt-radius-lg);
+    transform: none;
   }
 }
 </style>

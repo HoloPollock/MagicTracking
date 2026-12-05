@@ -225,24 +225,6 @@ function onDialogClick(event: MouseEvent) {
   border-color: var(--mt-color-danger) !important;
   border-width: var(--mt-border-width-strong) !important;
 }
-.mt-sheet {
-  background: var(--mt-color-surface-raised);
-  border: var(--mt-border-width) solid var(--mt-color-border);
-  border-radius: var(--mt-radius-lg);
-  box-shadow: var(--mt-shadow-raised);
-  overflow: hidden;
-}
-.mt-sheet__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--mt-space-2) var(--mt-space-2) var(--mt-space-2) var(--mt-space-4);
-  border-bottom: var(--mt-border-width) solid var(--mt-color-border);
-}
-.mt-sheet__title {
-  font-size: var(--mt-text-md);
-  font-weight: var(--mt-weight-semibold);
-}
 .mt-sheet__search {
   padding: var(--mt-space-3) var(--mt-space-4);
 }
@@ -287,20 +269,12 @@ function onDialogClick(event: MouseEvent) {
   font-size: var(--mt-text-sm);
   color: var(--mt-color-text-muted);
 }
-/* The mockup's sheet placement, on a native modal <dialog>: bottom sheet, then under the field. */
-dialog.mt-sheet {
-  position: fixed;
-  inset: auto 0 0;
-  width: 100%;
-  max-width: none;
-  max-height: 80vh;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  border-radius: var(--mt-radius-lg) var(--mt-radius-lg) 0 0;
+/* The shared sheet (src/assets/sheet.css), anchored over the logger's deck field on desktop. */
+.mt-sheet__header {
+  min-height: 0;
 }
-dialog.mt-sheet::backdrop {
-  background: var(--mt-color-overlay);
+dialog.mt-sheet {
+  max-height: 80vh;
 }
 @media (min-width: 960px) {
   dialog.mt-sheet {
@@ -310,7 +284,7 @@ dialog.mt-sheet::backdrop {
           var(--mt-space-4)
       );
     width: calc(var(--mt-content-narrow) - 2 * var(--mt-space-4));
-    border-radius: var(--mt-radius-lg);
+    transform: none;
   }
 }
 </style>

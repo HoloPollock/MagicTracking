@@ -598,24 +598,6 @@ const deckName = props.deck?.name ?? ''
   flex-direction: column;
   gap: var(--mt-space-2);
 }
-.mt-sheet {
-  background: var(--mt-color-surface-raised);
-  border: var(--mt-border-width) solid var(--mt-color-border);
-  border-radius: var(--mt-radius-lg);
-  box-shadow: var(--mt-shadow-raised);
-}
-.mt-sheet__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: var(--mt-control-height);
-  padding: var(--mt-space-2) var(--mt-space-2) var(--mt-space-2) var(--mt-space-4);
-  border-bottom: var(--mt-border-width) solid var(--mt-color-border);
-}
-.mt-sheet__title {
-  font-size: var(--mt-text-md);
-  font-weight: var(--mt-weight-semibold);
-}
 .mt-input--invalid {
   border-color: var(--mt-color-danger) !important;
   border-width: var(--mt-border-width-strong) !important;
@@ -658,30 +640,5 @@ const deckName = props.deck?.name ?? ''
 }
 .dk-fields[inert] {
   opacity: 0.6;
-}
-/* The design system's sheet on a native modal <dialog>: a bottom sheet on mobile, and the same
-   sheet centred as a modal dialog on desktop, over the overlay token (mockup 30). */
-dialog.dk-sheet {
-  position: fixed;
-  inset: auto 0 0;
-  width: 100%;
-  max-width: none;
-  max-height: 92vh;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  color: inherit;
-  border-radius: var(--mt-radius-lg) var(--mt-radius-lg) 0 0;
-}
-dialog.dk-sheet::backdrop {
-  background: var(--mt-color-overlay);
-}
-@media (min-width: 960px) {
-  dialog.dk-sheet {
-    inset: var(--mt-space-10) auto auto 50%;
-    width: 480px;
-    transform: translateX(-50%);
-    border-radius: var(--mt-radius-lg);
-  }
 }
 </style>

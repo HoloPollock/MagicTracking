@@ -300,24 +300,6 @@ function showResults() {
   flex-direction: column;
   gap: var(--mt-space-2);
 }
-.mt-sheet {
-  background: var(--mt-color-surface-raised);
-  border: var(--mt-border-width) solid var(--mt-color-border);
-  box-shadow: var(--mt-shadow-raised);
-}
-.mt-sheet__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: var(--mt-control-height);
-  padding: var(--mt-space-2) var(--mt-space-2) var(--mt-space-2) var(--mt-space-4);
-  border-bottom: var(--mt-border-width) solid var(--mt-color-border);
-}
-.mt-sheet__title {
-  margin: 0;
-  font-size: var(--mt-text-md);
-  font-weight: var(--mt-weight-semibold);
-}
 .rs-seg4 {
   grid-template-columns: repeat(4, 1fr);
 }
@@ -333,29 +315,12 @@ function showResults() {
 .rs-form .mt-help {
   margin: 0;
 }
-/* A bottom sheet on mobile, centred on desktop, on a native modal <dialog> (mockup 43). */
+/* The shared sheet (src/assets/sheet.css), a little shorter so the results stay in view. */
+.mt-sheet__title {
+  margin: 0;
+}
 dialog.rs-sheet {
-  position: fixed;
-  inset: auto 0 0;
-  width: 100%;
-  max-width: none;
   max-height: 90vh;
   max-height: 90dvh;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  color: inherit;
-  border-radius: var(--mt-radius-lg) var(--mt-radius-lg) 0 0;
-}
-dialog.rs-sheet::backdrop {
-  background: var(--mt-color-overlay);
-}
-@media (min-width: 960px) {
-  dialog.rs-sheet {
-    inset: var(--mt-space-10) auto auto 50%;
-    width: 480px;
-    transform: translateX(-50%);
-    border-radius: var(--mt-radius-lg);
-  }
 }
 </style>
