@@ -13,6 +13,7 @@ import { useDraftErrors, useOpponentCatalog } from '../composables/useMatchForm'
 import { seedCatalog } from '../composables/useArchetypes'
 import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
 import { useSession } from '../composables/useSession'
+import { welcomeTeam } from '../composables/useWelcome'
 import { RESULT_WORDS, scoreGames } from '../lib/results'
 
 const { bootstrap } = useSession()
@@ -50,11 +51,14 @@ const { deckError, opponentError, resultError, noteError, summary, focusFirstInv
 const saveAttempted = ref(false)
 const noteOpen = ref(false)
 const saved = ref<{ match: Match; deck: Deck } | null>(null)
-// The "Saved" message belongs to the last match; the next entry's first edit retires it.
+// The "Saved" message belongs to the last match; the next entry's first edit retires it. The
+// welcome after joining stays until they start logging (mockup 17).
 watch(
   () => draft.isEmpty.value,
   (empty) => {
-    if (!empty) saved.value = null
+    if (empty) return
+    saved.value = null
+    welcomeTeam.value = null
   },
 )
 
@@ -107,6 +111,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
     novalidate
     @submit.prevent="onSubmit"
   >
+    <div v-if="welcomeTeam" class="mt-alert mt-alert--success" role="status">
+      <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 12.5 9.5 18 20 6.5" />
+      </svg>
+      <div class="mt-alert__body">
+        <span class="mt-alert__title">Welcome to {{ welcomeTeam }}</span>
+        <span>Add a deck, then log your first match.</span>
+      </div>
+    </div>
     <h1 id="logger-title" class="mt-page-title">Log a match</h1>
 
     <template v-if="decks.length === 0">
