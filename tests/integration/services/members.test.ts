@@ -149,6 +149,16 @@ describe('updateMember', () => {
     )
   })
 
+  it('an admin demoted mid-request (stale viewer) is rejected inside the transaction', async () => {
+    const v = await setup({ a: 'admin', b: 'admin', c: 'member' })
+    const staleB = v.b! // resolved while b was still an admin
+    await updateMember(db, v.a!, v.b!.membershipId, { role: 'member' })
+    expect(await code(updateMember(db, staleB, v.c!.membershipId, { role: 'team_sharer' }))).toBe(
+      'forbidden',
+    )
+    expect(await roleOf(v.c!.membershipId)).toEqual({ role: 'member', status: 'active' })
+  })
+
   it.each([
     ['each demotes the other', 'a', 'b'],
     ['one admin demotes both', 'a', 'a'],
