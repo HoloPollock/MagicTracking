@@ -52,3 +52,31 @@ export const invitePreviewResponseSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.enum(['invalid', 'expired', 'revoked']) }),
 ])
 export type InvitePreviewResponse = z.infer<typeof invitePreviewResponseSchema>
+
+/**
+ * How a pending invite crosses OAuth (#203). A `valid` preview also sets an HTTP-only, `Secure`,
+ * `SameSite=Lax` cookie holding a server-signed reference to the invite (never the token) for
+ * this long. After sign-in, `POST /join` with an empty body redeems from that cookie and clears
+ * it; a user who is already signed in sends the token in the body instead.
+ */
+export const JOIN_STATE_TTL_SECONDS = 10 * 60
+
+/** `POST /api/v1/join`. No team, role, or identity fields: the server derives them all. */
+export const joinRequestSchema = z.strictObject({
+  token: z.string().max(INVITE_TOKEN_MAX).optional(),
+})
+export type JoinRequest = z.infer<typeof joinRequestSchema>
+
+/**
+ * `joined`: new member, always role member. `already_member`: active member, role unchanged.
+ * `access_removed`: a removed membership is not reactivated; an admin restores it. The rest mean
+ * what they mean for the preview; `invalid` also covers a missing or expired join state.
+ */
+export const joinResponseSchema = z.discriminatedUnion('outcome', [
+  z.strictObject({
+    outcome: z.enum(['joined', 'already_member', 'access_removed']),
+    teamName: z.string(),
+  }),
+  z.strictObject({ outcome: z.enum(['invalid', 'expired', 'revoked']) }),
+])
+export type JoinResponse = z.infer<typeof joinResponseSchema>
