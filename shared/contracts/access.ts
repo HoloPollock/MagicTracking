@@ -57,7 +57,8 @@ export type InvitePreviewResponse = z.infer<typeof invitePreviewResponseSchema>
  * How a pending invite crosses OAuth (#203). A `valid` preview also sets an HTTP-only, `Secure`,
  * `SameSite=Lax` cookie holding a server-signed reference to the invite (never the token) for
  * this long. After sign-in, `POST /join` with an empty body redeems from that cookie and clears
- * it; a user who is already signed in sends the token in the body instead.
+ * it; a user who is already signed in sends the token in the body instead. A body token wins
+ * over the cookie.
  */
 export const JOIN_STATE_TTL_SECONDS = 10 * 60
 
