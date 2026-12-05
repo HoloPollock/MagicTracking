@@ -5,6 +5,8 @@ import {
   accessResponseSchema,
   invitePreviewRequestSchema,
   invitePreviewResponseSchema,
+  joinRequestSchema,
+  joinResponseSchema,
   signInErrorSchema,
 } from '../../../../shared/contracts/access'
 import { toSignInError } from '../../../../server/auth/sign-in-error'
@@ -58,5 +60,26 @@ describe('pre-access contracts (#109)', () => {
     bad(invitePreviewResponseSchema, { status: 'expired', teamName: 'Test Team' })
     bad(invitePreviewResponseSchema, { status: 'valid', teamName: 'T', creator: 'Sam' })
     bad(invitePreviewResponseSchema, { status: 'used' })
+  })
+
+  it('join request: an optional body token with the preview cap and nothing else (#203)', () => {
+    ok(joinRequestSchema, {})
+    ok(joinRequestSchema, { token })
+    bad(joinRequestSchema, { token: 'a'.repeat(INVITE_TOKEN_MAX + 1) })
+    for (const extra of [{ teamId: 't1' }, { role: 'admin' }, { email: 'a@example.test' }])
+      bad(joinRequestSchema, { token, ...extra })
+  })
+
+  it('join response: exactly six outcomes, a team name only on the first three (#203)', () => {
+    for (const outcome of ['joined', 'already_member', 'access_removed'])
+      ok(joinResponseSchema, { outcome, teamName: 'Test Team' })
+    for (const outcome of ['invalid', 'expired', 'revoked']) {
+      ok(joinResponseSchema, { outcome })
+      bad(joinResponseSchema, { outcome, teamName: 'Test Team' })
+    }
+    bad(joinResponseSchema, { outcome: 'joined' })
+    bad(joinResponseSchema, { outcome: 'joined', teamName: 'T', role: 'member' })
+    bad(joinResponseSchema, { outcome: 'joined', teamName: 'T', teamId: 't1' })
+    bad(joinResponseSchema, { outcome: 'valid', teamName: 'T' })
   })
 })
