@@ -322,3 +322,24 @@ describe('admin archetypes page', () => {
     expect(document.activeElement).toBe(byLabel('Merge Izzet Pheonix into another archetype'))
   })
 })
+
+describe('admin archetypes page: after a write', () => {
+  it('keeps the list when the refresh after a merge fails, and drops the notice on a format switch', async () => {
+    let merged = false
+    const page = await mountPage('admin', (m, p) => {
+      if (m === 'POST') {
+        merged = true
+        return json(200, { target: asArchetype(PHOENIX), merged: [asArchetype(TYPO, PHOENIX.id)] })
+      }
+      if (p.startsWith('/archetypes?format=pioneer') && merged)
+        return json(503, { error: { code: 'internal', message: 'x', requestId: 'r' } })
+    })
+    await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    await click(byText('Merge archetypes', sheet()))
+    expect(page.text()).toContain('Merged into Izzet Phoenix')
+    expect(page.text()).not.toContain("Couldn't load archetypes")
+    expect(rows()).toHaveLength(3)
+    await click(byText('Modern'))
+    expect(page.text()).not.toContain('Merged into')
+  })
+})

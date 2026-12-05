@@ -12,6 +12,7 @@ import {
 import type { Format } from '../../shared/contracts/common'
 import { ApiError, apiRequest } from '../lib/api'
 import { forgetCatalog } from './useArchetypes'
+import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 import { LOAD_TIMEOUT_MS } from './useResults'
 import { onClearPrivateState } from './useSession'
 
@@ -65,7 +66,8 @@ export function useArchetypeAdmin(format: () => Format) {
     } catch (error) {
       if (controller.signal.aborted) return
       if (!(error instanceof ApiError)) throw error
-      status.value = 'failed'
+      // After a write that succeeded, the list on screen stays rather than an error page.
+      if (!refresh) status.value = 'failed'
     }
   }
 
@@ -92,6 +94,7 @@ export function useArchetypeAdmin(format: () => Format) {
         method: 'PATCH',
         body: { displayName },
         schema: renameArchetypeResponseSchema,
+        timeoutMs: SAVE_TIMEOUT_MS,
       }),
     )
 
@@ -101,6 +104,7 @@ export function useArchetypeAdmin(format: () => Format) {
         method: 'POST',
         body: { targetId: target.id },
         schema: mergeArchetypeResponseSchema,
+        timeoutMs: SAVE_TIMEOUT_MS,
       }),
     )
 

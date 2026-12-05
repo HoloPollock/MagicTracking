@@ -33,9 +33,12 @@ function setFormat(next: string) {
 
 const admin = useArchetypeAdmin(() => format.value)
 const { archetypes, status } = admin
+/** The "Merged into …" confirmation; it belongs to the format it happened in. */
+const notice = ref<string | null>(null)
 watch(
   [format, canManage],
   ([, can]) => {
+    notice.value = null
     if (can) void admin.load()
   },
   { immediate: true },
@@ -53,7 +56,6 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const heading = ref<HTMLElement | null>(null)
 const pending = ref(false)
 const problem = ref<ArchetypeProblem | 'invalid' | null>(null)
-const notice = ref<string | null>(null)
 let opener: HTMLElement | null = null
 
 async function open(next: Sheet, event?: Event) {
