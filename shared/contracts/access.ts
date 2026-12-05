@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { memberNameSchema } from './common'
 
 /*
  * What the pre-access screens learn from the server (#109): why sign-in failed, why there is no
@@ -62,9 +63,14 @@ export type InvitePreviewResponse = z.infer<typeof invitePreviewResponseSchema>
  */
 export const JOIN_STATE_TTL_SECONDS = 10 * 60
 
-/** `POST /api/v1/join`. No team, role, or identity fields: the server derives them all. */
+/**
+ * `POST /api/v1/join`. No team, role, or identity fields: the server derives them all.
+ * `displayName` names a new membership only; it is optional until the join page sends it (#231),
+ * and a missing name falls back to "Player".
+ */
 export const joinRequestSchema = z.strictObject({
   token: z.string().max(INVITE_TOKEN_MAX).optional(),
+  displayName: memberNameSchema.optional(),
 })
 export type JoinRequest = z.infer<typeof joinRequestSchema>
 

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { archetypeSchema } from './archetypes'
-import { formatSchema, idSchema } from './common'
+import { formatSchema, idSchema, memberNameSchema } from './common'
 import { deckSchema } from './decks'
 
 export const roleSchema = z.enum(['member', 'team_sharer', 'admin'])
@@ -10,8 +10,15 @@ export type Role = z.infer<typeof roleSchema>
  * `GET /bootstrap`: what the app needs at startup (FRONTEND_ARCHITECTURE §4). Only the viewer's
  * own team; no email, provider tokens, or other teams' data.
  */
+export const viewerSchema = z.strictObject({
+  membershipId: idSchema,
+  displayName: z.string(),
+  role: roleSchema,
+})
+export type Viewer = z.infer<typeof viewerSchema>
+
 export const bootstrapResponseSchema = z.strictObject({
-  viewer: z.strictObject({ membershipId: idSchema, displayName: z.string(), role: roleSchema }),
+  viewer: viewerSchema,
   /** The viewer's own team: its name only (#138), shown in the sidebar. */
   team: z.strictObject({ name: z.string() }),
   /** Derived from the role on the server (PRODUCT_DESIGN §4); the UI only reads them. */
@@ -33,3 +40,11 @@ export type BootstrapResponse = z.infer<typeof bootstrapResponseSchema>
 /** `PATCH /me/preferences`: 204 with no body. The deck must be the viewer's own. */
 export const preferencesRequestSchema = z.strictObject({ lastDeckId: idSchema })
 export type PreferencesRequest = z.infer<typeof preferencesRequestSchema>
+
+/**
+ * `PATCH /me/name`: rename the caller's own active membership (#222). There is no membership id,
+ * so nobody can rename another member. 200 with the updated viewer.
+ */
+export const updateNameRequestSchema = z.strictObject({ displayName: memberNameSchema })
+export type UpdateNameRequest = z.infer<typeof updateNameRequestSchema>
+export const updateNameResponseSchema = viewerSchema

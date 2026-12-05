@@ -1,5 +1,6 @@
 import { and, asc, eq, isNull, or, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
+import type { Viewer } from '../../shared/contracts/bootstrap'
 import { isPathId } from '../../shared/contracts/common'
 import {
   LAST_ADMIN,
@@ -126,4 +127,22 @@ export async function updateMember(
     const [updated] = await tx.select(memberColumns).from(membership).where(eq(membership.id, id))
     return toMember(updated!, viewer.membershipId)
   })
+}
+
+/**
+ * `PATCH /me/name`: the caller renames their own membership, and only while it is still active
+ * (a removal between resolving the viewer and this update is `access_removed`).
+ */
+export async function renameSelf(
+  db: NodePgDatabase,
+  viewer: ResolvedMembership,
+  displayName: string,
+): Promise<Viewer> {
+  const [row] = await db
+    .update(membership)
+    .set({ displayName, updatedAt: sql`now()` })
+    .where(and(eq(membership.id, viewer.membershipId), eq(membership.status, 'active')))
+    .returning({ membershipId: membership.id, displayName: membership.displayName })
+  if (!row) throw new AppError('access_removed', 'You do not have access to this team.')
+  return { ...row, role: viewer.role }
 }
