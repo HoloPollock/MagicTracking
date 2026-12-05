@@ -23,3 +23,48 @@ test('an invite token in the fragment never reaches a request URL or Referer', a
     expect((await request.allHeaders())['referer'] ?? '').not.toContain(TOKEN)
   }
 })
+
+// The API is stubbed: previews have no real sign-in (docs/LEARNINGS.md), so the session is simulated.
+test('a signed-in non-member joins with one press and lands on the logger welcome', async ({
+  page,
+}) => {
+  let joined = false
+  const joinBodies: unknown[] = []
+  await page.route('**/api/v1/invites/preview', (route) =>
+    route.fulfill({ json: { status: 'valid', teamName: 'Team Thursday' } }),
+  )
+  await page.route('**/api/v1/bootstrap', (route) =>
+    joined
+      ? route.fulfill({
+          json: {
+            viewer: {
+              membershipId: '11111111-1111-4111-8111-111111111111',
+              displayName: 'Sam',
+              role: 'member',
+            },
+            team: { name: 'Team Thursday' },
+            capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
+            formats: [],
+            decks: [],
+            rememberedDeckId: null,
+            archetypes: [],
+          },
+        })
+      : route.fulfill({
+          status: 403,
+          json: { error: { code: 'access_removed', message: 'x', requestId: 'r' } },
+        }),
+  )
+  await page.route('**/api/v1/join', (route) => {
+    joinBodies.push(route.request().postDataJSON())
+    joined = true
+    return route.fulfill({ json: { outcome: 'joined', teamName: 'Team Thursday' } })
+  })
+
+  await page.goto(`/join#${TOKEN}`)
+  await page.getByRole('button', { name: 'Join team' }).click()
+  await expect(page.getByRole('status')).toContainText('Welcome to Team Thursday')
+  expect(new URL(page.url()).pathname).toBe('/')
+  expect(joinBodies).toEqual([{ token: TOKEN }])
+  expect(page.url()).not.toContain(TOKEN)
+})
