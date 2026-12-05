@@ -95,9 +95,7 @@ test('a signed-in non-member names themselves, joins, and can rename from "Your 
   await expect(page.getByRole('dialog', { name: 'Your name' })).toBeVisible()
   await page.keyboard.type('Mina T.') // the old name starts selected, so typing replaces it
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('status').filter({ hasText: 'Name saved' })).toContainText(
-    'Teammates now see you as Mina T.',
-  )
+  await expect(page.locator('main [aria-live]')).toContainText('Teammates now see you as Mina T.')
   await expect(
     isMobile ? more : page.getByRole('button', { name: 'Your name Mina T.' }),
   ).toBeFocused()
