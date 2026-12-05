@@ -353,6 +353,20 @@ describe('join: redeeming the invite', () => {
     expect(joinBodies(fetch)).toEqual([])
   })
 
+  it('lets a new invite link win over a leftover sign-in marker from another invite', async () => {
+    sessionStorage.setItem('mt:joining-team', 'Team Old')
+    const fetch = api({ '/invites/preview': valid })
+    const { wrapper } = await mountAt(`/join#${TOKEN}`)
+    const previews = fetch.mock.calls.filter(([u]) => u.endsWith('/invites/preview'))
+    expect(previews.map(([, i]) => JSON.parse(String(i!.body)) as unknown)).toEqual([
+      { token: TOKEN },
+    ])
+    expect(joinBodies(fetch)).toEqual([])
+    expect(wrapper.get('h1').text()).toBe('Join Team Thursday')
+    expect(wrapper.text()).not.toContain('Team Old')
+    expect(sessionStorage.getItem('mt:joining-team')).toBeNull()
+  })
+
   it('retries a failed Join team with the same token', async () => {
     let up = false
     const fetch = api({
