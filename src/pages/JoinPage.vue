@@ -17,7 +17,7 @@ const router = useRouter()
  * The raw token lives only in this component's memory: it's read once, removed from the visible
  * URL, and sent in a POST body, never rendered or logged (FRONTEND_ARCHITECTURE §7).
  */
-const token = typeof route.params.token === 'string' ? route.params.token : ''
+const token = route.hash.slice(1)
 const preview = shallowRef<InvitePreviewResponse | null>(null)
 const failed = ref(false)
 /** No token: a reload after it left the URL, or a bare /join. The link itself may be fine. */
@@ -53,7 +53,7 @@ async function retry() {
 }
 onMounted(async () => {
   // Wait for the replace (it resets the title), but check even if the navigation fails.
-  if (route.params.token) await router.replace({ name: 'join' }).catch(() => {})
+  if (route.hash) await router.replace({ name: 'join' }).catch(() => {})
   await check()
 })
 
@@ -64,8 +64,10 @@ const titles = {
   expired: () => 'Invite link expired',
   revoked: () => 'Invite link turned off',
 }
-// After the route's own title (set on navigation), so the replace above can't overwrite it.
+// After the route's own title (set on navigation): reading the route re-runs this after the
+// replace above, so the router's title reset can't win.
 watchEffect(() => {
+  void route.fullPath
   const p = preview.value
   if (!p && !missing) return
   const title = !p

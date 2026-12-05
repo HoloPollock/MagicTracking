@@ -95,7 +95,7 @@ The modules share a deployment in this proposal. Creating separate frontend and 
 | --- | --- |
 | `/` | Match logger; default authenticated landing page |
 | `/login` | Google and Discord sign-in choices |
-| `/join/[token]` | Invitation landing and sign-in handoff |
+| `/join#<token>` | Invitation landing and sign-in handoff; the token is in the URL fragment, which browsers never send to the server |
 | `/access-required` | Signed-in user without active team membership |
 | `/results` | Personal/team summaries, comparisons, matchup results, recent matches |
 | `/matches/[id]` | Read a match; edit/delete controls for its owner |
@@ -178,7 +178,7 @@ Use Better Auth's Vue client with the backend's Google/Discord configuration. Th
 
 Keep session credentials in secure HTTP-only cookies. The frontend reads a sanitized viewer/capability response rather than storing access tokens in browser storage. A player with no membership sees the access-required flow even if OAuth sign-in succeeded.
 
-When joining, preserve the pending invitation through OAuth using server-managed short-lived state. After sign-in, the server revalidates the invite and grants member access. Remove the raw invite token from the visible URL after the handoff and keep invite values out of analytics and application logs.
+When joining, preserve the pending invitation through OAuth using server-managed short-lived state. After sign-in, the server revalidates the invite and grants member access. The invite link carries the raw token in the URL fragment (`/join#<token>`), so it never reaches a request line, a `Referer`, or server logs; the page reads it, sends it only in a POST body, and removes it from the visible URL. Keep invite values out of analytics and application logs.
 
 Explain that a player uses one provider in P0. Show a helpful error when a different-provider sign-in conflicts with an existing account; do not silently link accounts by email.
 

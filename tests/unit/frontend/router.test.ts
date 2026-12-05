@@ -9,7 +9,7 @@ import { createAppRouter, routes } from '../../../src/router'
 const expected: Array<[path: string, name: string]> = [
   ['/', 'logger'],
   ['/login', 'login'],
-  ['/join/abc123', 'join'],
+  ['/join', 'join'],
   ['/access-required', 'access-required'],
   ['/results', 'results'],
   ['/matches/42', 'match'],
@@ -39,12 +39,14 @@ describe('app router', () => {
   })
 
   it('defines exactly the P0 routes plus not-found', () => {
-    expect(routes.map((r) => r.name)).toEqual([...expected.map(([, n]) => n), 'not-found'])
+    // Unnamed entries are redirects (the old /join/<token> form).
+    const named = routes.filter((r) => r.name)
+    expect(named.map((r) => r.name)).toEqual([...expected.map(([, n]) => n), 'not-found'])
   })
 
   it('loads only the logger and login statically', () => {
     // Static SFC imports are component objects; lazy routes are loader functions.
-    const eager = routes.filter((r) => typeof r.component !== 'function')
+    const eager = routes.filter((r) => r.component && typeof r.component !== 'function')
     expect(eager.map((r) => r.name)).toEqual(['logger', 'login'])
   })
 
@@ -55,6 +57,7 @@ describe('app router', () => {
 
   it.each([
     ['/join/secret-token-xyz', 'secret-token-xyz'],
+    ['/join#secret-token-xyz', 'secret-token-xyz'],
     ['/matches/match-id-987', 'match-id-987'],
   ])('does not render the raw route param at %s', async (path, param) => {
     const wrapper = await mountAt(path)

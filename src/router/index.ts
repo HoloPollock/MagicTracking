@@ -22,12 +22,15 @@ declare module 'vue-router' {
 export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'logger', component: LoggerPage },
   { path: '/login', name: 'login', component: LoginPage, meta: { bare: true, title: 'Sign in' } },
+  // The invite token rides in the fragment (/join#<token>), so it never reaches a request line,
+  // a Referer, or server logs (#159). The old path form is dropped unread.
   {
-    path: '/join/:token?',
+    path: '/join',
     name: 'join',
     component: () => import('../pages/JoinPage.vue'),
     meta: { bare: true },
   },
+  { path: '/join/:legacy(.*)', redirect: { name: 'join' } },
   {
     path: '/access-required',
     name: 'access-required',
