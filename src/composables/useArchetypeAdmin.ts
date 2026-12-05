@@ -1,0 +1,106 @@
+import { onScopeDispose, ref, shallowRef } from 'vue'
+import {
+  adminArchetypeCatalogResponseSchema,
+  ARCHETYPE_MERGE_FORMAT_MISMATCH,
+  ARCHETYPE_MERGE_SELF,
+  ARCHETYPE_MERGE_TARGET_ALIAS,
+  ARCHETYPE_NAME_TAKEN,
+  mergeArchetypeResponseSchema,
+  renameArchetypeResponseSchema,
+  type AdminArchetype,
+} from '../../shared/contracts/archetypes'
+import type { Format } from '../../shared/contracts/common'
+import { ApiError, apiRequest } from '../lib/api'
+import { forgetCatalog } from './useArchetypes'
+import { LOAD_TIMEOUT_MS } from './useResults'
+import { onClearPrivateState } from './useSession'
+
+/** The contract's field-error codes this page explains; anything else is a generic failure. */
+const KNOWN = [
+  ARCHETYPE_NAME_TAKEN,
+  ARCHETYPE_MERGE_FORMAT_MISMATCH,
+  ARCHETYPE_MERGE_SELF,
+  ARCHETYPE_MERGE_TARGET_ALIAS,
+] as const
+export type ArchetypeProblem = (typeof KNOWN)[number] | 'failed'
+export type ArchetypeWriteResult = { ok: true } | { ok: false; problem: ArchetypeProblem }
+
+/**
+ * The admin archetypes page's one data owner (mockup 95-admin-archetypes): one format's admin
+ * catalog, renames, and merges. Every write reloads the list and drops the logger's cached
+ * catalog for that format. Page-scoped; the server refuses all of it for non-admins.
+ */
+export function useArchetypeAdmin(format: () => Format) {
+  const archetypes = shallowRef<AdminArchetype[]>([])
+  const status = ref<'loading' | 'ready' | 'failed'>('loading')
+  let current: AbortController | null = null
+  onScopeDispose(() => current?.abort())
+  onScopeDispose(
+    onClearPrivateState(() => {
+      current?.abort()
+      archetypes.value = []
+      status.value = 'loading'
+    }),
+  )
+
+  /** A newer load (another format, or a write) cancels an older one. */
+  async function load() {
+    current?.abort()
+    const controller = (current = new AbortController())
+    status.value = 'loading'
+    try {
+      const data = await apiRequest(`/archetypes?format=${format()}&view=admin`, {
+        schema: adminArchetypeCatalogResponseSchema,
+        signal: controller.signal,
+        timeoutMs: LOAD_TIMEOUT_MS,
+      })
+      archetypes.value = data.archetypes
+      status.value = 'ready'
+    } catch (error) {
+      if (controller.signal.aborted) return
+      if (!(error instanceof ApiError)) throw error
+      status.value = 'failed'
+    }
+  }
+
+  async function write(send: () => Promise<unknown>): Promise<ArchetypeWriteResult> {
+    try {
+      await send()
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error
+      const codes = Object.values(error.fieldErrors ?? {}).flatMap((p) => p.map((x) => x.code))
+      const problem = KNOWN.find((code) => codes.includes(code)) ?? 'failed'
+      return { ok: false, problem }
+    }
+    forgetCatalog(format())
+    await load()
+    return { ok: true }
+  }
+
+  const path = (archetype: Pick<AdminArchetype, 'id'>) =>
+    `/archetypes/${encodeURIComponent(archetype.id)}`
+
+  const rename = (archetype: Pick<AdminArchetype, 'id'>, displayName: string) =>
+    write(() =>
+      apiRequest(path(archetype), {
+        method: 'PATCH',
+        body: { displayName },
+        schema: renameArchetypeResponseSchema,
+      }),
+    )
+
+  const merge = (source: Pick<AdminArchetype, 'id'>, target: Pick<AdminArchetype, 'id'>) =>
+    write(() =>
+      apiRequest(`${path(source)}/merge`, {
+        method: 'POST',
+        body: { targetId: target.id },
+        schema: mergeArchetypeResponseSchema,
+      }),
+    )
+
+  /** Merge targets: the other canonical archetypes in this format (the list holds only those). */
+  const targetsFor = (source: Pick<AdminArchetype, 'id'>) =>
+    archetypes.value.filter((a) => a.id !== source.id)
+
+  return { archetypes, status, load, rename, merge, targetsFor }
+}

@@ -61,3 +61,9 @@ export async function createArchetype(
   }
   return { archetype, created }
 }
+
+/** After an admin rename or merge: the next logger visit re-reads this format's catalog. */
+export function forgetCatalog(format: Format) {
+  catalogs.delete(format)
+  pending.delete(format)
+}
