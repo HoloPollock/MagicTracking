@@ -182,6 +182,15 @@ describe('"Your name"', () => {
     expect(wrapper.text()).not.toContain('Name saved')
   })
 
+  it('never writes a rename into a different viewer’s session', async () => {
+    const { wrapper } = await mountShell(() =>
+      json(200, { ...bootstrapFixture.viewer, membershipId: 'someone-else', displayName: 'Mina' }),
+    )
+    await sidebarEntry(wrapper).trigger('click')
+    await save(wrapper, 'Mina')
+    expect(useSession().bootstrap.value?.viewer.displayName).toBe('Sam')
+  })
+
   it('drops "Name saved" when the player navigates', async () => {
     const { wrapper, router } = await mountShell(() => renamed('Mina'))
     await sidebarEntry(wrapper).trigger('click')
