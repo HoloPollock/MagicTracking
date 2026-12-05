@@ -43,11 +43,17 @@ export function useArchetypeAdmin(format: () => Format) {
     }),
   )
 
-  /** A newer load (another format, or a write) cancels an older one. */
-  async function load() {
+  /**
+   * A newer load (another format, or a write) cancels an older one. A refresh after a write keeps
+   * the list on screen, so the row actions stay put and focus can return to them.
+   */
+  async function load(refresh = false) {
     current?.abort()
     const controller = (current = new AbortController())
-    status.value = 'loading'
+    if (!refresh) {
+      archetypes.value = []
+      status.value = 'loading'
+    }
     try {
       const data = await apiRequest(`/archetypes?format=${format()}&view=admin`, {
         schema: adminArchetypeCatalogResponseSchema,
@@ -73,7 +79,7 @@ export function useArchetypeAdmin(format: () => Format) {
       return { ok: false, problem }
     }
     forgetCatalog(format())
-    await load()
+    await load(true)
     return { ok: true }
   }
 

@@ -1,0 +1,324 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
+import {
+  ARCHETYPE_MERGE_FORMAT_MISMATCH,
+  ARCHETYPE_MERGE_SELF,
+  ARCHETYPE_MERGE_TARGET_ALIAS,
+  ARCHETYPE_NAME_TAKEN,
+  type AdminArchetype,
+} from '../../../shared/contracts/archetypes'
+import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
+import App from '../../../src/App.vue'
+import { createAppRouter } from '../../../src/router'
+import { installSessionGuards } from '../../../src/router/guards'
+import { bootstrapFixture, readySession } from './session-fixture'
+
+const uid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
+const row = (n: number, name: string, over: Partial<AdminArchetype> = {}): AdminArchetype => ({
+  id: uid(n),
+  format: 'pioneer',
+  displayName: name,
+  deckCount: n,
+  matchCount: n * 2,
+  aliases: [],
+  ...over,
+})
+const PHOENIX = row(8, 'Izzet Phoenix', { matchCount: 41 })
+const TYPO = row(1, 'Izzet Pheonix', { matchCount: 3 })
+const RAKDOS = row(6, 'Rakdos Midrange')
+const LIST = [PHOENIX, RAKDOS, TYPO]
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const refusal = (field: string, code: string) =>
+  json(422, {
+    error: {
+      code: 'validation_failed',
+      message: 'x',
+      requestId: 'r',
+      fieldErrors: { [field]: [{ code, message: 'x' }] },
+    },
+  })
+const asArchetype = (a: AdminArchetype, canonicalId = a.id) => ({
+  id: a.id,
+  format: a.format,
+  displayName: a.displayName,
+  canonicalId,
+})
+
+const ROLES = {
+  member: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
+  team_sharer: { canInvite: true, canManageMembers: false, canManageArchetypes: false },
+  admin: { canInvite: true, canManageMembers: true, canManageArchetypes: true },
+} as const
+type Answer = (method: string, path: string, body: unknown) => Response | undefined
+
+async function mountPage(
+  role: keyof typeof ROLES,
+  answer: Answer = () => undefined,
+  at = '/admin/archetypes?format=pioneer',
+) {
+  const boot: Partial<BootstrapResponse> = {
+    viewer: { ...bootstrapFixture.viewer, role },
+    capabilities: ROLES[role],
+  }
+  await readySession(boot)
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const path = url.replace('/api/v1', '')
+    const res = answer(method, path, init?.body ? JSON.parse(String(init.body)) : undefined)
+    if (res) return res
+    if (path.startsWith('/archetypes?')) return json(200, { archetypes: LIST })
+    if (path === '/bootstrap') return json(200, { ...bootstrapFixture, ...boot })
+    throw new Error(`unexpected ${method} ${path}`)
+  })
+  vi.stubGlobal('fetch', fetch)
+  const router = createAppRouter(createMemoryHistory())
+  installSessionGuards(router)
+  await router.push(at)
+  await router.isReady()
+  const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  const calls = () =>
+    fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${String(u).replace('/api/v1', '')}`)
+  return Object.assign(wrapper, { fetch, calls, router })
+}
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+  }
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.unstubAllGlobals()
+})
+
+const byText = (text: string, root: ParentNode = document) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.textContent?.trim() === text,
+  )
+const byLabel = (label: string) =>
+  document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+const sheet = () => document.querySelector<HTMLDialogElement>('dialog')!
+const rows = () =>
+  [...document.querySelectorAll('tbody th[scope="row"]')].map((th) => th.textContent?.trim())
+async function click(el: HTMLElement | undefined) {
+  el!.click()
+  await flushPromises()
+}
+async function type(input: HTMLInputElement, value: string) {
+  input.value = value
+  input.dispatchEvent(new Event('input'))
+  await flushPromises()
+}
+/** Opens Merge on a row and picks the target from the combobox. */
+async function pickTarget(source: string, target: string) {
+  await click(byLabel(`Merge ${source} into another archetype`))
+  const input = sheet().querySelector<HTMLInputElement>('[role="combobox"]')!
+  input.dispatchEvent(new Event('focus'))
+  await flushPromises()
+  const option = [...sheet().querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (o) => o.textContent?.trim() === target,
+  )!
+  option.dispatchEvent(new MouseEvent('mousedown'))
+  await flushPromises()
+}
+
+describe('admin archetypes page', () => {
+  it.each(['member', 'team_sharer'] as const)(
+    'shows a %s the no-access screen and sends no admin request',
+    async (role) => {
+      const page = await mountPage(role)
+      expect(page.text()).toContain('Only admins can manage archetypes')
+      expect(page.find('a.mt-button--primary').text()).toBe('Back to logging')
+      expect(page.calls().filter((c) => c.includes('/archetypes'))).toEqual([])
+    },
+  )
+
+  it('lists the format from the URL with counts and merged aliases', async () => {
+    const merged = row(2, 'Lotus Field Combo', {
+      aliases: [{ id: uid(9), displayName: 'Lotus Combo' }],
+    })
+    const page = await mountPage('admin', (m, p) =>
+      p.startsWith('/archetypes?') ? json(200, { archetypes: [PHOENIX, merged] }) : undefined,
+    )
+    expect(page.calls()).toContain('GET /archetypes?format=pioneer&view=admin')
+    expect(page.find('caption').text()).toContain('Pioneer archetypes')
+    expect(page.find('[role="radio"][aria-checked="true"]').text()).toBe('Pioneer')
+    expect(rows()).toEqual(['Izzet Phoenix', 'Lotus Field ComboAlso reported for: Lotus Combo'])
+    expect(page.find('tbody td').text()).toBe('8 decks41 matches')
+    expect(byLabel('Rename Izzet Phoenix')).toBeTruthy()
+    expect(byLabel('Merge Izzet Phoenix into another archetype')).toBeTruthy()
+  })
+
+  it('switches format from the radio group, by click and by arrow key', async () => {
+    const page = await mountPage('admin')
+    await click(byText('Modern'))
+    expect(page.router.currentRoute.value.query.format).toBe('modern')
+    expect(page.calls()).toContain('GET /archetypes?format=modern&view=admin')
+    const group = page.find('[role="radiogroup"]')
+    await group.trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(page.router.currentRoute.value.query.format).toBe('standard')
+    expect(document.activeElement?.textContent?.trim()).toBe('Standard')
+  })
+
+  it('shows loading, then the empty state for a format with no archetypes', async () => {
+    let answer: (r: Response) => void = () => {}
+    const page = await mountPage('admin')
+    page.fetch.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)))
+    await click(byText('Standard'))
+    expect(page.find('[aria-busy="true"]').text()).toContain('Loading archetypes')
+    answer(json(200, { archetypes: [] }))
+    await flushPromises()
+    expect(page.text()).toContain('No Standard archetypes yet')
+    expect(page.text()).toContain('They appear here when players create them while logging.')
+  })
+
+  it('shows the load error and retries', async () => {
+    let fail = true
+    const page = await mountPage('admin', (_m, p) =>
+      p.startsWith('/archetypes?') && fail
+        ? json(503, { error: { code: 'internal', message: 'x', requestId: 'r' } })
+        : undefined,
+    )
+    expect(page.get('[role="alert"]').text()).toContain("Couldn't load archetypes")
+    fail = false
+    await click(byText('Try again'))
+    expect(rows()).toHaveLength(3)
+  })
+
+  it('renames with PATCH { displayName }, refreshes, and returns focus to Rename', async () => {
+    let renamed = false
+    const page = await mountPage('admin', (m, p, body) => {
+      if (m === 'PATCH') {
+        expect(p).toBe(`/archetypes/${TYPO.id}`)
+        expect(body).toEqual({ displayName: 'Izzet Tempo' })
+        renamed = true
+        return json(200, { archetype: { ...asArchetype(TYPO), displayName: 'Izzet Tempo' } })
+      }
+      if (p.startsWith('/archetypes?') && renamed)
+        return json(200, { archetypes: [PHOENIX, RAKDOS, { ...TYPO, displayName: 'Izzet Tempo' }] })
+    })
+    const trigger = byLabel('Rename Izzet Pheonix')
+    await click(trigger)
+    expect(sheet().open).toBe(true)
+    expect(sheet().querySelector('h2')!.textContent).toBe('Rename “Izzet Pheonix”')
+    const input = sheet().querySelector<HTMLInputElement>('#aa-rename')!
+    expect(document.activeElement).toBe(input)
+    await type(input, '  Izzet Tempo ')
+    await click(byText('Save name', sheet()))
+    expect(sheet().open).toBe(false)
+    expect(rows()).toContain('Izzet Tempo')
+    expect(document.activeElement).toBe(byLabel('Rename Izzet Tempo'))
+    expect(page.calls().filter((c) => c.startsWith('PATCH'))).toHaveLength(1)
+  })
+
+  it('refuses an empty name without a request', async () => {
+    const page = await mountPage('admin')
+    await click(byLabel('Rename Izzet Pheonix'))
+    await type(sheet().querySelector<HTMLInputElement>('#aa-rename')!, '   ')
+    await click(byText('Save name', sheet()))
+    expect(sheet().textContent).toContain('Enter a name of up to 60 characters.')
+    expect(page.calls().filter((c) => c.startsWith('PATCH'))).toEqual([])
+  })
+
+  it('explains a duplicate name and offers Merge instead with that target chosen', async () => {
+    await mountPage('admin', (m) =>
+      m === 'PATCH' ? refusal('displayName', ARCHETYPE_NAME_TAKEN) : undefined,
+    )
+    await click(byLabel('Rename Izzet Pheonix'))
+    const input = sheet().querySelector<HTMLInputElement>('#aa-rename')!
+    await type(input, 'izzet  phoenix')
+    await click(byText('Save name', sheet()))
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(sheet().textContent).toContain(
+      'Pioneer already has an archetype called “Izzet Phoenix”. Merge them instead.',
+    )
+    await click(byText('Merge instead', sheet()))
+    expect(sheet().querySelector('h2')!.textContent).toBe('Merge “Izzet Pheonix”')
+    expect(sheet().querySelector('.mt-selection__text')!.textContent).toBe('Izzet Phoenix')
+  })
+
+  it('offers only the other archetypes of this format, previews, merges, and refreshes', async () => {
+    let merged = false
+    const page = await mountPage('admin', (m, p, body) => {
+      if (m === 'POST') {
+        expect(p).toBe(`/archetypes/${TYPO.id}/merge`)
+        expect(body).toEqual({ targetId: PHOENIX.id })
+        merged = true
+        return json(200, { target: asArchetype(PHOENIX), merged: [asArchetype(TYPO, PHOENIX.id)] })
+      }
+      if (p.startsWith('/archetypes?') && merged) {
+        const target = { ...PHOENIX, aliases: [{ id: TYPO.id, displayName: TYPO.displayName }] }
+        return json(200, { archetypes: [target, RAKDOS] })
+      }
+    })
+    await click(byLabel('Merge Izzet Pheonix into another archetype'))
+    expect(sheet().textContent).toContain(
+      "Only Pioneer archetypes are listed. Archetypes in different formats can't be merged.",
+    )
+    sheet().querySelector('[role="combobox"]')!.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    const offered = [...sheet().querySelectorAll('[role="option"]')].map((o) =>
+      o.textContent?.trim(),
+    )
+    expect(offered).toEqual(['Izzet Phoenix', 'Rakdos Midrange'])
+    expect(byText('Merge archetypes', sheet())).toBeUndefined()
+
+    await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    expect(sheet().textContent).toContain(
+      '“Izzet Pheonix” (1 deck, 3 matches) will be reported as “Izzet Phoenix” (8 decks, 41 matches → 9 decks, 44 matches).',
+    )
+    expect(sheet().textContent).toContain('History is kept')
+    await click(byText('Merge archetypes', sheet()))
+    expect(sheet().open).toBe(false)
+    expect(page.get('[role="status"] .mt-alert--success').text()).toContain(
+      'Merged into Izzet Phoenix',
+    )
+    expect(rows()).toEqual(['Izzet PhoenixAlso reported for: Izzet Pheonix', 'Rakdos Midrange'])
+    expect(document.activeElement).toBe(page.get('h1').element)
+  })
+
+  it.each([
+    [
+      ARCHETYPE_MERGE_FORMAT_MISMATCH,
+      'You can only merge archetypes in the same format (Pioneer).',
+    ],
+    [ARCHETYPE_MERGE_SELF, "An archetype can't be merged into itself."],
+    [ARCHETYPE_MERGE_TARGET_ALIAS, '“Izzet Phoenix” is already merged into another archetype.'],
+    ['other', "Couldn't merge. Check your connection, then try again."],
+  ])('shows the %s refusal and changes nothing', async (code, message) => {
+    const page = await mountPage('admin', (m) =>
+      m === 'POST' ? refusal('targetId', code) : undefined,
+    )
+    await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    await click(byText('Merge archetypes', sheet()))
+    expect(sheet().open).toBe(true)
+    expect(sheet().querySelector('.mt-error, [id$="-error"]')!.textContent).toContain(message)
+    expect(rows()).toHaveLength(3)
+    expect(page.calls().filter((c) => c.startsWith('GET /archetypes'))).toHaveLength(1)
+  })
+
+  it('sends one merge for rapid clicks and returns focus to the trigger on Cancel', async () => {
+    let answer: (r: Response) => void = () => {}
+    const page = await mountPage('admin')
+    await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    page.fetch.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)))
+    const button = byText('Merge archetypes', sheet())!
+    button.click()
+    button.click()
+    await flushPromises()
+    expect(page.fetch.mock.calls.filter(([, i]) => i?.method === 'POST')).toHaveLength(1)
+    answer(refusal('targetId', ARCHETYPE_MERGE_SELF))
+    await flushPromises()
+    await click(byText('Cancel', sheet()))
+    expect(sheet().open).toBe(false)
+    expect(document.activeElement).toBe(byLabel('Merge Izzet Pheonix into another archetype'))
+  })
+})
