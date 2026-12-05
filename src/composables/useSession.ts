@@ -71,6 +71,12 @@ export function retrySession() {
   return loadSession()
 }
 
+/** Re-runs the bootstrap after the viewer's own role changed, so capabilities follow it. */
+export function refreshSession() {
+  request = null
+  return loadSession()
+}
+
 export function useSession() {
   return { status: readonly(status), bootstrap: readonly(bootstrap) }
 }
