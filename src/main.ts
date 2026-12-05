@@ -1,3 +1,5 @@
+// First, for the unbundled dev server; in the build, its import from lib/api.ts places it (#240).
+import './lib/zod-config'
 import { createApp } from 'vue'
 import '../design/tokens.css'
 import './assets/base.css'
