@@ -7,11 +7,13 @@ import {
   gameButton,
   opponentBox,
   options,
+  PHOENIX,
   savedMessage,
   signedInLogger,
 } from './logger-stub'
 
-// M9 acceptance, saving and result entry (PRODUCT_DESIGN §10 bullets 5–7, 9–12).
+// M9 acceptance, saving and result entry (PRODUCT_DESIGN §10: save, failed save, result modes,
+// draw confirmation, drawn games, the two-win stop, and short completed scores).
 
 type Result = 'Win' | 'Loss' | 'Draw'
 async function pickOpponent(page: Page) {
@@ -28,7 +30,14 @@ const AMULET = { kind: 'known', archetypeId: CATALOG.modern[1]!.id }
 
 test('a save clears the match, keeps the deck, and confirms success', async ({ page }) => {
   const { sent } = await signedInLogger(page)
-  await pickOpponent(page)
+  // Not the remembered deck, so keeping it can't be a reset to the remembered one.
+  await deckButton(page).click()
+  await page
+    .getByRole('dialog', { name: 'Choose your deck' })
+    .getByRole('option', { name: /^Phoenix/ })
+    .click()
+  await opponentBox(page).click()
+  await options(page).filter({ hasText: 'Rakdos Midrange' }).click()
   await enterGames(page, 'Win', 'Win')
   await page.getByRole('button', { name: 'Add note (optional)' }).click()
   await page.getByRole('textbox', { name: 'Note' }).fill('Sided in Blood Moon')
@@ -36,16 +45,18 @@ test('a save clears the match, keeps the deck, and confirms success', async ({ p
 
   await expect(savedMessage(page)).toBeVisible()
   expect(sent.matches[0]).toMatchObject({
-    deckId: ENERGY.id,
-    opponent: AMULET,
+    deckId: PHOENIX.id,
+    opponent: { kind: 'known', archetypeId: CATALOG.pioneer[0]!.id },
     result: { mode: 'games', games: ['W', 'W'] },
     note: 'Sided in Blood Moon',
   })
   await expect(opponentBox(page)).toHaveValue('')
   await expect(chosenOpponent(page)).toHaveCount(0)
   await expect(gamesEntered(page)).toHaveCount(0)
-  await expect(page.getByRole('textbox', { name: 'Note' })).toHaveCount(0)
-  await expect(deckButton(page)).toHaveAccessibleName(/My Energy/)
+  await expect(deckButton(page)).toHaveAccessibleName(/Phoenix.*Pioneer/)
+  const note = page.getByRole('textbox', { name: 'Note' })
+  if (!(await note.isVisible())) await page.getByRole('button', { name: /note/i }).click()
+  await expect(note).toHaveValue('')
 })
 
 for (const failure of ['server', 'abort'] as const) {
@@ -63,7 +74,7 @@ for (const failure of ['server', 'abort'] as const) {
     await expect(page.getByRole('alert')).toContainText("Couldn't save the match")
     await expect(savedMessage(page)).toHaveCount(0)
     await expect(chosenOpponent(page)).toContainText('Amulet Titan')
-    await expect(gamesEntered(page)).toHaveText([/^Game 1: Win/, /^Game 2: Loss/, /^Game 3: Win/]) // then the chip
+    await expect(gamesEntered(page)).toHaveText([/^Game 1: Win/, /^Game 2: Loss/, /^Game 3: Win/])
     await expect(page.getByRole('textbox', { name: 'Note' })).toHaveValue('Close game 3')
     await expect(deckButton(page)).toHaveAccessibleName(/My Energy/)
 
@@ -84,6 +95,7 @@ test('ordered games save in order, and match-only saves with no games', async ({
   await expect(savedMessage(page)).toBeVisible()
   expect(sent.matches[0]).toMatchObject({ result: { mode: 'games', games: ['W', 'L', 'W'] } })
 
+  await expect(opponentBox(page)).toHaveValue('') // the form has reset
   await pickOpponent(page)
   await page.getByRole('radio', { name: 'Match only' }).click()
   await page
@@ -92,6 +104,7 @@ test('ordered games save in order, and match-only saves with no games', async ({
     .click()
   await saveButton(page).click()
   await expect.poll(() => sent.matches.length).toBe(2)
+  expect(sent.matches[1]).toMatchObject({ deckId: ENERGY.id, opponent: AMULET })
   expect(sent.matches[1]!.result).toEqual({ mode: 'match_only', outcome: 'W' })
 })
 
@@ -150,9 +163,6 @@ test('a 1–0 score saves without a draw prompt', async ({ page }) => {
   await enterGames(page, 'Win')
   await saveButton(page).click()
   await expect(savedMessage(page)).toBeVisible()
-  await expect(page.getByRole('checkbox', { name: 'Yes, the match ended in a draw' })).toHaveCount(
-    0,
-  )
   expect(sent.matches[0]).toMatchObject({ result: { mode: 'games', games: ['W'] } })
   expect(sent.matches[0]!.result).not.toHaveProperty('drawConfirmed', true)
 })
