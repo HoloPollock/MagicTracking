@@ -270,7 +270,9 @@ describe('deck sheet: edit', () => {
     const { wrapper } = await setup('/decks?edit=1', [deck('1')], (m) =>
       m === 'DELETE'
         ? apiError(409, 'in_use', { id: [{ code: 'deck_has_matches', message: 'Has matches' }] })
-        : undefined,
+        : m === 'PATCH'
+          ? json(200, saved(deck('1', { hasMatches: true, archivedAt: '2026-12-04T00:00:00Z' })))
+          : undefined,
     )
     await byText('Delete deck', form())!.click()
     await flushPromises()
@@ -285,6 +287,11 @@ describe('deck sheet: edit', () => {
     await flushPromises()
     expect(wrapper.text()).toContain("This deck has matches now, so it can't be deleted.")
     expect(document.activeElement?.textContent?.trim()).toBe('Archive deck')
+
+    // The list said no matches, so the notice can't give a count.
+    await byText('Archive deck')!.click()
+    await flushPromises()
+    expect(wrapper.text()).toContain("It's hidden from the logger. Its matches stay in results.")
   })
 
   it('deletes a deck with no matches and says so', async () => {
