@@ -18,6 +18,9 @@ const props = withDefaults(
     clearLabel?: string
     idBase?: string
     allowUnknown?: boolean
+    /** The results filters only choose existing archetypes, so they turn Create off. */
+    allowCreate?: boolean
+    placeholder?: string | undefined
   }>(),
   {
     error: undefined,
@@ -25,6 +28,8 @@ const props = withDefaults(
     clearLabel: 'Clear opponent',
     idBase: 'opp',
     allowUnknown: true,
+    allowCreate: true,
+    placeholder: undefined,
   },
 )
 const emit = defineEmits<{
@@ -55,6 +60,7 @@ const optionId = (i: number) => id(`option-${i}`)
 const createName = computed(() => query.value.trim())
 const showCreate = computed(
   () =>
+    props.allowCreate &&
     !!createName.value &&
     !canonical.value.some(
       (a) => a.displayName.trim().toLowerCase() === createName.value.toLowerCase(),
@@ -193,7 +199,7 @@ defineExpose({
           :aria-invalid="error ? 'true' : undefined"
           :aria-busy="creating || undefined"
           :aria-describedby="error ? id('error') : undefined"
-          :placeholder="`Search ${formatLabel} archetypes`"
+          :placeholder="placeholder ?? `Search ${formatLabel} archetypes`"
           @focus="onFocus"
           @click="openList"
           @input="openList"
