@@ -17,19 +17,20 @@ export default defineMiddleware(async (event, next) => {
   event.res.headers.set('x-request-id', requestId)
   const start = performance.now()
   let status = 200
+  let failed = false
   let failure: unknown
   try {
     const result = await next()
     // h3 answers a returned error like a thrown one.
-    if (result instanceof Error) failure = result
+    if (result instanceof Error) [failed, failure] = [true, result]
     else status = result instanceof Response ? result.status : (event.res.status ?? 200)
     return result
   } catch (error) {
-    failure = error
+    ;[failed, failure] = [true, error]
     if (error instanceof AppError && error.status < 500) throw new HTTPError(error)
     throw error
   } finally {
-    logRequest(event, requestId, status, performance.now() - start, failure)
+    logRequest(event, requestId, status, performance.now() - start, failed, failure)
   }
 })
 
@@ -42,16 +43,17 @@ function logRequest(
   requestId: string,
   status: number,
   durationMs: number,
+  failed: boolean,
   failure: unknown,
 ) {
   let error: { errorName: string; errorCode: string } | undefined
-  if (failure !== undefined) {
+  if (failed) {
     // The same unwrapping and status as the error handler, so the log matches the response.
     const cause = HTTPError.isError(failure) ? (failure.cause ?? failure) : failure
     const response = toErrorResponse(cause, requestId)
     status = response.status
     error = {
-      errorName: (cause as object | null)?.constructor?.name ?? typeof cause,
+      errorName: cause instanceof Error ? cause.name : typeof cause,
       errorCode: response.body.error.code,
     }
   }

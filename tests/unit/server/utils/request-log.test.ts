@@ -24,6 +24,15 @@ function app() {
         throw new AppError('validation_failed', 'Check the highlighted fields.')
       })
       .get('/api/v1/ok', () => ({ ok: true }))
+      .get('/api/v1/unavailable', () => {
+        throw new AppError('unavailable', 'db down')
+      })
+      .get('/api/v1/returned-error', () => new Error('db down'))
+      .get('/api/v1/response-502', () => new Response('bad gateway', { status: 502 }))
+      .get('/api/v1/status-503', (event) => {
+        event.res.status = 503
+        return { error: 'auth library failure' }
+      })
       // Like server/api/[...].ts, which answers every unknown API path.
       .all('/api/**', () => {
         throw new AppError('not_found', 'No such API route')
@@ -105,6 +114,28 @@ describe('request logging (#244)', () => {
         path: '/api/v1/slow',
         status: 200,
         durationMs: SLOW_REQUEST_MS,
+      },
+    ])
+  })
+
+  it.each([
+    ['/api/v1/unavailable', 503, { errorName: 'AppError', errorCode: 'unavailable' }],
+    ['/api/v1/returned-error', 500, { errorName: 'Error', errorCode: 'internal' }],
+    ['/api/v1/response-502', 502, {}],
+    ['/api/v1/status-503', 503, {}],
+  ])('logs every other kind of 5xx once: %s', async (path, status, error) => {
+    const res = await app().fetch(new Request(`http://localhost${path}`))
+    expect(res.status).toBe(status)
+    expect(entries()).toEqual([
+      {
+        msg: 'api request failed',
+        // h3 drops prepared headers from a returned Response >= 400, so that one has no header.
+        requestId: res.headers.get('x-request-id') ?? expect.stringMatching(/^[\w-]{22}$/),
+        method: 'GET',
+        path,
+        status,
+        durationMs: 0,
+        ...error,
       },
     ])
   })
