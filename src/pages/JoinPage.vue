@@ -1,19 +1,20 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watchEffect } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watchEffect } from 'vue'
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import {
   invitePreviewResponseSchema,
   joinResponseSchema,
   type InvitePreviewResponse,
-  type JoinRequest,
 } from '../../shared/contracts/access'
 import AlertBox from '../components/AlertBox.vue'
 import AuthLayout from '../components/AuthLayout.vue'
+import NameField from '../components/NameField.vue'
 import ProviderButtons from '../components/ProviderButtons.vue'
 import { clearPrivateState, loadSession, signOut } from '../composables/useSession'
 import { welcomeTeam } from '../composables/useWelcome'
 import { ApiError, apiRequest } from '../lib/api'
 import { rememberJoining, takeJoining } from '../lib/auth'
+import { memberNameError } from '../lib/memberName'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,12 +31,21 @@ const joiningTeam = takeJoining() // read once either way: a new link replaces a
 const returning = ref(token ? null : joiningTeam)
 /** No token: a reload after it left the URL, or a bare /join. The link itself may be fine. */
 const missing = ref(!token && !returning.value)
-/** Signed in without team access: one "Join team" button instead of the provider buttons. */
+/** Signed in without team access: the name field and "Join team" instead of the provider buttons. */
 const signedIn = ref(false)
+/** The team the join form names: from the preview, or remembered across the provider round trip. */
+const formTeam = computed(() =>
+  !signedIn.value
+    ? null
+    : (returning.value ?? (preview.value?.status === 'valid' ? preview.value.teamName : null)),
+)
+const name = ref('')
+const nameError = ref<string | null>(null)
+const nameField = ref<InstanceType<typeof NameField> | null>(null)
 const joining = ref(false)
 const joinFailed = ref(false)
-let lastJoin: JoinRequest = {}
 const heading = ref<HTMLHeadingElement | null>(null)
+const joinButton = ref<HTMLButtonElement | null>(null)
 let request: AbortController | null = null
 onBeforeUnmount(() => request?.abort())
 
@@ -59,7 +69,11 @@ async function check() {
     request = null
   }
 }
-/** A member goes straight to the logger with no message; anyone else signs in or joins here. */
+/**
+ * A member goes straight to the logger with no message; anyone else signs in or joins here. Back
+ * from the provider, a signed-in non-member gets the join form, so nobody already on the team is
+ * asked for a name (mockup 17).
+ */
 async function whoIsHere() {
   const session = await loadSession()
   if (session === 'ready') {
@@ -73,27 +87,42 @@ async function whoIsHere() {
     failed.value = true
     return
   }
+  if (session === 'unauthenticated' && returning.value) {
+    returning.value = null // the sign-in didn't complete: the link has to be opened again
+    missing.value = true
+    return
+  }
   signedIn.value = session === 'no-access'
 }
 
+async function showNameError(message: string) {
+  nameError.value = message
+  await nextTick()
+  nameField.value?.focus()
+}
 /**
- * `POST /join`: an empty body after sign-in (the server's join-state cookie names the invite), or
- * the token when already signed in. The server decides the outcome; nothing is assumed here.
+ * `POST /join` with the trimmed name, plus the token when it's still in memory. Back from the
+ * provider there is none: the server's join-state cookie names the invite. The server decides
+ * the outcome; nothing is assumed here.
  */
-async function join(body: JoinRequest) {
+async function join() {
   if (joining.value) return
-  joining.value = true
+  const problem = memberNameError(name.value)
+  if (problem) return showNameError(problem)
+  nameError.value = null
   joinFailed.value = false
-  lastJoin = body
+  joinButton.value?.focus() // the field goes inert while joining (mockup 17)
+  joining.value = true
+  const sent = token
   try {
     const result = await apiRequest('/join', {
       method: 'POST',
-      body,
+      body: { ...(sent && { token: sent }), displayName: name.value.trim() },
       schema: joinResponseSchema,
       timeoutMs: 15_000,
     })
+    if (token !== sent) return // another invite link opened meanwhile: this answer is stale
     token = ''
-    lastJoin = {}
     if (result.outcome === 'joined' || result.outcome === 'already_member') {
       clearPrivateState('no-access') // membership changed: the next page re-runs the bootstrap
       if (result.outcome === 'joined') welcomeTeam.value = result.teamName
@@ -105,11 +134,13 @@ async function join(body: JoinRequest) {
     }
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
-    if (error.status === 0 || error.status >= 500) {
+    if (token !== sent) return
+    const serverProblem = error.fieldErrors?.displayName?.[0]?.message
+    if (serverProblem) {
+      joining.value = false // un-inert the field before focusing it
+      await showNameError(memberNameError(name.value) ?? serverProblem)
+    } else if (error.status === 0 || error.status >= 500) {
       joinFailed.value = true // only a lost connection or a server fault is worth retrying
-      joining.value = false
-      await nextTick()
-      heading.value?.focus()
     } else if (error.code === 'unauthenticated') {
       returning.value = null // the sign-in didn't complete: the link has to be opened again
       missing.value = true
@@ -133,13 +164,25 @@ async function show(outcome: Exclude<InvitePreviewResponse, { status: 'valid' }>
   heading.value?.focus()
 }
 async function onSignOut() {
-  await signOut()
+  if (joining.value) return
+  // Hide the form first, so Join can't be pressed while signing out. Back from the provider
+  // there's no token to sign in with again: the link has to be reopened.
   signedIn.value = false
+  if (returning.value) {
+    returning.value = null
+    missing.value = true
+  }
+  await signOut()
+  await nextTick()
+  heading.value?.focus() // the button is gone
 }
 
 /** Try again disappears with the result, so focus goes to the new heading. */
 async function retry() {
-  await check()
+  if (returning.value) {
+    failed.value = false
+    await whoIsHere()
+  } else await check()
   await nextTick()
   heading.value?.focus()
 }
@@ -164,7 +207,7 @@ onBeforeRouteUpdate((to) => {
 onMounted(async () => {
   // Wait for the replace (it resets the title), but check even if the navigation fails.
   if (route.hash) await router.replace({ name: 'join' }).catch(() => {})
-  if (returning.value) await join({})
+  if (returning.value) await whoIsHere()
   else await check()
 })
 
@@ -209,57 +252,51 @@ watchEffect(() => {
       >
     </template>
 
-    <template v-else-if="returning && joinFailed">
+    <template v-else-if="formTeam">
       <div class="mt-auth__intro">
-        <h1 ref="heading" tabindex="-1" class="mt-page-title">Join {{ returning }}</h1>
+        <h1 ref="heading" tabindex="-1" class="mt-page-title">Join {{ formTeam }}</h1>
+        <p>You've been invited to log matches with {{ formTeam }} as a member.</p>
       </div>
-      <AlertBox tone="danger" title="Couldn't join the team">
-        Check your connection, then try again.
-      </AlertBox>
-      <button
-        type="button"
-        class="mt-button mt-button--primary mt-button--block"
-        @click="join(lastJoin)"
-      >
-        Try again
-      </button>
-    </template>
-
-    <div v-else-if="returning" class="mt-auth__status" role="status">
-      <span class="mt-spinner mt-spinner--lg" aria-hidden="true"></span>
-      <h1 class="mt-page-title">Joining {{ returning }}…</h1>
-      <p class="mt-help">This takes a moment.</p>
-    </div>
-
-    <template v-else-if="preview?.status === 'valid' && signedIn">
-      <div class="mt-auth__intro">
-        <h1 ref="heading" tabindex="-1" class="mt-page-title">Join {{ preview.teamName }}</h1>
-        <p>You've been invited to log matches with {{ preview.teamName }} as a member.</p>
-      </div>
-      <AlertBox v-if="joinFailed" tone="danger" title="Couldn't join the team">
-        Check your connection, then try again.
-      </AlertBox>
-      <button
-        type="button"
-        class="mt-button mt-button--primary mt-button--block"
-        :aria-disabled="joining || undefined"
-        :aria-busy="joining || undefined"
-        @click="join(joinFailed ? lastJoin : { token })"
-      >
-        <span v-if="joining" class="mt-spinner" aria-hidden="true"></span>
-        {{ joining ? 'Joining…' : joinFailed ? 'Try again' : 'Join team' }}
-      </button>
-      <button type="button" class="mt-button mt-button--tertiary" @click="onSignOut">
-        Not you? Sign out
-      </button>
+      <form class="jn-form" novalidate :aria-busy="joining || undefined" @submit.prevent="join">
+        <AlertBox v-if="joinFailed" tone="danger" :title="`Couldn't join ${formTeam}`">
+          Check your connection and try again. Your name is still here.
+        </AlertBox>
+        <div class="jn-fields" :inert="joining || undefined">
+          <NameField
+            id="join-name"
+            ref="nameField"
+            v-model="name"
+            :error="nameError"
+            help="Teammates see this on matches and results. Up to 40 characters. You can change it later."
+          />
+        </div>
+        <button
+          ref="joinButton"
+          type="submit"
+          class="mt-button mt-button--primary mt-button--block"
+          :aria-disabled="joining || undefined"
+          :aria-busy="joining || undefined"
+        >
+          <span v-if="joining" class="mt-spinner" aria-hidden="true"></span>
+          {{ joining ? `Joining ${formTeam}…` : joinFailed ? 'Try again' : 'Join team' }}
+        </button>
+        <button
+          type="button"
+          class="mt-button mt-button--tertiary"
+          :aria-disabled="joining || undefined"
+          @click="onSignOut"
+        >
+          Not you? Sign out
+        </button>
+      </form>
     </template>
 
     <template v-else-if="preview?.status === 'valid'">
       <div class="mt-auth__intro">
         <h1 ref="heading" tabindex="-1" class="mt-page-title">Join {{ preview.teamName }}</h1>
         <p>
-          You've been invited to log matches with {{ preview.teamName }}. Sign in to join as a
-          member.
+          You've been invited to log matches with {{ preview.teamName }}. Sign in first, then choose
+          the name your team will see.
         </p>
       </div>
       <!-- Back from the provider, this page redeems the invite from the server's join-state cookie. -->
@@ -311,3 +348,14 @@ watchEffect(() => {
     </div>
   </AuthLayout>
 </template>
+
+<style scoped>
+.jn-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-4);
+}
+.jn-fields[inert] {
+  opacity: 0.6;
+}
+</style>
