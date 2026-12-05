@@ -624,6 +624,97 @@ describe('built server', () => {
     })
   })
 
+  describe('invite redemption across sign-in (#204)', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    const userIds: string[] = []
+    afterAll(async () => {
+      for (const table of ['invite', 'membership']) {
+        await pool.query(`DELETE FROM ${table} WHERE team_id = $1`, [teamId])
+      }
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
+      await pool.end()
+    })
+    const cookiesOf = (res: Response) => res.headers.getSetCookie().map((c) => c.split(';')[0])
+    const signIn = async () => {
+      const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      userIds.push(((await res.json()) as { userId: string }).userId)
+      return cookiesOf(res).join('; ')
+    }
+    const post = (path: string, body: unknown, cookie = '', origin = base) =>
+      fetch(`${base}/api/v1${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin, cookie },
+        body: JSON.stringify(body),
+      })
+
+    it('preview sets the join state; after sign-in, POST /join {} redeems it and clears it', async () => {
+      const sharerCookie = await signIn()
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Join e2e'])
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name, role)
+         VALUES ($1, $2, 'Test Sharer', 'team_sharer')`,
+        [teamId, userIds[0]],
+      )
+      const created = await post('/invites', { expiresIn: 'seven_days' }, sharerCookie)
+      const { token } = createInviteResponseSchema.parse(await created.json())
+
+      const preview = await post('/invites/preview', { token })
+      expect(await preview.json()).toEqual({ status: 'valid', teamName: 'Join e2e' })
+      const [joinCookie] = preview.headers.getSetCookie()
+      expect(joinCookie).toMatch(
+        /^mt_join=[^;]+; Max-Age=600; Path=\/api\/v1\/join; HttpOnly; SameSite=Lax$/i,
+      )
+      expect(joinCookie).not.toContain(token)
+      const joinState = joinCookie!.split(';')[0]!
+      // An invalid preview sets nothing.
+      const bad = await post('/invites/preview', { token: 'x'.repeat(43) })
+      expect(bad.headers.getSetCookie()).toEqual([])
+
+      // Signed out: 401, and the join state survives for after sign-in.
+      const anonymous = await post('/join', {}, joinState)
+      expect(anonymous.status).toBe(401)
+      expect(anonymous.headers.getSetCookie()).toEqual([])
+
+      const cookie = `${await signIn()}; ${joinState}`
+      // A cross-site request is refused before anything happens.
+      expect((await post('/join', {}, cookie, 'https://evil.example')).status).toBe(403)
+      const joined = await post('/join', {}, cookie)
+      expect(joined.status).toBe(200)
+      expect(await joined.json()).toEqual({ outcome: 'joined', teamName: 'Join e2e' })
+      expect(joined.headers.getSetCookie().join()).toMatch(/^mt_join=;.*Max-Age=0/i)
+      const { rows } = await pool.query(
+        'SELECT role, status, display_name FROM membership WHERE user_id = $1',
+        [userIds[1]],
+      )
+      expect(rows).toEqual([{ role: 'member', status: 'active', display_name: 'Player' }])
+
+      // Already signed in: the body token wins over any join state.
+      const again = await post(
+        '/join',
+        { token },
+        `${cookie.split('; mt_join')[0]}; mt_join=forged`,
+      )
+      expect(await again.json()).toEqual({ outcome: 'already_member', teamName: 'Join e2e' })
+      await new Promise((r) => setTimeout(r, 100))
+      expect(output).not.toContain(token)
+    })
+
+    it('a missing or forged join state is invalid and is still cleared; extra fields → 422', async () => {
+      const cookie = await signIn()
+      expect(await (await post('/join', {}, cookie)).json()).toEqual({ outcome: 'invalid' })
+      const forged = await post('/join', {}, `${cookie}; mt_join=${randomUUID()}.1.abc`)
+      expect(await forged.json()).toEqual({ outcome: 'invalid' })
+      expect(forged.headers.getSetCookie().join()).toMatch(/^mt_join=;/)
+      expect((await post('/join', { teamId }, cookie)).status).toBe(422)
+      const { rowCount } = await pool.query('SELECT 1 FROM membership WHERE user_id = $1', [
+        userIds.at(-1),
+      ])
+      expect(rowCount).toBe(0)
+    })
+  })
+
   describe('deck routes (#93)', () => {
     const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
     const teamId = randomUUID()
