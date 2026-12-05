@@ -8,6 +8,7 @@ import { useDeckForm, type DeckField } from '../../composables/useDeckForm'
 import type { useDecks } from '../../composables/useDecks'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
 import type { ApiError } from '../../lib/api'
+import { matchCount } from '../../lib/results'
 import FieldError from '../FieldError.vue'
 import OpponentPicker from '../logger/OpponentPicker.vue'
 
@@ -397,11 +398,8 @@ const deckName = props.deck?.name ?? ''
             <span class="mt-selection__text">{{ FORMATS[draft.format!] }}</span>
           </div>
           <p class="mt-help">
-            {{
-              deck?.hasMatches
-                ? "Locked: this deck has matches. A deck's format can't change after its first match."
-                : "You can't change the format here yet. To play another format, create a new deck."
-            }}
+            Locked: this deck has {{ matchCount(deck!.matchCount) }}. A deck's format can't change
+            after its first match.
           </p>
         </div>
         <div v-else class="mt-field">

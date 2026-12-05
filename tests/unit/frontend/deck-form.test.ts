@@ -58,12 +58,28 @@ describe('deck form', () => {
     expect(form.dirty.value).toBe(true)
   })
 
-  it('locks the format on edit (the edit contract has no format)', () => {
-    const form = useDeckForm({ deck: deck({ hasMatches: false }), ownDecks: () => [] })
+  it('locks the format once the deck has a match, and sends no format', () => {
+    const form = useDeckForm({ deck: deck({ hasMatches: true }), ownDecks: () => [] })
     expect(form.formatLocked).toBe(true)
     form.setFormat('modern')
     expect(form.draft.format).toBe('pioneer')
     expect(form.dirty.value).toBe(false)
+    expect(form.toEditRequest()).not.toHaveProperty('format')
+  })
+
+  it('lets a deck with no matches change format, clearing the archetype, and sends it', () => {
+    const form = useDeckForm({ deck: deck({ hasMatches: false }), ownDecks: () => [] })
+    expect(form.formatLocked).toBe(false)
+    form.setFormat('modern')
+    expect(form.draft).toMatchObject({ format: 'modern', archetype: null })
+    expect(form.dirty.value).toBe(true)
+    form.draft.archetype = { id: 'a2', displayName: 'Boros Energy' }
+    expect(form.toEditRequest()).toEqual({
+      name: 'Rakdos Midrange',
+      format: 'modern',
+      archetypeId: 'a2',
+      version: 3,
+    })
   })
 
   it('shows API field errors next to their fields', () => {

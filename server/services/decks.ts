@@ -15,7 +15,7 @@ import { membership } from '../db/schema/team'
 import type { Db } from '../db/types'
 import type { ResolvedMembership } from '../policies/membership'
 import { canManageOwn } from '../policies/permissions'
-import { AppError } from '../utils/errors'
+import { AppError, fieldError } from '../utils/errors'
 
 /*
  * Decks (BACKEND_ARCHITECTURE §5, §8). Every query is scoped to the viewer's team; an id from
@@ -25,8 +25,6 @@ import { AppError } from '../utils/errors'
 /** Postgres 18 reports a RESTRICT delete as 23001, earlier versions as 23503 (#133). */
 const STILL_REFERENCED = new Set(['23001', '23503'])
 
-const fieldError = (path: string, code: string, message: string) =>
-  new AppError('validation_failed', message, { fieldErrors: { [path]: [{ code, message }] } })
 const notFound = () => new AppError('not_found', 'That deck does not exist.')
 
 /** Team decks with owner and archetype. A later `.where` replaces this one, so repeat the team. */
