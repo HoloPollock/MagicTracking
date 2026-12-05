@@ -9,6 +9,12 @@ export const matchCount = (n: number) => `${n} ${n === 1 ? 'match' : 'matches'}`
 /** The word and colour tone for each result; the word means a result never relies on colour. */
 export const RESULT_WORDS = { W: 'Win', L: 'Loss', D: 'Draw' } as const
 export const RESULT_TONES = { W: 'win', L: 'loss', D: 'draw' } as const
+/** SVG paths for the result icons: a check, a cross, and an equals sign. */
+export const RESULT_ICONS = {
+  W: 'M4 12.5 9.5 18 20 6.5',
+  L: 'M6 6l12 12M18 6 6 18',
+  D: 'M5 9h14M5 15h14',
+} as const
 
 /** Games scored as the shared rules count them, a tie as if confirmed so a level score reads "1–1". */
 export function scoreGames(games: readonly GameResult[]) {
