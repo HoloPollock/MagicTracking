@@ -8,6 +8,7 @@ import {
   adminArchetypeCatalogResponseSchema,
   listArchetypesResponseSchema,
   mergeArchetypeResponseSchema,
+  renameArchetypeResponseSchema,
 } from '../../shared/contracts/archetypes'
 import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
 import { deckSchema, listDecksResponseSchema } from '../../shared/contracts/decks'
@@ -698,7 +699,9 @@ describe('built server', () => {
 
       const renamed = await adm('PATCH', `/archetypes/${ids.burn}`, { displayName: 'Burn  Deck' })
       expect(renamed.status).toBe(200)
-      expect((await renamed.json()).archetype.displayName).toBe('Burn Deck')
+      expect(renameArchetypeResponseSchema.parse(await renamed.json()).archetype.displayName).toBe(
+        'Burn Deck',
+      )
       const taken = await adm('PATCH', `/archetypes/${ids.boros}`, { displayName: 'burn deck' })
       expect(taken.status).toBe(422)
       expect(await errorOf(taken)).toMatchObject({
