@@ -57,6 +57,8 @@ async function checkInvite(db: Db, where: SQL, now: Date): Promise<InviteCheck> 
       and(eq(membership.id, invite.creatorMembershipId), eq(membership.teamId, invite.teamId)),
     )
     .where(where)
+    // Inside `POST /join`'s transaction, a concurrent revoke or creator demotion waits for it.
+    .for('share', { of: [invite, membership] })
   if (!row) return { status: 'invalid' }
   const creatorCanInvite =
     row.creatorStatus === 'active' &&

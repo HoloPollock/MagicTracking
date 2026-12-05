@@ -16,7 +16,10 @@ export const joinStateCookieOptions = () => ({
   path: '/api/v1/join',
 })
 
-/** Signed with the auth library's secret; without one, join state cannot be trusted. */
+/**
+ * Signed with the auth library's secret, as #203 decided; the `join-state:` prefix keeps these MACs
+ * apart from any other use of it. Without a secret, join state cannot be trusted.
+ */
 export function joinStateSecret(): string {
   const secret = process.env.BETTER_AUTH_SECRET
   if (!secret) throw new Error('BETTER_AUTH_SECRET must be set to sign join state')
