@@ -12,6 +12,7 @@ import type { Deck, TeamDeck } from '../../shared/contracts/decks'
 import DeckSheet, { type SheetOutcome } from '../components/decks/DeckSheet.vue'
 import { useDecks } from '../composables/useDecks'
 import { useSession } from '../composables/useSession'
+import { matchCount } from '../lib/results'
 
 const { bootstrap } = useSession()
 const decks = useDecks(() => bootstrap.value?.viewer.membershipId ?? '')
@@ -30,8 +31,7 @@ const own = computed(() => decks.own.value.filter(matches))
 const team = computed(() => decks.team.value.filter(matches))
 const archived = computed(() => decks.ownArchived.value)
 
-// shortcut: the list contract has `hasMatches`, not a count, so "N matches" waits for one (#70).
-const usage = (d: TeamDeck) => (d.hasMatches ? 'Has matches' : 'No matches yet')
+const usage = (d: TeamDeck) => (d.matchCount ? matchCount(d.matchCount) : 'No matches yet')
 
 const archivedOpen = ref(false)
 const disclosure = ref<HTMLButtonElement | null>(null)
@@ -120,6 +120,13 @@ async function closeSheet(focusHeading = false) {
   ;((focusHeading ? null : (row ?? newDeckLink.value?.$el)) ?? ownHeading.value)?.focus()
 }
 
+/** "Its 14 matches stay in results." The list's count, unless the deck gained matches since. */
+function keptMatches() {
+  const n = sheet.value?.deck?.matchCount ?? 0
+  if (!n) return 'Its matches stay in results.'
+  return `Its ${matchCount(n)} ${n === 1 ? 'stays' : 'stay'} in results.`
+}
+
 function onDone({ kind, deck }: SheetOutcome) {
   notice.value = {
     created: {
@@ -131,7 +138,7 @@ function onDone({ kind, deck }: SheetOutcome) {
     archived: {
       title: `${deck.name} archived`,
       text: deck.hasMatches
-        ? "It's hidden from the logger. Its matches stay in results."
+        ? `It's hidden from the logger. ${keptMatches()}`
         : "It's hidden from the logger.",
       undo: deck,
     },

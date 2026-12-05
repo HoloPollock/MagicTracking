@@ -4,6 +4,9 @@ import { validateMatchResult, type GameResult } from '../../shared/domain/match-
 export const percent = (rate: number) => (rate * 100).toFixed(1)
 
 /** The word and colour tone for each result; the word means a result never relies on colour. */
+/** "1 match", "14 matches": a count of matches with its noun. */
+export const matchCount = (n: number) => `${n} ${n === 1 ? 'match' : 'matches'}`
+
 export const RESULT_WORDS = { W: 'Win', L: 'Loss', D: 'Draw' } as const
 export const RESULT_TONES = { W: 'win', L: 'loss', D: 'draw' } as const
 

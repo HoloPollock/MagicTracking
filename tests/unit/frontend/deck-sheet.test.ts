@@ -220,7 +220,7 @@ describe('deck sheet: create', () => {
 
 describe('deck sheet: edit', () => {
   it('locks the format of a deck with matches and archives it, with Undo', async () => {
-    const used = deck('1', { hasMatches: true, version: 7 })
+    const used = deck('1', { hasMatches: true, matchCount: 14, version: 7 })
     let archived = false
     const { wrapper, fetch } = await setup('/decks?edit=1', [], (m, p, body) => {
       if (m === 'PATCH') {
@@ -244,7 +244,9 @@ describe('deck sheet: edit', () => {
     })
     expect(document.querySelector('#deck-sheet-title')?.textContent).toBe('Edit deck')
     expect(wrapper.find('[role="radiogroup"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain("Locked: this deck has matches. A deck's format can't change")
+    expect(wrapper.text()).toContain(
+      "Locked: this deck has 14 matches. A deck's format can't change after its first match.",
+    )
     expect(byText('Delete deck', form())).toBeUndefined()
     expect(wrapper.text()).toContain('Renaming changes this deck')
 
@@ -254,6 +256,7 @@ describe('deck sheet: edit', () => {
     expect(JSON.parse(patch[1]!.body as string)).toEqual({ archived: true, version: 7 })
     expect(sheet()).toBeNull()
     expect(wrapper.text()).toContain('Deck 1 archived')
+    expect(wrapper.text()).toContain("It's hidden from the logger. Its 14 matches stay in results.")
     expect(document.activeElement?.id).toBe('h-own')
 
     await byText('Undo')!.click()
@@ -347,10 +350,43 @@ describe('deck sheet: edit', () => {
     expect(document.activeElement?.getAttribute('data-deck-id')).toBe('1')
   })
 
-  it('locks the format on edit even with no matches, since the edit contract has none', async () => {
-    const { wrapper } = await setup('/decks?edit=1', [deck('1')])
-    expect(wrapper.find('[role="radiogroup"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain("You can't change the format here yet.")
+  it('says "1 match" for a deck with one match, singular in the archive notice too', async () => {
+    const one = deck('1', { hasMatches: true, matchCount: 1 })
+    const { wrapper } = await setup('/decks?edit=1', [one], (m) =>
+      m === 'PATCH' ? json(200, saved({ ...one, archivedAt: '2026-12-04T00:00:00Z' })) : undefined,
+    )
+    expect(wrapper.text()).toContain('Locked: this deck has 1 match.')
+    await byText('Archive deck')!.click()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Its 1 match stays in results.')
+  })
+
+  it('lets a deck with no matches change format, clearing the archetype, and saves it', async () => {
+    const edited = deck('1', {
+      format: 'modern',
+      archetype: { id: 'm1', displayName: 'Boros Energy' },
+      version: 4,
+    })
+    const { wrapper, fetch } = await setup('/decks?edit=1', [deck('1')], (m) =>
+      m === 'PATCH' ? json(200, saved(edited)) : undefined,
+    )
+    const radios = () => wrapper.findAll('[role="radio"]')
+    expect(radios()[2]!.attributes('aria-checked')).toBe('true')
+    expect(wrapper.text()).not.toContain('Locked')
+    await radios()[0]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Clear archetype"]').exists()).toBe(false)
+    await chooseArchetype(wrapper, 'bor', 'Boros Energy')
+    await wrapper.get('form.dk-form').trigger('submit')
+    await flushPromises()
+    const patch = fetch.mock.calls.find(([, i]) => i?.method === 'PATCH')!
+    expect(JSON.parse(patch[1]!.body as string)).toEqual({
+      name: 'Deck 1',
+      format: 'modern',
+      archetypeId: 'm1',
+      version: 3,
+    })
+    expect(wrapper.text()).toContain('Changes saved: Deck 1')
   })
 })
 

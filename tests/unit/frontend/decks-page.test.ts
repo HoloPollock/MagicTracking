@@ -54,17 +54,23 @@ afterEach(() => {
 describe('decks page', () => {
   it('lists own decks as edit links and teammates’ decks read-only, marking former members', async () => {
     const { wrapper } = await setup([
-      deck('1', { hasMatches: true }),
+      deck('1', { hasMatches: true, matchCount: 14 }),
       deck('2'),
+      deck('5', { hasMatches: true, matchCount: 1 }),
       teammate('3'),
       teammate('4', true),
     ])
-    expect(wrapper.get('#h-own').text()).toBe('My decks · 2 active')
+    expect(wrapper.get('#h-own').text()).toBe('My decks · 3 active')
     const links = wrapper.findAll('#h-own ~ .dk-list a')
-    expect(links.map((a) => a.attributes('aria-label'))).toEqual(['Edit Deck 1', 'Edit Deck 2'])
+    expect(links.map((a) => a.attributes('aria-label'))).toEqual([
+      'Edit Deck 1',
+      'Edit Deck 2',
+      'Edit Deck 5',
+    ])
     expect(links[0]!.attributes('href')).toBe('/decks?edit=1')
-    expect(links[0]!.text()).toContain('Has matches')
-    expect(links[1]!.text()).toContain('No matches yet')
+    expect(links[0]!.text()).toContain('· 14 matches')
+    expect(links[1]!.text()).toContain('· No matches yet')
+    expect(links[2]!.text()).toContain('· 1 matchEdit')
 
     const team = wrapper.get('[aria-labelledby="h-team"]')
     expect(team.findAll('a, button')).toHaveLength(0)
