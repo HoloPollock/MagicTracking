@@ -76,6 +76,11 @@ Keep your own conversation for decisions and use subagents for the bulk reading 
 
 - A read-only reviewer that reads the diff and the code it touches and returns the risk level, suspected defects, and any hand-written or duplicated code from gate 12, in at most 30 lines.
 - For UI PRs, a checker that takes and compares the screenshots and runs the axe scan, and returns the differences and violations.
+- **Trial until 2026-12-18:** two agents from the `pr-review-toolkit` plugin, run as subagents on the PR's diff, each asked for at most 20 lines:
+  - `pr-review-toolkit:pr-test-analyzer` on Dev Frontend and Dev Backend PRs: tests that wouldn't fail if the code broke, and untested branches and error paths.
+  - `pr-review-toolkit:silent-failure-hunter` on Ops script PRs, and on backend PRs that add or change error handling, catch blocks, or fallbacks: errors that are swallowed, or failures treated as success.
+
+  Their findings are input, not verdicts: send back only what your own review confirms, under the usual gates (4 Tests, 8 Safety). In your Verified or Changes-requested comment, add one line, `Toolkit: <n> findings, <m> confirmed`. If the plugin's agents aren't available in your session, write `Toolkit: unavailable` and continue.
 
 Run `bun run check` and `bun run test:unit` yourself, piped through `tail -n 60`. Wait for every subagent's result before you decide or merge.
 
