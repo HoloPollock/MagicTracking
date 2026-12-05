@@ -5,6 +5,7 @@ import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
 import { useSession } from '../../../src/composables/useSession'
 import { createAppRouter } from '../../../src/router'
+import { installSessionGuards } from '../../../src/router/guards'
 import { bootstrapFixture, readySession } from './session-fixture'
 
 const json = (status: number, body: unknown) =>
@@ -19,6 +20,7 @@ async function mountShell(answer: (init?: RequestInit) => Response | Promise<Res
   )
   vi.stubGlobal('fetch', fetch)
   const router = createAppRouter(createMemoryHistory())
+  installSessionGuards(router)
   await router.push('/')
   const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
   const renames = () =>
@@ -75,7 +77,7 @@ describe('"Your name"', () => {
     expect(useSession().bootstrap.value?.viewer.displayName).toBe('Mina T.')
     expect(sidebarEntry(wrapper).text()).toBe('Your nameMina T.')
     expect(document.activeElement).toBe(sidebarEntry(wrapper).element)
-    const saved = wrapper.get('main [role="status"]')
+    const saved = wrapper.get('main [aria-live] .name-saved')
     expect(saved.text()).toContain('Name saved')
     expect(saved.text()).toContain('Teammates now see you as Mina T.')
   })
@@ -115,7 +117,7 @@ describe('"Your name"', () => {
     await sidebarEntry(wrapper).trigger('click')
     await save(wrapper, ' Sam ')
     expect(wrapper.find('dialog').exists()).toBe(false)
-    expect(wrapper.find('main [role="status"]').exists()).toBe(false)
+    expect(wrapper.find('.name-saved').exists()).toBe(false)
     expect(renames()).toEqual([])
   })
 
@@ -156,11 +158,35 @@ describe('"Your name"', () => {
     expect(sidebarEntry(wrapper).text()).toBe('Your nameMina')
   })
 
+  it('ignores Esc while saving, then closes on Esc once it is done', async () => {
+    let answer!: (r: Response) => void
+    const { wrapper } = await mountShell(() => new Promise<Response>((r) => (answer = r)))
+    await sidebarEntry(wrapper).trigger('click')
+    await save(wrapper, 'Mina')
+    await wrapper.get('dialog').trigger('cancel')
+    expect(wrapper.find('dialog').exists()).toBe(true)
+    answer(json(503, { error: { code: 'unavailable', message: 'x', requestId: 'r' } }))
+    await flushPromises()
+    await wrapper.get('dialog').trigger('cancel')
+    expect(wrapper.find('dialog').exists()).toBe(false)
+  })
+
+  it('leaves a removed access to the app-wide handler, without a save error', async () => {
+    const { wrapper, router } = await mountShell(() =>
+      json(403, { error: { code: 'access_removed', message: 'x', requestId: 'r' } }),
+    )
+    await sidebarEntry(wrapper).trigger('click')
+    await save(wrapper, 'Mina')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('access-required'))
+    expect(wrapper.text()).not.toContain("Couldn't save your name")
+    expect(wrapper.text()).not.toContain('Name saved')
+  })
+
   it('drops "Name saved" when the player navigates', async () => {
     const { wrapper, router } = await mountShell(() => renamed('Mina'))
     await sidebarEntry(wrapper).trigger('click')
     await save(wrapper, 'Mina')
-    expect(wrapper.find('main [role="status"]').text()).toContain('Name saved')
+    expect(wrapper.find('main [aria-live] .name-saved').text()).toContain('Name saved')
     await router.push('/decks')
     await flushPromises()
     expect(wrapper.text()).not.toContain('Name saved')

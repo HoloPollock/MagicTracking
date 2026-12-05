@@ -2,13 +2,13 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { updateName, useSession } from '../composables/useSession'
 import { ApiError } from '../lib/api'
-import NameField, { memberNameError } from './NameField.vue'
+import { memberNameError } from '../lib/memberName'
+import NameField from './NameField.vue'
 
 /** "Your name" (mockup 228): the viewer renames their own membership. */
 const emit = defineEmits<{ close: []; saved: [name: string] }>()
 const { bootstrap } = useSession()
-const current = bootstrap.value?.viewer.displayName ?? ''
-const name = ref(current)
+const name = ref(bootstrap.value?.viewer.displayName ?? '')
 const error = ref<string | null>(null)
 const saving = ref(false)
 const failed = ref(false)
@@ -54,13 +54,13 @@ async function save() {
   if (problem) return showError(problem)
   error.value = null
   const trimmed = name.value.trim()
-  if (trimmed === current) return emit('close')
+  if (trimmed === bootstrap.value?.viewer.displayName) return emit('close')
   saveButton.value?.focus() // the field goes inert while saving
   saving.value = true
   try {
-    await updateName(trimmed)
+    const viewer = await updateName(trimmed)
     saving.value = false
-    emit('saved', trimmed)
+    emit('saved', viewer.displayName) // the server's spelling of it
   } catch (e) {
     saving.value = false
     if (!(e instanceof ApiError)) throw e

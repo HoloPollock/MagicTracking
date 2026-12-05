@@ -146,13 +146,19 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
     </nav>
 
     <main id="main" tabindex="-1">
-      <div v-if="nameSaved" class="mt-alert mt-alert--success name-saved" role="status">
-        <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 12.5 9.5 18 20 6.5" />
-        </svg>
-        <div class="mt-alert__body">
-          <span class="mt-alert__title">Name saved</span
-          ><span>Teammates now see you as {{ nameSaved }}.</span>
+      <!-- Always mounted, so screen readers announce the alert when it appears inside. -->
+      <div aria-live="polite">
+        <div v-if="nameSaved" class="mt-alert mt-alert--success name-saved">
+          <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 12.5 9.5 18 20 6.5" />
+          </svg>
+          <div class="mt-alert__body">
+            <span class="mt-alert__title">Name saved</span
+            ><span
+              >Teammates now see you as {{ nameSaved
+              }}{{ nameSaved.endsWith('.') ? '' : '.' }}</span
+            >
+          </div>
         </div>
       </div>
       <slot />
