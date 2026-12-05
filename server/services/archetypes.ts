@@ -182,7 +182,14 @@ export async function renameArchetype(
     ;[row] = await db
       .update(archetype)
       .set({ displayName, normalizedName: normalizeArchetypeName(displayName) })
-      .where(and(eq(archetype.id, id), eq(archetype.teamId, viewer.teamId)))
+      .where(
+        and(
+          eq(archetype.id, id),
+          eq(archetype.teamId, viewer.teamId),
+          // A merged alias keeps its original name as history; only canonical entries rename.
+          eq(archetype.canonicalId, archetype.id),
+        ),
+      )
       .returning(columns)
   } catch (err) {
     const e = err as { code?: string; cause?: { code?: string } }

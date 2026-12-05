@@ -264,6 +264,9 @@ describe('mergeArchetype', () => {
     expect(await references()).toEqual(before)
     // A merged alias cannot be the source on its own: it is not in the catalog.
     expect(await code(mergeArchetype(db, admin, a.boros!, { targetId: a.zoo! }))).toBe('not_found')
+    expect(await code(renameArchetype(db, admin, a.boros!, { displayName: 'Boros 2' }))).toBe(
+      'not_found',
+    )
   })
 
   it('reports combine the group and logging suggestions drop the source', async () => {
