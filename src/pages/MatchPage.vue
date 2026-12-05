@@ -348,6 +348,12 @@ async function confirmDelete() {
   align-self: flex-start;
   padding-left: 0;
 }
+/* Mockup 71: the 560px column keeps a 16px inset on desktop, where main's padding is outside it. */
+@media (min-width: 960px) {
+  .mx-page {
+    padding: 0 var(--mt-space-4);
+  }
+}
 /* The design system's sheet on a native modal <dialog>, as on the decks page (mockup 71). */
 .mt-sheet {
   background: var(--mt-color-surface-raised);
