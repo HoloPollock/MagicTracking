@@ -11,9 +11,9 @@ import {
   type Member,
   type UpdateMemberRequest,
 } from '../../shared/contracts/team'
-import { ApiError, apiRequest } from '../lib/api'
+import { ApiError, apiRequest, reportAuthFailure } from '../lib/api'
 import { LOAD_TIMEOUT_MS } from './useResults'
-import { clearPrivateState, refreshSession } from './useSession'
+import { onClearPrivateState, refreshSession } from './useSession'
 
 export type TeamWriteResult = { ok: true } | { ok: false; error: ApiError; lastAdmin: boolean }
 
@@ -30,6 +30,13 @@ export function useTeam(canInvite: () => boolean) {
   const status = ref<'loading' | 'ready' | 'failed'>('loading')
   let current: AbortController | null = null
   onScopeDispose(() => current?.abort())
+  onScopeDispose(
+    onClearPrivateState(() => {
+      current?.abort()
+      members.value = []
+      invites.value = []
+    }),
+  )
 
   /** A newer load cancels an older one; once the page shows, a failed refresh keeps it. */
   async function load() {
@@ -116,7 +123,8 @@ export function useTeam(canInvite: () => boolean) {
       return failure(error)
     }
     if ('status' in change && change.status === 'removed') {
-      clearPrivateState('no-access')
+      // Clears private state and goes to access-required, as any request that finds access gone.
+      reportAuthFailure('access_removed')
     } else {
       // Capabilities first, so the reload asks only for what the new role may see.
       await refreshSession()

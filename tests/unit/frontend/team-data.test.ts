@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Invite, Member } from '../../../shared/contracts/team'
 import { useTeam } from '../../../src/composables/useTeam'
-import { useSession } from '../../../src/composables/useSession'
+import { setAuthFailureHandler } from '../../../src/lib/api'
+import { clearPrivateState } from '../../../src/composables/useSession'
 import { bootstrapFixture, readySession } from './session-fixture'
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
@@ -72,6 +73,16 @@ describe('team data', () => {
     expect(sharer.invites.value).toEqual([invite])
   })
 
+  it('forgets the roster and links when private state is cleared', async () => {
+    stub(() => undefined)
+    const team = useTeam(() => true)
+    await team.load()
+    expect(team.members.value).not.toEqual([])
+    clearPrivateState('unauthenticated')
+    expect(team.members.value).toEqual([])
+    expect(team.invites.value).toEqual([])
+  })
+
   it('reports a failed first load, and keeps the page when a refresh fails', async () => {
     let up = false
     stub(() =>
@@ -128,14 +139,16 @@ describe('team data', () => {
     expect(paths(fetch)).toContain('GET /bootstrap')
   })
 
-  it('ends access after removing yourself', async () => {
+  it('ends access after removing yourself, the same way a lost-access request does', async () => {
     await readySession()
+    const handler = vi.fn()
+    setAuthFailureHandler(handler)
     stub((m) =>
       m === 'PATCH' ? json(200, member(1, { isSelf: true, status: 'removed' })) : undefined,
     )
     const team = useTeam(() => true)
     await team.updateMember(member(1, { isSelf: true }), { status: 'removed' })
-    expect(useSession().status.value).toBe('no-access')
-    expect(useSession().bootstrap.value).toBeNull()
+    setAuthFailureHandler(undefined)
+    expect(handler).toHaveBeenCalledExactlyOnceWith('access_removed')
   })
 })

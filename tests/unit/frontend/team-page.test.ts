@@ -7,6 +7,7 @@ import type { Invite, Member } from '../../../shared/contracts/team'
 import App from '../../../src/App.vue'
 import { useSession } from '../../../src/composables/useSession'
 import { createAppRouter } from '../../../src/router'
+import { installSessionGuards } from '../../../src/router/guards'
 import { bootstrapFixture, readySession } from './session-fixture'
 
 const me = bootstrapFixture.viewer.membershipId
@@ -68,13 +69,14 @@ async function mountTeam(
   })
   vi.stubGlobal('fetch', fetch)
   const router = createAppRouter(createMemoryHistory())
+  installSessionGuards(router)
   await router.push('/team')
   await router.isReady()
   const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
   await flushPromises()
   const calls = () =>
     fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${String(u).replace('/api/v1', '')}`)
-  return Object.assign(wrapper, { fetch, calls })
+  return Object.assign(wrapper, { fetch, calls, router })
 }
 
 beforeAll(() => {
@@ -285,8 +287,24 @@ describe('team page: members', () => {
     expect(w.get('[role="status"]').text()).toContain('Player 1 was removed')
   })
 
+  it('sends one request when confirm is pressed again while the first is pending', async () => {
+    let answer!: (r: Response) => void
+    const w = await mountTeam('admin', [self('admin'), member(1)], [], (m) =>
+      m === 'PATCH' ? (new Promise((r) => (answer = r)) as unknown as Response) : undefined,
+    )
+    byLabel('Remove Player 1 from the team')!.click()
+    await flushPromises()
+    byText('Remove from team', sheet())!.click()
+    await flushPromises()
+    byText('Removing…', sheet())!.click()
+    await flushPromises()
+    answer(json(200, member(1, { status: 'removed' })))
+    await flushPromises()
+    expect(w.calls().filter((c) => c.startsWith('PATCH'))).toHaveLength(1)
+  })
+
   it('ends access when you remove yourself', async () => {
-    await mountTeam('admin', [self('admin'), member(1, { role: 'admin' })], [], (m) =>
+    const w = await mountTeam('admin', [self('admin'), member(1, { role: 'admin' })], [], (m) =>
       m === 'PATCH' ? json(200, self('admin')) : undefined,
     )
     byLabel('Remove Sam from the team')!.click()
@@ -295,6 +313,9 @@ describe('team page: members', () => {
     await flushPromises()
     expect(useSession().status.value).toBe('no-access')
     expect(useSession().bootstrap.value).toBeNull()
+    // The access-required page is a lazy chunk, so the navigation can outlast one flush.
+    await vi.waitFor(() => expect(w.router.currentRoute.value.name).toBe('access-required'))
+    expect(document.body.textContent).not.toContain('Loading your team')
   })
 
   it('follows your own demotion: fresh capabilities first, then the roster for the new role', async () => {
@@ -351,6 +372,35 @@ describe('team page: members', () => {
     expect(useSession().status.value).toBe('ready')
     expect(w.get('h1').text()).toBe('Test Team')
   })
+
+  it.each([
+    ['access_removed', 403, 'access-required'],
+    ['forbidden', 403, 'access-required'],
+    ['unauthenticated', 401, 'login'],
+  ])(
+    'ends the session when the refresh after your role change answers %s',
+    async (code, status, route) => {
+      const w = await mountTeam(
+        'admin',
+        [self('admin'), member(1, { role: 'admin' })],
+        [],
+        (m, p) => {
+          if (m === 'PATCH') return json(200, self('team_sharer'))
+          if (p === '/bootstrap')
+            return json(status, { error: { code, message: 'x', requestId: 'r' } })
+          return undefined
+        },
+      )
+      byLabel('Change role for Sam')!.click()
+      await flushPromises()
+      sheet().querySelector<HTMLElement>('#tm-role-team_sharer')!.click()
+      byText('Save role', sheet())!.click()
+      await flushPromises()
+      expect(useSession().bootstrap.value).toBeNull()
+      await vi.waitFor(() => expect(w.router.currentRoute.value.name).toBe(route))
+      expect(byText('Change role')).toBeUndefined()
+    },
+  )
 
   it('restores a former member', async () => {
     const sent: unknown[] = []
