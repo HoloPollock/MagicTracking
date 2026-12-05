@@ -87,6 +87,25 @@ Variables injected by the integration (names only; all `sensitive`, scoped Produ
 
 **Branch limit and pruning.** The Free plan allows **10 branches per project**, and the integration **does not delete** a preview branch when its PR merges or its Git branch is deleted. When the limit is reached, new previews fail before building with `BUILD_FAILED`, "Resource provisioning failed" (#96). Every Ops shift runs `scripts/ops/prune-preview-branches.sh` (a dry run), then `--apply`. It deletes only `preview/*` branches whose Git branch no longer exists, and never touches `main`. A failed preview can then be redeployed.
 
+## Security headers
+
+`vercel.json` adds these to every response (pages, assets, and `/api/**`), for go-live checklist #233:
+
+| Header                    | Value and reason                                                                                                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Content-Security-Policy` | `default-src 'self'`, with `script-src`, `style-src`, `img-src` (`data:` too), `font-src`, `connect-src` all `'self'`; `object-src 'none'`; `base-uri`, `form-action` `'self'`; `frame-ancestors 'none'`. No `'unsafe-*'` |
+| `X-Frame-Options`         | `DENY`, for browsers that ignore `frame-ancestors`                                                                                                                                                                        |
+| `X-Content-Type-Options`  | `nosniff`                                                                                                                                                                                                                 |
+| `Referrer-Policy`         | `no-referrer`, so an invite URL never leaks in a `Referer` (FRONTEND_ARCHITECTURE §7)                                                                                                                                     |
+| `Permissions-Policy`      | `camera=(), microphone=(), geolocation=()`                                                                                                                                                                                |
+
+Vercel adds `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload` itself. `/api/**` (including `/api/auth/**`) also sends `cache-control: private, no-store` from the Nitro route rule in `vite.config.ts`.
+
+- **The CSP has no `'unsafe-inline'`.** The built `index.html` has no inline script or style, and Vue's `:style` bindings set properties through the DOM, which CSP allows. A change that adds an inline `<script>`, a `<style>` block in `index.html`, a third-party script, font, or image host, or a fetch to another origin must update the CSP in the same PR.
+- **OAuth sign-in** is a top-level navigation to Google or Discord, which CSP doesn't restrict.
+- **The Vercel Toolbar** (comments on previews) loads from `vercel.live`, which the CSP blocks. That's accepted: agents don't use it, and production has no toolbar.
+- **Check on a deployment:** fetch `/` and `/api/v1/health` with the connector's `web_fetch_vercel_url` and read the headers.
+
 ## Migration release step
 
 To do: written when the first migration lands. Rule: migrations never run from a build or a request handler. Order: preview/staging first, then production in one serialized step, and production only after go-live approval.
