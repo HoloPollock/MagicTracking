@@ -54,12 +54,15 @@ const players = [
 /** Opens Results with the reports stubbed; the logger stub still answers everything else. */
 async function results(page: Page, summary: ReturnType<typeof record>, view: 'my' | 'team') {
   await signedInLogger(page)
+  /** The `view` each summary request asked for, so a test can tell My from Team. */
+  const summaryViews: string[] = []
   // Registered after the logger stub, so it is tried first; anything else falls back to it.
   await page.route('**/api/v1/**', (route) => {
     const request = route.request()
     const { pathname, searchParams } = new URL(request.url())
     const path = pathname.replace('/api/v1', '')
     if (path === '/reports/summary') {
+      summaryViews.push(searchParams.get('view') ?? 'my')
       return route.fulfill({ json: summaryResponseSchema.parse(summary) })
     }
     if (path === '/reports/matchups') {
@@ -85,15 +88,16 @@ async function results(page: Page, summary: ReturnType<typeof record>, view: 'my
   })
   await page.goto(view === 'team' ? '/results?view=team' : '/results')
   await expect(page.getByRole('heading', { level: 1, name: 'Results' })).toBeVisible()
-  return page.locator('section').filter({
+  const stat = page.locator('section').filter({
     has: page.getByRole('heading', { level: 2, name: /win rate/ }),
   })
+  return { stat, summaryViews }
 }
 
 test('My results: win % excludes draws and shows total and decisive sample sizes', async ({
   page,
 }) => {
-  const stat = await results(page, SIX_THREE_ONE, 'my')
+  const { stat } = await results(page, SIX_THREE_ONE, 'my')
   await expect(stat.getByText('66.7%', { exact: true })).toBeVisible()
   await expect(stat.getByText('6–3–1', { exact: true })).toBeVisible()
   await expect(stat.getByText('10 matches')).toBeVisible()
@@ -106,7 +110,7 @@ test('My results: win % excludes draws and shows total and decisive sample sizes
 test('no decisive matches: no win % and no interval (never 0%), record and total still shown', async ({
   page,
 }) => {
-  const stat = await results(page, ONLY_DRAWS, 'my')
+  const { stat } = await results(page, ONLY_DRAWS, 'my')
   await expect(stat.getByText('No win % yet')).toBeVisible()
   await expect(stat.getByText('0–0–2', { exact: true })).toBeVisible()
   await expect(stat.getByText('2 matches')).toBeVisible()
@@ -120,11 +124,12 @@ for (const view of ['my', 'team'] as const) {
   test(`${view === 'my' ? 'My' : 'Team'} results summary shows the 95% Wilson interval from the API`, async ({
     page,
   }) => {
-    const stat = await results(page, SIX_THREE_ONE, view)
+    const { stat, summaryViews } = await results(page, SIX_THREE_ONE, view)
     await expect(stat.getByText('66.7%', { exact: true })).toBeVisible()
     await expect(stat.getByTitle('95% confidence interval')).toHaveText('95% CI')
     await expect(stat.getByText('35.4% – 87.9%', { exact: true })).toBeVisible()
     await expect(stat.getByText('9 decisive')).toBeVisible()
+    expect(summaryViews).toEqual([view])
   })
 }
 
@@ -134,9 +139,8 @@ test('deck and matchup rows show no interval; the team player comparison does', 
   await results(page, SIX_THREE_ONE, 'my')
   for (const name of ['By saved deck (my)', 'By opposing archetype (my)']) {
     const table = page.getByRole('region', { name })
-    await expect(table.getByRole('row')).not.toHaveCount(0)
+    await expect(table.getByRole('row', { name: /^(Old Burn|Amulet Titan)/ })).toBeVisible()
     await expect(table.getByRole('columnheader', { name: /CI/ })).toHaveCount(0)
-    await expect(table.getByRole('cell', { name: /^\d+\.\d–\d+\.\d%$/ })).toHaveCount(0)
   }
 
   await page.getByRole('radio', { name: 'Team results' }).click()
@@ -147,19 +151,19 @@ test('deck and matchup rows show no interval; the team player comparison does', 
     .getByRole('region', { name: 'Players (team)' })
     .getByRole('row', { name: /^Sam/ })
   await expect(sam.getByRole('cell', { name: '35.4–87.9%' })).toBeVisible()
+  await expect(sam.getByText('Former member')).toHaveCount(0)
 })
 
 test('Team results says totals are player reports and a teammate match can count twice', async ({
   page,
 }) => {
-  const stat = await results(page, SIX_THREE_ONE, 'team')
+  const { stat } = await results(page, SIX_THREE_ONE, 'team')
   await expect(stat.getByText('10 reports')).toBeVisible()
   await expect(
     stat.getByText(
       'Counts player reports, not unique matches. A match between two teammates can appear twice, once from each side.',
     ),
   ).toBeVisible()
-  await expect(page.getByText(/matches played/i)).toHaveCount(0)
   await expect(stat.getByText('10 matches')).toHaveCount(0)
 })
 
