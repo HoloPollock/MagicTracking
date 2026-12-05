@@ -163,7 +163,7 @@ describe('match details', () => {
     const dl = w.get('.mx-dl')
     expect(dl.findAll('dt').map((d) => d.text())).toContain('Result')
     expect(dl.text()).toContain('D · Draw')
-    expect(dl.text()).toContain('(match only, no game results)')
+    expect(dl.text()).toContain('D · Draw (match only, no game results)')
     expect(dl.text()).toContain('Unknown archetype')
     expect(dl.text()).toContain('No note')
     expect(dl.text()).toContain('· Edited')
@@ -225,6 +225,7 @@ describe('match details: delete', () => {
     // Results is a lazy route: wait for it to load and render.
     await vi.waitFor(() => expect(w.find('.mt-alert--success').exists()).toBe(true))
     expect(w.router.currentRoute.value.path).toBe('/results')
+    expect(document.activeElement?.id).toBe('main')
     expect(w.get('.mt-alert--success').text()).toContain('Match deleted')
     expect(w.get('.mt-alert--success').text()).toContain(
       'Win 2–1 vs Izzet Phoenix was removed from your results.',
@@ -233,6 +234,25 @@ describe('match details: delete', () => {
     const calls = w.fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${u}`)
     const del = calls.findIndex((c) => c.startsWith('DELETE'))
     expect(calls.slice(del).some((c) => c.startsWith('GET /api/v1/matches?'))).toBe(true)
+
+    // The notice shows once: Results opened again later doesn't repeat it.
+    await w.router.push('/decks')
+    await w.router.push('/results')
+    await vi.waitFor(() => expect(w.find('h1').text()).toBe('Results'))
+    expect(w.find('.mt-alert--success').exists()).toBe(false)
+  })
+
+  it('shows Not found when the match was already deleted somewhere else', async () => {
+    let deleted = false
+    const w = await mountAt('/matches/x1', (m, u) => {
+      if (u !== '/api/v1/matches/x1') return undefined
+      return m === 'DELETE' || deleted ? apiError(404, 'not_found') : json(200, match())
+    })
+    await byText('Delete match')!.click()
+    deleted = true
+    byText('Delete match', dialog())!.click()
+    await flushPromises()
+    expect(w.get('h1').text()).toBe('Match not found')
   })
 
   it('returns to the results page the user came from, filters included', async () => {

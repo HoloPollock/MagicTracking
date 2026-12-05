@@ -23,13 +23,14 @@ import {
   useRecentMatches,
   useReport,
 } from '../composables/useResults'
+import { takeDeletedNotice } from '../composables/useMatch'
 import { useSession } from '../composables/useSession'
 import { onToggleRadioKey } from '../lib/radio'
 
 const route = useRoute()
 const router = useRouter()
-/** Set by match details after a delete (mockup 71); this page mounts afresh, so data refetches. */
-const deleted = router.options.history.state.notice
+/** Left by match details after a delete (mockup 71); this page mounts afresh, so data refetches. */
+const deleted = takeDeletedNotice()
 const { bootstrap } = useSession()
 const viewer = () => bootstrap.value?.viewer.membershipId ?? ''
 
@@ -229,7 +230,7 @@ const summaryLabel = computed(
       </div>
     </div>
     <div role="status">
-      <div v-if="typeof deleted === 'string'" class="mt-alert mt-alert--success">
+      <div v-if="deleted" class="mt-alert mt-alert--success">
         <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="m5 12 5 5 9-10" />
         </svg>

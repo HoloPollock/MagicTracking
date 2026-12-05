@@ -12,14 +12,14 @@ const { match, status, reload, remove } = useMatch(() => String(route.params.id)
 
 /** Back goes to the results page the user came from, filters included, or plain /results. */
 const back = router.options.history.state.back
-const resultsPath = typeof back === 'string' && back.startsWith('/results') ? back : '/results'
+const resultsPath = typeof back === 'string' && /^\/results(\?|$)/.test(back) ? back : '/results'
 
 // Times in the viewer's locale and time zone (mockup 71).
 const full = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const short = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
   month: 'short',
-  hour: '2-digit',
+  hour: 'numeric',
   minute: '2-digit',
 })
 
@@ -67,8 +67,13 @@ async function confirmDelete() {
   if (deleting.value || !m) return
   deleting.value = true
   deleteError.value = ''
-  const res = await remove()
+  const res = await remove(`${describe(m)} was removed from your results.`)
   deleting.value = false
+  if (!res.ok && res.error.status === 404) {
+    // Already deleted somewhere else: show Not found rather than an error in the dialog.
+    deleteDialog.value?.close()
+    return reload()
+  }
   if (!res.ok) {
     deleteError.value =
       res.error.code === 'network_error'
@@ -78,12 +83,10 @@ async function confirmDelete() {
   }
   deleteDialog.value?.close()
   // Results mounts afresh, so its report and recent matches refetch.
-  const { path, query } = router.resolve(resultsPath) // keeps the filters' query
-  await router.replace({
-    path,
-    query,
-    state: { notice: `${describe(m)} was removed from your results.` },
-  })
+  await router.replace(resultsPath)
+  // The Delete button is gone: start keyboard users at the top of Results, by the notice.
+  await nextTick()
+  document.getElementById('main')?.focus()
 }
 </script>
 
@@ -136,7 +139,7 @@ async function confirmDelete() {
       <div class="mt-score">
         <h1 class="mt-page-title">Match details</h1>
         <span
-          ><span class="mt-score__value">{{ view.score }}</span
+          ><span v-if="view.score" class="mt-score__value">{{ view.score }}</span
           ><span class="mt-score__outcome" :class="`mt-outcome--${view.tone}`">
             {{ RESULT_WORDS[view.m.outcome] }}</span
           ></span
@@ -186,8 +189,7 @@ async function confirmDelete() {
             <dd>
               <span class="mx-outcome" :class="`mt-outcome--${view.tone}`"
                 >{{ view.m.outcome }} · {{ RESULT_WORDS[view.m.outcome] }}</span
-              >
-              <span class="mt-help">(match only, no game results)</span>
+              >{{ ' ' }}<span class="mt-help">(match only, no game results)</span>
             </dd>
           </template>
           <dt>Note</dt>
@@ -283,7 +285,6 @@ async function confirmDelete() {
 .mx-page {
   max-width: var(--mt-content-narrow);
   margin: 0 auto;
-  padding: var(--mt-space-4);
   display: flex;
   flex-direction: column;
   gap: var(--mt-space-5);
@@ -346,11 +347,6 @@ async function confirmDelete() {
 .mx-back {
   align-self: flex-start;
   padding-left: 0;
-}
-@media (min-width: 960px) {
-  .mx-page {
-    padding: var(--mt-space-6) var(--mt-space-4);
-  }
 }
 /* The design system's sheet on a native modal <dialog>, as on the decks page (mockup 71). */
 .mt-sheet {

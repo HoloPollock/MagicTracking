@@ -4,6 +4,14 @@ import { matchResponseSchema, type ListedMatch } from '../../shared/contracts/ma
 import { ApiError, apiRequest } from '../lib/api'
 import { LOAD_TIMEOUT_MS } from './useResults'
 
+/** The "Match deleted" text for Results to show once, then forget (mockup 71). */
+let deletedNotice: string | null = null
+export function takeDeletedNotice() {
+  const text = deletedNotice
+  deletedNotice = null
+  return text
+}
+
 /**
  * One match for `/matches/:id` (mockup 71). A 404 is `not_found`, the same for a deleted match and
  * another team's, so the page never confirms that a match exists elsewhere. A newer id cancels the
@@ -34,14 +42,19 @@ export function useMatch(id: () => string) {
     }
   }
 
-  /** Deletes the loaded match; the server checks that it is the caller's own. */
-  async function remove(): Promise<{ ok: true } | { ok: false; error: ApiError }> {
+  /**
+   * Deletes the match; the server checks that it is the caller's own. On success, `notice` is
+   * left for Results to show once.
+   */
+  async function remove(notice: string): Promise<{ ok: true } | { ok: false; error: ApiError }> {
+    const target = id() // the match the dialog named, even if the route moves on meanwhile
     try {
-      await apiRequest(`/matches/${encodeURIComponent(id())}`, {
+      await apiRequest(`/matches/${encodeURIComponent(target)}`, {
         method: 'DELETE',
         schema: z.undefined(),
         timeoutMs: LOAD_TIMEOUT_MS,
       })
+      deletedNotice = notice
       return { ok: true }
     } catch (error) {
       if (!(error instanceof ApiError)) throw error

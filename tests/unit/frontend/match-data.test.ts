@@ -84,13 +84,13 @@ describe('useMatch', () => {
     vi.stubGlobal('fetch', fetch)
     const m = run(() => 'x1')
     await flush()
-    expect(await m.remove()).toEqual({ ok: true })
+    expect(await m.remove('gone')).toEqual({ ok: true })
     expect(fetch.mock.calls[1]![1]?.method).toBe('DELETE')
 
     vi.stubGlobal('fetch', async () =>
       json(403, { error: { code: 'forbidden', message: 'Not yours.', requestId: 'r' } }),
     )
-    const res = await m.remove()
+    const res = await m.remove('gone')
     expect(res.ok).toBe(false)
   })
 })
