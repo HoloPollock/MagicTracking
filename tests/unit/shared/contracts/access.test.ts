@@ -62,12 +62,16 @@ describe('pre-access contracts (#109)', () => {
     bad(invitePreviewResponseSchema, { status: 'used' })
   })
 
-  it('join request: an optional body token with the preview cap and nothing else (#203)', () => {
-    ok(joinRequestSchema, {})
-    ok(joinRequestSchema, { token })
-    bad(joinRequestSchema, { token: 'a'.repeat(INVITE_TOKEN_MAX + 1) })
+  it('join request: a required name, an optional body token with the preview cap, nothing else', () => {
+    const displayName = 'Ana'
+    ok(joinRequestSchema, { displayName })
+    ok(joinRequestSchema, { token, displayName })
+    // #231: the name is required on both the cookie path and the signed-in path.
+    bad(joinRequestSchema, {})
+    bad(joinRequestSchema, { token })
+    bad(joinRequestSchema, { token: 'a'.repeat(INVITE_TOKEN_MAX + 1), displayName })
     for (const extra of [{ teamId: 't1' }, { role: 'admin' }, { email: 'a@example.test' }])
-      bad(joinRequestSchema, { token, ...extra })
+      bad(joinRequestSchema, { token, displayName, ...extra })
   })
 
   it('join response: exactly six outcomes, a team name only on the first three (#203)', () => {
