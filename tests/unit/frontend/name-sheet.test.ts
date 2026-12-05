@@ -171,6 +171,31 @@ describe('"Your name"', () => {
     expect(wrapper.find('dialog').exists()).toBe(false)
   })
 
+  it('reopens on a native close while saving, and closes on a backdrop click only when idle', async () => {
+    let answer!: (r: Response) => void
+    const { wrapper, renames } = await mountShell(() => new Promise<Response>((r) => (answer = r)))
+    await sidebarEntry(wrapper).trigger('click')
+    const dialog = wrapper.get('dialog')
+    await save(wrapper, 'Mina')
+    // A second Esc can close a native dialog even though cancel was prevented.
+    ;(dialog.element as HTMLDialogElement).close()
+    await dialog.trigger('close')
+    expect((dialog.element as HTMLDialogElement).open).toBe(true)
+    await dialog.trigger('pointerdown')
+    await dialog.trigger('click')
+    expect(wrapper.find('dialog').exists()).toBe(true)
+    expect(renames()).toEqual([{ displayName: 'Mina' }])
+
+    answer(json(503, { error: { code: 'unavailable', message: 'x', requestId: 'r' } }))
+    await flushPromises()
+    await wrapper.get('dialog .ns-form').trigger('pointerdown') // a press that starts inside
+    await wrapper.get('dialog').trigger('click')
+    expect(wrapper.find('dialog').exists()).toBe(true)
+    await wrapper.get('dialog').trigger('pointerdown')
+    await wrapper.get('dialog').trigger('click')
+    expect(wrapper.find('dialog').exists()).toBe(false)
+  })
+
   it('leaves a removed access to the app-wide handler, without a save error', async () => {
     const { wrapper, router } = await mountShell(() =>
       json(403, { error: { code: 'access_removed', message: 'x', requestId: 'r' } }),

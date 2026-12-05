@@ -45,6 +45,7 @@ const nameField = ref<InstanceType<typeof NameField> | null>(null)
 const joining = ref(false)
 const joinFailed = ref(false)
 const heading = ref<HTMLHeadingElement | null>(null)
+const joinButton = ref<HTMLButtonElement | null>(null)
 let request: AbortController | null = null
 onBeforeUnmount(() => request?.abort())
 
@@ -110,15 +111,17 @@ async function join() {
   if (problem) return showNameError(problem)
   nameError.value = null
   joinFailed.value = false
+  joinButton.value?.focus() // the field goes inert while joining (mockup 17)
   joining.value = true
+  const sent = token
   try {
     const result = await apiRequest('/join', {
       method: 'POST',
-      body: { ...(token && { token }), displayName: name.value.trim() },
+      body: { ...(sent && { token: sent }), displayName: name.value.trim() },
       schema: joinResponseSchema,
       timeoutMs: 15_000,
     })
-    token = ''
+    if (token === sent) token = '' // a link opened meanwhile keeps its own token
     if (result.outcome === 'joined' || result.outcome === 'already_member') {
       clearPrivateState('no-access') // membership changed: the next page re-runs the bootstrap
       if (result.outcome === 'joined') welcomeTeam.value = result.teamName
@@ -162,6 +165,13 @@ async function onSignOut() {
   if (joining.value) return
   await signOut()
   signedIn.value = false
+  // Back from the provider there's no token to sign in with again: the link has to be reopened.
+  if (returning.value) {
+    returning.value = null
+    missing.value = true
+  }
+  await nextTick()
+  heading.value?.focus() // the button is gone
 }
 
 /** Try again disappears with the result, so focus goes to the new heading. */
@@ -258,6 +268,7 @@ watchEffect(() => {
           />
         </div>
         <button
+          ref="joinButton"
           type="submit"
           class="mt-button mt-button--primary mt-button--block"
           :aria-disabled="joining || undefined"

@@ -311,12 +311,14 @@ describe('join: redeeming the invite', () => {
     const { wrapper, router } = await mountAt(`/join#${TOKEN}`)
     expect(wrapper.text()).not.toContain('Continue with')
     expect(button(wrapper, 'Not you? Sign out')).toBeDefined()
+    const signOut = vi.spyOn(authClient, 'signOut').mockResolvedValue()
 
     await submitName(wrapper)
     await wrapper.get('form').trigger('submit')
     await button(wrapper, 'Not you? Sign out').trigger('click')
     await flushPromises()
     expect(joinBodies(fetch)).toEqual([{ token: TOKEN, displayName: 'Mina Torres' }])
+    expect(signOut).not.toHaveBeenCalled() // no sign-out while the join is pending
 
     fetch.mockImplementation(async (url) =>
       url.endsWith('/bootstrap') ? json(200, bootstrapFixture) : json(404, {}),
@@ -463,6 +465,40 @@ describe('join: redeeming the invite', () => {
     const body = { token: TOKEN, displayName: 'Mina Torres' }
     expect(joinBodies(fetch)).toEqual([body, body])
     expect(wrapper.get('h1').text()).toBe("This invite link doesn't work")
+  })
+
+  it('keeps focus on Join team while a join submitted with Enter is pending, and after it fails', async () => {
+    let answer!: (r: Response) => void
+    api({
+      '/invites/preview': valid,
+      '/bootstrap': NO_ACCESS,
+      '/join': () => new Promise<Response>((r) => (answer = r)) as unknown as Response,
+    })
+    const { wrapper } = await mountAt(`/join#${TOKEN}`)
+    const field = wrapper.get('#join-name')
+    ;(field.element as HTMLInputElement).focus()
+    await submitName(wrapper) // the form's submit event, as Enter in the field sends it
+    const submit = wrapper.get('button[type="submit"]').element
+    expect(wrapper.get('.jn-fields').attributes('inert')).toBeDefined()
+    expect(document.activeElement).toBe(submit)
+
+    answer(json(503, { error: { code: 'internal', message: 'x', requestId: 'r' } }))
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't join Team Thursday")
+    expect(document.activeElement).toBe(submit)
+  })
+
+  it('back from the provider, Not you? Sign out asks for the invite link again', async () => {
+    const { wrapper } = await returnFromProvider(() => json(200, { outcome: 'invalid' }), {
+      submit: false,
+    })
+    const signOut = vi.spyOn(authClient, 'signOut').mockResolvedValue()
+    await button(wrapper, 'Not you? Sign out').trigger('click')
+    await flushPromises()
+    expect(signOut).toHaveBeenCalledOnce()
+    expect(wrapper.get('h1').text()).toBe('Open your invite link again')
+    expect(document.activeElement).toBe(wrapper.get('h1').element)
+    expect(wrapper.find('[role="status"]').exists()).toBe(false) // not stuck on "Checking…"
   })
 
   it('offers the providers again after Not you? Sign out', async () => {
