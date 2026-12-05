@@ -106,6 +106,16 @@ Vercel adds `Strict-Transport-Security: max-age=63072000; includeSubDomains; pre
 - **The Vercel Toolbar** (comments on previews) loads from `vercel.live`, which the CSP blocks. That's accepted: agents don't use it, and production has no toolbar.
 - **Check on a deployment:** fetch `/` and `/api/v1/health` with the connector's `web_fetch_vercel_url` and read the headers.
 
+## Observability
+
+Every `/api/**` response carries an `x-request-id` header, and an error body repeats it as `error.requestId`. The app writes **one JSON line** to the runtime logs for each API request that returns a 5xx (`console.error`, `"msg":"api request failed"`) or takes at least 1000 ms (`console.warn`, `"msg":"api request slow"`), with `requestId`, `method`, `path`, `status`, and `durationMs`, plus `errorName`, `errorCode`, and the Postgres `dbCode` (SQLSTATE) on failures (#244). It never logs bodies, headers, query strings, or error messages. Fast successful requests write nothing.
+
+- **Find a request by its ID** (a user reports the ID from an error screen): connector `get_runtime_logs` with `projectId` `prj_lXBCGket20WGxJudIJDGGFf0J3Qc`, team `goodbyte`, `query: "<requestId>"`, and a `since` window that covers the time. Or the dashboard: project → **Logs**, search the ID. A new line is searchable about 10 s after the request.
+- **Error rate:** connector `get_runtime_errors` (`since: "24h"`) for the grouped 5xx errors by route; `get_runtime_logs` with `level: ["error"]` and `group_by: "requestPath"` for counts per route.
+- **Route timings:** `get_runtime_logs` with `query: "api request slow"` lists slow requests with `durationMs`. Full latency per route is on the dashboard: project → **Observability** → Vercel Functions.
+- **Retention:** runtime logs from 14 hours earlier were still readable on 2026-12-05; check further back with a `since`/`until` window before relying on it.
+- Verified on production (`main` f4574db) on 2026-12-05 (#233): `GET /api/v1/health/db` returned 503 with `x-request-id: DUpnN8vnlF8F0gCwY0ygrQ`, and a `query` for that ID found the line `{"msg":"api request failed",…,"status":503,"durationMs":593,"errorName":"AppError","errorCode":"unavailable","dbCode":"42P01"}` (no migrations yet, #101).
+
 ## Migration release step
 
 To do: written when the first migration lands. Rule: migrations never run from a build or a request handler. Order: preview/staging first, then production in one serialized step, and production only after go-live approval.
