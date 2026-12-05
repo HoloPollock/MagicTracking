@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="../components.css" />
     <!--
-      Mockup for #17: /login, /access-required, /join/[token], and the bootstrap loading state.
+      Mockup for #17: /login, /access-required, /join#[token], and the bootstrap loading state.
       Uses only tokens and components from design/DESIGN_SYSTEM.md (buttons, alerts, spinner,
       page title, help text). `mt-` classes are the specification; `ds-` classes are scaffolding
       for this page only. Each `.ds-frame` is one full screen; in the app each is its own page,
@@ -469,9 +469,9 @@
         </div>
       </section>
 
-      <!-- ================= /join/[token] ================= -->
+      <!-- ================= /join#[token] ================= -->
       <section class="ds-screen" id="s-join" data-shot="join">
-        <p class="ds-screen__label">/join/[token]: valid invite, not signed in</p>
+        <p class="ds-screen__label">/join#[token]: valid invite, not signed in</p>
         <div class="ds-frame">
           <div class="mt-auth">
             <div class="mt-auth__panel">
@@ -507,7 +507,7 @@
       </section>
 
       <section class="ds-screen" id="s-join-signed-in" data-shot="join-signed-in">
-        <p class="ds-screen__label">/join/[token]: valid invite, already signed in, not a member</p>
+        <p class="ds-screen__label">/join#[token]: valid invite, already signed in, not a member</p>
         <div class="ds-frame">
           <div class="mt-auth">
             <div class="mt-auth__panel">
@@ -527,7 +527,7 @@
       </section>
 
       <section class="ds-screen" id="s-joining" data-shot="joining">
-        <p class="ds-screen__label">/join/[token]: back from the provider, joining</p>
+        <p class="ds-screen__label">/join#[token]: back from the provider, joining</p>
         <div class="ds-frame">
           <div class="mt-auth">
             <div class="mt-auth__panel">
@@ -543,7 +543,7 @@
       </section>
 
       <section class="ds-screen" id="s-join-expired" data-shot="join-expired">
-        <p class="ds-screen__label">/join/[token]: expired</p>
+        <p class="ds-screen__label">/join#[token]: expired</p>
         <div class="ds-frame">
           <div class="mt-auth">
             <div class="mt-auth__panel">
@@ -561,7 +561,7 @@
       </section>
 
       <section class="ds-screen" id="s-join-revoked" data-shot="join-revoked">
-        <p class="ds-screen__label">/join/[token]: revoked</p>
+        <p class="ds-screen__label">/join#[token]: revoked</p>
         <div class="ds-frame">
           <div class="mt-auth">
             <div class="mt-auth__panel">
@@ -579,7 +579,7 @@
       </section>
 
       <section class="ds-screen" id="s-join-invalid" data-shot="join-invalid">
-        <p class="ds-screen__label">/join/[token]: not a valid link</p>
+        <p class="ds-screen__label">/join#[token]: not a valid link</p>
         <div class="ds-frame">
           <div class="mt-auth">
             <div class="mt-auth__panel">
@@ -626,7 +626,7 @@
       <h2 id="notes-title">Notes for the frontend</h2>
       <ul>
         <li>
-          <strong>No navigation.</strong> /login, /join/[token] and /access-required render without
+          <strong>No navigation.</strong> /login, /join#[token] and /access-required render without
           the tab bar or sidebar (#8). The bootstrap loading and failure screens use the same layout
           on any route until identity and membership are known.
         </li>
@@ -663,11 +663,13 @@
           §7).
         </li>
         <li>
-          <strong>Join flow:</strong> the token is never displayed. Remove it from the visible URL
-          after the handoff, and keep it out of analytics and logs. On return from the provider,
-          show “Joining Team Thursday…” while the server revalidates. If the invite became invalid
-          meanwhile, show the matching expired, revoked or invalid screen. A provider conflict
-          during join shows the login conflict message on the join page.
+          <strong>Join flow:</strong> invite links have the form /join#&lt;token&gt;: the token is
+          in the URL fragment, so browsers never send it to the server or in Referer (#159, #202).
+          The token is never displayed. Remove it from the visible URL after the handoff, and keep
+          it out of analytics and logs. On return from the provider, show “Joining Team Thursday…”
+          while the server revalidates. If the invite became invalid meanwhile, show the matching
+          expired, revoked or invalid screen. A provider conflict during join shows the login
+          conflict message on the join page.
         </li>
         <li>
           <strong>Invalid, expired and revoked</strong> are the only states that reveal anything
