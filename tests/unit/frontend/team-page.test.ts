@@ -297,6 +297,61 @@ describe('team page: members', () => {
     expect(useSession().bootstrap.value).toBeNull()
   })
 
+  it('follows your own demotion: fresh capabilities first, then the roster for the new role', async () => {
+    let demoted = false
+    const w = await mountTeam(
+      'admin',
+      [self('admin'), member(1, { role: 'admin' })],
+      [],
+      (m, p) => {
+        if (m === 'PATCH') {
+          demoted = true
+          return json(200, self('member'))
+        }
+        if (p === '/bootstrap' && demoted) {
+          return json(200, {
+            ...bootstrapFixture,
+            viewer: { ...bootstrapFixture.viewer, role: 'member' },
+            capabilities: ROLES.member,
+          })
+        }
+        if (p === '/members' && demoted) {
+          return json(200, { members: [self('member'), member(1, { role: 'admin' })] })
+        }
+        return undefined
+      },
+    )
+    byLabel('Change role for Sam')!.click()
+    await flushPromises()
+    sheet().querySelector<HTMLElement>('#tm-role-member')!.click()
+    byText('Save role', sheet())!.click()
+    await flushPromises()
+    expect(w.calls().slice(-2)).toEqual(['GET /bootstrap', 'GET /members'])
+    expect(byText('Change role')).toBeUndefined()
+    expect(w.text()).toContain('Only team sharers and admins can invite people.')
+  })
+
+  it('keeps the page when the session refresh after your role change fails', async () => {
+    const w = await mountTeam(
+      'admin',
+      [self('admin'), member(1, { role: 'admin' })],
+      [],
+      (m, p) => {
+        if (m === 'PATCH') return json(200, self('team_sharer'))
+        if (p === '/bootstrap')
+          return json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } })
+        return undefined
+      },
+    )
+    byLabel('Change role for Sam')!.click()
+    await flushPromises()
+    sheet().querySelector<HTMLElement>('#tm-role-team_sharer')!.click()
+    byText('Save role', sheet())!.click()
+    await flushPromises()
+    expect(useSession().status.value).toBe('ready')
+    expect(w.get('h1').text()).toBe('Test Team')
+  })
+
   it('restores a former member', async () => {
     const sent: unknown[] = []
     await mountTeam(

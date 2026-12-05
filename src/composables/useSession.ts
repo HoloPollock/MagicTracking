@@ -71,10 +71,22 @@ export function retrySession() {
   return loadSession()
 }
 
-/** Re-runs the bootstrap after the viewer's own role changed, so capabilities follow it. */
-export function refreshSession() {
+/**
+ * Re-reads the bootstrap after the viewer's own role changed, so capabilities follow it. A newer
+ * load wins; a failure keeps the current session (the change itself already succeeded).
+ */
+export async function refreshSession() {
+  const started = ++generation
   request = null
-  return loadSession()
+  try {
+    const data = await apiRequest('/bootstrap', {
+      schema: bootstrapResponseSchema,
+      timeoutMs: BOOTSTRAP_TIMEOUT_MS,
+    })
+    if (started === generation) bootstrap.value = data
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error
+  }
 }
 
 export function useSession() {

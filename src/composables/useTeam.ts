@@ -52,18 +52,21 @@ export function useTeam(canInvite: () => boolean) {
     }
   }
 
+  const failure = (error: unknown): Extract<TeamWriteResult, { ok: false }> => {
+    if (!(error instanceof ApiError)) throw error
+    const lastAdmin = Object.values(error.fieldErrors ?? {}).some((problems) =>
+      problems.some((p) => p.code === LAST_ADMIN),
+    )
+    return { ok: false, error, lastAdmin }
+  }
   async function write(run: () => Promise<unknown>): Promise<TeamWriteResult> {
     try {
       await run()
-      await load()
-      return { ok: true }
     } catch (error) {
-      if (!(error instanceof ApiError)) throw error
-      const lastAdmin = Object.values(error.fieldErrors ?? {}).some((problems) =>
-        problems.some((p) => p.code === LAST_ADMIN),
-      )
-      return { ok: false, error, lastAdmin }
+      return failure(error)
     }
+    await load()
+    return { ok: true }
   }
 
   /**
@@ -100,17 +103,26 @@ export function useTeam(canInvite: () => boolean) {
    * page's capabilities match; removing yourself ends access (FRONTEND_ARCHITECTURE §7).
    */
   async function updateMember(member: Member, change: UpdateMemberRequest) {
-    const result = await write(() =>
+    const send = () =>
       apiRequest(`/members/${encodeURIComponent(member.membershipId)}`, {
         method: 'PATCH',
         body: change,
         schema: memberSchema,
-      }),
-    )
-    if (!result.ok || !member.isSelf) return result
-    if ('status' in change && change.status === 'removed') clearPrivateState('no-access')
-    else await refreshSession()
-    return result
+      })
+    if (!member.isSelf) return write(send)
+    try {
+      await send()
+    } catch (error) {
+      return failure(error)
+    }
+    if ('status' in change && change.status === 'removed') {
+      clearPrivateState('no-access')
+    } else {
+      // Capabilities first, so the reload asks only for what the new role may see.
+      await refreshSession()
+      await load()
+    }
+    return { ok: true } as const
   }
 
   return { members, invites, status, load, createInvite, revokeInvite, updateMember }

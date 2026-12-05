@@ -26,6 +26,11 @@ const ROLES: { value: Role; label: string; sub: string }[] = [
   },
 ]
 const roleLabel = (role: Role) => ROLES.find((r) => r.value === role)!.label
+/** The confirm button's label, idle and pending, per confirmation (mockup 95). */
+const CONFIRM = {
+  revoke: ['Revoke link', 'Revoking…'],
+  remove: ['Remove from team', 'Removing…'],
+} as const
 const STATUS = { active: 'Active', expired: 'Expired', revoked: 'Revoked' } as const
 
 // Dates in the viewer's locale, day and month only (mockup 95: "Expires 10 Dec").
@@ -81,10 +86,14 @@ async function run(write: () => Promise<TeamWriteResult>, done: () => void = clo
   if (pending.value) return
   pending.value = true
   problem.value = null
-  const result = await write()
-  pending.value = false
-  if (!result.ok) problem.value = result.lastAdmin ? 'last_admin' : 'failed'
-  else done()
+  try {
+    const result = await write()
+    pending.value = false
+    if (!result.ok) problem.value = result.lastAdmin ? 'last_admin' : 'failed'
+    else done()
+  } finally {
+    pending.value = false
+  }
 }
 
 async function createLink() {
@@ -92,8 +101,7 @@ async function createLink() {
   if (s?.kind !== 'create' || pending.value) return
   pending.value = true
   problem.value = null
-  const result = await team.createInvite(s.expiresIn)
-  pending.value = false
+  const result = await team.createInvite(s.expiresIn).finally(() => (pending.value = false))
   if (!result.ok) return void (problem.value = 'failed')
   const { expiresAt } = result.invite
   sheet.value = {
@@ -122,7 +130,11 @@ function confirm() {
   if (s?.kind === 'revoke') return run(() => team.revokeInvite(s.invite))
   if (s?.kind === 'role') {
     if (s.choice === s.member.role) return close()
-    return run(() => team.updateMember(s.member, { role: s.choice }))
+    return run(async () => {
+      const result = await team.updateMember(s.member, { role: s.choice })
+      if (!result.ok && result.lastAdmin) s.choice = s.member.role // the role stays as it was
+      return result
+    })
   }
   if (s?.kind === 'remove') {
     const name = s.member.displayName
@@ -139,9 +151,24 @@ function confirm() {
   }
 }
 const restoreFailed = ref(false)
+const restoring = ref(false)
 async function restore(m: Member) {
+  if (restoring.value) return
+  restoring.value = true
   notice.value = null
-  restoreFailed.value = !(await team.updateMember(m, { status: 'active' })).ok
+  try {
+    restoreFailed.value = !(await team.updateMember(m, { status: 'active' })).ok
+  } finally {
+    restoring.value = false
+  }
+  // A restored member leaves the list, taking the focused button with it.
+  await nextTick()
+  if (!restoreFailed.value) {
+    ;(
+      document.querySelector<HTMLElement>('[aria-controls="tm-former"]') ??
+      document.getElementById('tm-members')
+    )?.focus()
+  }
 }
 
 /** The role listbox: arrows move the choice (selection follows focus). */
@@ -227,7 +254,7 @@ const confirmation = computed(
       </p>
 
       <section class="tm-section" aria-labelledby="tm-members">
-        <h2 id="tm-members">
+        <h2 id="tm-members" tabindex="-1">
           Members <span class="mt-help">· {{ active.length }} active</span>
         </h2>
         <ul class="tm-list">
@@ -277,7 +304,7 @@ const confirmation = computed(
               <path :d="formerOpen ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'" /></svg
             >Former members <span class="mt-help">({{ former.length }})</span>
           </button>
-          <div id="tm-former" class="tm-section" :hidden="!formerOpen">
+          <div v-show="formerOpen" id="tm-former" class="tm-section">
             <p class="mt-help">
               Their decks and matches stay in team results, marked “Former member”.
             </p>
@@ -298,6 +325,7 @@ const confirmation = computed(
                   class="mt-button mt-button--tertiary"
                   type="button"
                   :aria-label="`Restore access for ${m.displayName}`"
+                  :aria-busy="restoring || undefined"
                   @click="restore(m)"
                 >
                   Restore access
@@ -356,8 +384,9 @@ const confirmation = computed(
         </ul>
         <div v-else class="mt-alert mt-alert--info">
           <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 11v5.5M12 7.5v.01" />
+            <circle cx="9" cy="8" r="3.5" />
+            <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+            <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
           </svg>
           <div class="mt-alert__body">
             <span class="mt-alert__title">No invite links yet</span
@@ -393,12 +422,20 @@ const confirmation = computed(
         </div>
         <div class="tm-form">
           <div v-if="problem === 'last_admin'" class="mt-alert mt-alert--danger" role="alert">
+            <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7.5v5.5M12 16.5v.01" />
+            </svg>
             <div class="mt-alert__body">
               <span class="mt-alert__title">You're the only admin</span
               ><span>Make someone else an admin first, so the team always has one.</span>
             </div>
           </div>
           <div v-else-if="problem" class="mt-alert mt-alert--danger" role="alert">
+            <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7.5v5.5M12 16.5v.01" />
+            </svg>
             <div class="mt-alert__body">
               <span class="mt-alert__title">That didn't work</span
               ><span>Check your connection and try again.</span>
@@ -441,6 +478,10 @@ const confirmation = computed(
 
           <template v-else-if="sheet.kind === 'created'">
             <div class="mt-alert mt-alert--warning" role="status">
+              <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7.5v5.5M12 16.5v.01" />
+              </svg>
               <div class="mt-alert__body">
                 <span class="mt-alert__title">Copy it now</span
                 ><span
@@ -459,7 +500,9 @@ const confirmation = computed(
               data-first
               @click="copy"
             >
-              {{ sheet.copied ? 'Copied' : 'Copy link' }}
+              <svg v-if="sheet.copied" class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 12.5 9.5 18 20 6.5" /></svg
+              >{{ sheet.copied ? 'Copied' : 'Copy link' }}
             </button>
             <p class="mt-help" role="status">
               {{ sheet.copied ? 'Link copied. Paste it into a message to your teammate.' : '' }}
@@ -522,9 +565,10 @@ const confirmation = computed(
               their access.
             </p>
             <p v-else id="tm-sheet-desc">
-              {{ sheet.member.displayName }} loses access right away and is signed out. Their decks
-              and matches stay in team results, marked “Former member”. Their invite links stop
-              working. An old invite link can't bring them back; an admin can restore access.
+              {{ sheet.member.displayName.split(' ')[0] }} loses access right away and is signed
+              out. Their decks and matches stay in team results, marked “Former member”. Their
+              invite links stop working. An old invite link can't bring them back; an admin can
+              restore access.
             </p>
             <button
               class="mt-button mt-button--danger mt-button--block"
@@ -532,15 +576,7 @@ const confirmation = computed(
               :aria-busy="pending || undefined"
               @click="confirm"
             >
-              {{
-                pending
-                  ? sheet.kind === 'revoke'
-                    ? 'Revoking…'
-                    : 'Removing…'
-                  : sheet.kind === 'revoke'
-                    ? 'Revoke link'
-                    : 'Remove from team'
-              }}
+              {{ CONFIRM[sheet.kind][pending ? 1 : 0] }}
             </button>
             <button
               class="mt-button mt-button--secondary mt-button--block"
@@ -574,7 +610,11 @@ const confirmation = computed(
     padding: 0 var(--mt-space-6);
   }
 }
-.tm-stack,
+.tm-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-4);
+}
 .tm-section {
   display: flex;
   flex-direction: column;
@@ -595,9 +635,6 @@ const confirmation = computed(
 .tm-section h2 {
   font-size: var(--mt-text-lg);
   line-height: var(--mt-leading-tight);
-}
-.tm-section h2 .mt-help {
-  font-weight: var(--mt-weight-regular);
 }
 .tm-head {
   display: flex;
@@ -755,9 +792,10 @@ dialog.tm-sheet::backdrop {
 }
 @media (min-width: 960px) {
   dialog.tm-sheet {
-    inset: var(--mt-space-10) auto auto 50%;
+    /* Centred in the content column beside the sidebar (mockup 95). */
+    inset: var(--mt-space-10) auto auto
+      calc(var(--mt-sidebar-width) + (100% - var(--mt-sidebar-width) - 480px) / 2);
     width: 480px;
-    transform: translateX(-50%);
     border-radius: var(--mt-radius-lg);
   }
 }
