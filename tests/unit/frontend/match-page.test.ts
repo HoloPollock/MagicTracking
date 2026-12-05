@@ -34,7 +34,7 @@ const teammate = (over: Partial<ListedMatch> = {}) =>
 
 type Answer = (method: string, url: string) => Response | undefined
 
-async function mountAt(path: string, answer: Answer, admin = false, web = false) {
+async function mountAt(path: string, answer: Answer, admin = false, web = false, back?: string) {
   await readySession(
     admin
       ? {
@@ -68,6 +68,8 @@ async function mountAt(path: string, answer: Answer, admin = false, web = false)
   // Memory history keeps no `back` state; the browser history does.
   const router = createAppRouter(web ? createWebHistory() : createMemoryHistory())
   await router.push(path)
+  // Pretend the user arrived from `back` (web history only).
+  if (back) router.options.history.replace(path, { back })
   await router.isReady()
   const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
   await flushPromises()
@@ -287,5 +289,73 @@ describe('match details: delete', () => {
       "Couldn't delete the match",
     )
     expect(w.router.currentRoute.value.path).toBe('/matches/x1')
+  })
+
+  it.each(['/resultsfoo', '//evil.example'])(
+    'ignores a “came from” of %s and goes back to plain /results',
+    async (from) => {
+      const w = await mountAt(
+        '/matches/x1',
+        (m, u) => {
+          if (u !== '/api/v1/matches/x1') return undefined
+          return m === 'DELETE' ? new Response(null, { status: 204 }) : json(200, match())
+        },
+        false,
+        true,
+        from,
+      )
+      expect(w.router.options.history.state.back).toBe(from)
+      expect(w.get('.mx-back').attributes('href')).toBe('/results')
+      await byText('Delete match')!.click()
+      byText('Delete match', dialog())!.click()
+      await vi.waitFor(() => expect(w.find('.mt-alert--success').exists()).toBe(true))
+      expect(w.router.currentRoute.value.fullPath).toBe('/results')
+    },
+  )
+
+  /** A match whose DELETE waits until `finish()` is called. */
+  async function mountPendingDelete() {
+    let finish = () => {}
+    const pending = new Promise<Response>((resolve) => {
+      finish = () => resolve(new Response(null, { status: 204 }))
+    })
+    const w = await mountAt('/matches/x1', (m, u) => {
+      if (u !== '/api/v1/matches/x1') return undefined
+      return m === 'DELETE' ? (pending as unknown as Response) : json(200, match())
+    })
+    const deletes = () => w.fetch.mock.calls.filter(([, i]) => i?.method === 'DELETE').length
+    return Object.assign(w, { finish, deletes })
+  }
+
+  it('sends one DELETE when confirm is pressed twice, then shows “Match deleted”', async () => {
+    const w = await mountPendingDelete()
+    await byText('Delete match')!.click()
+    await flushPromises()
+    byText('Delete match', dialog())!.click()
+    await flushPromises()
+    expect(dialog().textContent).toContain('Deleting…')
+    byText('Deleting…', dialog())!.click()
+    await flushPromises()
+    w.finish()
+    await vi.waitFor(() => expect(w.find('.mt-alert--success').exists()).toBe(true))
+    expect(w.deletes()).toBe(1)
+    expect(w.router.currentRoute.value.path).toBe('/results')
+    expect(w.get('.mt-alert--success').text()).toContain('Match deleted')
+  })
+
+  it('keeps the dialog open on Esc or Cancel while the delete is pending', async () => {
+    const w = await mountPendingDelete()
+    await byText('Delete match')!.click()
+    await flushPromises()
+    byText('Delete match', dialog())!.click()
+    await flushPromises()
+    dialog().dispatchEvent(new Event('cancel', { cancelable: true }))
+    await flushPromises()
+    expect(dialog().hasAttribute('open')).toBe(true)
+    byText('Cancel', dialog())!.click()
+    await flushPromises()
+    expect(dialog().hasAttribute('open')).toBe(true)
+    w.finish()
+    await vi.waitFor(() => expect(w.find('.mt-alert--success').exists()).toBe(true))
   })
 })
