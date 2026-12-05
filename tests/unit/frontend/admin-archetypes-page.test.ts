@@ -228,6 +228,14 @@ describe('admin archetypes page', () => {
     expect(page.calls().filter((c) => c.startsWith('PATCH'))).toEqual([])
   })
 
+  it('closes without a request when the name is unchanged', async () => {
+    const page = await mountPage('admin')
+    await click(byLabel('Rename Izzet Pheonix'))
+    await click(byText('Save name', sheet()))
+    expect(sheet().open).toBe(false)
+    expect(page.calls().filter((c) => c.startsWith('PATCH'))).toEqual([])
+  })
+
   it('explains a duplicate name and offers Merge instead with that target chosen', async () => {
     await mountPage('admin', (m) =>
       m === 'PATCH' ? refusal('displayName', ARCHETYPE_NAME_TAKEN) : undefined,
