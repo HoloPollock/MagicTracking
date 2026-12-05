@@ -10,7 +10,7 @@ import {
   mergeArchetypeResponseSchema,
   renameArchetypeResponseSchema,
 } from '../../shared/contracts/archetypes'
-import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
+import { bootstrapResponseSchema, updateNameResponseSchema } from '../../shared/contracts/bootstrap'
 import { deckSchema, listDecksResponseSchema } from '../../shared/contracts/decks'
 import {
   matchListResponseSchema,
@@ -717,6 +717,128 @@ describe('built server', () => {
         userIds.at(-1),
       ])
       expect(rowCount).toBe(0)
+    })
+  })
+
+  describe('member names (#229)', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    const userIds: string[] = []
+    beforeAll(() => pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Names']))
+    afterAll(async () => {
+      for (const table of ['invite', 'membership']) {
+        await pool.query(`DELETE FROM ${table} WHERE team_id = $1`, [teamId])
+      }
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
+      await pool.end()
+    })
+    const signIn = async (displayName?: string, status = 'active') => {
+      const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const { userId } = (await res.json()) as { userId: string }
+      userIds.push(userId)
+      const cookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      if (displayName !== undefined) {
+        await pool.query(
+          `INSERT INTO membership (team_id, user_id, display_name, role, status, removed_at)
+           VALUES ($1, $2, $3, 'team_sharer', $4, CASE WHEN $4 = 'removed' THEN now() END)`,
+          [teamId, userId, displayName, status],
+        )
+      }
+      const send = (method: string, path: string, body: unknown, origin = base) =>
+        fetch(`${base}/api/v1${path}`, {
+          method,
+          headers: { 'content-type': 'application/json', origin, cookie },
+          body: JSON.stringify(body),
+        })
+      const name = async () =>
+        (
+          await pool.query<{ n: string }>(
+            'SELECT display_name AS n FROM membership WHERE user_id = $1',
+            [userId],
+          )
+        ).rows.map((r) => r.n)
+      return { send, name }
+    }
+    const errorOf = async (res: Response) => {
+      const { error } = (await res.json()) as {
+        error: { code: string; fieldErrors?: Record<string, unknown> }
+      }
+      return [res.status, error.code, ...Object.keys(error.fieldErrors ?? {})].join(' ')
+    }
+
+    it('POST /join stores a given name on a new membership only; bad names → 422', async () => {
+      const sharer = await signIn('Sharer')
+      const created = await sharer.send('POST', '/invites', { expiresIn: 'seven_days' })
+      const { token } = createInviteResponseSchema.parse(await created.json())
+
+      const newcomer = await signIn()
+      for (const displayName of ['   ', 'x'.repeat(41)]) {
+        const res = await newcomer.send('POST', '/join', { token, displayName })
+        expect(await errorOf(res)).toBe('422 validation_failed displayName')
+      }
+      expect(await newcomer.name()).toEqual([])
+      const joined = await newcomer.send('POST', '/join', { token, displayName: '  Ana  ' })
+      expect(await joined.json()).toEqual({ outcome: 'joined', teamName: 'Names' })
+      expect(await newcomer.name()).toEqual(['Ana'])
+
+      // An existing membership's name is never changed by /join.
+      const again = await newcomer.send('POST', '/join', { token, displayName: 'Other' })
+      expect(await again.json()).toEqual({ outcome: 'already_member', teamName: 'Names' })
+      expect(await newcomer.name()).toEqual(['Ana'])
+      const gone = await signIn('Gone', 'removed')
+      const refused = await gone.send('POST', '/join', { token, displayName: 'Other' })
+      expect(await refused.json()).toEqual({ outcome: 'access_removed', teamName: 'Names' })
+      expect(await gone.name()).toEqual(['Gone'])
+    })
+
+    it('PATCH /me/name renames only the caller, and bootstrap and members show it', async () => {
+      const signedOut = await fetch(`${base}/api/v1/me/name`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', origin: base },
+        body: JSON.stringify({ displayName: 'X' }),
+      })
+      expect(signedOut.status).toBe(401)
+      const rename = { displayName: 'X' }
+      expect(await errorOf(await (await signIn()).send('PATCH', '/me/name', rename))).toBe(
+        '403 access_removed',
+      )
+      const gone = await signIn('Gone', 'removed')
+      expect(await errorOf(await gone.send('PATCH', '/me/name', rename))).toBe('403 access_removed')
+      expect(await gone.name()).toEqual(['Gone'])
+
+      const a = await signIn('Alpha')
+      const b = await signIn('Bravo')
+      for (const body of [{ displayName: ' ' }, { displayName: 'x'.repeat(41) }, {}]) {
+        expect(await errorOf(await a.send('PATCH', '/me/name', body))).toBe(
+          '422 validation_failed displayName',
+        )
+      }
+      expect(
+        await errorOf(await a.send('PATCH', '/me/name', { ...rename, membershipId: 'x' })),
+      ).toBe('422 validation_failed body')
+      expect((await a.send('PATCH', '/me/name', rename, 'https://evil.example')).status).toBe(403)
+      expect(await a.name()).toEqual(['Alpha'])
+
+      const res = await a.send('PATCH', '/me/name', { displayName: ' Ada ' })
+      expect(res.status).toBe(200)
+      const viewer = updateNameResponseSchema.parse(await res.json())
+      expect(viewer).toMatchObject({ displayName: 'Ada', role: 'team_sharer' })
+      expect(await b.name()).toEqual(['Bravo'])
+
+      const boot = bootstrapResponseSchema.parse(
+        await (await a.send('GET', '/bootstrap', undefined)).json(),
+      )
+      expect(boot.viewer).toEqual(viewer)
+      const roster = memberListResponseSchema.parse(
+        await (await b.send('GET', '/members', undefined)).json(),
+      )
+      expect(roster.members.find((m) => m.membershipId === viewer.membershipId)?.displayName).toBe(
+        'Ada',
+      )
     })
   })
 

@@ -25,4 +25,8 @@ export const timestampSchema = z.iso.datetime({ offset: true })
 /** A trimmed, non-empty display name of at most `max` characters. */
 export const nameSchema = (max: number) => z.string().trim().min(1).max(max)
 
+/** A member's own display name: given on join, editable by that member (#222). */
+export const MEMBER_NAME_MAX = 40
+export const memberNameSchema = nameSchema(MEMBER_NAME_MAX)
+
 export const memberRefSchema = z.strictObject({ membershipId: idSchema, displayName: z.string() })
