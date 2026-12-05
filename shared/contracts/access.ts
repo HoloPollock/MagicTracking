@@ -65,12 +65,12 @@ export const JOIN_STATE_TTL_SECONDS = 10 * 60
 
 /**
  * `POST /api/v1/join`. No team, role, or identity fields: the server derives them all.
- * `displayName` names a new membership only; it is optional until the join page sends it (#231),
- * and a missing name falls back to "Player".
+ * `displayName` is required (#231) and names a new membership only; an existing membership keeps
+ * its name.
  */
 export const joinRequestSchema = z.strictObject({
   token: z.string().max(INVITE_TOKEN_MAX).optional(),
-  displayName: memberNameSchema.optional(),
+  displayName: memberNameSchema,
 })
 export type JoinRequest = z.infer<typeof joinRequestSchema>
 

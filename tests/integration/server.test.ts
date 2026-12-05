@@ -654,7 +654,7 @@ describe('built server', () => {
         body: JSON.stringify(body),
       })
 
-    it('preview sets the join state; after sign-in, POST /join {} redeems it and clears it', async () => {
+    it('preview sets the join state; after sign-in, POST /join { displayName } redeems it and clears it', async () => {
       const sharerCookie = await signIn()
       await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Join e2e'])
       await pool.query(
@@ -678,14 +678,25 @@ describe('built server', () => {
       expect(bad.headers.getSetCookie()).toEqual([])
 
       // Signed out: 401, and the join state survives for after sign-in.
-      const anonymous = await post('/join', {}, joinState)
+      const anonymous = await post('/join', { displayName: 'Jo' }, joinState)
       expect(anonymous.status).toBe(401)
       expect(anonymous.headers.getSetCookie()).toEqual([])
 
       const cookie = `${await signIn()}; ${joinState}`
       // A cross-site request is refused before anything happens.
-      expect((await post('/join', {}, cookie, 'https://evil.example')).status).toBe(403)
-      const joined = await post('/join', {}, cookie)
+      expect(
+        (await post('/join', { displayName: 'Jo' }, cookie, 'https://evil.example')).status,
+      ).toBe(403)
+      // #231: no name → 422 on displayName, nothing created, and the join state survives.
+      const nameless = await post('/join', {}, cookie)
+      expect(nameless.status).toBe(422)
+      expect(await nameless.json()).toMatchObject({
+        error: { code: 'validation_failed', fieldErrors: { displayName: expect.anything() } },
+      })
+      expect(nameless.headers.getSetCookie()).toEqual([])
+      const none = await pool.query('SELECT 1 FROM membership WHERE user_id = $1', [userIds[1]])
+      expect(none.rowCount).toBe(0)
+      const joined = await post('/join', { displayName: 'Jo' }, cookie)
       expect(joined.status).toBe(200)
       expect(await joined.json()).toEqual({ outcome: 'joined', teamName: 'Join e2e' })
       expect(joined.headers.getSetCookie().join()).toMatch(/^mt_join=;.*Max-Age=0/i)
@@ -693,12 +704,12 @@ describe('built server', () => {
         'SELECT role, status, display_name FROM membership WHERE user_id = $1',
         [userIds[1]],
       )
-      expect(rows).toEqual([{ role: 'member', status: 'active', display_name: 'Player' }])
+      expect(rows).toEqual([{ role: 'member', status: 'active', display_name: 'Jo' }])
 
       // Already signed in: the body token wins over any join state.
       const again = await post(
         '/join',
-        { token },
+        { token, displayName: 'Jo' },
         `${cookie.split('; mt_join')[0]}; mt_join=forged`,
       )
       expect(await again.json()).toEqual({ outcome: 'already_member', teamName: 'Join e2e' })
@@ -708,11 +719,18 @@ describe('built server', () => {
 
     it('a missing or forged join state is invalid and is still cleared; extra fields → 422', async () => {
       const cookie = await signIn()
-      expect(await (await post('/join', {}, cookie)).json()).toEqual({ outcome: 'invalid' })
-      const forged = await post('/join', {}, `${cookie}; mt_join=${randomUUID()}.1.abc`)
+      const displayName = 'Jo'
+      expect(await (await post('/join', { displayName }, cookie)).json()).toEqual({
+        outcome: 'invalid',
+      })
+      const forged = await post(
+        '/join',
+        { displayName },
+        `${cookie}; mt_join=${randomUUID()}.1.abc`,
+      )
       expect(await forged.json()).toEqual({ outcome: 'invalid' })
       expect(forged.headers.getSetCookie().join()).toMatch(/^mt_join=;/)
-      expect((await post('/join', { teamId }, cookie)).status).toBe(422)
+      expect((await post('/join', { teamId, displayName }, cookie)).status).toBe(422)
       const { rowCount } = await pool.query('SELECT 1 FROM membership WHERE user_id = $1', [
         userIds.at(-1),
       ])
@@ -770,12 +788,15 @@ describe('built server', () => {
       return [res.status, error.code, ...Object.keys(error.fieldErrors ?? {})].join(' ')
     }
 
-    it('POST /join stores a given name on a new membership only; bad names → 422', async () => {
+    it('POST /join stores the required name on a new membership only; missing or bad → 422', async () => {
       const sharer = await signIn('Sharer')
       const created = await sharer.send('POST', '/invites', { expiresIn: 'seven_days' })
       const { token } = createInviteResponseSchema.parse(await created.json())
 
       const newcomer = await signIn()
+      // #231: the signed-in path needs a name too.
+      const nameless = await newcomer.send('POST', '/join', { token })
+      expect(await errorOf(nameless)).toBe('422 validation_failed displayName')
       for (const displayName of ['   ', 'x'.repeat(41)]) {
         const res = await newcomer.send('POST', '/join', { token, displayName })
         expect(await errorOf(res)).toBe('422 validation_failed displayName')
