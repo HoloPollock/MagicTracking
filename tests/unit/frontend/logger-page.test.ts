@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import type { Deck } from '../../../shared/contracts/decks'
 import { loadSession, resetSessionForTests } from '../../../src/composables/useSession'
+import { welcomeTeam } from '../../../src/composables/useWelcome'
 import LoggerPage from '../../../src/pages/LoggerPage.vue'
 import { bootstrapFixture } from './session-fixture'
 
@@ -95,6 +96,18 @@ describe('logger page', () => {
     expect(wrapper.text()).toContain('Add a deck to start logging')
     expect(wrapper.get('a[href="/decks"]').text()).toBe('Create a deck')
     expect(wrapper.find('button[type="submit"]').exists()).toBe(false)
+  })
+
+  it('welcomes a new member until they start logging', async () => {
+    const { wrapper, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    welcomeTeam.value = 'Team Thursday'
+    await flushPromises()
+    expect(wrapper.get('.mt-alert--success[role="status"]').text()).toContain(
+      'Welcome to Team Thursday',
+    )
+    await button("Don't know?").trigger('click')
+    expect(wrapper.text()).not.toContain('Welcome to')
+    expect(welcomeTeam.value).toBeNull()
   })
 
   it('preselects the remembered deck', async () => {

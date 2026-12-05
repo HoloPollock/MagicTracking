@@ -10,7 +10,7 @@ const props = defineProps<{
   /** The server reported that the last sign-in didn't finish (`/login?error=sign_in_failed`). */
   failedBefore?: boolean
 }>()
-const emit = defineEmits<{ failed: [] }>()
+const emit = defineEmits<{ failed: []; started: [] }>()
 const pending = ref<Provider | null>(null)
 const failed = ref(false)
 const providers = computed(() => {
@@ -32,6 +32,7 @@ async function start(provider: Provider) {
   pending.value = provider
   failed.value = false
   rememberAttempt(provider)
+  emit('started')
   try {
     await authClient.signIn(provider, props.callbackUrl)
   } catch {
