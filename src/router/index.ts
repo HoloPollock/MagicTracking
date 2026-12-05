@@ -14,6 +14,8 @@ declare module 'vue-router' {
     bare?: boolean
     /** The document title before " · MagicTracking". */
     title?: string
+    /** The primary nav item to mark current when this page isn't one itself. */
+    nav?: string
   }
 }
 
@@ -39,6 +41,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/matches/:id',
     name: 'match',
     component: () => import('../pages/MatchPage.vue'),
+    meta: { title: 'Match details', nav: '/results' },
   },
   { path: '/decks', name: 'decks', component: () => import('../pages/DecksPage.vue') },
   { path: '/team', name: 'team', component: () => import('../pages/TeamPage.vue') },

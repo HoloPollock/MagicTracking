@@ -20,6 +20,8 @@ async function onSignOut() {
   await signOut()
   await router.push({ name: 'login' })
 }
+/** RouterLink marks only an exact match; a sub-page like match details names its section. */
+const current = (to: string) => (route.path === to || route.meta.nav === to ? 'page' : undefined)
 const moreOpen = ref(false)
 const inTeam = computed(() => route.name === 'team' || route.name === 'admin-archetypes')
 watch(
@@ -85,7 +87,13 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
           }}</span></template
         >
       </div>
-      <RouterLink v-for="item in primary" :key="item.to" :to="item.to" class="sidebar__link">
+      <RouterLink
+        v-for="item in primary"
+        :key="item.to"
+        :to="item.to"
+        class="sidebar__link"
+        :aria-current="current(item.to)"
+      >
         <svg class="icon" aria-hidden="true"><use :href="`#${item.icon}`" /></svg>{{ item.label }}
       </RouterLink>
       <span class="sidebar__group">Team</span>
@@ -108,7 +116,13 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
     </main>
 
     <nav class="tabbar" aria-label="Main">
-      <RouterLink v-for="item in primary" :key="item.to" :to="item.to" class="tabbar__item">
+      <RouterLink
+        v-for="item in primary"
+        :key="item.to"
+        :to="item.to"
+        class="tabbar__item"
+        :aria-current="current(item.to)"
+      >
         <svg class="icon icon--lg" aria-hidden="true"><use :href="`#${item.icon}`" /></svg
         >{{ item.label }}
       </RouterLink>

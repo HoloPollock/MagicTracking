@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import type { GameResult } from '../../../shared/domain/match-result'
-import { RESULT_TONES, RESULT_WORDS, scoreGames } from '../../lib/results'
+import { RESULT_ICONS, RESULT_TONES, RESULT_WORDS, scoreGames } from '../../lib/results'
 import type { useMatchDraft } from '../../composables/useMatchDraft'
 import FieldError from '../FieldError.vue'
 
@@ -13,11 +13,7 @@ const props = defineProps<{
   error?: string | undefined
 }>()
 
-const RESULTS = [
-  { value: 'W', icon: 'M4 12.5 9.5 18 20 6.5' },
-  { value: 'L', icon: 'M6 6l12 12M18 6 6 18' },
-  { value: 'D', icon: 'M5 9h14M5 15h14' },
-] as const
+const RESULTS = (['W', 'L', 'D'] as const).map((value) => ({ value, icon: RESULT_ICONS[value] }))
 const wordOf = (g: GameResult) => RESULT_WORDS[g]
 const toneOf = (g: GameResult) => RESULT_TONES[g]
 
@@ -148,7 +144,7 @@ function onOutcomeKey(event: KeyboardEvent) {
             ><span class="mt-game__value" aria-hidden="true"
               >{{ g
               }}<svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path :d="RESULTS.find((r) => r.value === g)!.icon" /></svg
+                <path :d="RESULT_ICONS[g]" /></svg
             ></span>
           </li>
           <li v-if="draft.canAdd.value" class="mt-game mt-game--next" aria-hidden="true">
@@ -260,93 +256,6 @@ function onOutcomeKey(event: KeyboardEvent) {
   display: flex;
   flex-direction: column;
   gap: var(--mt-space-2);
-}
-.mt-sequence {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mt-space-2);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.mt-game {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: var(--mt-radius-md);
-  border: var(--mt-border-width-strong) solid;
-  font-weight: var(--mt-weight-bold);
-  line-height: 1;
-}
-.mt-game small {
-  font-size: 11px;
-  font-weight: var(--mt-weight-semibold);
-  margin-bottom: 4px;
-}
-.mt-game__value {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: var(--mt-text-lg);
-}
-.mt-game__value .mt-icon {
-  width: 16px;
-  height: 16px;
-  stroke-width: 3;
-}
-.mt-game--win {
-  background: var(--mt-color-win-soft);
-  color: var(--mt-color-win-text);
-  border-color: var(--mt-color-win);
-}
-.mt-game--loss {
-  background: var(--mt-color-loss-soft);
-  color: var(--mt-color-loss-text);
-  border-color: var(--mt-color-loss);
-}
-.mt-game--draw {
-  background: var(--mt-color-draw-soft);
-  color: var(--mt-color-draw-text);
-  border-color: var(--mt-color-draw);
-  border-style: dashed;
-}
-.mt-game--next {
-  background: transparent;
-  color: var(--mt-color-text-subtle);
-  border-color: var(--mt-color-border-strong);
-  border-style: dashed;
-}
-.mt-score {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--mt-space-3);
-}
-.mt-score__value {
-  font-size: var(--mt-text-2xl);
-  font-weight: var(--mt-weight-bold);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--mt-leading-tight);
-}
-.mt-score__outcome {
-  font-size: var(--mt-text-md);
-  font-weight: var(--mt-weight-semibold);
-}
-.mt-outcome--win {
-  color: var(--mt-color-win-text);
-}
-.mt-outcome--loss {
-  color: var(--mt-color-loss-text);
-}
-.mt-outcome--draw {
-  color: var(--mt-color-draw-text);
-}
-.mt-outcome--pending {
-  color: var(--mt-color-text-muted);
-  font-weight: var(--mt-weight-regular);
 }
 .mt-results {
   display: grid;
