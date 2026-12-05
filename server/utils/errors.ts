@@ -28,6 +28,10 @@ export class AppError extends Error {
   }
 }
 
+/** A 422 `validation_failed` with one field error. */
+export const fieldError = (path: string, code: string, message: string) =>
+  new AppError('validation_failed', message, { fieldErrors: { [path]: [{ code, message }] } })
+
 export interface ErrorResponse {
   status: number
   body: ErrorBody

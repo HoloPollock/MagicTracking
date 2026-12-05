@@ -1033,6 +1033,12 @@
         min-width: var(--mt-touch-min);
         padding: 0 var(--mt-space-2);
       }
+      /* Native select in the filters sheet: mt-input without the leading icon gap. */
+      .rs-select {
+        padding-left: var(--mt-space-3);
+        font: inherit;
+        color: inherit;
+      }
     </style>
   </head>
   <body>
@@ -1987,14 +1993,13 @@
                   </button>
                 </div>
               </div>
-              <div class="mt-field" role="group" aria-labelledby="f-deck-filters-open">
-                <span class="mt-label" id="f-deck-filters-open">Saved deck</span>
-                <div class="mt-selection">
-                  <span class="mt-selection__text">Rakdos Midrange</span>
-                  <button class="mt-icon-button" type="button" aria-label="Clear saved deck">
-                    <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
-                  </button>
-                </div>
+              <div class="mt-field">
+                <label class="mt-label" for="f-deck-filters-open">Saved deck</label>
+                <select class="mt-input rs-select" id="f-deck-filters-open">
+                  <option>All decks</option>
+                  <option selected>Rakdos Midrange</option>
+                  <option>Azorius Control</option>
+                </select>
               </div>
               <div class="mt-field">
                 <label class="mt-label" for="f-own-filters-open">Own archetype</label>
@@ -2025,10 +2030,13 @@
                     placeholder="All archetypes, including Unknown"
                   />
                 </div>
+                <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                  Don't know? Mark as Unknown
+                </button>
               </div>
               <p class="mt-help">
-                Team results also have a Player filter. Choices only list what exists in the
-                selected format.
+                Team results also have a Player filter (a select like Saved deck, “All players”
+                first). Choices only list what exists in the selected format.
               </p>
               <button class="mt-button mt-button--primary mt-button--block" type="submit">
                 Show results
@@ -2748,9 +2756,12 @@
             >. Defaults are omitted. Back and refresh restore the view. The same normalized filter
             drives the summary and every table, and a stale response must never overwrite a newer
             selection. “Player” exists only in Team results; “Saved deck” lists your own decks in My
-            results and all team decks in Team results. Applying filters closes the sheet, moves
-            focus back to the Filters button, and announces “Showing …”
-            (<code>role="status"</code>).
+            results and all team decks in Team results. Saved deck and Player are native
+            <code>select</code>s styled as <code>mt-input</code> (“All decks” / “All players” first;
+            with no format chosen, a deck option adds its format, and in Team results its owner).
+            The opposing archetype keeps the logger's “Don't know? Mark as Unknown” link; the filter
+            never offers Create. Applying filters closes the sheet, moves focus back to the Filters
+            button, and announces “Showing …” (<code>role="status"</code>).
           </li>
           <li>
             <strong>Recent matches:</strong> newest first by logged-at time. Every row has “View”
