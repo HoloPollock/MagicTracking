@@ -87,6 +87,29 @@ Variables injected by the integration (names only; all `sensitive`, scoped Produ
 
 **Branch limit and pruning.** The Free plan allows **10 branches per project**, and the integration **does not delete** a preview branch when its PR merges or its Git branch is deleted. When the limit is reached, new previews fail before building with `BUILD_FAILED`, "Resource provisioning failed" (#96). Every Ops shift runs `scripts/ops/prune-preview-branches.sh` (a dry run), then `--apply`. It deletes only `preview/*` branches whose Git branch no longer exists, and never touches `main`. A failed preview can then be redeployed.
 
+## Backups and restore
+
+Neon has no separate backup job: every branch keeps a **history window**, and a restore is a new branch created from a point in time inside it.
+
+| Item           | Value                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Plan           | Neon **Free** (through the Vercel Marketplace store)                                                                      |
+| Restore window | **6 hours** (`history_retention_seconds` 21600). Older points fail: "timestamp is before retention window"                |
+| Longer window  | Needs a paid Neon plan; that costs money, so it's the owner's decision (ops.md). Raise it on the go-live checklist (#233) |
+
+**Restore to a throwaway branch** (rehearsal, or to look at data from before an accident):
+
+1. Find the source branch's ID: `neon branches list --project-id <neon project> --api-key proxy-injected`.
+2. Create the branch through the Neon API with both `parent_id` and `parent_timestamp` (UTC, inside the window):
+   `curl -sS -X POST https://console.neon.tech/api/v2/projects/<neon project>/branches -H 'Authorization: Bearer proxy-injected' -H 'Content-Type: application/json' -d '{"branch":{"parent_id":"<branch id>","parent_timestamp":"<UTC time>","name":"rehearsal/restore-<n>"}}'`.
+   Don't use the CLI's `--parent <timestamp>`: it always branches from the **default (production)** branch.
+3. Check it: `neon diff <source branch> --branch rehearsal/restore-<n> --project-id <neon project> --api-key proxy-injected` compares the schemas. Row-level checks need a Postgres connection, which agent sandboxes don't have (the database hosts don't resolve).
+4. Delete it: `neon branches delete rehearsal/restore-<n> …`. It counts toward the 10-branch limit.
+
+**Restoring production** (replacing the default branch's data with a past point) changes production data, so it needs a verified owner approval (ops.md) and is done from the Neon console's restore page with the owner. A rollback of the app never restores the database (see Rollback).
+
+**Rehearsed** 2026-12-05 (#233) on the synthetic `dev` branch: a branch at 19:55 UTC (2 h back) was created (resolved to LSN `0/1C2C850`), `neon diff` against `dev` showed no schema differences, and it was deleted. A point 8 h back was refused with the retention error. Not yet proven: that restored **rows** match the past state, because `dev` holds no data until the migration workflow runs (#101). Next rehearsal after that: branch `dev` from before its first migration and expect `neon diff` to show the tables missing.
+
 ## Security headers
 
 `vercel.json` adds these to every response (pages, assets, and `/api/**`), for go-live checklist #233:
