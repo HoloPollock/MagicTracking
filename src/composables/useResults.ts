@@ -8,7 +8,7 @@ import { reportFiltersSchema, type ReportFilters } from '../../shared/contracts/
 import { ApiError, apiRequest } from '../lib/api'
 import { loadCatalog } from './useArchetypes'
 
-const LOAD_TIMEOUT_MS = 15_000
+export const LOAD_TIMEOUT_MS = 15_000
 const FILTER_KEYS = Object.keys(reportFiltersSchema.shape) as (keyof ReportFilters)[]
 
 /**
