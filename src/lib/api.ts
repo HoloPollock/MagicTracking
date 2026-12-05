@@ -1,3 +1,6 @@
+// Also imported here, not only by main.ts, so the bundler puts it in the shared chunk with the
+// contracts, ahead of them; an entry-only import would run after every chunk it imports (#240).
+import './zod-config'
 import type { z } from 'zod'
 import { errorBodySchema, type ErrorCode, type FieldErrors } from '../../shared/contracts/errors'
 

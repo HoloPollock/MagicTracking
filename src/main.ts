@@ -1,3 +1,5 @@
+// First, before any schema module loads.
+import './lib/zod-config'
 import { createApp } from 'vue'
 import '../design/tokens.css'
 import './assets/base.css'
