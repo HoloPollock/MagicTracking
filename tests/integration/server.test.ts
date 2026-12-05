@@ -17,7 +17,12 @@ import {
   playersResponseSchema,
   summaryResponseSchema,
 } from '../../shared/contracts/reports'
-import { createInviteResponseSchema, inviteListResponseSchema } from '../../shared/contracts/team'
+import {
+  createInviteResponseSchema,
+  inviteListResponseSchema,
+  memberListResponseSchema,
+  memberSchema,
+} from '../../shared/contracts/team'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -432,6 +437,110 @@ describe('built server', () => {
           'access_removed',
         )
       }
+    })
+  })
+
+  describe('member routes (#192)', () => {
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const teamId = randomUUID()
+    const userIds: string[] = []
+    afterAll(async () => {
+      await pool.query('DELETE FROM membership WHERE team_id = $1', [teamId])
+      await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+      await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
+      await pool.end()
+    })
+    const signIn = async (role: string) => {
+      const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const { userId } = (await res.json()) as { userId: string }
+      userIds.push(userId)
+      const cookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO membership (team_id, user_id, display_name, role)
+         VALUES ($1, $2, $3, $4) RETURNING id`,
+        [teamId, userId, `Test ${role}`, role],
+      )
+      const send = (method: string, path: string, body?: unknown) =>
+        fetch(`${base}/api/v1${path}`, {
+          method,
+          headers: { 'content-type': 'application/json', origin: base, cookie },
+          body: body === undefined ? null : JSON.stringify(body),
+        })
+      return { id: rows[0]!.id, send }
+    }
+    const errorOf = async (res: Response) =>
+      [res.status, ((await res.json()) as { error: { code: string } }).error.code].join(' ')
+
+    it('signed out → 401 on both routes', async () => {
+      expect((await fetch(`${base}/api/v1/members`)).status).toBe(401)
+      const res = await fetch(`${base}/api/v1/members/${randomUUID()}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', origin: base },
+        body: JSON.stringify({ role: 'admin' }),
+      })
+      expect(res.status).toBe(401)
+    })
+
+    it('roster for members, role changes for admins, and removal signs the member out', async () => {
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Members e2e'])
+      const admin = await signIn('admin')
+      const member = await signIn('member')
+      const roster = memberListResponseSchema.parse(
+        await (await member.send('GET', '/members')).json(),
+      )
+      expect(roster.members.map((m) => [m.displayName, m.isSelf])).toEqual([
+        ['Test admin', false],
+        ['Test member', true],
+      ])
+      expect(
+        await errorOf(await member.send('PATCH', `/members/${admin.id}`, { role: 'member' })),
+      ).toBe('403 forbidden')
+      expect(
+        await errorOf(await admin.send('PATCH', `/members/${member.id}`, { role: 'owner' })),
+      ).toBe('422 validation_failed')
+      expect(
+        await errorOf(await admin.send('PATCH', `/members/${admin.id}`, { role: 'member' })),
+      ).toBe('422 validation_failed')
+      expect(await errorOf(await admin.send('PATCH', '/members/nope', { role: 'member' }))).toBe(
+        '404 not_found',
+      )
+      const promoted = await admin.send('PATCH', `/members/${member.id}`, { role: 'team_sharer' })
+      expect(promoted.status).toBe(200)
+      expect(memberSchema.parse(await promoted.json()).role).toBe('team_sharer')
+      const removed = await admin.send('PATCH', `/members/${member.id}`, { status: 'removed' })
+      expect(removed.status).toBe(200)
+      // Their session is gone, so the old cookie gets no data.
+      for (const [method, path] of [
+        ['GET', '/members'],
+        ['PATCH', `/members/${admin.id}`],
+      ] as const) {
+        const res = await member.send(
+          method,
+          path,
+          method === 'PATCH' ? { role: 'member' } : undefined,
+        )
+        expect(['401 unauthenticated', '403 access_removed']).toContain(await errorOf(res))
+      }
+      const restored = await admin.send('PATCH', `/members/${member.id}`, { status: 'active' })
+      expect(memberSchema.parse(await restored.json())).toMatchObject({
+        status: 'active',
+        role: 'member',
+      })
+    })
+
+    it('a removed member with a live session gets access_removed', async () => {
+      const gone = await signIn('member')
+      await pool.query(
+        `UPDATE membership SET status = 'removed', removed_at = now() WHERE id = $1`,
+        [gone.id],
+      )
+      expect(await errorOf(await gone.send('GET', '/members'))).toBe('403 access_removed')
+      expect(
+        await errorOf(await gone.send('PATCH', `/members/${gone.id}`, { status: 'active' })),
+      ).toBe('403 access_removed')
     })
   })
 
