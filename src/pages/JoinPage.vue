@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watchEffect } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import {
   invitePreviewResponseSchema,
   type InvitePreviewResponse,
@@ -17,17 +17,17 @@ const router = useRouter()
  * The raw token lives only in this component's memory: it's read once, removed from the visible
  * URL, and sent in a POST body, never rendered or logged (FRONTEND_ARCHITECTURE §7).
  */
-const token = route.hash.slice(1)
+let token = route.hash.slice(1)
 const preview = shallowRef<InvitePreviewResponse | null>(null)
 const failed = ref(false)
 /** No token: a reload after it left the URL, or a bare /join. The link itself may be fine. */
-const missing = !token
+const missing = ref(!token)
 const heading = ref<HTMLHeadingElement | null>(null)
 let request: AbortController | null = null
 onBeforeUnmount(() => request?.abort())
 
 async function check() {
-  if (missing || request) return
+  if (missing.value || request) return
   failed.value = false
   request = new AbortController()
   try {
@@ -51,6 +51,21 @@ async function retry() {
   await nextTick()
   heading.value?.focus()
 }
+/**
+ * Another invite link opened in this tab changes only the hash, so the page stays mounted: read
+ * the new token, drop it from the URL too, and check it instead of the old one.
+ */
+onBeforeRouteUpdate((to) => {
+  if (!to.hash) return
+  request?.abort()
+  request = null
+  token = to.hash.slice(1)
+  missing.value = !token
+  preview.value = null
+  failed.value = false
+  void nextTick(check)
+  return { name: 'join', replace: true }
+})
 onMounted(async () => {
   // Wait for the replace (it resets the title), but check even if the navigation fails.
   if (route.hash) await router.replace({ name: 'join' }).catch(() => {})
@@ -69,7 +84,7 @@ const titles = {
 watchEffect(() => {
   void route.fullPath
   const p = preview.value
-  if (!p && !missing) return
+  if (!p && !missing.value) return
   const title = !p
     ? titles.missing()
     : p.status === 'valid'

@@ -73,11 +73,12 @@ const TOKEN = 'k'.repeat(40) // a well-formed invite token (base64url, 32-128 ch
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 /** Stubs the API by path; records request bodies so tests can check what was sent. */
-function api(routes: Record<string, () => Response>) {
-  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
+function api(routes: Record<string, (init?: RequestInit) => Response>) {
+  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
     const path = url.replace('/api/v1', '')
     return (
-      routes[path]?.() ?? json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } })
+      routes[path]?.(init) ??
+      json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } })
     )
   })
   vi.stubGlobal('fetch', fetch)
@@ -164,6 +165,27 @@ describe('join', () => {
       expect(fetch.mock.calls.some(([u]) => u.includes('/invites/preview'))).toBe(false)
     },
   )
+
+  it('checks a second invite link opened in the same tab', async () => {
+    const fetch = api({
+      '/invites/preview': (init) =>
+        json(200, {
+          status: 'valid',
+          teamName: JSON.parse(init!.body as string).token === 'second' ? 'Team Two' : 'Team One',
+        }),
+    })
+    const { wrapper, router } = await mountAt(`/join#${TOKEN}`)
+    expect(wrapper.get('h1').text()).toBe('Join Team One')
+
+    await router.push('/join#second')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/join')
+    expect(wrapper.get('h1').text()).toBe('Join Team Two')
+    const bodies = fetch.mock.calls
+      .filter(([u]) => u.includes('/invites/preview'))
+      .map(([, i]) => JSON.parse(i!.body as string).token)
+    expect(bodies).toEqual([TOKEN, 'second'])
+  })
 
   it('ignores a token in the old /join/<token> path form and never sends it', async () => {
     const fetch = api({})
