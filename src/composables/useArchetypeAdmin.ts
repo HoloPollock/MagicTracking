@@ -23,7 +23,8 @@ const KNOWN = [
   ARCHETYPE_MERGE_SELF,
   ARCHETYPE_MERGE_TARGET_ALIAS,
 ] as const
-export type ArchetypeProblem = (typeof KNOWN)[number] | 'failed'
+/** `invalid`: a field refusal this page has no message for; `failed`: anything else. */
+export type ArchetypeProblem = (typeof KNOWN)[number] | 'invalid' | 'failed'
 export type ArchetypeWriteResult = { ok: true } | { ok: false; problem: ArchetypeProblem }
 
 /**
@@ -34,6 +35,8 @@ export type ArchetypeWriteResult = { ok: true } | { ok: false; problem: Archetyp
 export function useArchetypeAdmin(format: () => Format) {
   const archetypes = shallowRef<AdminArchetype[]>([])
   const status = ref<'loading' | 'ready' | 'failed'>('loading')
+  /** A write succeeded but the refresh after it failed, so the list on screen is out of date. */
+  const stale = ref(false)
   let current: AbortController | null = null
   onScopeDispose(() => current?.abort())
   onScopeDispose(
@@ -41,6 +44,7 @@ export function useArchetypeAdmin(format: () => Format) {
       current?.abort()
       archetypes.value = []
       status.value = 'loading'
+      stale.value = false
     }),
   )
 
@@ -54,6 +58,7 @@ export function useArchetypeAdmin(format: () => Format) {
     if (!refresh) {
       archetypes.value = []
       status.value = 'loading'
+      stale.value = false
     }
     try {
       const data = await apiRequest(`/archetypes?format=${format()}&view=admin`, {
@@ -63,11 +68,13 @@ export function useArchetypeAdmin(format: () => Format) {
       })
       archetypes.value = data.archetypes
       status.value = 'ready'
+      stale.value = false
     } catch (error) {
       if (controller.signal.aborted) return
       if (!(error instanceof ApiError)) throw error
       // After a write that succeeded, the list on screen stays rather than an error page.
-      if (!refresh) status.value = 'failed'
+      if (refresh) stale.value = true
+      else status.value = 'failed'
     }
   }
 
@@ -77,7 +84,8 @@ export function useArchetypeAdmin(format: () => Format) {
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
       const codes = Object.values(error.fieldErrors ?? {}).flatMap((p) => p.map((x) => x.code))
-      const problem = KNOWN.find((code) => codes.includes(code)) ?? 'failed'
+      const problem =
+        KNOWN.find((code) => codes.includes(code)) ?? (codes.length ? 'invalid' : 'failed')
       return { ok: false, problem }
     }
     forgetCatalog(format())
@@ -112,5 +120,5 @@ export function useArchetypeAdmin(format: () => Format) {
   const targetsFor = (source: Pick<AdminArchetype, 'id'>) =>
     archetypes.value.filter((a) => a.id !== source.id)
 
-  return { archetypes, status, load, rename, merge, targetsFor }
+  return { archetypes, status, stale, load, rename, merge, targetsFor }
 }

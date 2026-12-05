@@ -253,6 +253,32 @@ describe('admin archetypes page', () => {
     expect(sheet().querySelector('.mt-selection__text')!.textContent).toBe('Izzet Phoenix')
   })
 
+  it('points Merge instead at the canonical archetype when the name clashes with a merged alias', async () => {
+    const merged = { ...PHOENIX, aliases: [{ id: TYPO.id, displayName: TYPO.displayName }] }
+    await mountPage('admin', (m, p) => {
+      if (m === 'PATCH') return refusal('displayName', ARCHETYPE_NAME_TAKEN)
+      if (p.startsWith('/archetypes?')) return json(200, { archetypes: [merged, RAKDOS] })
+    })
+    await click(byLabel('Rename Rakdos Midrange'))
+    await type(sheet().querySelector<HTMLInputElement>('#aa-rename')!, 'izzet pheonix')
+    await click(byText('Save name', sheet()))
+    expect(sheet().textContent).toContain(
+      'Pioneer already has an archetype called “Izzet Phoenix”. Merge them instead.',
+    )
+    await click(byText('Merge instead', sheet()))
+    expect(sheet().querySelector('.mt-selection__text')!.textContent).toBe('Izzet Phoenix')
+  })
+
+  it('explains a name refusal the page has no message for as a name problem', async () => {
+    await mountPage('admin', (m) =>
+      m === 'PATCH' ? refusal('displayName', 'too_long') : undefined,
+    )
+    await click(byLabel('Rename Izzet Pheonix'))
+    await type(sheet().querySelector<HTMLInputElement>('#aa-rename')!, 'Izzet Tempo')
+    await click(byText('Save name', sheet()))
+    expect(sheet().textContent).toContain('Enter a name of up to 60 characters.')
+  })
+
   it('offers only the other archetypes of this format, previews, merges, and refreshes', async () => {
     let merged = false
     const page = await mountPage('admin', (m, p, body) => {
@@ -300,7 +326,7 @@ describe('admin archetypes page', () => {
     ],
     [ARCHETYPE_MERGE_SELF, "An archetype can't be merged into itself."],
     [ARCHETYPE_MERGE_TARGET_ALIAS, '“Izzet Phoenix” is already merged into another archetype.'],
-    ['other', "Couldn't merge. Check your connection, then try again."],
+    ['other', "Couldn't merge these archetypes. Reload the page, then try again."],
   ])('shows the %s refusal and changes nothing', async (code, message) => {
     const page = await mountPage('admin', (m) =>
       m === 'POST' ? refusal('targetId', code) : undefined,
@@ -332,21 +358,44 @@ describe('admin archetypes page', () => {
 })
 
 describe('admin archetypes page: after a write', () => {
-  it('keeps the list when the refresh after a merge fails, and drops the notice on a format switch', async () => {
+  it('keeps the list when the refresh after a merge fails, says so, and retries', async () => {
     let merged = false
+    let refreshFails = true
     const page = await mountPage('admin', (m, p) => {
       if (m === 'POST') {
         merged = true
         return json(200, { target: asArchetype(PHOENIX), merged: [asArchetype(TYPO, PHOENIX.id)] })
       }
       if (p.startsWith('/archetypes?format=pioneer') && merged)
-        return json(503, { error: { code: 'internal', message: 'x', requestId: 'r' } })
+        return refreshFails
+          ? json(503, { error: { code: 'internal', message: 'x', requestId: 'r' } })
+          : json(200, {
+              archetypes: [
+                { ...PHOENIX, aliases: [{ id: TYPO.id, displayName: TYPO.displayName }] },
+              ],
+            })
     })
     await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
     await click(byText('Merge archetypes', sheet()))
     expect(page.text()).toContain('Merged into Izzet Phoenix')
     expect(page.text()).not.toContain("Couldn't load archetypes")
+    expect(page.text()).toContain("Couldn't refresh the list")
     expect(rows()).toHaveLength(3)
+    refreshFails = false
+    await click(byText('Try again'))
+    expect(page.text()).not.toContain("Couldn't refresh the list")
+    expect(rows()).toEqual(['Izzet PhoenixAlso reported for: Izzet Pheonix'])
+  })
+
+  it('drops the merge notice on a format switch', async () => {
+    const page = await mountPage('admin', (m) =>
+      m === 'POST'
+        ? json(200, { target: asArchetype(PHOENIX), merged: [asArchetype(TYPO, PHOENIX.id)] })
+        : undefined,
+    )
+    await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    await click(byText('Merge archetypes', sheet()))
+    expect(page.text()).toContain('Merged into Izzet Phoenix')
     await click(byText('Modern'))
     expect(page.text()).not.toContain('Merged into')
   })

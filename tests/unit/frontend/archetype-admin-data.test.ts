@@ -121,6 +121,30 @@ describe('archetype admin data', () => {
     })
   })
 
+  it('tells an unknown field refusal from a failed request', async () => {
+    let answer = refusal('displayName', 'too_long')
+    stub((m) => (m === 'PATCH' ? answer : undefined))
+    const admin = useArchetypeAdmin(() => 'modern')
+    expect(await admin.rename(LIST[0]!, 'x')).toEqual({ ok: false, problem: 'invalid' })
+    answer = json(503, { error: { code: 'internal', message: 'x', requestId: 'r' } })
+    expect(await admin.rename(LIST[0]!, 'x')).toEqual({ ok: false, problem: 'failed' })
+  })
+
+  it('marks the list stale when the refresh after a write fails, until a load succeeds', async () => {
+    let refreshFails = true
+    stub((m) => {
+      if (m === 'PATCH') return json(200, { archetype: canonical(LIST[0]!) })
+      if (m === 'GET' && refreshFails)
+        return json(503, { error: { code: 'internal', message: 'x', requestId: 'r' } })
+    })
+    const admin = useArchetypeAdmin(() => 'modern')
+    expect(await admin.rename(LIST[0]!, 'Izzet Tempo')).toEqual({ ok: true })
+    expect(admin.stale.value).toBe(true)
+    refreshFails = false
+    await admin.load(true)
+    expect(admin.stale.value).toBe(false)
+  })
+
   it('offers every other listed archetype as a merge target', async () => {
     stub()
     const admin = useArchetypeAdmin(() => 'modern')

@@ -5,6 +5,7 @@ import {
   ARCHETYPE_MERGE_FORMAT_MISMATCH,
   ARCHETYPE_MERGE_SELF,
   ARCHETYPE_MERGE_TARGET_ALIAS,
+  ARCHETYPE_NAME_MAX,
   ARCHETYPE_NAME_TAKEN,
   renameArchetypeRequestSchema,
   type AdminArchetype,
@@ -16,6 +17,7 @@ import OpponentPicker from '../components/logger/OpponentPicker.vue'
 import { useArchetypeAdmin, type ArchetypeProblem } from '../composables/useArchetypeAdmin'
 import { useSession } from '../composables/useSession'
 import { onRadioGroupKey } from '../lib/radio'
+import { matchCount } from '../lib/results'
 
 const { bootstrap } = useSession()
 /** Follows the server's capability, never the role name; the server refuses non-admins anyway. */
@@ -32,7 +34,7 @@ function setFormat(next: string) {
 }
 
 const admin = useArchetypeAdmin(() => format.value)
-const { archetypes, status } = admin
+const { archetypes, status, stale } = admin
 /** The "Merged into …" confirmation; it belongs to the format it happened in. */
 const notice = ref<string | null>(null)
 watch(
@@ -44,8 +46,9 @@ watch(
   { immediate: true },
 )
 
+const deckCount = (n: number) => `${n} ${n === 1 ? 'deck' : 'decks'}`
 const counts = (a: Pick<AdminArchetype, 'deckCount' | 'matchCount'>) =>
-  `${a.deckCount} ${a.deckCount === 1 ? 'deck' : 'decks'}, ${a.matchCount} ${a.matchCount === 1 ? 'match' : 'matches'}`
+  `${deckCount(a.deckCount)}, ${matchCount(a.matchCount)}`
 
 // ---- Sheets: one native dialog, whose content follows `sheet` (mockup 95-admin-archetypes).
 type Sheet =
@@ -55,7 +58,7 @@ const sheet = ref<Sheet | null>(null)
 const dialog = ref<HTMLDialogElement | null>(null)
 const heading = ref<HTMLElement | null>(null)
 const pending = ref(false)
-const problem = ref<ArchetypeProblem | 'invalid' | null>(null)
+const problem = ref<ArchetypeProblem | null>(null)
 let opener: HTMLElement | null = null
 
 async function open(next: Sheet, event?: Event) {
@@ -89,14 +92,16 @@ async function save() {
   close()
 }
 
-/** The archetype the duplicate name belongs to, for "Merge instead". */
+/**
+ * The archetype the duplicate name belongs to, for "Merge instead". Merged aliases keep their
+ * names, so a clash with an alias points at the archetype it reports as.
+ */
 const duplicate = computed(() => {
   const s = sheet.value
   if (s?.kind !== 'rename') return undefined
   const name = normalizeArchetypeName(s.name)
-  return archetypes.value.find(
-    (a) => a.id !== s.archetype.id && normalizeArchetypeName(a.displayName) === name,
-  )
+  const same = (x: { displayName: string }) => normalizeArchetypeName(x.displayName) === name
+  return archetypes.value.find((a) => a.id !== s.archetype.id && (same(a) || a.aliases.some(same)))
 })
 const renameError = computed(() => {
   const s = sheet.value
@@ -105,7 +110,7 @@ const renameError = computed(() => {
     const name = duplicate.value?.displayName ?? s.name.trim()
     return `${formatLabel.value} already has an archetype called “${name}”. Merge them instead.`
   }
-  if (problem.value === 'invalid') return 'Enter a name of up to 60 characters.'
+  if (problem.value === 'invalid') return `Enter a name of up to ${ARCHETYPE_NAME_MAX} characters.`
   return "Couldn't save the name. Check your connection, then try again."
 })
 function mergeInstead() {
@@ -137,6 +142,8 @@ const mergeError = computed(() => {
       return "An archetype can't be merged into itself. Choose another archetype."
     case ARCHETYPE_MERGE_TARGET_ALIAS:
       return `“${target}” is already merged into another archetype. Choose the archetype it reports as.`
+    case 'invalid':
+      return "Couldn't merge these archetypes. Reload the page, then try again."
     default:
       return "Couldn't merge. Check your connection, then try again."
   }
@@ -194,6 +201,12 @@ const sheetTitle = computed(() => {
             ><span>Reports now combine both names. Original records are unchanged.</span>
           </div>
         </div>
+        <p v-if="stale && status === 'ready'" class="mt-help aa-stale">
+          Couldn't refresh the list, so it may be out of date.
+          <button class="mt-button mt-button--tertiary" type="button" @click="admin.load(true)">
+            Try again
+          </button>
+        </p>
       </div>
       <div
         class="mt-segmented"
@@ -277,10 +290,7 @@ const sheetTitle = computed(() => {
                   >Also reported for: {{ a.aliases.map((x) => x.displayName).join(', ') }}</span
                 >
               </th>
-              <td>
-                {{ a.deckCount }} {{ a.deckCount === 1 ? 'deck' : 'decks' }}<br />{{ a.matchCount }}
-                {{ a.matchCount === 1 ? 'match' : 'matches' }}
-              </td>
+              <td>{{ deckCount(a.deckCount) }}<br />{{ matchCount(a.matchCount) }}</td>
               <td class="aa-actions">
                 <button
                   class="mt-button mt-button--tertiary"
@@ -463,6 +473,12 @@ const sheetTitle = computed(() => {
 .aa-aliases {
   display: block;
   font-weight: var(--mt-weight-regular);
+}
+.aa-stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mt-space-2);
 }
 .aa-actions {
   display: flex;
