@@ -1,4 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import {
+  createArchetypeRequestSchema,
+  createArchetypeResponseSchema,
+} from '../../shared/contracts/archetypes'
+import { bootstrapResponseSchema, preferencesRequestSchema } from '../../shared/contracts/bootstrap'
+import { createMatchRequestSchema, matchSchema } from '../../shared/contracts/matches'
 
 // M9 acceptance, logger entry flow (PRODUCT_DESIGN §10 bullets 1–4, 8, 15). The API is stubbed:
 // previews have no real sign-in (docs/LEARNINGS.md), so these test the shipped app's client side.
@@ -38,7 +44,7 @@ async function signedInLogger(page: Page) {
     const body = (request.postDataJSON() ?? {}) as Body
     if (path === '/bootstrap') {
       return route.fulfill({
-        json: {
+        json: bootstrapResponseSchema.parse({
           viewer: { ...ME, role: 'member' },
           team: { name: 'Team Thursday' },
           capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
@@ -50,23 +56,29 @@ async function signedInLogger(page: Page) {
           decks: [PHOENIX, ENERGY], // the remembered deck is not the first one
           rememberedDeckId: ENERGY.id,
           archetypes: catalog.modern,
-        },
+        }),
       })
     }
     if (path === '/archetypes' && request.method() === 'GET') {
       return route.fulfill({ json: { archetypes: catalog[searchParams.get('format') as Format] } })
     }
     if (path === '/archetypes') {
+      createArchetypeRequestSchema.parse(body)
       sent.archetypes.push(body)
-      const created = { ...archetype(9, body.format as Format, String(body.displayName)) }
+      const created = archetype(9, body.format as Format, String(body.displayName))
       catalog[created.format].push(created)
-      return route.fulfill({ status: 201, json: { archetype: created, created: true } })
+      return route.fulfill({
+        status: 201,
+        json: createArchetypeResponseSchema.parse({ archetype: created, created: true }),
+      })
     }
     if (path === '/me/preferences') {
-      sent.preferences.push(body)
+      sent.preferences.push(preferencesRequestSchema.parse(body))
       return route.fulfill({ status: 204 })
     }
     if (path === '/matches' && request.method() === 'POST') {
+      // Strict: a client-sent player, team, format or time would fail here.
+      createMatchRequestSchema.parse(body)
       sent.matches.push(body)
       const played = [ENERGY, PHOENIX].find((d) => d.id === body.deckId)!
       const opponent = body.opponent as { kind: 'known'; archetypeId: string } | { kind: 'unknown' }
@@ -76,7 +88,7 @@ async function signedInLogger(page: Page) {
         .find((a) => opponent.kind === 'known' && a.id === opponent.archetypeId)
       return route.fulfill({
         status: 201,
-        json: {
+        json: matchSchema.parse({
           id: 'e1000000-0000-4000-8000-000000000001',
           reporter: ME,
           deck: { id: played.id, name: played.name },
@@ -92,7 +104,7 @@ async function signedInLogger(page: Page) {
           loggedAt: '2026-12-05T20:00:00.000Z',
           updatedAt: '2026-12-05T20:00:00.000Z',
           version: 1,
-        },
+        }),
       })
     }
     return route.fulfill({
@@ -121,7 +133,7 @@ test('a member lands on the logger with the remembered deck already selected', a
   await expect(deckButton(page)).toHaveAccessibleName(/My Energy.*Modern/)
 })
 
-test('a routine entry with the remembered deck saves with taps only: opponent, results, Save', async ({
+test('a routine entry with the remembered deck saves with taps only (opponent, results, Save) and no note', async ({
   page,
 }) => {
   // No fill/type/keyboard in this test: existing selections need no typing (§10 bullet 2).
@@ -158,7 +170,7 @@ test('choosing a deck limits opponent suggestions to its format', async ({ page 
   await expect(deckButton(page)).toHaveAccessibleName(/Phoenix.*Pioneer/)
   await opponentBox(page).click()
   await expect(options(page)).toHaveText(['Rakdos Midrange', 'Izzet Phoenix'])
-  expect(sent.preferences).toEqual([{ lastDeckId: PHOENIX.id }])
+  await expect.poll(() => sent.preferences).toEqual([{ lastDeckId: PHOENIX.id }])
 })
 
 test('Unknown saves as the opponent without picking an archetype', async ({ page }) => {
@@ -185,8 +197,8 @@ test('creating a missing archetype inline keeps the deck and results, then saves
   await opponentBox(page).fill('Goryo Reanimator')
   await options(page).filter({ hasText: 'Create “Goryo Reanimator”' }).click()
 
-  expect(sent.archetypes).toEqual([{ format: 'modern', displayName: 'Goryo Reanimator' }])
   await expect(chosenOpponent(page)).toContainText('Goryo Reanimator')
+  expect(sent.archetypes).toEqual([{ format: 'modern', displayName: 'Goryo Reanimator' }])
   await expect(page.getByRole('list', { name: 'Games entered' }).getByRole('listitem')).toHaveCount(
     2,
   )
@@ -212,7 +224,14 @@ test('notes start collapsed, and the P0 logger has no season, platform, context,
   await expect(page.getByRole('textbox', { name: 'Note' })).toHaveCount(0)
 
   const form = page.getByRole('form', { name: 'Log a match' })
-  for (const name of [/season/i, /platform/i, /context/i, /play|on the draw/i, /\bdate\b/i]) {
+  await expect(form.getByRole('button', { name: 'Save match' })).toBeVisible() // a real scope
+  for (const name of [
+    /season/i,
+    /platform/i,
+    /context/i,
+    /play\/draw|on the (play|draw)/i,
+    /\bdate\b/i,
+  ]) {
     await expect(form.getByLabel(name)).toHaveCount(0)
     for (const role of ['button', 'combobox', 'textbox', 'radio', 'checkbox', 'option'] as const) {
       await expect(form.getByRole(role, { name })).toHaveCount(0)
@@ -223,7 +242,7 @@ test('notes start collapsed, and the P0 logger has no season, platform, context,
 /** Presses Tab until `target` has focus, the way a keyboard user would reach it. */
 async function tabTo(page: Page, target: Locator) {
   for (let i = 0; i < 40; i++) {
-    if (await target.evaluate((el) => el.matches(':focus'))) return
+    if (await target.evaluate((el) => el.matches(':focus')).catch(() => false)) return
     await page.keyboard.press('Tab')
   }
   await expect(target).toBeFocused()
