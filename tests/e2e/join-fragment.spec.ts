@@ -25,10 +25,12 @@ test('an invite token in the fragment never reaches a request URL or Referer', a
 })
 
 // The API is stubbed: previews have no real sign-in (docs/LEARNINGS.md), so the session is simulated.
-test('a signed-in non-member joins with one press and lands on the logger welcome', async ({
+test('a signed-in non-member names themselves, joins, and can rename from "Your name"', async ({
   page,
+  isMobile,
 }) => {
   let joined = false
+  let displayName = ''
   const joinBodies: unknown[] = []
   await page.route('**/api/v1/invites/preview', (route) =>
     route.fulfill({ json: { status: 'valid', teamName: 'Team Thursday' } }),
@@ -39,7 +41,7 @@ test('a signed-in non-member joins with one press and lands on the logger welcom
           json: {
             viewer: {
               membershipId: '11111111-1111-4111-8111-111111111111',
-              displayName: 'Sam',
+              displayName,
               role: 'member',
             },
             team: { name: 'Team Thursday' },
@@ -56,15 +58,47 @@ test('a signed-in non-member joins with one press and lands on the logger welcom
         }),
   )
   await page.route('**/api/v1/join', (route) => {
-    joinBodies.push(route.request().postDataJSON())
+    const body = route.request().postDataJSON() as { displayName: string }
+    joinBodies.push(body)
+    displayName = body.displayName
     joined = true
     return route.fulfill({ json: { outcome: 'joined', teamName: 'Team Thursday' } })
   })
 
+  await page.route('**/api/v1/me/name', (route) => {
+    displayName = (route.request().postDataJSON() as { displayName: string }).displayName
+    return route.fulfill({
+      json: { membershipId: '11111111-1111-4111-8111-111111111111', displayName, role: 'member' },
+    })
+  })
+
   await page.goto(`/join#${TOKEN}`)
+  await page.getByRole('button', { name: 'Join team' }).click()
+  await expect(page.getByText('Enter your name.')).toBeVisible()
+  expect(joinBodies).toEqual([])
+  await page.getByLabel('Your name on this team').fill(' Mina Torres ')
   await page.getByRole('button', { name: 'Join team' }).click()
   await expect(page.getByRole('status')).toContainText('Welcome to Team Thursday')
   expect(new URL(page.url()).pathname).toBe('/')
-  expect(joinBodies).toEqual([{ token: TOKEN }])
+  expect(joinBodies).toEqual([{ token: TOKEN, displayName: 'Mina Torres' }])
   expect(page.url()).not.toContain(TOKEN)
+
+  // Rename with the keyboard only: from More on mobile, the sidebar on desktop. A roster check
+  // needs real sign-in (#147).
+  const more = page.getByRole('button', { name: 'More' })
+  if (isMobile) {
+    await more.focus()
+    await page.keyboard.press('Enter')
+  }
+  await page.getByRole('button', { name: 'Your name Mina Torres' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Your name' })).toBeVisible()
+  await page.keyboard.type('Mina T.') // the old name starts selected, so typing replaces it
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status').filter({ hasText: 'Name saved' })).toContainText(
+    'Teammates now see you as Mina T.',
+  )
+  await expect(
+    isMobile ? more : page.getByRole('button', { name: 'Your name Mina T.' }),
+  ).toBeFocused()
 })
