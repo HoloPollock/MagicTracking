@@ -163,6 +163,7 @@ describe('decks page', () => {
 
     await search.setValue('priya')
     expect(wrapper.get('#h-team').text()).toBe('Team decks · 4')
+    expect(wrapper.text()).toContain('No decks match “priya”. Clear the search to see them all.')
   })
 
   it('shows a skeleton while loading, then a retry when loading fails', async () => {
