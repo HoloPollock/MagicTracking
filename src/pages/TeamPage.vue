@@ -41,6 +41,9 @@ const active = computed(() => team.members.value.filter((m) => m.status === 'act
 const former = computed(() => team.members.value.filter((m) => m.status === 'removed'))
 const formerOpen = ref(false)
 
+/** Admins revoke any link, team sharers their own (PRODUCT_DESIGN §4); the server checks too. */
+const canRevoke = (i: Invite) =>
+  isAdmin.value || i.creator.membershipId === bootstrap.value?.viewer.membershipId
 const creatorName = (i: Invite) =>
   i.creator.membershipId === bootstrap.value?.viewer.membershipId ? 'You' : i.creator.displayName
 function expiry(i: Invite) {
@@ -372,7 +375,7 @@ const confirmation = computed(
                 {{ creatorName(i) }} · {{ expiry(i) }}</span
               ></span
             ><button
-              v-if="i.status === 'active'"
+              v-if="i.status === 'active' && canRevoke(i)"
               class="mt-button mt-button--tertiary"
               type="button"
               aria-haspopup="dialog"
