@@ -222,8 +222,8 @@
                   </li>
                   <li>
                     <strong>Your decks and matches.</strong> The decks you save, and for each match:
-                    the date, your deck, the opponent's archetype, each game's result, and any note
-                    you add.
+                    the date, the format, your deck and its archetype, the opponent's archetype (or
+                    Unknown), each game's result, and any note you add.
                   </li>
                   <li>
                     <strong>Your place on the team.</strong> Your role (member, team sharer or
@@ -235,11 +235,16 @@
                   </li>
                   <li>
                     <strong>A scrambled copy of your email.</strong> If Google or Discord shares a
-                    verified email, we keep only a one-way code made from it, never the address. It
-                    lets us spot the same person signing in with the other provider.
+                    verified email, we keep only a one-way code made from it, never the address. If
+                    the same email later signs in with the other provider, we stop it from making a
+                    second account.
                   </li>
                   <li>
                     <strong>Your sign-in.</strong> A record that keeps you signed in on a device.
+                  </li>
+                  <li>
+                    <strong>Your last deck.</strong> The deck you last logged with, so the next
+                    match starts with it.
                   </li>
                 </ul>
               </section>
@@ -257,10 +262,14 @@
               <section class="pv-section" aria-labelledby="pv-browser">
                 <h3 id="pv-browser">In your browser</h3>
                 <ul>
-                  <li>Cookies that sign you in and keep you signed in. No tracking cookies.</li>
+                  <li>A cookie that keeps you signed in. No tracking cookies.</li>
+                  <li>
+                    While you join a team: a short-lived cookie with your invite, and the team's
+                    name, until sign-in finishes.
+                  </li>
                   <li>The last deck you used, so the next match is quicker to log.</li>
                 </ul>
-                <p>Signing out removes your sign-in and the remembered deck.</p>
+                <p>Signing out removes your sign-in and the remembered deck from this browser.</p>
               </section>
 
               <section class="pv-section" aria-labelledby="pv-why">
@@ -290,6 +299,10 @@
                     <strong>The services we use:</strong> Vercel runs the app, Neon stores the
                     database, and Google or Discord signs you in.
                   </li>
+                  <li>
+                    <strong>Where it's stored:</strong> Vercel and Neon keep it in the United
+                    States, so US law applies to it there.
+                  </li>
                 </ul>
               </section>
 
@@ -310,18 +323,28 @@
                     <strong>Invite links:</strong> deleted 30 days after they expire or are revoked.
                   </li>
                   <li>
-                    <strong>Match saves:</strong> we keep a copy of each save for 24 hours, so a
-                    save that's sent twice is only logged once.
+                    <strong>Match saves:</strong> we keep a copy of each save, note included, for 24
+                    hours, so a save that's sent twice is only logged once.
                   </li>
                   <li>
-                    <strong>Technical logs:</strong> Vercel keeps logs of requests to the app, for
-                    fixing problems, for <span class="ds-todo">[log retention, #265]</span>.
+                    <strong>Technical logs:</strong> Vercel keeps logs of requests to the app, which
+                    can include your IP address and browser, for fixing problems, for
+                    <span class="ds-todo">[log retention, #265]</span>. Our own logs record errors
+                    and slow requests, not who made them.
                   </li>
                   <li>
-                    <strong>Backups:</strong> database backups are kept for
-                    <span class="ds-todo">[backup window, #265]</span>.
+                    <strong>Backups:</strong> the database keeps a restore history for 6 hours.
                   </li>
                 </ul>
+              </section>
+
+              <section class="pv-section" aria-labelledby="pv-copy">
+                <h3 id="pv-copy">Getting a copy or fixing it</h3>
+                <p>
+                  You can change your name, decks and matches yourself in the app. For a copy of
+                  everything we keep about you, or to fix something you can't change, ask
+                  <span class="ds-todo">[deletion contact]</span>.
+                </p>
               </section>
 
               <section class="pv-section" aria-labelledby="pv-delete">
@@ -333,14 +356,16 @@
                 <ul>
                   <li>delete how you sign in, the scrambled email, and your sign-ins;</li>
                   <li>remove you from every team and show your name as “Former member”;</li>
+                  <li>cancel any invite links you made;</li>
                   <li>
                     keep your decks, matches and notes, so your teammates' results still add up.
                   </li>
                 </ul>
                 <p>
                   Want a match or its note gone too? Delete or edit your own matches in the app
-                  before you ask. Copies in backups go when those backups expire. If you sign in
-                  again later, you start with no team and need a new invite.
+                  before you ask. If you're your team's only admin, make someone else an admin
+                  first. Copies in the restore history are gone within 6 hours. If you sign in again
+                  later, you start with no team and need a new invite.
                 </p>
               </section>
 
