@@ -119,6 +119,7 @@ async function signedInAs(page: Page, role: Role) {
 const editMatch = (page: Page) => page.getByRole('button', { name: 'Edit match' })
 const deleteMatch = (page: Page) => page.getByRole('button', { name: 'Delete match' })
 
+// "Other players' data is read-only, including for admins" (PRODUCT_DESIGN §4).
 for (const role of ['member', 'admin'] as const) {
   test(`${role}: a teammate's match is read-only; their own has edit and delete`, async ({
     page,
@@ -146,8 +147,10 @@ test("teammates' decks are visible read-only; only the viewer's own decks can be
   const team = page.getByRole('region', { name: /^Team decks/ })
   await expect(team).toContainText('Jo Energy')
   await expect(team).toContainText('Jo')
-  await expect(team.getByRole('link')).toHaveCount(0)
-  await expect(team.getByRole('button')).toHaveCount(0)
+  const theirs = team.getByRole('listitem').filter({ hasText: 'Jo Energy' })
+  await expect(theirs).toHaveCount(1)
+  await expect(theirs.getByRole('link')).toHaveCount(0)
+  await expect(theirs.getByRole('button')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Edit Jo Energy' })).toHaveCount(0)
 
   // Rename and archive live in the own deck's edit sheet.
@@ -157,19 +160,27 @@ test("teammates' decks are visible read-only; only the viewer's own decks can be
   await expect(sheet.getByRole('button', { name: 'Archive deck' })).toBeVisible()
 })
 
+/** The Archetypes nav link; on a phone it sits in the More menu, so that opens first. */
+async function archetypesNav(page: Page) {
+  const more = page.getByRole('button', { name: /^More/ })
+  if (await more.isVisible()) await more.click()
+  return page.getByRole('link', { name: 'Archetypes' })
+}
+
 for (const role of ['member', 'team_sharer'] as const) {
   test(`${role}: no archetype rename or merge`, async ({ page }) => {
     await signedInAs(page, role)
     await page.goto('/admin/archetypes')
     await expect(page.getByText('Only admins can manage archetypes')).toBeVisible()
     await expect(page.getByRole('button', { name: /^(Rename|Merge) / })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Archetypes' })).toHaveCount(0)
+    await expect(await archetypesNav(page)).toHaveCount(0)
   })
 }
 
 test('admin: rename and merge every archetype', async ({ page }) => {
   await signedInAs(page, 'admin')
   await page.goto('/admin/archetypes')
+  await expect(await archetypesNav(page)).toBeVisible()
   for (const { displayName } of CATALOG.modern) {
     await expect(page.getByRole('button', { name: `Rename ${displayName}` })).toBeVisible()
     await expect(
