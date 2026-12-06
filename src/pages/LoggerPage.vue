@@ -66,7 +66,8 @@ function savedTitle(match: Match) {
   const word = RESULT_WORDS[match.outcome]
   const scored = match.mode === 'games' ? scoreGames(match.games) : null
   const score = scored ? ` ${scored.text}` : ''
-  const vs = match.opponent.kind === 'known' ? match.opponent.archetype.displayName : 'Unknown'
+  const vs =
+    match.opponent.kind === 'known' ? match.opponent.archetype.displayName : 'Unknown archetype'
   return `Saved: ${word}${score} vs ${vs}`
 }
 

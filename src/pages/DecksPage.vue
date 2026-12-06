@@ -131,15 +131,15 @@ function onDone({ kind, deck }: SheetOutcome) {
   notice.value = {
     created: {
       title: `Deck created: ${deck.name}`,
-      text: "It's ready to pick in the logger.",
+      text: "It's ready to use.",
       logLink: true,
     },
     saved: { title: `Changes saved: ${deck.name}`, text: '' },
     archived: {
       title: `${deck.name} archived`,
       text: deck.hasMatches
-        ? `It's hidden from the logger. ${keptMatches()}`
-        : "It's hidden from the logger.",
+        ? `It won't show when you log a match. ${keptMatches()}`
+        : "It won't show when you log a match.",
       undo: deck,
     },
     deleted: { title: `${deck.name} deleted`, text: '' },
@@ -291,7 +291,9 @@ async function retry() {
               >New deck
             </RouterLink>
           </template>
-          <p v-else-if="!own.length" class="mt-help">No active decks match.</p>
+          <p v-else-if="!own.length" class="mt-help">
+            No decks match “{{ query.trim() }}”. Clear the search to see them all.
+          </p>
           <ul v-else class="dk-list">
             <li v-for="d in own" :key="d.id">
               <RouterLink
@@ -328,7 +330,8 @@ async function retry() {
             </button>
             <div v-show="archivedOpen" id="archived-decks" class="dk-section dk-archived">
               <p class="mt-help">
-                Archived decks are hidden from the logger. Their matches still count in results.
+                Archived decks don't show when you log a match. Their matches still count in
+                results.
               </p>
               <ul class="dk-list">
                 <li v-for="d in archived" :key="d.id" class="mt-deck-picker mt-deck-picker--static">
@@ -360,7 +363,9 @@ async function retry() {
             Team decks <span>· {{ team.length }}</span>
           </h2>
           <p class="mt-help">Teammates' decks are read-only.</p>
-          <p v-if="!decks.team.value.length" class="mt-help">No teammate decks yet.</p>
+          <p v-if="!decks.team.value.length" class="mt-help">
+            No teammate decks yet. They appear here once teammates add decks.
+          </p>
           <p v-else-if="!team.length" class="mt-help">No team decks match.</p>
           <ul v-else class="dk-list">
             <li v-for="d in team" :key="d.id" class="mt-deck-picker mt-deck-picker--static">

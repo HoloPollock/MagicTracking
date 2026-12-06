@@ -259,7 +259,7 @@ watchEffect(() => {
       </div>
       <form class="jn-form" novalidate :aria-busy="joining || undefined" @submit.prevent="join">
         <AlertBox v-if="joinFailed" tone="danger" :title="`Couldn't join ${formTeam}`">
-          Check your connection and try again. Your name is still here.
+          Your name is still here. Check your connection and try again.
         </AlertBox>
         <div class="jn-fields" :inert="joining || undefined">
           <NameField

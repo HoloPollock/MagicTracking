@@ -189,7 +189,7 @@ const sheetTitle = computed(() => {
 
     <template v-else>
       <p class="mt-help">
-        Admins can rename an archetype or merge duplicates. Players create archetypes while logging.
+        Admins can rename an archetype or merge duplicates. Members create archetypes while logging.
       </p>
       <div role="status">
         <div v-if="notice" class="mt-alert mt-alert--success">
@@ -198,7 +198,7 @@ const sheetTitle = computed(() => {
           </svg>
           <div class="mt-alert__body">
             <span class="mt-alert__title">Merged into {{ notice }}</span
-            ><span>Reports now combine both names. Original records are unchanged.</span>
+            ><span>Reports now combine both names. Past matches are unchanged.</span>
           </div>
         </div>
         <p v-if="stale && status === 'ready'" class="mt-help aa-stale">
@@ -256,7 +256,7 @@ const sheetTitle = computed(() => {
       <div v-else-if="!archetypes.length" class="mt-table-wrap">
         <div class="mt-table__empty">
           <strong>No {{ formatLabel }} archetypes yet</strong
-          ><span class="mt-help">They appear here when players create them while logging.</span>
+          ><span class="mt-help">They appear here when members create them while logging.</span>
         </div>
       </div>
       <div
