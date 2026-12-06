@@ -111,7 +111,7 @@ Offer Google and Discord sign-in. A player chooses one provider for P0. Linking 
 
 ### Removing members
 
-Removing a member revokes team access while preserving saved decks and match history. Retained data remains available to the team and identifies the player as a former member. Permanent erasure is a separate future feature.
+Removing a member revokes team access while preserving saved decks and match history. Retained data remains available to the team and identifies the player as a former member. On request, an operator can erase a member's sign-in identity: their login data is deleted and they appear as "Former member", while their matches and decks stay so teammates' history is intact (#232 2A). A self-service delete is a future feature.
 
 ## 5. Saved decks and shared archetypes
 
