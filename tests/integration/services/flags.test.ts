@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { eq, inArray, or } from 'drizzle-orm'
+import { eq, inArray, or, sql } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
@@ -73,16 +73,16 @@ describe('readFlags and bootstrap', () => {
   })
 
   it('a team row turns it on for the team only; a membership row overrides it', async () => {
-    await setFlag(db, 'example', true, { scope: 'team', id: teamA })
-    expect(await readFlags(db, me)).toEqual({ example: true })
-    expect(await readFlags(db, mate)).toEqual({ example: true })
-    expect(await readFlags(db, other)).toEqual({ example: false })
+    await isolated(async (tx) => {
+      await setFlag(tx, 'example', true, { scope: 'team', id: teamA })
+      expect(await readFlags(tx, me)).toEqual({ example: true })
+      expect(await readFlags(tx, mate)).toEqual({ example: true })
+      expect(await readFlags(tx, other)).toEqual({ example: false })
 
-    await setFlag(db, 'example', false, { scope: 'membership', id: me.membershipId })
-    expect((await readBootstrap(db, viewer)).flags).toEqual({ example: false })
-    expect(await readFlags(db, mate)).toEqual({ example: true })
-    await db.delete(featureFlag).where(eq(featureFlag.teamId, teamA))
-    await db.delete(featureFlag).where(eq(featureFlag.membershipId, me.membershipId))
+      await setFlag(tx, 'example', false, { scope: 'membership', id: me.membershipId })
+      expect((await readBootstrap(tx, viewer)).flags).toEqual({ example: false })
+      expect(await readFlags(tx, mate)).toEqual({ example: true })
+    })
   })
 
   it('a global row applies to every team unless a narrower row says otherwise', async () => {
@@ -99,9 +99,26 @@ describe('readFlags and bootstrap', () => {
     const err = await requireFlag(db, me, 'example').catch((e: unknown) => e)
     expect(err).toBeInstanceOf(AppError)
     expect(err).toMatchObject({ code: 'not_found', message: 'No such API route', status: 404 })
-    await setFlag(db, 'example', true, { scope: 'membership', id: me.membershipId })
-    await expect(requireFlag(db, me, 'example')).resolves.toBeUndefined()
-    await db.delete(featureFlag).where(eq(featureFlag.membershipId, me.membershipId))
+    await isolated(async (tx) => {
+      await setFlag(tx, 'example', true, { scope: 'membership', id: me.membershipId })
+      await expect(requireFlag(tx, me, 'example')).resolves.toBeUndefined()
+    })
+  })
+
+  // A failed read must fail the request, never resolve with a flag value (#283 item 3).
+  it('a failed flag query rejects bootstrap and requireFlag instead of turning a flag on', async () => {
+    const breakFlagTable = (tx: NodePgDatabase) =>
+      tx.execute(sql`ALTER TABLE feature_flag RENAME TO feature_flag_broken`)
+    await isolated(async (tx) => {
+      await setFlag(tx, 'example', true, { scope: 'membership', id: me.membershipId })
+      await breakFlagTable(tx)
+      await expect(readBootstrap(tx, viewer)).rejects.toThrow(/"feature_flag"/)
+    })
+    await isolated(async (tx) => {
+      await setFlag(tx, 'example', true, { scope: 'membership', id: me.membershipId })
+      await breakFlagTable(tx)
+      await expect(requireFlag(tx, me, 'example')).rejects.toThrow(/"feature_flag"/)
+    })
   })
 })
 
