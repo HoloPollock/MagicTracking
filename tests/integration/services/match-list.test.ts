@@ -364,7 +364,10 @@ describe('getMatch and deleteMatch (#173)', () => {
   it('a teammate’s match is 403 for everyone but its reporter, admins included, and is unchanged', async () => {
     const id = await insertMatch(m.me, decks.mine, '2026-06-03 10:00:00+00', null, ['W', 'W'])
     const before = await get(me, id)
-    expect(await code(deleteMatch(db, admin, id))).toBe('forbidden')
+    expect(await deleteMatch(db, admin, id).catch((e: unknown) => e)).toMatchObject({
+      code: 'forbidden',
+      message: 'Only the member who logged this match can change it.',
+    })
     expect(await get(me, id)).toEqual(before)
     expect(await gameCount(id)).toBe(2)
   })
