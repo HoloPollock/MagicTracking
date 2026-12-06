@@ -12,6 +12,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core'
+import { NOTE_MAX } from '../../../shared/contracts/matches'
 import { archetype, deck } from './catalog'
 import { format, membership, team } from './team'
 
@@ -73,6 +74,7 @@ export const match = pgTable(
     check('match_entry_mode_ck', sql`${t.entryMode} in ('games', 'match_only')`),
     check('match_outcome_ck', sql`${t.outcome} in ('W', 'L', 'D')`),
     check('match_version_ck', sql`${t.version} >= 1`),
+    check('match_note_length_ck', sql`char_length(${t.note}) <= ${sql.raw(String(NOTE_MAX))}`),
     index('match_team_logged_idx').on(t.teamId, t.loggedAt, t.id),
     index('match_reporter_logged_idx').on(t.reporterMembershipId, t.loggedAt, t.id),
     // Deck-scoped lookups: hasMatches on decks and the deck-delete check (#92, #93).

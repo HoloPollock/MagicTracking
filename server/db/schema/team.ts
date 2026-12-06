@@ -9,13 +9,23 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core'
+import { MEMBER_NAME_MAX, TEAM_NAME_MAX } from '../../../shared/contracts/common'
 import { user } from './auth'
 
-export const team = pgTable('team', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-})
+export const team = pgTable(
+  'team',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'team_name_length_ck',
+      sql`char_length(${t.name}) between 1 and ${sql.raw(String(TEAM_NAME_MAX))}`,
+    ),
+  ],
+)
 
 /**
  * The historical player identity (BACKEND_ARCHITECTURE §5): removal changes status and keeps the
@@ -45,6 +55,10 @@ export const membership = pgTable(
     // Every protected request resolves the viewer's membership by user id (BACKEND_ARCHITECTURE §6).
     index('membership_user_id_idx').on(t.userId),
     check('membership_role_ck', sql`${t.role} in ('member', 'team_sharer', 'admin')`),
+    check(
+      'membership_display_name_length_ck',
+      sql`char_length(${t.displayName}) between 1 and ${sql.raw(String(MEMBER_NAME_MAX))}`,
+    ),
     check('membership_status_ck', sql`${t.status} in ('active', 'removed')`),
     // A removed member has a removal time; an active one does not.
     check(
