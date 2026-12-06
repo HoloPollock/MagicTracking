@@ -29,4 +29,8 @@ export const nameSchema = (max: number) => z.string().trim().min(1).max(max)
 export const MEMBER_NAME_MAX = 40
 export const memberNameSchema = nameSchema(MEMBER_NAME_MAX)
 
+/** The team's name, set once by the first-admin CLI (#262). */
+export const TEAM_NAME_MAX = 60
+export const teamNameSchema = nameSchema(TEAM_NAME_MAX)
+
 export const memberRefSchema = z.strictObject({ membershipId: idSchema, displayName: z.string() })
