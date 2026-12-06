@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { inspect } from 'node:util'
 import { sql } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
@@ -94,7 +95,8 @@ afterAll(async () => {
   await setupPool.end()
 })
 
-// The API pipeline as Nitro wires it: the request-ID middleware, the routes, our error handler.
+// The API pipeline as vite.config.ts wires it for Nitro: the request-ID middleware, the routes,
+// and our error handler. Same-origin middleware is left out: it only refuses cross-site writes.
 const app = new H3({
   onError: (error: HTTPError, event: HTTPEvent) =>
     errorHandler(error, event, { defaultHandler: () => ({}) }),
@@ -109,7 +111,7 @@ beforeEach(() => {
   output = []
   const record = (...args: unknown[]) =>
     output.push(
-      args.map((a) => (a instanceof Error ? `${a.stack} ${String(a.cause)}` : String(a))).join(' '),
+      args.map((a) => (a instanceof Error ? inspect(a, { depth: 5 }) : String(a))).join(' '),
     )
   for (const level of ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const) {
     vi.spyOn(console, level).mockImplementation(record)
@@ -142,7 +144,7 @@ async function expectRedactedFailure(res: Response) {
   const all = output.join('\n')
   // The failure was really the database's, and it was logged: once, by ID and SQLSTATE only.
   expect(all).toContain(`"requestId":"${requestId}"`)
-  expect(all).toContain('"dbCode":"P0001"')
+  expect(all.match(/"dbCode":"P0001"/g)).toHaveLength(1)
   expect(all).not.toContain(NOTE)
   expect(all).not.toContain(ids.deck)
 }
