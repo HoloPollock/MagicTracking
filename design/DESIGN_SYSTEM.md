@@ -127,7 +127,7 @@ A segmented control switches **Games** (default) and **Match only**.
 
 ### Note
 
-Collapsed tertiary disclosure, “+ Add note (optional)”, with `aria-expanded`. Expanded: a 16px textarea and help text, “Teammates can read notes. Only you can edit them.” When collapsed with text, it shows a one-line preview.
+Collapsed tertiary disclosure, “+ Add note (optional)”, with `aria-expanded`. Expanded: a 16px textarea and help text, “Teammates can read notes. Only you can edit them. Don't include opponents' names or personal details.” When collapsed with text, it shows a one-line preview.
 
 ### Save and feedback
 

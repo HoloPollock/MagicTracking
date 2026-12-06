@@ -561,7 +561,7 @@
 
                     <p class="mt-help" id="join-help-join-signed-in">
                       Teammates see this on matches and results. Up to 40 characters. You can change
-                      it later.
+                      it later. Don't include other personal details.
                     </p>
                   </div>
                 </div>
@@ -610,7 +610,7 @@
                     </p>
                     <p class="mt-help" id="join-help-join-name-empty">
                       Teammates see this on matches and results. Up to 40 characters. You can change
-                      it later.
+                      it later. Don't include other personal details.
                     </p>
                   </div>
                 </div>
@@ -659,7 +659,7 @@
                     </p>
                     <p class="mt-help" id="join-help-join-name-long">
                       Teammates see this on matches and results. Up to 40 characters. You can change
-                      it later.
+                      it later. Don't include other personal details.
                     </p>
                   </div>
                 </div>
@@ -702,7 +702,7 @@
 
                     <p class="mt-help" id="join-help-joining">
                       Teammates see this on matches and results. Up to 40 characters. You can change
-                      it later.
+                      it later. Don't include other personal details.
                     </p>
                   </div>
                 </div>
@@ -759,7 +759,7 @@
 
                     <p class="mt-help" id="join-help-join-failed">
                       Teammates see this on matches and results. Up to 40 characters. You can change
-                      it later.
+                      it later. Don't include other personal details.
                     </p>
                   </div>
                 </div>
@@ -911,9 +911,10 @@
           the provider redirect, and nobody who turns out to be a member already is asked for a
           name. Field: <code>id="join-name"</code>, <code>name="displayName"</code>, label “Your
           name on this team”, help “Teammates see this on matches and results. Up to 40 characters.
-          You can change it later.”, <code>autocomplete="nickname"</code>,
-          <code>spellcheck="false"</code>, empty to start (no provider profile is stored, #79), no
-          <code>maxlength</code> (it silently cuts pasted text).
+          You can change it later. Don't include other personal details.”,
+          <code>autocomplete="nickname"</code>, <code>spellcheck="false"</code>, empty to start (no
+          provider profile is stored, #79), no <code>maxlength</code> (it silently cuts pasted
+          text).
         </li>
         <li>
           <strong>Name rules</strong> match the backend: trim, then 1–40 characters. Checked when
