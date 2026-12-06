@@ -145,7 +145,7 @@ describe('first-admin bootstrap (on its own fresh database: it refuses once any 
       { displayName: 'Owner', teamName: '' },
     ]) {
       await expect(bootstrapFirstAdmin(fresh, { ...input, ...names })).rejects.toThrow(
-        /Display name must be 1–40 characters and team name 1–60/,
+        `Display name must be 1–${MEMBER_NAME_MAX} characters and team name 1–${TEAM_NAME_MAX}`,
       )
     }
     expect((await fresh.execute(sql`SELECT count(*)::int AS n FROM team`)).rows[0]).toEqual({

@@ -132,12 +132,8 @@
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -234,12 +230,8 @@
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -249,9 +241,7 @@
         "session_token_unique": {
           "name": "session_token_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token"
-          ]
+          "columns": ["token"]
         }
       },
       "policies": {},
@@ -320,9 +310,7 @@
         "user_email_unique": {
           "name": "user_email_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "email"
-          ]
+          "columns": ["email"]
         }
       },
       "policies": {},
@@ -456,12 +444,8 @@
           "name": "archetype_team_id_team_id_fk",
           "tableFrom": "archetype",
           "tableTo": "team",
-          "columnsFrom": [
-            "team_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["team_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -469,12 +453,8 @@
           "name": "archetype_format_format_key_fk",
           "tableFrom": "archetype",
           "tableTo": "format",
-          "columnsFrom": [
-            "format"
-          ],
-          "columnsTo": [
-            "key"
-          ],
+          "columnsFrom": ["format"],
+          "columnsTo": ["key"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -482,16 +462,8 @@
           "name": "archetype_canonical_fk",
           "tableFrom": "archetype",
           "tableTo": "archetype",
-          "columnsFrom": [
-            "canonical_id",
-            "team_id",
-            "format"
-          ],
-          "columnsTo": [
-            "id",
-            "team_id",
-            "format"
-          ],
+          "columnsFrom": ["canonical_id", "team_id", "format"],
+          "columnsTo": ["id", "team_id", "format"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -501,20 +473,12 @@
         "archetype_team_format_name_uq": {
           "name": "archetype_team_format_name_uq",
           "nullsNotDistinct": false,
-          "columns": [
-            "team_id",
-            "format",
-            "normalized_name"
-          ]
+          "columns": ["team_id", "format", "normalized_name"]
         },
         "archetype_id_team_format_uq": {
           "name": "archetype_id_team_format_uq",
           "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "team_id",
-            "format"
-          ]
+          "columns": ["id", "team_id", "format"]
         }
       },
       "policies": {},
@@ -601,12 +565,8 @@
           "name": "deck_team_id_team_id_fk",
           "tableFrom": "deck",
           "tableTo": "team",
-          "columnsFrom": [
-            "team_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["team_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -614,12 +574,8 @@
           "name": "deck_format_format_key_fk",
           "tableFrom": "deck",
           "tableTo": "format",
-          "columnsFrom": [
-            "format"
-          ],
-          "columnsTo": [
-            "key"
-          ],
+          "columnsFrom": ["format"],
+          "columnsTo": ["key"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -627,14 +583,8 @@
           "name": "deck_owner_fk",
           "tableFrom": "deck",
           "tableTo": "membership",
-          "columnsFrom": [
-            "owner_membership_id",
-            "team_id"
-          ],
-          "columnsTo": [
-            "id",
-            "team_id"
-          ],
+          "columnsFrom": ["owner_membership_id", "team_id"],
+          "columnsTo": ["id", "team_id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -642,16 +592,8 @@
           "name": "deck_archetype_fk",
           "tableFrom": "deck",
           "tableTo": "archetype",
-          "columnsFrom": [
-            "archetype_id",
-            "team_id",
-            "format"
-          ],
-          "columnsTo": [
-            "id",
-            "team_id",
-            "format"
-          ],
+          "columnsFrom": ["archetype_id", "team_id", "format"],
+          "columnsTo": ["id", "team_id", "format"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -661,11 +603,7 @@
         "deck_id_team_format_uq": {
           "name": "deck_id_team_format_uq",
           "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "team_id",
-            "format"
-          ]
+          "columns": ["id", "team_id", "format"]
         }
       },
       "policies": {},
@@ -711,12 +649,8 @@
           "name": "member_preference_membership_id_membership_id_fk",
           "tableFrom": "member_preference",
           "tableTo": "membership",
-          "columnsFrom": [
-            "membership_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["membership_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -724,12 +658,8 @@
           "name": "member_preference_last_deck_id_deck_id_fk",
           "tableFrom": "member_preference",
           "tableTo": "deck",
-          "columnsFrom": [
-            "last_deck_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["last_deck_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -769,12 +699,8 @@
           "name": "game_match_id_match_id_fk",
           "tableFrom": "game",
           "tableTo": "match",
-          "columnsFrom": [
-            "match_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["match_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -782,10 +708,7 @@
       "compositePrimaryKeys": {
         "game_pk": {
           "name": "game_pk",
-          "columns": [
-            "match_id",
-            "ordinal"
-          ]
+          "columns": ["match_id", "ordinal"]
         }
       },
       "uniqueConstraints": {},
@@ -857,12 +780,8 @@
           "name": "idempotency_record_actor_membership_id_membership_id_fk",
           "tableFrom": "idempotency_record",
           "tableTo": "membership",
-          "columnsFrom": [
-            "actor_membership_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["actor_membership_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -872,11 +791,7 @@
         "idempotency_actor_operation_key_uq": {
           "name": "idempotency_actor_operation_key_uq",
           "nullsNotDistinct": false,
-          "columns": [
-            "actor_membership_id",
-            "operation",
-            "key"
-          ]
+          "columns": ["actor_membership_id", "operation", "key"]
         }
       },
       "policies": {},
@@ -1052,12 +967,8 @@
           "name": "match_team_id_team_id_fk",
           "tableFrom": "match",
           "tableTo": "team",
-          "columnsFrom": [
-            "team_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["team_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1065,12 +976,8 @@
           "name": "match_format_format_key_fk",
           "tableFrom": "match",
           "tableTo": "format",
-          "columnsFrom": [
-            "format"
-          ],
-          "columnsTo": [
-            "key"
-          ],
+          "columnsFrom": ["format"],
+          "columnsTo": ["key"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1078,14 +985,8 @@
           "name": "match_reporter_fk",
           "tableFrom": "match",
           "tableTo": "membership",
-          "columnsFrom": [
-            "reporter_membership_id",
-            "team_id"
-          ],
-          "columnsTo": [
-            "id",
-            "team_id"
-          ],
+          "columnsFrom": ["reporter_membership_id", "team_id"],
+          "columnsTo": ["id", "team_id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1093,16 +994,8 @@
           "name": "match_deck_fk",
           "tableFrom": "match",
           "tableTo": "deck",
-          "columnsFrom": [
-            "deck_id",
-            "team_id",
-            "format"
-          ],
-          "columnsTo": [
-            "id",
-            "team_id",
-            "format"
-          ],
+          "columnsFrom": ["deck_id", "team_id", "format"],
+          "columnsTo": ["id", "team_id", "format"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1110,16 +1003,8 @@
           "name": "match_own_archetype_fk",
           "tableFrom": "match",
           "tableTo": "archetype",
-          "columnsFrom": [
-            "own_archetype_id",
-            "team_id",
-            "format"
-          ],
-          "columnsTo": [
-            "id",
-            "team_id",
-            "format"
-          ],
+          "columnsFrom": ["own_archetype_id", "team_id", "format"],
+          "columnsTo": ["id", "team_id", "format"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1127,16 +1012,8 @@
           "name": "match_opponent_archetype_fk",
           "tableFrom": "match",
           "tableTo": "archetype",
-          "columnsFrom": [
-            "opponent_archetype_id",
-            "team_id",
-            "format"
-          ],
-          "columnsTo": [
-            "id",
-            "team_id",
-            "format"
-          ],
+          "columnsFrom": ["opponent_archetype_id", "team_id", "format"],
+          "columnsTo": ["id", "team_id", "format"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1252,12 +1129,8 @@
           "name": "invite_team_id_team_id_fk",
           "tableFrom": "invite",
           "tableTo": "team",
-          "columnsFrom": [
-            "team_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["team_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1265,14 +1138,8 @@
           "name": "invite_creator_fk",
           "tableFrom": "invite",
           "tableTo": "membership",
-          "columnsFrom": [
-            "creator_membership_id",
-            "team_id"
-          ],
-          "columnsTo": [
-            "id",
-            "team_id"
-          ],
+          "columnsFrom": ["creator_membership_id", "team_id"],
+          "columnsTo": ["id", "team_id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1282,9 +1149,7 @@
         "invite_token_hash_unique": {
           "name": "invite_token_hash_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
+          "columns": ["token_hash"]
         }
       },
       "policies": {},
@@ -1377,12 +1242,8 @@
           "name": "membership_team_id_team_id_fk",
           "tableFrom": "membership",
           "tableTo": "team",
-          "columnsFrom": [
-            "team_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["team_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1390,12 +1251,8 @@
           "name": "membership_user_id_user_id_fk",
           "tableFrom": "membership",
           "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1405,18 +1262,12 @@
         "membership_team_user_uq": {
           "name": "membership_team_user_uq",
           "nullsNotDistinct": false,
-          "columns": [
-            "team_id",
-            "user_id"
-          ]
+          "columns": ["team_id", "user_id"]
         },
         "membership_id_team_uq": {
           "name": "membership_id_team_uq",
           "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "team_id"
-          ]
+          "columns": ["id", "team_id"]
         }
       },
       "policies": {},

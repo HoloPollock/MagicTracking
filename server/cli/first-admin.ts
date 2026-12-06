@@ -52,11 +52,19 @@ export async function bootstrapFirstAdmin(db: NodePgDatabase, input: FirstAdminI
       )
     }
 
-    const [newTeam] = await tx.insert(team).values({ name: teamName.data }).returning({ id: team.id })
+    const [newTeam] = await tx
+      .insert(team)
+      .values({ name: teamName.data })
+      .returning({ id: team.id })
     if (!newTeam) throw new Error('Team insert returned no row.')
     const [admin] = await tx
       .insert(membership)
-      .values({ teamId: newTeam.id, userId: identity.userId, displayName: displayName.data, role: 'admin' })
+      .values({
+        teamId: newTeam.id,
+        userId: identity.userId,
+        displayName: displayName.data,
+        role: 'admin',
+      })
       .returning({ id: membership.id })
     if (!admin) throw new Error('Membership insert returned no row.')
     return { teamId: newTeam.id, membershipId: admin.id }
