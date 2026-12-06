@@ -9,16 +9,17 @@ import {
   purgeExpired,
 } from '../../../server/services/purge'
 
-// `now` is in 2001, so the purge can only reach rows this file dates before it: rows that other
-// test files create in the shared database are all newer, and live ones have no expiry at all.
+// `now` is in 1990, so the purge can only reach rows this file dates before it: rows that other
+// test files create in the shared database are all newer (keep test dates after 1990), and live ones have no expiry at all.
 const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 2 })
 const db = drizzle(pool)
-const now = new Date('2001-06-01T00:00:00Z')
+const now = new Date('1990-06-01T00:00:00Z')
 const at = (ms: number) => new Date(now.getTime() + ms)
 const SECOND = 1000
 const teamId = randomUUID()
 const membershipId = randomUUID()
 const userId = `purge-${randomUUID()}`
+const verificationIds: string[] = []
 
 const exists = async (table: string, id: string) =>
   (await db.execute(sql`SELECT 1 FROM ${sql.identifier(table)} WHERE id = ${id}`)).rows.length === 1
@@ -38,6 +39,7 @@ async function sessionRow(expiresAt: Date) {
 }
 async function verificationRow(expiresAt: Date) {
   const id = randomUUID()
+  verificationIds.push(id)
   await db.execute(sql`INSERT INTO verification (id, identifier, value, expires_at)
     VALUES (${id}, ${`purge-${id}`}, 'v', ${expiresAt})`)
   return id
@@ -61,7 +63,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await db.execute(sql`DELETE FROM idempotency_record WHERE actor_membership_id = ${membershipId}`)
   await db.execute(sql`DELETE FROM invite WHERE team_id = ${teamId}`)
-  await db.execute(sql`DELETE FROM verification WHERE identifier LIKE 'purge-%'`)
+  for (const id of verificationIds) await db.execute(sql`DELETE FROM verification WHERE id = ${id}`)
   await db.execute(sql`DELETE FROM membership WHERE id = ${membershipId}`)
   await db.execute(sql`DELETE FROM team WHERE id = ${teamId}`)
   await db.execute(sql`DELETE FROM "user" WHERE id = ${userId}`)
@@ -88,12 +90,12 @@ describe('purgeExpired', () => {
     const table = (k: string) =>
       k === 'retry' ? 'idempotency_record' : k.endsWith('nvite') ? 'invite' : k
 
-    expect(await purgeExpired(db, now)).toEqual({
-      idempotencyRecords: 1,
-      sessions: 1,
-      verifications: 1,
-      invites: 2,
-    })
+    // At least ours: a crashed earlier run on a reused TEST_DATABASE_URL may have left old rows.
+    const first = await purgeExpired(db, now)
+    expect(first.idempotencyRecords).toBeGreaterThanOrEqual(1)
+    expect(first.sessions).toBeGreaterThanOrEqual(1)
+    expect(first.verifications).toBeGreaterThanOrEqual(1)
+    expect(first.invites).toBeGreaterThanOrEqual(2)
     for (const [k, id] of Object.entries(gone))
       expect([k, await exists(table(k), id)]).toEqual([k, false])
     for (const [k, id] of Object.entries(kept))

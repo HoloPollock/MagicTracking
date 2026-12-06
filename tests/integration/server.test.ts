@@ -148,7 +148,7 @@ describe('built server', () => {
     for (const headers of [{}, { authorization: 'Bearer wrong' }]) {
       const res = await fetch(`${base}/api/v1/cron/purge-expired`, { headers })
       expect(res.status).toBe(401)
-      expect((await res.json()).error.code).toBe('unauthenticated')
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe('unauthenticated')
     }
   })
 
