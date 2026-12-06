@@ -197,6 +197,26 @@ describe('logger page', () => {
     expect(alert).not.toContain('boom')
   })
 
+  it('shows fixed text, not raw validator text, for a server field error', async () => {
+    const { wrapper, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' }, () =>
+      json(422, {
+        error: {
+          code: 'validation_failed',
+          message: 'x',
+          requestId: 'r',
+          fieldErrors: { opponent: [{ code: 'invalid_type', message: 'Invalid input: raw' }] },
+        },
+      }),
+    )
+    await button("Don't know?").trigger('click')
+    await button('Win').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Check this field and try again.')
+    expect(wrapper.text()).not.toContain('Invalid input: raw')
+  })
+
   it('makes the fields inert while saving, and live again after', async () => {
     let answer!: (r: Response) => void
     const { wrapper, button } = await setup(

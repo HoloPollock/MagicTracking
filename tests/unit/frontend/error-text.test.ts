@@ -54,6 +54,6 @@ describe('retryText', () => {
   it('says "check your connection" only for network failures', () => {
     expect(retryText(error('network_error', 0))).toBe(CONNECTION_TEXT)
     expect(retryText(error('internal', 500))).toBe(RETRY_TEXT)
-    expect(retryText(error('rate_limited', 429))).toBe(RETRY_TEXT)
+    expect(retryText(error('rate_limited', 429))).toBe(RATE_LIMITED_TEXT)
   })
 })

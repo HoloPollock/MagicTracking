@@ -46,5 +46,6 @@ export function fieldErrorText(problem: FieldError): string {
 
 /** Body text for failures whose title already says what failed. */
 export function retryText(error: ApiError): string {
+  if (error.code === 'rate_limited') return RATE_LIMITED_TEXT
   return error.code === 'network_error' ? CONNECTION_TEXT : RETRY_TEXT
 }
