@@ -10,5 +10,10 @@ import { requireCronSecret } from '../../../utils/cron-auth'
 export default defineHandler(async (event) => {
   requireCronSecret(event.req.headers.get('authorization'), process.env.CRON_SECRET)
   const { db } = await import('../../../db/client')
-  return purgeExpired(db, new Date())
+  const counts = await purgeExpired(db, new Date())
+  // One line so Ops can see the schedule ran (#297): the request ID and counts only, no row data.
+  console.info(
+    JSON.stringify({ msg: 'purge expired', requestId: event.context.requestId, ...counts }),
+  )
+  return counts
 })
