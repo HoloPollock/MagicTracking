@@ -124,6 +124,8 @@ Sign-in is OAuth only, and the auth records hold as little personal data as poss
 
 Authentication establishes identity; active membership grants team access. Every protected request resolves current membership from the database, so a role change or removal is not delayed by a long-lived role claim inside a cookie. Revoke affected sessions on removal as well. A successful OAuth callback alone cannot create active team membership.
 
+On-request erasure (#232 2A) is the operator CLI `server/cli/erase-member.ts`: one transaction deletes the auth user (accounts, sessions, and hashed email cascade), sets `membership.user_id` to null (`ON DELETE SET NULL`), and renames every membership of that user to a removed "Former member"; matches and decks stay, and it refuses to remove a team's last active admin.
+
 ### Initial admin
 
 Bootstrap the first admin through an operator-controlled setup tied to an expected provider identity, with a transaction preventing repeated initialization. Do not make the first public visitor an admin. Protect the last active admin from removal/demotion to avoid an inaccessible team.
@@ -156,7 +158,7 @@ For match-only entry, require an explicit W/L/D outcome and no game rows. Select
 
 Inside one transaction, check active membership and deck ownership/state, resolve the deck's current format/archetype, validate opponent format/team, insert the match and games, and persist the idempotent result. Coordinate with concurrent deck edits/archiving so the snapshot matches the validated deck. Use database time for the original logged-at timestamp; preserve it on later edits.
 
-An identical retry returns the original response. Reusing a key with a different request returns a conflict. The idempotency record must commit with the match, not in instance memory or after returning success. This only prevents retries of the same report; it does not reconcile different teammates' entries.
+An identical retry returns the original response. Reusing a key with a different request returns a conflict. The idempotency record must commit with the match, not in instance memory or after returning success. This only prevents retries of the same report; it does not reconcile different teammates' entries. Idempotency records are kept 24 hours and then purged on a schedule; a retry after that is treated as a new request.
 
 Match edits revalidate the complete replacement state and update the game rows atomically. Version checks prevent silent overwrites from stale tabs. Owners may edit/delete; admin status does not grant write access to another player's match.
 

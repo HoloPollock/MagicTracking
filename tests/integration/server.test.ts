@@ -61,6 +61,7 @@ beforeAll(async () => {
       BETTER_AUTH_URL: base,
       AUTH_EMAIL_HMAC_KEY: randomBytes(32).toString('hex'),
       AUTH_TEST_MODE: '1',
+      CRON_SECRET: randomBytes(32).toString('hex'),
       NODE_ENV: 'test',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -140,6 +141,15 @@ describe('built server', () => {
     // stderr arrives asynchronously; give a late log line time to land.
     await new Promise((r) => setTimeout(r, 100))
     expect(stderr.slice(before.length)).toBe('')
+  })
+
+  it('GET /api/v1/cron/purge-expired is closed without the scheduler secret (#263)', async () => {
+    // The 200 path is covered by purge.test.ts; running it here would purge the shared database.
+    for (const headers of [{}, { authorization: 'Bearer wrong' }]) {
+      const res = await fetch(`${base}/api/v1/cron/purge-expired`, { headers })
+      expect(res.status).toBe(401)
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe('unauthenticated')
+    }
   })
 
   it('test-mode sign-in sets an HttpOnly, SameSite session cookie that resolves the user', async () => {
