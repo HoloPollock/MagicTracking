@@ -55,7 +55,8 @@ export type MemberListResponse = z.infer<typeof memberListResponseSchema>
 /**
  * `PATCH /members/:id`: exactly one change, a new role, a removal (`status: 'removed'`), or a
  * restore (`status: 'active'`). A change that would leave the team without an active admin is 422
- * `validation_failed` with a `LAST_ADMIN` field error on `role` or `status`.
+ * `validation_failed` with a `LAST_ADMIN` field error on `role` or `status`. Restoring an erased
+ * member is 422 with an `ERASED` field error on `status`.
  */
 export const updateMemberRequestSchema = z.union([
   z.strictObject({ role: roleSchema }),
@@ -63,3 +64,5 @@ export const updateMemberRequestSchema = z.union([
 ])
 export type UpdateMemberRequest = z.infer<typeof updateMemberRequestSchema>
 export const LAST_ADMIN = 'last_admin'
+/** Restoring a former member whose sign-in identity was erased (#261): they need a new invite. */
+export const ERASED = 'erased'

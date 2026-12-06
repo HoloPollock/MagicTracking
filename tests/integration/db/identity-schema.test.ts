@@ -90,9 +90,20 @@ describe('identity and team migration', () => {
       .where(eq(membership.teamId, teamId))
   })
 
-  it('restricts deleting a user or team that has a membership (23001 on Postgres 18, 23503 before)', async () => {
-    expect(RESTRICT_VIOLATION).toContain(await sqlState(db.delete(user).where(eq(user.id, userId))))
+  it('restricts deleting a team that has a membership (23001 on Postgres 18, 23503 before)', async () => {
     expect(RESTRICT_VIOLATION).toContain(await sqlState(db.delete(team).where(eq(team.id, teamId))))
+  })
+
+  it('keeps the membership with a null user when its user is deleted (erasure, #261)', async () => {
+    const gone = `user-gone-${run}`
+    await db.insert(user).values({ id: gone, name: 'Gone', email: `gone-${run}@example.test` })
+    const [m] = await db
+      .insert(membership)
+      .values({ teamId, userId: gone, displayName: 'Gone' })
+      .returning({ id: membership.id })
+    await db.delete(user).where(eq(user.id, gone))
+    const { rows } = await db.execute(sql`SELECT user_id FROM membership WHERE id = ${m!.id}`)
+    expect(rows).toEqual([{ user_id: null }])
   })
 
   it('removes sessions and accounts with their user, as Better Auth expects', async () => {

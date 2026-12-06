@@ -19,7 +19,8 @@ export const team = pgTable('team', {
 
 /**
  * The historical player identity (BACKEND_ARCHITECTURE §5): removal changes status and keeps the
- * row, so deleting a referenced user or team is restricted rather than cascaded.
+ * row, so deleting a referenced team is restricted. Deleting the auth user (on-request erasure,
+ * #261) sets `user_id` to null and the membership stays as a former member.
  */
 export const membership = pgTable(
   'membership',
@@ -28,9 +29,8 @@ export const membership = pgTable(
     teamId: uuid('team_id')
       .notNull()
       .references(() => team.id, { onDelete: 'restrict' }),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'restrict' }),
+    /** Null once the member's sign-in identity was erased (`server/cli/erase-member.ts`). */
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
     displayName: text('display_name').notNull(),
     role: text('role').notNull().default('member'),
     status: text('status').notNull().default('active'),
