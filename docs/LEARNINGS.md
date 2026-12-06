@@ -31,6 +31,8 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 
 ## Ops
 
+- Agent cloud sessions send requests from many IPs, so a burst from a session never trips a per-IP Vercel rate limit (33 requests came from 20 addresses). Prove a `429` from one machine and count IPs with `create_observability_query` grouped by `client_ip` ([#305](https://github.com/HoloPollock/MagicTracking/issues/305)).
+
 ## Auditor
 
 ## Security Auditor

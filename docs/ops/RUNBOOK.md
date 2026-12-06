@@ -129,6 +129,21 @@ Vercel adds `Strict-Transport-Security: max-age=63072000; includeSubDomains; pre
 - **The Vercel Toolbar** (comments on previews) loads from `vercel.live`, which the CSP blocks. That's accepted: agents don't use it, and production has no toolbar.
 - **Check on a deployment:** fetch `/` and `/api/v1/health` with the connector's `web_fetch_vercel_url` and read the headers.
 
+## Rate limits
+
+Vercel Firewall custom rules (project → **Firewall**), published 2026-12-06 (#233 step 2). Each counts requests **per client IP** in a fixed 60-second window and answers `429` over the limit:
+
+| Rule                 | Matches                                                | Limit      |
+| -------------------- | ------------------------------------------------------ | ---------- |
+| `RL auth`            | `POST` on paths starting `/api/auth/`                  | 20 / 60 s  |
+| `RL invite and join` | `POST /api/v1/invites/preview`, `POST /api/v1/join`    | 20 / 60 s  |
+| `RL writes`          | `POST`, `PATCH`, `DELETE` on paths starting `/api/v1/` | 300 / 60 s |
+
+- **Where they apply:** each rule also has the condition `environment = preview`. That covers PR previews **and** the `staging` custom environment: Vercel's request data tags staging traffic `environment: preview` (checked 2026-12-06, #305). Production has no rule until the go-live step (#233 step 3).
+- **Expected order (not yet proven, #305):** the firewall answers `429` before Vercel Authentication, so a burst needs no login; under the limit the same request gets Vercel Authentication's `302`. Update this line with the first burst's result.
+- **Proving a `429` needs one source IP.** Agent cloud sessions send requests from many addresses: the Launch Auditor's 33-request burst on 2026-12-06 came from 20 IPs (at most 5 from one), so no IP passed 20 and every response was `302` (#305). Run the burst from one machine instead, for example the owner's computer: `for i in $(seq 22); do curl -s -o /dev/null -w '%{http_code} ' -X POST https://magictracking-staging.vercel.app/api/auth/ops-rate-limit-probe; done; echo`. Expected: twenty `302`s, then `429`.
+- **Read what the rules did:** connector `create_observability_query` with metric `vercel.request.count`, filter `waf_action ne 'allow'`, grouped by `environment`, `waf_rule_id`, and `http_status`. Group by `client_ip` to see how many addresses a burst came from.
+
 ## Observability
 
 Every `/api/**` response carries an `x-request-id` header, and an error body repeats it as `error.requestId`. The app writes **one JSON line** to the runtime logs for each API request that returns a 5xx (`console.error`, `"msg":"api request failed"`) or takes at least 1000 ms (`console.warn`, `"msg":"api request slow"`), with `requestId`, `method`, `path`, `status`, and `durationMs`, plus `errorName`, `errorCode`, and the Postgres `dbCode` (SQLSTATE) on failures (#244). It never logs bodies, headers, query strings, or error messages. Fast successful requests write nothing.
