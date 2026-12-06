@@ -18,21 +18,27 @@ import { revokeInvitesBy } from '../services/members'
 
 export const FORMER_MEMBER = 'Former member'
 
+/** The CLI's own refusals: safe to print (IDs only). Any other error is printed generically. */
+export class EraseRefused extends Error {}
+
 export type EraseResult =
   | { status: 'erased'; membershipIds: string[]; accounts: number; sessions: number }
   | { status: 'already_erased' }
 
 /** One transaction; refuses, changing nothing, if it would leave a team with no active admin. */
 export async function eraseMember(db: NodePgDatabase, membershipId: string): Promise<EraseResult> {
-  if (!isPathId(membershipId)) throw new Error('That is not a membership id.')
+  if (!isPathId(membershipId)) throw new EraseRefused('That is not a membership id.')
   return db.transaction(async (tx) => {
     const [target] = await tx
       .select({ userId: membership.userId })
       .from(membership)
       .where(eq(membership.id, membershipId))
-    if (!target) throw new Error(`No membership ${membershipId}.`)
+    if (!target) throw new EraseRefused(`No membership ${membershipId}.`)
     const userId = target.userId
     if (!userId) return { status: 'already_erased' }
+    // Lock the user first: a concurrent join's membership insert needs a key-share lock on this
+    // row, so it waits and then fails, instead of adding an active membership we'd miss below.
+    await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for('update')
 
     // Lock the user's memberships and their teams' active admins in one id order, like
     // updateMember, so a concurrent demotion can't slip past the last-admin check.
@@ -72,7 +78,7 @@ export async function eraseMember(db: NodePgDatabase, membershipId: string): Pro
         m.status === 'active' &&
         !canChangeAdmin({ membershipId: m.id, role: m.role as Role }, 'remove', admins)
       ) {
-        throw new Error(
+        throw new EraseRefused(
           `Refusing: membership ${m.id} is the last active admin of team ${m.teamId}. Make another member admin first.`,
         )
       }

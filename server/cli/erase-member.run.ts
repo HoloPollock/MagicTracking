@@ -1,4 +1,4 @@
-import { eraseMember } from './erase-member'
+import { EraseRefused, eraseMember } from './erase-member'
 
 // Operator entry point: see erase-member.ts. Connects to DATABASE_URL. Prints IDs and counts only.
 const [membershipId, extra] = process.argv.slice(2)
@@ -19,7 +19,8 @@ try {
     )
   }
 } catch (e) {
-  console.error(e instanceof Error ? e.message : 'Erasure failed.')
+  // A database error's text can include row values, so only our own refusals are printed.
+  console.error(e instanceof EraseRefused ? e.message : 'Erasure failed; nothing was changed.')
   process.exitCode = 1
 } finally {
   await pool.end()

@@ -5,7 +5,7 @@ import pg from 'pg'
 import { afterAll, describe, expect, inject, it } from 'vitest'
 import { playersQuerySchema, reportFiltersSchema } from '../../../shared/contracts/reports'
 import { ERASED } from '../../../shared/contracts/team'
-import { eraseMember, FORMER_MEMBER } from '../../../server/cli/erase-member'
+import { EraseRefused, eraseMember, FORMER_MEMBER } from '../../../server/cli/erase-member'
 import { match } from '../../../server/db/schema/matches'
 import { resolveMembership, type ResolvedMembership } from '../../../server/policies/membership'
 import { listMembers, updateMember } from '../../../server/services/members'
@@ -161,6 +161,11 @@ describe('eraseMember', () => {
       `validation_failed:${ERASED}`,
     )
 
+    // Removing them again is a no-op that still works without a user.
+    expect(await updateMember(db, admin, player.membershipId, { status: 'removed' })).toMatchObject(
+      { status: 'removed', displayName: FORMER_MEMBER },
+    )
+
     // Signing in again with the same Google account makes a new user with no membership.
     const again = `erase-${randomUUID()}`
     users.push(again)
@@ -221,6 +226,7 @@ describe('eraseMember', () => {
   })
 
   it('rejects an id that is not a membership', async () => {
+    await expect(eraseMember(db, 'not a uuid')).rejects.toBeInstanceOf(EraseRefused)
     await expect(eraseMember(db, 'not a uuid')).rejects.toThrow('not a membership id')
     await expect(eraseMember(db, randomUUID())).rejects.toThrow('No membership')
   })
