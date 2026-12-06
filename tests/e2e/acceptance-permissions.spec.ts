@@ -160,8 +160,10 @@ test("teammates' decks are visible read-only; only the viewer's own decks can be
   await expect(sheet.getByRole('button', { name: 'Archive deck' })).toBeVisible()
 })
 
-/** The Archetypes nav link; on a phone it sits in the More menu, so that opens first. */
+/** The Archetypes nav link; on a phone it sits in the More menu, so that opens first.
+ * Waits for the shell's nav first: `isVisible()` doesn't wait, so before render it would skip More. */
 async function archetypesNav(page: Page) {
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
   const more = page.getByRole('button', { name: /^More/ })
   if (await more.isVisible()) await more.click()
   return page.getByRole('link', { name: 'Archetypes' })
@@ -218,6 +220,7 @@ test('team sharer: creates invite links and revokes only their own; no role cont
 }) => {
   await signedInAs(page, 'team_sharer')
   await page.goto('/team')
+  await expect(page.getByRole('heading', { level: 2, name: /^Members/ })).toContainText('2 active')
   await expect(createInvite(page)).toBeVisible()
   await expect(revoke(page, 'You')).toBeVisible()
   await expect(page.getByText('Created by Jo')).toBeVisible()
