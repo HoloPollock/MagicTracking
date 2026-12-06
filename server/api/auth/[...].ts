@@ -1,6 +1,6 @@
 import { defineHandler } from 'nitro/h3'
 import { getAuth } from '../../auth'
-import { AppError, toErrorResponse } from '../../utils/errors'
+import { noSuchRoute, toErrorResponse } from '../../utils/errors'
 
 /**
  * The only Better Auth routes the app uses. Everything else it ships (update-user, change-email,
@@ -13,10 +13,7 @@ export default defineHandler(async (event) => {
   const allowed = ALLOWED.test(event.url.pathname)
   const response = allowed ? await (await getAuth()).handler(event.req) : undefined
   if (response && response.status !== 404) return response
-  const { status, body } = toErrorResponse(
-    new AppError('not_found', 'No such API route'),
-    String(event.context.requestId),
-  )
+  const { status, body } = toErrorResponse(noSuchRoute(), String(event.context.requestId))
   event.res.status = status
   return body
 })
