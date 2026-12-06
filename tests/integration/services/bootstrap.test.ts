@@ -159,6 +159,7 @@ describe('readBootstrap', () => {
     // Modern, team A, canonical only: no pioneer, no merged alias, no other team.
     expect(body.archetypes.map((x) => x.id)).toEqual([a.burn, a.murktide])
     expect(JSON.stringify(body)).not.toMatch(/@|users\.invalid|Other/)
+    expect(body.flags).toEqual({ example: false }) // every declared flag, all off (#282)
   })
 
   it('limits the catalog to the remembered deck’s format', async () => {

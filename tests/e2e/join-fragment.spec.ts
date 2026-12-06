@@ -50,6 +50,7 @@ test('a signed-in non-member names themselves, joins, and can rename from "Your 
             decks: [],
             rememberedDeckId: null,
             archetypes: [],
+            flags: { example: false },
           },
         })
       : route.fulfill({

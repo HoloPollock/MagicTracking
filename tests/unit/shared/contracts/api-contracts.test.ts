@@ -88,6 +88,7 @@ describe('valid examples of every request and response parse', () => {
       decks: [deck],
       rememberedDeckId: 'd1',
       archetypes: [archetype],
+      flags: { example: true },
     })
     ok(bootstrapResponseSchema, {
       viewer: { membershipId: 'm1', displayName: 'Sam', role: 'member' },
@@ -97,6 +98,7 @@ describe('valid examples of every request and response parse', () => {
       decks: [],
       rememberedDeckId: null,
       archetypes: [],
+      flags: { example: false },
     })
     ok(preferencesRequestSchema, { lastDeckId: 'd1' })
   })
@@ -293,6 +295,7 @@ describe('bootstrap response', () => {
       decks: [],
       rememberedDeckId: null,
       archetypes: [],
+      flags: { example: false },
     }
     ok(bootstrapResponseSchema, valid)
     bad(bootstrapResponseSchema, {
@@ -304,6 +307,23 @@ describe('bootstrap response', () => {
     bad(bootstrapResponseSchema, { ...valid, team: { name: 'T', id: 't1' } })
     bad(bootstrapResponseSchema, { ...valid, team: { name: 'T', members: [] } })
     bad(bootstrapResponseSchema, { ...valid, team: undefined })
+  })
+
+  it('requires every declared flag as a boolean, and no undeclared ones', () => {
+    const valid = {
+      viewer: { membershipId: 'm1', displayName: 'Sam', role: 'member' },
+      team: { name: 'Test Team' },
+      capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
+      formats: [],
+      decks: [],
+      rememberedDeckId: null,
+      archetypes: [],
+      flags: { example: false },
+    }
+    bad(bootstrapResponseSchema, { ...valid, flags: {} })
+    bad(bootstrapResponseSchema, { ...valid, flags: undefined })
+    bad(bootstrapResponseSchema, { ...valid, flags: { example: 'false' } })
+    bad(bootstrapResponseSchema, { ...valid, flags: { example: false, unknown: true } })
   })
 })
 
@@ -329,12 +349,23 @@ describe('formats and boundaries', () => {
     expect(Object.keys(FORMATS)).toEqual(formatSchema.options)
   })
 
-  it('shared/contracts imports only zod and other shared modules', () => {
-    const dir = new URL('../../../../shared/contracts/', import.meta.url)
-    for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
-      const source = readFileSync(new URL(file, dir), 'utf8')
-      for (const [, spec] of source.matchAll(/(?:import|export)[^'"]*from\s+['"]([^'"]+)['"]/g)) {
-        expect(spec === 'zod' || spec?.startsWith('./'), `${file} imports ${spec}`).toBe(true)
+  it('shared/contracts and shared/flags import only zod and other shared modules', () => {
+    const shared = new URL('../../../../shared/', import.meta.url)
+    const dir = new URL('contracts/', shared)
+    const files = [
+      ...readdirSync(dir)
+        .filter((f) => f.endsWith('.ts'))
+        .map((f) => new URL(f, dir)),
+      new URL('flags.ts', shared),
+    ]
+    for (const file of files) {
+      const source = readFileSync(file, 'utf8')
+      for (const [, spec = ''] of source.matchAll(
+        /(?:import|export)[^'"]*from\s+['"]([^'"]+)['"]/g,
+      )) {
+        const insideShared =
+          spec.startsWith('.') && new URL(spec, file).href.startsWith(shared.href)
+        expect(spec === 'zod' || insideShared, `${file.pathname} imports ${spec}`).toBe(true)
       }
     }
   })

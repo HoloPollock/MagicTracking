@@ -28,6 +28,7 @@ import {
   memberListResponseSchema,
   memberSchema,
 } from '../../shared/contracts/team'
+import { FLAG_KEYS } from '../../shared/flags'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -252,6 +253,8 @@ describe('built server', () => {
       expect(body.viewer).toMatchObject({ displayName: 'Test Member', role: 'member' })
       expect(body.team).toEqual({ name: 'Bootstrap e2e' })
       expect(body).toMatchObject({ decks: [], rememberedDeckId: null, archetypes: [] })
+      // Every declared flag, all off until the flag table lands (#282).
+      expect(body.flags).toEqual(Object.fromEntries(FLAG_KEYS.map((k) => [k, false])))
       expect(text).not.toMatch(/@|users\.invalid|token/i)
     })
   })

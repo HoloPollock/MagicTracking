@@ -13,6 +13,7 @@ const bootstrap = {
   decks: [],
   rememberedDeckId: null,
   archetypes: [],
+  flags: { example: false },
 }
 
 const signedIn = (page: Page) =>
