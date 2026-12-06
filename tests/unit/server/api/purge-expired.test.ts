@@ -67,6 +67,7 @@ describe('GET /api/v1/cron/purge-expired log line (#297)', () => {
       expect(res.status).toBe(401)
     }
     expect(purgeExpired).not.toHaveBeenCalled()
+    expect(console.info).not.toHaveBeenCalled()
     expect(purgeLines()).toEqual([])
   })
 
@@ -74,6 +75,7 @@ describe('GET /api/v1/cron/purge-expired log line (#297)', () => {
     purgeExpired.mockRejectedValue(new Error('db down'))
     const res = await call(`Bearer ${SECRET}`)
     expect(res.status).toBe(500)
+    expect(console.info).not.toHaveBeenCalled()
     expect(purgeLines()).toEqual([])
     // The request-ID middleware's failure line still covers it.
     expect(logged.some((line) => line.includes('api request failed'))).toBe(true)
