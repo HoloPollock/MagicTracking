@@ -29,6 +29,8 @@ labels=(
   "owner-todo|d93f0b|Pinned list of everything that needs the owner (README §4)"
   "from:auditor|5319e7|Problem found by the Auditor agent"
   "from:security|b60205|Finding or open question from the Security Auditor agent"
+  "from:launch|0b5394|Gap blocking go-live, found by the Launch Auditor agent"
+  "launch|1d76db|The Launch Auditor's Launch readiness go/no-go issue"
   "report|c5def5|Auditor weekly report"
   "escaped-defect|b60205|Bug found in code QA had already merged"
 )
