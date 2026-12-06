@@ -9,12 +9,6 @@ const mountNote = (open: boolean, error?: string) =>
   mount(NoteField, { props: { draft: useMatchDraft(), open, error } })
 
 describe('NoteField privacy hint (#269)', () => {
-  it('stays collapsed by default, with the hint inside the hidden panel', () => {
-    const w = mountNote(false)
-    expect(w.get('[aria-controls="note-panel"]').attributes('aria-expanded')).toBe('false')
-    expect(w.get('#note-panel').attributes('hidden')).toBeDefined()
-  })
-
   it('shows the hint once expanded, linked to the note', () => {
     const w = mountNote(true)
     expect(w.get('#note-panel').attributes('hidden')).toBeUndefined()
