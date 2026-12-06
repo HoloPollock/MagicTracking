@@ -5,6 +5,7 @@ import { createMemoryHistory } from 'vue-router'
 import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import type { Invite, Member } from '../../../shared/contracts/team'
 import App from '../../../src/App.vue'
+import { CONNECTION_TEXT, RETRY_TEXT } from '../../../src/lib/errorText'
 import { useSession } from '../../../src/composables/useSession'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
@@ -274,6 +275,34 @@ describe('team page: members', () => {
     expect(w.text()).toContain('Admin') // the roster is unchanged
   })
 
+  it.each([
+    [
+      'a server error',
+      () => json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } }),
+      'Try again. If it keeps failing, reload the page.',
+    ],
+    [
+      'no connection',
+      () => {
+        throw new TypeError('offline')
+      },
+      'Check your connection and try again.',
+    ],
+  ])("says “Couldn't save the change” on %s", async (_, fail, text) => {
+    await mountTeam('admin', [self('admin'), member(1)], [], (m) =>
+      m === 'PATCH' ? fail() : undefined,
+    )
+    byLabel('Change role for Sam')!.click()
+    await flushPromises()
+    sheet().querySelector<HTMLElement>('#tm-role-team_sharer')!.click()
+    byText('Save role', sheet())!.click()
+    await flushPromises()
+    const alert = sheet().querySelector('[role="alert"]')?.textContent
+    expect(alert).toContain("Couldn't save the change")
+    expect(alert).toContain(text)
+    expect(alert).not.toContain('boom')
+  })
+
   it('confirms Remove, then shows who was removed', async () => {
     const w = await mountTeam('admin', [self('admin'), member(1)], [], (m) =>
       m === 'PATCH' ? json(200, member(1, { status: 'removed' })) : undefined,
@@ -422,5 +451,46 @@ describe('team page: members', () => {
     byLabel('Restore access for Player 2')!.click()
     await flushPromises()
     expect(sent).toEqual([{ status: 'active' }])
+  })
+
+  it.each([
+    [
+      'a server error',
+      () => json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } }),
+      RETRY_TEXT,
+    ],
+    [
+      'no connection',
+      () => {
+        throw new TypeError('offline')
+      },
+      CONNECTION_TEXT,
+    ],
+  ])('explains a failed restore after %s with fixed text', async (_, fail, text) => {
+    await mountTeam('admin', [self('admin'), member(2, { status: 'removed' })], [], (m) =>
+      m === 'PATCH' ? fail() : undefined,
+    )
+    byText('Former members (1)')!.click()
+    await flushPromises()
+    byLabel('Restore access for Player 2')!.click()
+    await flushPromises()
+    const alert = document.querySelector('[role="alert"]')!.textContent
+    expect(alert).toContain("Couldn't restore access")
+    expect(alert).toContain(text)
+    expect(alert).not.toContain('boom')
+  })
+
+  it('explains a failed invite link with fixed text', async () => {
+    await mountTeam('team_sharer', [self('team_sharer')], [], (m) =>
+      m === 'POST'
+        ? json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } })
+        : undefined,
+    )
+    byText('Create invite link')!.click()
+    await flushPromises()
+    byText('Create link', sheet())!.click()
+    await flushPromises()
+    expect(sheet().textContent).toContain(RETRY_TEXT)
+    expect(sheet().textContent).not.toContain('boom')
   })
 })

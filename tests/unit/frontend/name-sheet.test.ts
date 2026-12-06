@@ -125,7 +125,7 @@ describe('"Your name"', () => {
     expect(renames()).toEqual([])
   })
 
-  it('shows a 422 name error from the server on the field', async () => {
+  it('shows a 422 validator name error from the server on the field as fixed text', async () => {
     const { wrapper } = await mountShell(() =>
       json(422, {
         error: {
@@ -138,7 +138,7 @@ describe('"Your name"', () => {
     )
     await sidebarEntry(wrapper).trigger('click')
     await save(wrapper, 'Mina')
-    expect(wrapper.get('#member-name-error').text()).toBe('Pick another name.')
+    expect(wrapper.get('#member-name-error').text()).toBe('Check this field and try again.')
     expect(document.activeElement).toBe(field(wrapper).element)
     expect(wrapper.get('dialog').find('[role="alert"]').exists()).toBe(false)
   })

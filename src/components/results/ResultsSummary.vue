@@ -92,7 +92,7 @@ const countLabel = computed(() => {
         <li>
           <strong>95% CI</strong> is a Wilson interval from decisive matches only. It describes this
           sample. It does not allow for repeat opponents, deck or player differences, or teammates'
-          mirrored reports, so it can't prove one deck or player is better.
+          reports of the same match, so it can't prove one deck or player is better.
         </li>
         <li>
           <strong>Team totals</strong> are player reports. A match between two teammates is logged

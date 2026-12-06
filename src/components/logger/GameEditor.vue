@@ -3,6 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import type { GameResult } from '../../../shared/domain/match-result'
 import { RESULT_ICONS, RESULT_TONES, RESULT_WORDS, scoreGames } from '../../lib/results'
 import type { useMatchDraft } from '../../composables/useMatchDraft'
+import { fieldErrorText } from '../../lib/errorText'
 import FieldError from '../FieldError.vue'
 
 const props = defineProps<{
@@ -79,7 +80,10 @@ const showDrawPrompt = computed(
     level.value &&
     (games.value.at(-1) === 'D' || props.saveAttempted),
 )
-const drawError = computed(() => props.draft.fieldErrors.value.drawConfirmed?.[0]?.message)
+const drawError = computed(() => {
+  const problem = props.draft.fieldErrors.value.drawConfirmed?.[0]
+  return problem && fieldErrorText(problem)
+})
 
 /** Arrow keys move the choice within a radiogroup (WAI-ARIA radio pattern). */
 function arrowStep(event: KeyboardEvent): -1 | 1 | 0 {
