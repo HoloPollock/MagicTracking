@@ -32,7 +32,10 @@ const open = defineModel<boolean>('open', { required: true })
         @input="draft.setNote(($event.target as HTMLTextAreaElement).value)"
       ></textarea>
       <FieldError v-if="error" id="note-error">{{ error }}</FieldError>
-      <p id="note-help" class="mt-help">Teammates can read notes. Only you can edit them.</p>
+      <p id="note-help" class="mt-help">
+        Teammates can read notes. Only you can edit them. Don't include opponents' names or personal
+        details.
+      </p>
     </div>
   </div>
 </template>
