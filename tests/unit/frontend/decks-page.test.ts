@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { TeamDeck } from '../../../shared/contracts/decks'
+import { SERVER_TEXT } from '../../../src/lib/errorText'
 import DecksPage from '../../../src/pages/DecksPage.vue'
 import { bootstrapFixture, readySession } from './session-fixture'
 
@@ -137,6 +138,21 @@ describe('decks page', () => {
     await wrapper.get('[role="alert"] button').trigger('click')
     await flushPromises()
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('shows the fixed server text, never the raw message, when unarchiving fails', async () => {
+    const archived = deck('2', { archivedAt: '2026-12-01T00:00:00Z', version: 4 })
+    const { wrapper } = await setup((init) =>
+      init?.method === 'PATCH'
+        ? json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } })
+        : json(200, { decks: [archived] }),
+    )
+    await wrapper.get('button.mt-disclosure').trigger('click')
+    await wrapper.get('[aria-label="Unarchive Deck 2"]').trigger('click')
+    await flushPromises()
+    const alert = wrapper.get('[role="alert"]').text()
+    expect(alert).toContain(SERVER_TEXT)
+    expect(alert).not.toContain('boom')
   })
 
   it('invites a first deck when I have none, and still shows the team', async () => {

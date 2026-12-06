@@ -91,6 +91,12 @@ describe('deck form', () => {
     expect(form.errors.value).toEqual({ name: 'Taken.', archetype: 'Pick a Modern archetype.' })
   })
 
+  it('shows fixed text instead of raw validator text from the server', () => {
+    const form = useDeckForm({ ownDecks: () => [] })
+    form.applyServerErrors({ name: [{ code: 'too_small', message: 'Too small: expected string' }] })
+    expect(form.errors.value).toEqual({ name: 'Check this field and try again.' })
+  })
+
   it('builds a trimmed create request', () => {
     const form = useDeckForm({ ownDecks: () => [] })
     Object.assign(form.draft, {

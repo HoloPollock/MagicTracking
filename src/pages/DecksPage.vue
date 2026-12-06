@@ -13,6 +13,7 @@ import DeckSheet, { type SheetOutcome } from '../components/decks/DeckSheet.vue'
 import { useDecks } from '../composables/useDecks'
 import { useSession } from '../composables/useSession'
 import { matchCount } from '../lib/results'
+import { errorText } from '../lib/errorText'
 
 const { bootstrap } = useSession()
 const decks = useDecks(() => bootstrap.value?.viewer.membershipId ?? '')
@@ -47,7 +48,7 @@ async function unarchive(deck: Pick<Deck, 'id' | 'name' | 'version'>) {
   if (!res.ok) {
     unarchiveError.value = decks.stale.value
       ? `“${deck.name}” changed somewhere else. Reload the list, then try again.`
-      : res.error.message
+      : errorText(res.error)
     return
   }
   notice.value = null

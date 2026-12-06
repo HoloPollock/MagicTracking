@@ -7,6 +7,7 @@ import {
   type EditDeckRequest,
 } from '../../shared/contracts/decks'
 import type { FieldErrors } from '../../shared/contracts/errors'
+import { fieldErrorText } from '../lib/errorText'
 
 type ArchetypeRef = Deck['archetype']
 
@@ -67,7 +68,7 @@ export function useDeckForm(options: { deck?: Deck | undefined; ownDecks: () => 
     for (const [path, problems] of Object.entries(fieldErrors)) {
       const field = path === 'archetypeId' ? 'archetype' : path
       if (field === 'name' || field === 'format' || field === 'archetype') {
-        next[field] = problems[0]!.message
+        next[field] = fieldErrorText(problems[0]!)
       }
     }
     errors.value = next

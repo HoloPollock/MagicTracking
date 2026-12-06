@@ -15,6 +15,7 @@ import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
 import { useSession } from '../composables/useSession'
 import { welcomeTeam } from '../composables/useWelcome'
 import { RESULT_WORDS, scoreGames } from '../lib/results'
+import { retryText } from '../lib/errorText'
 
 const { bootstrap } = useSession()
 const draft = useMatchDraft()
@@ -168,7 +169,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
         </svg>
         <div class="mt-alert__body">
           <span class="mt-alert__title">Couldn't save the match</span>
-          <span>Your entry is still here. Check your connection and try again.</span>
+          <span>Your entry is still here. {{ retryText(draft.failed.value) }}</span>
         </div>
       </div>
 

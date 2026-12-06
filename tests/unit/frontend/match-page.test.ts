@@ -289,6 +289,22 @@ describe('match details: delete', () => {
       "Couldn't delete the match",
     )
     expect(w.router.currentRoute.value.path).toBe('/matches/x1')
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toContain('Not allowed.')
+  })
+
+  it('never shows the server’s text for a 500', async () => {
+    await mountAt('/matches/x1', (m, u) => {
+      if (u !== '/api/v1/matches/x1') return undefined
+      return m === 'DELETE'
+        ? json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } })
+        : json(200, match())
+    })
+    await byText('Delete match')!.click()
+    byText('Delete match', dialog())!.click()
+    await flushPromises()
+    const alert = dialog().querySelector('[role="alert"]')?.textContent
+    expect(alert).toContain('Something went wrong on our side. Try again in a moment.')
+    expect(alert).not.toContain('boom')
   })
 
   it.each(['/resultsfoo', '//evil.example'])(
