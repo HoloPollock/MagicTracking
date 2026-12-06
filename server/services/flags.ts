@@ -6,7 +6,8 @@ import { featureFlag } from '../db/schema/flags'
 import { noSuchRoute } from '../utils/errors'
 
 /**
- * Every declared flag for the viewer, in one query on the (key, team, membership) unique index.
+ * Every declared flag for the viewer, in one query. `key` leads the unique index; the table holds
+ * a few rows per flag, so the target filter needs no index of its own.
  * A query error fails the request like any DB error; a flag never turns on by accident.
  */
 export async function readFlags(db: NodePgDatabase, viewer: FlagViewer) {
