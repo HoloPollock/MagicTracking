@@ -105,14 +105,13 @@ const app = new H3({
   .post('/api/v1/matches', createMatchRoute)
   .patch('/api/v1/matches/:id', editMatchRoute)
 
-// Everything written during a request: every console level, and raw stdout and stderr.
+// Everything written during a request: every console level, and raw stdout and stderr. Each
+// non-string argument is inspected in full, so a logged object or error can't hide what it holds.
 let output: string[] = []
 beforeEach(() => {
   output = []
   const record = (...args: unknown[]) =>
-    output.push(
-      args.map((a) => (a instanceof Error ? inspect(a, { depth: 5 }) : String(a))).join(' '),
-    )
+    output.push(args.map((a) => (typeof a === 'string' ? a : inspect(a, { depth: 10 }))).join(' '))
   for (const level of ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const) {
     vi.spyOn(console, level).mockImplementation(record)
   }
@@ -134,7 +133,7 @@ const send = (method: string, path: string, body: unknown) =>
     }),
   )
 
-async function expectRedactedFailure(res: Response) {
+async function expectRedactedFailure(res: Response, idempotencyKey?: string) {
   expect(res.status).toBe(500)
   const requestId = res.headers.get('x-request-id')
   expect(requestId).toBeTruthy()
@@ -146,19 +145,23 @@ async function expectRedactedFailure(res: Response) {
   expect(all).toContain(`"requestId":"${requestId}"`)
   expect(all.match(/"dbCode":"P0001"/g)).toHaveLength(1)
   expect(all).not.toContain(NOTE)
+  // The query's other parameters: the deck, the signed-in user, and the retry key.
   expect(all).not.toContain(ids.deck)
+  expect(all).not.toContain(userId)
+  if (idempotencyKey) expect(all).not.toContain(idempotencyKey)
 }
 
 describe('a failed match save logs no note or query parameter (#264)', () => {
   it('POST /matches', async () => {
+    const idempotencyKey = randomUUID()
     const res = await send('POST', '/api/v1/matches', {
       deckId: ids.deck,
       opponent: { kind: 'unknown' },
       result: { mode: 'games', games: ['W', 'W'] },
       note: `close game ${NOTE}`,
-      idempotencyKey: randomUUID(),
+      idempotencyKey,
     })
-    await expectRedactedFailure(res)
+    await expectRedactedFailure(res, idempotencyKey)
   })
 
   it('PATCH /matches/:id', async () => {
