@@ -256,7 +256,9 @@ describe('deck sheet: edit', () => {
     expect(JSON.parse(patch[1]!.body as string)).toEqual({ archived: true, version: 7 })
     expect(sheet()).toBeNull()
     expect(wrapper.text()).toContain('Deck 1 archived')
-    expect(wrapper.text()).toContain("It's hidden from the logger. Its 14 matches stay in results.")
+    expect(wrapper.text()).toContain(
+      "It won't show when you log a match. Its 14 matches stay in results.",
+    )
     expect(document.activeElement?.id).toBe('h-own')
 
     await byText('Undo')!.click()
@@ -291,7 +293,9 @@ describe('deck sheet: edit', () => {
     // The list said no matches, so the notice can't give a count.
     await byText('Archive deck')!.click()
     await flushPromises()
-    expect(wrapper.text()).toContain("It's hidden from the logger. Its matches stay in results.")
+    expect(wrapper.text()).toContain(
+      "It won't show when you log a match. Its matches stay in results.",
+    )
   })
 
   it('deletes a deck with no matches and says so', async () => {
@@ -340,7 +344,7 @@ describe('deck sheet: edit', () => {
     await flushPromises()
     const discard = document.querySelector('[aria-labelledby="deck-discard-title"]')!
     expect(discard.hasAttribute('open')).toBe(true)
-    expect(discard.textContent).toContain("Your edits to “Deck 1” haven't been saved.")
+    expect(discard.textContent).toContain("Your changes to “Deck 1” haven't been saved.")
     expect(document.activeElement?.textContent?.trim()).toBe('Keep editing')
 
     await byText('Keep editing')!.click()

@@ -163,7 +163,11 @@ function onDialogClick(event: MouseEvent) {
         </li>
       </ul>
       <p v-if="!shown.length" class="mt-listbox__empty" role="status">
-        {{ decks.length ? `No decks match “${query.trim()}”.` : 'You have no active decks.' }}
+        {{
+          decks.length
+            ? `No decks match “${query.trim()}”.`
+            : 'You have no active decks. Add one to start logging.'
+        }}
       </p>
       <div class="mt-sheet__footer">
         <RouterLink to="/decks" class="mt-button mt-button--tertiary">Manage decks</RouterLink>

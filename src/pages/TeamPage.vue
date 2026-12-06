@@ -252,7 +252,9 @@ const confirmation = computed(
           ><span>Check your connection and try again.</span>
         </div>
       </div>
-      <p v-if="!canInvite()" class="mt-help">Only team sharers and admins can invite people.</p>
+      <p v-if="!canInvite()" class="mt-help">
+        Only team sharers and admins can invite people. Ask an admin to make you a team sharer.
+      </p>
       <p v-else-if="!isAdmin" class="mt-help">
         You can invite people. Only admins change roles or remove members.
       </p>

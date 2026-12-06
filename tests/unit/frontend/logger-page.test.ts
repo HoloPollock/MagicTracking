@@ -156,7 +156,7 @@ describe('logger page', () => {
     await flushPromises()
 
     const status = wrapper.get('form > [role="status"]')
-    expect(status.text()).toContain('Saved: Win 2–1 vs Unknown')
+    expect(status.text()).toContain('Saved: Win 2–1 vs Unknown archetype')
     expect(wrapper.get('#deck-value').text()).toContain('Rakdos Midrange')
     expect(wrapper.find('.mt-selection').exists()).toBe(false)
     expect(wrapper.text()).toContain("Tap game 1's result")

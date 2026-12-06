@@ -86,7 +86,7 @@ export function useOpponentCatalog(format: () => Format | undefined, draft: Draf
       } catch {
         if (format() !== f) return // a superseded load's failure is moot
         problem.value =
-          "Couldn't load the archetypes. Mark the opponent as Unknown, or reload the page to try again."
+          "Couldn't load the archetypes. Mark the opponent as Unknown archetype, or reload the page to try again."
       }
     },
     { immediate: true },

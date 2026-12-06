@@ -122,4 +122,13 @@ describe('deck picker', () => {
     expect(wrapper.get(`#${trigger.attributes('aria-describedby')}`).text()).toContain('no longer')
     wrapper.unmount()
   })
+
+  it('says how to start when you have no active decks', async () => {
+    const wrapper = setup({ decks: [], selected: null })
+    await wrapper.get('button.mt-deck-picker').trigger('click')
+    expect(wrapper.get('.mt-listbox__empty').text()).toBe(
+      'You have no active decks. Add one to start logging.',
+    )
+    wrapper.unmount()
+  })
 })

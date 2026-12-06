@@ -655,6 +655,17 @@ describe('results filters sheet', () => {
     w.unmount()
   })
 
+  it('names the Unknown opponent filter', async () => {
+    const w = await mountAt(
+      '/results?opponentArchetype=unknown',
+      () => json(200, decisive),
+      false,
+      routes,
+    )
+    expect(w.text()).toContain('Showing vs Unknown archetype')
+    w.unmount()
+  })
+
   it('says when the archetypes could not load, and retries in place', async () => {
     let down = true
     const archetypes = routes.find(([prefix]) => prefix === '/api/v1/archetypes')![1]

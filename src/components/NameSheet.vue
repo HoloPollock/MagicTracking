@@ -94,7 +94,7 @@ async function save() {
         </svg>
         <div class="mt-alert__body">
           <span class="mt-alert__title">Couldn't save your name</span
-          ><span>Check your connection and try again. Your change is still here.</span>
+          ><span>Your change is still here. Check your connection and try again.</span>
         </div>
       </div>
       <div class="ns-fields" :inert="saving || undefined">
