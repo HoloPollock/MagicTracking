@@ -44,6 +44,12 @@ const viewer = (
 })
 const me = viewer(m.me)
 type Failure = { code: string; fieldErrors?: FieldErrors | undefined }
+/** The thrown error, to check its message as well as its code. */
+const caught = (p: Promise<unknown>) =>
+  p.then(
+    () => null,
+    (e: unknown) => e as AppError | null,
+  )
 const fail = (p: Promise<unknown>): Promise<Failure> =>
   p.then(
     () => ({ code: 'resolved' }),
@@ -287,8 +293,15 @@ describe('patchDeck', () => {
     ['another team’s deck → 404', me, d.other, 'not_found'],
     ['a non-UUID id → 404', me, 'deck-1', 'not_found'],
   ] as const)('%s', async (_, who, deckId, code) => {
-    expect((await fail(patchDeck(db, who, deckId, { archived: true, version: 1 }))).code).toBe(code)
-    expect((await fail(deleteDeck(db, who, deckId))).code).toBe(code)
+    // DESIGN_SYSTEM §8 fixed error text (#288).
+    const message =
+      code === 'forbidden'
+        ? 'You can only change your own decks.'
+        : 'We can’t find that deck. It may have been deleted.'
+    const patched = await caught(patchDeck(db, who, deckId, { archived: true, version: 1 }))
+    expect([patched?.code, patched?.message]).toEqual([code, message])
+    const deleted = await caught(deleteDeck(db, who, deckId))
+    expect([deleted?.code, deleted?.message]).toEqual([code, message])
   })
 })
 

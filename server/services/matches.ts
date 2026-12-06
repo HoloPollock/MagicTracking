@@ -14,7 +14,7 @@ import { game, idempotencyRecord, match } from '../db/schema/matches'
 import type { Db } from '../db/types'
 import { resolveMembership, type ResolvedMembership } from '../policies/membership'
 import { canManageOwn } from '../policies/permissions'
-import { AppError, fieldError } from '../utils/errors'
+import { AppError, fieldError, notFound } from '../utils/errors'
 import { getMatch } from './match-list'
 
 const OPERATION = 'match.create'
@@ -146,7 +146,7 @@ export async function createMatch(
           .where(and(eq(deck.id, request.deckId), eq(deck.teamId, viewer.teamId)))
           .for('share', { of: deck })
       : []
-    if (!d) throw new AppError('not_found', 'That deck does not exist.')
+    if (!d) throw notFound('deck')
     if (d.owner !== viewer.membershipId) {
       throw new AppError('forbidden', 'You can only log matches with your own decks.')
     }
@@ -212,7 +212,7 @@ export async function createMatch(
 }
 
 /** Lock the viewer's own match for a write: 404 outside the team or non-UUID, 403 for a teammate's. */
-async function lockOwnMatch(tx: Db, viewer: ResolvedMembership, id: string, action: string) {
+async function lockOwnMatch(tx: Db, viewer: ResolvedMembership, id: string) {
   const [row] = isPathId(id)
     ? await tx
         .select({
@@ -224,9 +224,9 @@ async function lockOwnMatch(tx: Db, viewer: ResolvedMembership, id: string, acti
         .where(and(eq(match.id, id), eq(match.teamId, viewer.teamId)))
         .for('update')
     : []
-  if (!row) throw new AppError('not_found', 'That match does not exist.')
+  if (!row) throw notFound('match')
   if (!canManageOwn(viewer, row.reporter)) {
-    throw new AppError('forbidden', `Only the player who logged this match can ${action} it.`)
+    throw new AppError('forbidden', 'Only the member who logged this match can change it.')
   }
   return row
 }
@@ -241,7 +241,7 @@ export async function deleteMatch(
   id: string,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    await lockOwnMatch(tx, viewer, id, 'delete')
+    await lockOwnMatch(tx, viewer, id)
     await tx.delete(match).where(eq(match.id, id))
   })
 }
@@ -259,7 +259,7 @@ export async function editMatch(
   input: EditMatchRequest,
 ): Promise<ListedMatch> {
   return db.transaction(async (tx) => {
-    const row = await lockOwnMatch(tx, viewer, id, 'edit')
+    const row = await lockOwnMatch(tx, viewer, id)
     if (input.version !== row.version) {
       throw new AppError('stale_edit', 'This match changed since you opened it. Reload and retry.')
     }

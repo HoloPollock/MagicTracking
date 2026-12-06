@@ -11,7 +11,7 @@ import type { Db } from '../db/types'
 import { game, match } from '../db/schema/matches'
 import { membership } from '../db/schema/team'
 import type { ResolvedMembership } from '../policies/membership'
-import { AppError } from '../utils/errors'
+import { AppError, notFound } from '../utils/errors'
 
 /*
  * `GET /matches` (BACKEND_ARCHITECTURE §8): the report filters, newest first, keyset-paged on
@@ -89,7 +89,7 @@ export async function getMatch(
   id: string,
 ): Promise<ListedMatch> {
   const [found] = isPathId(id) ? await loadMatches(db, viewer, [id]) : []
-  if (!found) throw new AppError('not_found', 'That match does not exist.')
+  if (!found) throw notFound('match')
   return found
 }
 

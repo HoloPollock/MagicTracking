@@ -348,12 +348,13 @@ describe('getMatch and deleteMatch (#173)', () => {
   })
 
   it('another team’s, a missing, and a malformed id are the same 404', async () => {
+    const MATCH_GONE = 'We can’t find that match. It may have been deleted.'
     expect(otherTeamMatch).not.toBe('')
     for (const id of [otherTeamMatch, randomUUID(), 'not-a-uuid', '']) {
       const err = (await getMatch(db, me, id).catch((e: unknown) => e)) as AppError
-      expect([err.code, err.message]).toEqual(['not_found', 'That match does not exist.'])
+      expect([err.code, err.message]).toEqual(['not_found', MATCH_GONE])
       const del = (await deleteMatch(db, me, id).catch((e: unknown) => e)) as AppError
-      expect([del.code, del.message]).toEqual(['not_found', 'That match does not exist.'])
+      expect([del.code, del.message]).toEqual(['not_found', MATCH_GONE])
     }
     expect((await db.execute(sql`SELECT 1 FROM match WHERE id = ${otherTeamMatch}`)).rowCount).toBe(
       1,
