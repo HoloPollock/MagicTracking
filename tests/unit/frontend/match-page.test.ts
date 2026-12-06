@@ -421,6 +421,10 @@ describe('match details: edit', () => {
     expect(w.get('[aria-controls="note-panel"]').attributes('aria-expanded')).toBe('true')
     expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('Boarded in 2 Duress.')
     expect(w.find('a.mx-back').exists()).toBe(false)
+    expect(w.get('textarea').attributes('aria-describedby')).toBe('note-help')
+    expect(w.get('#note-help').text()).toContain(
+      "Don't include opponents' names or personal details.",
+    )
   })
 
   it('opens a match-only record with Unknown opponent and no note, and Cancel leaves directly', async () => {

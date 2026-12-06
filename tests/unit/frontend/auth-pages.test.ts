@@ -284,6 +284,9 @@ describe('join: redeeming the invite', () => {
     const field = wrapper.get('#join-name')
     expect(wrapper.get('label[for="join-name"]').text()).toBe('Your name on this team')
     expect(field.attributes('aria-describedby')).toBe('join-name-help')
+    expect(wrapper.get('#join-name-help').text()).toBe(
+      "Teammates see this on matches and results. Up to 40 characters. You can change it later. Don't include other personal details.",
+    )
     expect((field.element as HTMLInputElement).value).toBe('')
 
     await submitName(wrapper)
