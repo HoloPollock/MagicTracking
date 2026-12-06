@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { updateName, useSession } from '../composables/useSession'
 import { ApiError } from '../lib/api'
 import { memberNameError } from '../lib/memberName'
+import { fieldErrorText } from '../lib/errorText'
 import NameField from './NameField.vue'
 
 /** "Your name" (mockup 228): the viewer renames their own membership. */
@@ -66,8 +67,10 @@ async function save() {
     if (!(e instanceof ApiError)) throw e
     // A lost session or removed access already went to the app-wide handler.
     if (e.code === 'unauthenticated' || e.code === 'access_removed') return
-    const serverProblem = e.fieldErrors?.displayName?.[0]?.message
-    if (serverProblem) return showError(memberNameError(name.value) ?? serverProblem)
+    const serverProblem = e.fieldErrors?.displayName?.[0]
+    if (serverProblem) {
+      return showError(memberNameError(name.value) ?? fieldErrorText(serverProblem))
+    }
     failed.value = true
   }
 }

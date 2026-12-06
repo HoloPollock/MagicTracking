@@ -5,6 +5,8 @@ import type { Invite, Member } from '../../shared/contracts/team'
 import { useSession } from '../composables/useSession'
 import { useTeam, type TeamWriteResult } from '../composables/useTeam'
 import { copyText } from '../lib/clipboard'
+import type { ApiError } from '../lib/api'
+import { retryText } from '../lib/errorText'
 
 const { bootstrap, status: session } = useSession()
 const canInvite = () => bootstrap.value?.capabilities.canInvite ?? false
@@ -63,7 +65,7 @@ type Sheet =
 const sheet = ref<Sheet | null>(null)
 const dialog = ref<HTMLDialogElement | null>(null)
 const pending = ref(false)
-const problem = ref<'failed' | 'last_admin' | null>(null)
+const problem = ref<ApiError | 'last_admin' | null>(null)
 const notice = ref<{ title: string; text: string } | null>(null)
 let opener: HTMLElement | null = null
 
@@ -92,7 +94,7 @@ async function run(write: () => Promise<TeamWriteResult>, done: () => void = clo
   try {
     const result = await write()
     pending.value = false
-    if (!result.ok) problem.value = result.lastAdmin ? 'last_admin' : 'failed'
+    if (!result.ok) problem.value = result.lastAdmin ? 'last_admin' : result.error
     // A write that ended your own access has already left the page: no notice, no refocus.
     else if (session.value === 'ready') done()
   } finally {
@@ -106,7 +108,7 @@ async function createLink() {
   pending.value = true
   problem.value = null
   const result = await team.createInvite(s.expiresIn).finally(() => (pending.value = false))
-  if (!result.ok) return void (problem.value = 'failed')
+  if (!result.ok) return void (problem.value = result.error)
   const { expiresAt } = result.invite
   sheet.value = {
     kind: 'created',
@@ -154,14 +156,15 @@ function confirm() {
     )
   }
 }
-const restoreFailed = ref(false)
+const restoreFailed = ref<ApiError | null>(null)
 const restoring = ref(false)
 async function restore(m: Member) {
   if (restoring.value) return
   restoring.value = true
   notice.value = null
   try {
-    restoreFailed.value = !(await team.updateMember(m, { status: 'active' })).ok
+    const result = await team.updateMember(m, { status: 'active' })
+    restoreFailed.value = result.ok ? null : result.error
   } finally {
     restoring.value = false
   }
@@ -249,7 +252,7 @@ const confirmation = computed(
       <div v-if="restoreFailed" class="mt-alert mt-alert--danger" role="alert">
         <div class="mt-alert__body">
           <span class="mt-alert__title">Couldn't restore access</span
-          ><span>Check your connection and try again.</span>
+          ><span>{{ retryText(restoreFailed) }}</span>
         </div>
       </div>
       <p v-if="!canInvite()" class="mt-help">Only team sharers and admins can invite people.</p>
@@ -441,8 +444,8 @@ const confirmation = computed(
               <path d="M12 7.5v5.5M12 16.5v.01" />
             </svg>
             <div class="mt-alert__body">
-              <span class="mt-alert__title">That didn't work</span
-              ><span>Check your connection and try again.</span>
+              <span class="mt-alert__title">Couldn't save the change</span
+              ><span>{{ retryText(problem) }}</span>
             </div>
           </div>
 

@@ -176,9 +176,25 @@ describe('logger page', () => {
     await flushPromises()
 
     expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't save the match")
+    expect(wrapper.get('[role="alert"]').text()).toContain('Check your connection and try again.')
     expect(wrapper.get('button[type="submit"]').text()).toBe('Try again')
     expect(document.activeElement).toBe(wrapper.get('button[type="submit"]').element)
     expect(wrapper.get('.mt-selection').text()).toBe('Unknown archetype')
+  })
+
+  it('says “reload the page”, not “check your connection”, when the server fails', async () => {
+    const { wrapper, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' }, () =>
+      json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } }),
+    )
+    await button("Don't know?").trigger('click')
+    await button('Win').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const alert = wrapper.get('[role="alert"]').text()
+    expect(alert).toContain('Try again. If it keeps failing, reload the page.')
+    expect(alert).not.toContain('Check your connection')
+    expect(alert).not.toContain('boom')
   })
 
   it('makes the fields inert while saving, and live again after', async () => {

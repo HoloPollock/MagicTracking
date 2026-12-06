@@ -8,6 +8,7 @@ import { useDeckForm, type DeckField } from '../../composables/useDeckForm'
 import type { useDecks } from '../../composables/useDecks'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
 import type { ApiError } from '../../lib/api'
+import { errorText } from '../../lib/errorText'
 import { matchCount } from '../../lib/results'
 import FieldError from '../FieldError.vue'
 import OpponentPicker from '../logger/OpponentPicker.vue'
@@ -196,10 +197,7 @@ async function onFailure(error: ApiError) {
     form.applyServerErrors(error.fieldErrors)
     if (invalid.value.length) return focusFirstInvalid()
   }
-  failure.value =
-    error.code === 'network_error'
-      ? 'Your entry is still here. Check your connection and try again.'
-      : `Your entry is still here. ${error.message}`
+  failure.value = `Your entry is still here. ${errorText(error)}`
 }
 async function onActionFailure(error: ApiError) {
   await onFailure(error)

@@ -274,6 +274,34 @@ describe('team page: members', () => {
     expect(w.text()).toContain('Admin') // the roster is unchanged
   })
 
+  it.each([
+    [
+      'a server error',
+      () => json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } }),
+      'Try again. If it keeps failing, reload the page.',
+    ],
+    [
+      'no connection',
+      () => {
+        throw new TypeError('offline')
+      },
+      'Check your connection and try again.',
+    ],
+  ])("says “Couldn't save the change” on %s", async (_, fail, text) => {
+    await mountTeam('admin', [self('admin'), member(1)], [], (m) =>
+      m === 'PATCH' ? fail() : undefined,
+    )
+    byLabel('Change role for Sam')!.click()
+    await flushPromises()
+    sheet().querySelector<HTMLElement>('#tm-role-team_sharer')!.click()
+    byText('Save role', sheet())!.click()
+    await flushPromises()
+    const alert = sheet().querySelector('[role="alert"]')?.textContent
+    expect(alert).toContain("Couldn't save the change")
+    expect(alert).toContain(text)
+    expect(alert).not.toContain('boom')
+  })
+
   it('confirms Remove, then shows who was removed', async () => {
     const w = await mountTeam('admin', [self('admin'), member(1)], [], (m) =>
       m === 'PATCH' ? json(200, member(1, { status: 'removed' })) : undefined,
