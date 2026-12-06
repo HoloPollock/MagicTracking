@@ -68,6 +68,7 @@ export async function signedInLogger(page: Page, role: Role = 'member') {
           decks: [PHOENIX, ENERGY], // the remembered deck is not the first one
           rememberedDeckId: ENERGY.id,
           archetypes: catalog.modern,
+          flags: { example: false },
         }),
       })
     }

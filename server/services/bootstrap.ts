@@ -2,6 +2,7 @@ import { and, asc, eq, exists, isNull, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { BootstrapResponse } from '../../shared/contracts/bootstrap'
 import { FORMATS, type Format } from '../../shared/contracts/common'
+import { FLAG_KEYS, type FlagKey } from '../../shared/flags'
 import { archetype, deck, memberPreference } from '../db/schema/catalog'
 import { match } from '../db/schema/matches'
 import { team } from '../db/schema/team'
@@ -101,5 +102,7 @@ export async function readBootstrap(
     })),
     rememberedDeckId: remembered?.id ?? null,
     archetypes: archetypes.map((a) => ({ ...a, format: a.format as Format })),
+    // shortcut: all off until the feature_flag table lands (#283), which resolves real values.
+    flags: Object.fromEntries(FLAG_KEYS.map((key) => [key, false])) as Record<FlagKey, boolean>,
   }
 }
