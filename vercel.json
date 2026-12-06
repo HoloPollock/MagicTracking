@@ -14,5 +14,12 @@
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
       ]
     }
-  ]
+  ],
+  "schedules": {
+    "purge-expired": {
+      "schedule": "17 10 * * *",
+      "path": "/api/v1/cron/purge-expired",
+      "requestMethod": "GET"
+    }
+  }
 }

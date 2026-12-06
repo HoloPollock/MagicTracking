@@ -139,6 +139,22 @@ Every `/api/**` response carries an `x-request-id` header, and an error body rep
 - **Retention:** runtime logs from 14 hours earlier were still readable on 2026-12-05; check further back with a `since`/`until` window before relying on it.
 - Verified on production (`main` f4574db) on 2026-12-05 (#233): `GET /api/v1/health/db` returned 503 with `x-request-id: DUpnN8vnlF8F0gCwY0ygrQ`, and a `query` for that ID found the line `{"msg":"api request failed",…,"status":503,"durationMs":593,"errorName":"AppError","errorCode":"unavailable","dbCode":"42P01"}` (no migrations yet, #101).
 
+## Scheduled jobs
+
+One schedule, declared in `vercel.json` under `schedules` (Vercel Schedules, a `path` target because the route already checks a secret):
+
+| Name            | When             | Calls                                                                                                   |
+| --------------- | ---------------- | ------------------------------------------------------------------------------------------------------- |
+| `purge-expired` | Daily, 10:17 UTC | `GET /api/v1/cron/purge-expired` (#263): deletes expired retry records, sessions, sign-ins, and invites |
+
+- **Secret:** the route needs `Authorization: Bearer <CRON_SECRET>`, which Vercel's scheduler sends. `CRON_SECRET` is a **sensitive** variable with its own random value in Production, `staging`, and Preview (created 2026-12-06, #266). Without it the route answers 503; with a wrong or missing header, 401. Its response holds counts only.
+- **Where it runs:** Vercel keeps separate schedule state per environment. A new static schedule starts active in Production and inactive in `staging` and Preview.
+  - `staging`: enabled once with `bunx vercel@68.2.0 schedules enable purge-expired --environment staging --project magictracking --scope goodbyte --token proxyinjected`; the state persists across deployments.
+  - Production: **disabled until go-live**, because the production database has no tables yet. Enable it in the go-live release step (#233): the same command with `--environment production`.
+  - Preview: off. To test a branch, enable it there for a short time (`--git-branch <branch> --for 1h`) or invoke it.
+- **Run by hand:** `bunx vercel@68.2.0 schedules invoke purge-expired --environment <production|staging> --project magictracking --scope goodbyte --token proxyinjected`. Check runs with `schedules executions list purge-expired --since 7d` (same flags) or project → **Schedules** in the dashboard; the runtime log shows `GET /api/v1/cron/purge-expired` with status 200.
+- **Rotate `CRON_SECRET`:** edit the variable for that environment in the dashboard (Settings → Environment Variables) or remove and re-add it from `openssl rand -base64 32` piped straight in (never displayed), then redeploy that environment (the scheduler reads the new value from the next deployment). Rotating the production value after go-live needs the owner (agents/ops.md).
+
 ## Migration release step
 
 Migrations never run from a build or a request handler. They run only in the GitHub Actions workflow **Migrate database** (`.github/workflows/migrate.yml`), one run at a time (`concurrency: db-migrations`), with `bunx drizzle-kit migrate` over the **direct** connection string, resolved from the Neon API in the job and masked.
