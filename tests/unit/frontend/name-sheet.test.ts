@@ -58,6 +58,10 @@ describe('"Your name"', () => {
     const input = field(wrapper).element as HTMLInputElement
     expect(wrapper.get('dialog').attributes('aria-labelledby')).toBe('name-sheet-title')
     expect(input.value).toBe('Sam')
+    expect(field(wrapper).attributes('aria-describedby')).toBe('member-name-help')
+    expect(wrapper.get('#member-name-help').text()).toBe(
+      "Teammates see this on matches and results. Up to 40 characters. Don't include other personal details.",
+    )
     expect(document.activeElement).toBe(input)
     expect(input.selectionStart).toBe(0)
     expect(input.selectionEnd).toBe(3)
@@ -121,7 +125,7 @@ describe('"Your name"', () => {
     expect(renames()).toEqual([])
   })
 
-  it('shows a 422 name error from the server on the field', async () => {
+  it('shows a 422 validator name error from the server on the field as fixed text', async () => {
     const { wrapper } = await mountShell(() =>
       json(422, {
         error: {
@@ -134,7 +138,7 @@ describe('"Your name"', () => {
     )
     await sidebarEntry(wrapper).trigger('click')
     await save(wrapper, 'Mina')
-    expect(wrapper.get('#member-name-error').text()).toBe('Pick another name.')
+    expect(wrapper.get('#member-name-error').text()).toBe('Check this field and try again.')
     expect(document.activeElement).toBe(field(wrapper).element)
     expect(wrapper.get('dialog').find('[role="alert"]').exists()).toBe(false)
   })

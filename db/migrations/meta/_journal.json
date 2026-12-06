@@ -36,6 +36,20 @@
       "when": 1796516313918,
       "tag": "0004_erase_member_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796523411501,
+      "tag": "0005_length_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796545026148,
+      "tag": "0006_feature_flag",
+      "breakpoints": true
     }
   ]
 }

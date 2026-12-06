@@ -2,6 +2,7 @@ import { computed, ref, watch } from 'vue'
 import type { Archetype } from '../../shared/contracts/archetypes'
 import type { Format } from '../../shared/contracts/common'
 import { MATCH_FIELD_CODES as C } from '../../shared/domain/match-result'
+import { fieldErrorText } from '../lib/errorText'
 import { createArchetype, loadCatalog } from './useArchetypes'
 import type { DraftOpponent, useMatchDraft } from './useMatchDraft'
 
@@ -26,11 +27,12 @@ export function useDraftErrors(draft: Draft) {
   function errorFor(...paths: string[]) {
     for (const [path, problems] of Object.entries(draft.fieldErrors.value)) {
       if (paths.some((p) => path === p || path.startsWith(`${p}.`))) {
-        const { code, message } = problems[0]!
+        const problem = problems[0]!
+        const { code } = problem
         if (path === 'deckId' && code !== 'required') {
           return 'That deck is no longer available. Choose a deck.'
         }
-        return COPY[`${code}_${path}`] ?? COPY[code] ?? message
+        return COPY[`${code}_${path}`] ?? COPY[code] ?? fieldErrorText(problem)
       }
     }
     return undefined
@@ -86,7 +88,7 @@ export function useOpponentCatalog(format: () => Format | undefined, draft: Draf
       } catch {
         if (format() !== f) return // a superseded load's failure is moot
         problem.value =
-          "Couldn't load the archetypes. Mark the opponent as Unknown, or reload the page to try again."
+          "Couldn't load the archetypes. Mark the opponent as Unknown archetype, or reload the page to try again."
       }
     },
     { immediate: true },

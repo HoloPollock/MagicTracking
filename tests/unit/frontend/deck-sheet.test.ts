@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Archetype } from '../../../shared/contracts/archetypes'
 import type { TeamDeck } from '../../../shared/contracts/decks'
+import { CONNECTION_TEXT, SERVER_TEXT } from '../../../src/lib/errorText'
 import DecksPage from '../../../src/pages/DecksPage.vue'
 import { bootstrapFixture, readySession } from './session-fixture'
 
@@ -38,6 +39,8 @@ const apiError = (status: number, code: string, fieldErrors?: object) =>
   json(status, {
     error: { code, message: 'Nope.', requestId: 'r', ...(fieldErrors && { fieldErrors }) },
   })
+
+const boom = () => json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } })
 
 type Route = (method: string, path: string, body: unknown) => Response | undefined
 const catalogs: Record<string, Archetype[]> = {
@@ -218,6 +221,53 @@ describe('deck sheet: create', () => {
   })
 })
 
+describe('deck sheet: fixed error text', () => {
+  const alertText = () => document.querySelector('[role="alert"]')?.textContent ?? ''
+
+  it('says to check the connection when creating fails offline', async () => {
+    const { wrapper } = await setup('/decks?new=1', [], (m) => {
+      if (m === 'POST') throw new TypeError('offline')
+    })
+    await wrapper.get('#deck-name').setValue('Mono-Red')
+    await byText('Pioneer')!.click()
+    await flushPromises()
+    await chooseArchetype(wrapper, 'rak', 'Rakdos Midrange')
+    await wrapper.get('form.dk-form').trigger('submit')
+    await flushPromises()
+    expect(alertText()).toContain(`Your entry is still here. ${CONNECTION_TEXT}`)
+  })
+
+  it('shows the fixed server text, never the raw message, when saving an edit fails', async () => {
+    const { wrapper } = await setup('/decks?edit=1', [deck('1')], (m) =>
+      m === 'PATCH' ? boom() : undefined,
+    )
+    await wrapper.get('#deck-name').setValue('Renamed')
+    await wrapper.get('form.dk-form').trigger('submit')
+    await flushPromises()
+    expect(alertText()).toContain(`Your entry is still here. ${SERVER_TEXT}`)
+    expect(alertText()).not.toContain('boom')
+  })
+
+  it('shows the fixed server text when archiving fails', async () => {
+    await setup('/decks?edit=1', [deck('1', { hasMatches: true, matchCount: 2 })], (m) =>
+      m === 'PATCH' ? boom() : undefined,
+    )
+    await byText('Archive deck')!.click()
+    await flushPromises()
+    expect(alertText()).toContain(SERVER_TEXT)
+    expect(alertText()).not.toContain('boom')
+  })
+
+  it('shows the fixed server text when deleting fails', async () => {
+    await setup('/decks?edit=1', [deck('1')], (m) => (m === 'DELETE' ? boom() : undefined))
+    await byText('Delete deck', form())!.click()
+    await byText('Delete deck', document.querySelector('[role="alertdialog"]')!)!.click()
+    await flushPromises()
+    expect(alertText()).toContain(SERVER_TEXT)
+    expect(alertText()).not.toContain('boom')
+  })
+})
+
 describe('deck sheet: edit', () => {
   it('locks the format of a deck with matches and archives it, with Undo', async () => {
     const used = deck('1', { hasMatches: true, matchCount: 14, version: 7 })
@@ -256,7 +306,9 @@ describe('deck sheet: edit', () => {
     expect(JSON.parse(patch[1]!.body as string)).toEqual({ archived: true, version: 7 })
     expect(sheet()).toBeNull()
     expect(wrapper.text()).toContain('Deck 1 archived')
-    expect(wrapper.text()).toContain("It's hidden from the logger. Its 14 matches stay in results.")
+    expect(wrapper.text()).toContain(
+      "It won't show when you log a match. Its 14 matches stay in results.",
+    )
     expect(document.activeElement?.id).toBe('h-own')
 
     await byText('Undo')!.click()
@@ -291,7 +343,9 @@ describe('deck sheet: edit', () => {
     // The list said no matches, so the notice can't give a count.
     await byText('Archive deck')!.click()
     await flushPromises()
-    expect(wrapper.text()).toContain("It's hidden from the logger. Its matches stay in results.")
+    expect(wrapper.text()).toContain(
+      "It won't show when you log a match. Its matches stay in results.",
+    )
   })
 
   it('deletes a deck with no matches and says so', async () => {
@@ -340,7 +394,7 @@ describe('deck sheet: edit', () => {
     await flushPromises()
     const discard = document.querySelector('[aria-labelledby="deck-discard-title"]')!
     expect(discard.hasAttribute('open')).toBe(true)
-    expect(discard.textContent).toContain("Your edits to “Deck 1” haven't been saved.")
+    expect(discard.textContent).toContain("Your changes to “Deck 1” haven't been saved.")
     expect(document.activeElement?.textContent?.trim()).toBe('Keep editing')
 
     await byText('Keep editing')!.click()

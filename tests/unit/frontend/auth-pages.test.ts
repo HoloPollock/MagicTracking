@@ -284,6 +284,9 @@ describe('join: redeeming the invite', () => {
     const field = wrapper.get('#join-name')
     expect(wrapper.get('label[for="join-name"]').text()).toBe('Your name on this team')
     expect(field.attributes('aria-describedby')).toBe('join-name-help')
+    expect(wrapper.get('#join-name-help').text()).toBe(
+      "Teammates see this on matches and results. Up to 40 characters. You can change it later. Don't include other personal details.",
+    )
     expect((field.element as HTMLInputElement).value).toBe('')
 
     await submitName(wrapper)
@@ -412,7 +415,7 @@ describe('join: redeeming the invite', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false) // one field: no error summary
   })
 
-  it('shows a 422 name error from the server on the field, not as a page alert', async () => {
+  it('shows a 422 name error from the server on the field as fixed text, not as a page alert', async () => {
     const { wrapper } = await returnFromProvider(() =>
       json(422, {
         error: {
@@ -424,7 +427,8 @@ describe('join: redeeming the invite', () => {
       }),
     )
     expect(wrapper.get('h1').text()).toBe('Join Team Thursday')
-    expect(wrapper.get('#join-name-error').text()).toBe('Name is required.')
+    // Raw validator text never reaches people (DESIGN_SYSTEM §8).
+    expect(wrapper.get('#join-name-error').text()).toBe('Check this field and try again.')
     expect(document.activeElement).toBe(wrapper.get('#join-name').element)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })

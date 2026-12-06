@@ -6,6 +6,7 @@ import { archetype, deck, memberPreference } from '../db/schema/catalog'
 import { match } from '../db/schema/matches'
 import { team } from '../db/schema/team'
 import type { ResolvedMembership } from '../policies/membership'
+import { readFlags } from './flags'
 import { canGenerateInvite, canManageArchetypes, canManageMembers } from '../policies/permissions'
 
 /**
@@ -101,5 +102,6 @@ export async function readBootstrap(
     })),
     rememberedDeckId: remembered?.id ?? null,
     archetypes: archetypes.map((a) => ({ ...a, format: a.format as Format })),
+    flags: await readFlags(db, viewer),
   }
 }

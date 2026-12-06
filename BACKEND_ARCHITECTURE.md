@@ -229,6 +229,8 @@ Provisioning services, creating provider credentials, and deploying are later im
 - **Multi-team:** stable membership and team-scoped records provide a foundation; team switching, isolation review, and independent administration still require a real future feature.
 - **Reconciliation:** add explicit links between reports later. Idempotency keys and coincident timestamps must not be used to infer duplicate teammate reports.
 
+**Feature flags** are the only way to ship a feature dark (spike #260). Each flag is declared once in `shared/flags.ts`; values live in the `feature_flag` table as global, team, or membership rows, and the most specific row wins. A flag with no row is off. The server is authoritative: `/bootstrap` returns every flag resolved for the viewer so the SPA can hide UI, while a flagged route calls `requireFlag` and answers the same 404 as an unknown API route when the flag is off. Operators flip flags with `server/cli/set-flag.run.ts`, which takes effect on the next `/bootstrap`; `--prune` deletes rows for flags that are no longer declared.
+
 ## 12. Verification and implementation sequence
 
 Before full implementation, verify stable backend packaging, the Vite/API deployment, SPA deep links, API/fallback precedence, auth adapter, and transactional Postgres connection together. If the integration requires excessive manual assembly, compare Nuxt SPA mode against that concrete work.

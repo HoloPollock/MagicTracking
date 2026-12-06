@@ -15,6 +15,7 @@ import { welcomeTeam } from '../composables/useWelcome'
 import { ApiError, apiRequest } from '../lib/api'
 import { rememberJoining, takeJoining } from '../lib/auth'
 import { memberNameError } from '../lib/memberName'
+import { fieldErrorText } from '../lib/errorText'
 
 const route = useRoute()
 const router = useRouter()
@@ -135,10 +136,10 @@ async function join() {
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
     if (token !== sent) return
-    const serverProblem = error.fieldErrors?.displayName?.[0]?.message
+    const serverProblem = error.fieldErrors?.displayName?.[0]
     if (serverProblem) {
       joining.value = false // un-inert the field before focusing it
-      await showNameError(memberNameError(name.value) ?? serverProblem)
+      await showNameError(memberNameError(name.value) ?? fieldErrorText(serverProblem))
     } else if (error.status === 0 || error.status >= 500) {
       joinFailed.value = true // only a lost connection or a server fault is worth retrying
     } else if (error.code === 'unauthenticated') {
@@ -259,7 +260,7 @@ watchEffect(() => {
       </div>
       <form class="jn-form" novalidate :aria-busy="joining || undefined" @submit.prevent="join">
         <AlertBox v-if="joinFailed" tone="danger" :title="`Couldn't join ${formTeam}`">
-          Check your connection and try again. Your name is still here.
+          Your name is still here. Check your connection and try again.
         </AlertBox>
         <div class="jn-fields" :inert="joining || undefined">
           <NameField

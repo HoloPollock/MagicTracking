@@ -9,6 +9,8 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core'
+import { ARCHETYPE_NAME_MAX } from '../../../shared/contracts/archetypes'
+import { DECK_NAME_MAX } from '../../../shared/contracts/decks'
 import { format, membership, team } from './team'
 
 /*
@@ -45,6 +47,10 @@ export const archetype = pgTable(
       columns: [t.canonicalId, t.teamId, t.format],
       foreignColumns: [t.id, t.teamId, t.format],
     }).onDelete('restrict'),
+    check(
+      'archetype_display_name_length_ck',
+      sql`char_length(${t.displayName}) <= ${sql.raw(String(ARCHETYPE_NAME_MAX))}`,
+    ),
   ],
 )
 
@@ -79,6 +85,7 @@ export const deck = pgTable(
       foreignColumns: [archetype.id, archetype.teamId, archetype.format],
     }).onDelete('restrict'),
     check('deck_version_ck', sql`${t.version} >= 1`),
+    check('deck_name_length_ck', sql`char_length(${t.name}) <= ${sql.raw(String(DECK_NAME_MAX))}`),
   ],
 )
 

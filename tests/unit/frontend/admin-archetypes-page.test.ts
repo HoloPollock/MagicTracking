@@ -177,7 +177,7 @@ describe('admin archetypes page', () => {
     answer(json(200, { archetypes: [] }))
     await flushPromises()
     expect(page.text()).toContain('No Standard archetypes yet')
-    expect(page.text()).toContain('They appear here when players create them while logging.')
+    expect(page.text()).toContain('They appear here when members create them while logging.')
   })
 
   it('shows the load error and retries', async () => {

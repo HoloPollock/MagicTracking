@@ -22,6 +22,7 @@ const bootstrap = {
   decks: [],
   rememberedDeckId: null,
   archetypes: [],
+  flags: { example: false },
 }
 
 /** Serves pages with the production CSP and records every violation the browser reports. */

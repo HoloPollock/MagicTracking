@@ -220,6 +220,14 @@ describe('readSummary on the seed', () => {
     expect(await code(summary('A', filters as Record<string, string>))).toBe('not_found')
   })
 
+  it('a missing deck filter uses the fixed not-found text (#288)', async () => {
+    const err = await summary('A', { deck: randomUUID() }).catch((e: unknown) => e)
+    expect(err).toMatchObject({
+      code: 'not_found',
+      message: 'We can’t find that deck. It may have been deleted.',
+    })
+  })
+
   it('a player filter needs the team view', () => {
     expect(reportFiltersSchema.safeParse({ player: player('B').membershipId }).success).toBe(false)
   })

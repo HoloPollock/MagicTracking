@@ -223,3 +223,43 @@ QA repeats steps 1–3 on the built screen. Developers should also smoke-test th
 - Plain, short and second person: “Choose the deck you played.” Sentence case everywhere.
 - Errors say what to do next. Failures say what was kept (“Your entry is still here”).
 - Use “Unknown archetype”, “match only”, “decisive matches”, and “reports” (team totals) consistently.
+- Failure messages put what was kept first, then the next step: “Your entry is still here. Check your connection and try again.” Blame the connection only when the request never reached the server; otherwise say “Try again. If it keeps failing, reload the page.”
+- Never show a raw error code, an HTTP status or a validator’s own message. Unknown, rate-limit and server errors use the fixed client text in the table below.
+- Empty states say what goes here and how to fill it: “No teammate decks yet. They appear here once teammates add decks.”
+
+### Words we use
+
+| Use                        | Means                                               | Don’t use                                   |
+| -------------------------- | --------------------------------------------------- | ------------------------------------------- |
+| match                      | One logged match against one opponent               | result, entry, record (for the match)       |
+| game                       | One game inside a match                             | round                                       |
+| Win, Loss, Draw            | The result of a game or a match                     | W/L/D on its own, outside the record column |
+| match only                 | Logging just the match result, without games        | match result mode                           |
+| log a match, Log (the tab) | Saving a new match                                  | the logger, record a match                  |
+| deck                       | A deck you saved: name, format, archetype           | list, decklist                              |
+| archetype                  | The shared deck type, per format                    | deck type                                   |
+| Unknown archetype          | The opponent’s archetype wasn’t known               | Unknown (alone), Unknown opponent           |
+| decisive matches           | Wins plus losses; draws left out                    | Decisive (alone), games played              |
+| reports                    | Team totals: each member’s report of a match        | matches (in team totals), mirrored reports  |
+| team                       | The group that shares results                       | group, club                                 |
+| member                     | Anyone on the team                                  | user, player (outside results)              |
+| teammate                   | Another member, from your side                      | other members                               |
+| player                     | A row or filter in results only                     | member (in results tables)                  |
+| admin, team sharer, member | The three roles                                     | owner (for a role)                          |
+| invite link                | The link that lets someone join                     | invitation, invite (as a noun)              |
+| your changes / your entry  | What was kept after a failed save (edit / new item) | your edits                                  |
+| Sign in, Sign out          | Starting and ending a session                       | Log in, Log out, Login                      |
+
+### Fixed error text
+
+| When                                     | Text                                                                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------ |
+| No response (offline, network)           | Check your connection and try again.                                                       |
+| Too many requests (`rate_limited`)       | You’re going a bit fast. Wait a minute, then try again.                                    |
+| Server error, unavailable, unknown code  | Something went wrong on our side. Try again in a moment.                                   |
+| Field check failed with no known message | Check this field and try again.                                                            |
+| Not found (deck or match)                | We can’t find that deck. It may have been deleted. (“match” for matches)                   |
+| Not yours to change                      | You can only change your own decks. / Only the member who logged this match can change it. |
+| Page not found                           | Page not found. Check the address, or go back to logging: “Log a match” link.              |
+
+Prefix a save failure with what was kept (“Your entry is still here.”). The client shows a server message only for `forbidden`, `not_found`, `in_use`, `stale_edit` and `invalid_result`, and a field message only when it is one the client already has text for. Every other code (`rate_limited`, `unavailable`, `internal`, `idempotency_conflict`) and any raw validator text uses this table. `unauthenticated` and `access_removed` show no message in place: they send the person to the sign-in or access-required screen. `validation_failed` shows its field errors with the field rows above (a known field message, or “Check this field and try again.”).

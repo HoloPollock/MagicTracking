@@ -132,9 +132,11 @@ export function useMatchDraft(editing?: ListedMatch) {
   /** The request without its submission id, or null with field errors set. */
   function validate(): Omit<CreateMatchRequest, 'idempotencyKey'> | null {
     const errors: FieldErrors = {}
-    if (!deck.value) errors.deckId = [{ code: 'required', message: 'Choose your deck.' }]
+    if (!deck.value) errors.deckId = [{ code: 'required', message: 'Choose a deck.' }]
     if (!opponent.value) {
-      errors.opponent = [{ code: 'required', message: 'Choose the opponent, or Unknown.' }]
+      errors.opponent = [
+        { code: 'required', message: "Choose the opponent's archetype, or mark it as Unknown." },
+      ]
     }
     if (!preview.value.ok) Object.assign(errors, preview.value.fieldErrors)
     fieldErrors.value = errors
