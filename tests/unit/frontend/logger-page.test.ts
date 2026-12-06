@@ -119,6 +119,7 @@ describe('logger page', () => {
     const { wrapper } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
     const toggle = wrapper.get('[aria-controls="note-panel"]')
     expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.get('#note-panel').attributes('hidden')).toBeDefined()
     await toggle.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('true')
     expect(wrapper.get('textarea').attributes('aria-describedby')).toBe('note-help')
