@@ -124,6 +124,8 @@ Sign-in is OAuth only, and the auth records hold as little personal data as poss
 
 Authentication establishes identity; active membership grants team access. Every protected request resolves current membership from the database, so a role change or removal is not delayed by a long-lived role claim inside a cookie. Revoke affected sessions on removal as well. A successful OAuth callback alone cannot create active team membership.
 
+On-request erasure (#232 2A) is the operator CLI `server/cli/erase-member.ts`: one transaction deletes the auth user (accounts, sessions, and hashed email cascade), sets `membership.user_id` to null (`ON DELETE SET NULL`), and renames every membership of that user to a removed "Former member"; matches and decks stay, and it refuses to remove a team's last active admin.
+
 ### Initial admin
 
 Bootstrap the first admin through an operator-controlled setup tied to an expected provider identity, with a transaction preventing repeated initialization. Do not make the first public visitor an admin. Protect the last active admin from removal/demotion to avoid an inaccessible team.

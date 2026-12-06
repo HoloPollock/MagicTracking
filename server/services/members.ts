@@ -3,6 +3,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { Viewer } from '../../shared/contracts/bootstrap'
 import { isPathId } from '../../shared/contracts/common'
 import {
+  ERASED,
   LAST_ADMIN,
   type Member,
   type MemberListResponse,
@@ -50,7 +51,7 @@ export async function listMembers(
 }
 
 /** Stop every link the member created that is not revoked yet. */
-const revokeInvitesBy = (tx: Db, membershipId: string) =>
+export const revokeInvitesBy = (tx: Db, membershipId: string) =>
   tx
     .update(invite)
     .set({ revokedAt: sql`now()` })
@@ -115,9 +116,13 @@ export async function updateMember(
           .where(eq(membership.id, id))
       }
       // Sign them out everywhere and stop their links (BACKEND_ARCHITECTURE §6).
-      await tx.delete(session).where(eq(session.userId, target.userId))
+      if (target.userId) await tx.delete(session).where(eq(session.userId, target.userId))
       await revokeInvitesBy(tx, id)
     } else if (!isActive) {
+      // An erased member has no sign-in left to restore; they need a new invite (#261).
+      if (!target.userId) {
+        throw fieldError('status', ERASED, 'This former member has no sign-in left to restore.')
+      }
       await tx
         .update(membership)
         .set({ status: 'active', role: 'member', removedAt: null, updatedAt: sql`now()` })

@@ -1,0 +1,227 @@
+import { randomUUID } from 'node:crypto'
+import { sql } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import pg from 'pg'
+import { afterAll, describe, expect, inject, it } from 'vitest'
+import { playersQuerySchema, reportFiltersSchema } from '../../../shared/contracts/reports'
+import { ERASED } from '../../../shared/contracts/team'
+import { eraseMember, FORMER_MEMBER } from '../../../server/cli/erase-member'
+import { match } from '../../../server/db/schema/matches'
+import { resolveMembership, type ResolvedMembership } from '../../../server/policies/membership'
+import { listMembers, updateMember } from '../../../server/services/members'
+import { readPlayers, readSummary } from '../../../server/services/reports'
+import { AppError } from '../../../server/utils/errors'
+
+const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 4 })
+const db = drizzle(pool)
+const teams: string[] = []
+const users: string[] = []
+type Role = ResolvedMembership['role']
+type Member = ResolvedMembership & { userId: string }
+
+const one = async <T>(q: ReturnType<typeof sql>) => (await db.execute(q)).rows[0] as T
+const count = async (q: ReturnType<typeof sql>) => Number((await one<{ n: number }>(q)).n)
+
+/** A user with a Google account and a session; returns its id. */
+async function newUser(subject = randomUUID()) {
+  const id = `erase-${randomUUID()}`
+  users.push(id)
+  await db.execute(
+    sql`INSERT INTO "user" (id, name, email) VALUES (${id}, 'P', ${`${id}@hash.invalid`})`,
+  )
+  await db.execute(sql`INSERT INTO account (id, account_id, provider_id, user_id)
+    VALUES (${randomUUID()}, ${subject}, 'google', ${id})`)
+  await db.execute(sql`INSERT INTO session (id, expires_at, token, user_id)
+    VALUES (${randomUUID()}, now() + interval '1 day', ${randomUUID()}, ${id})`)
+  return id
+}
+
+async function newTeam() {
+  const id = randomUUID()
+  teams.push(id)
+  await db.execute(sql`INSERT INTO team (id, name) VALUES (${id}, 'Erase test')`)
+  return id
+}
+
+async function join(teamId: string, userId: string, role: Role, name: string): Promise<Member> {
+  const membershipId = randomUUID()
+  await db.execute(sql`INSERT INTO membership (id, team_id, user_id, display_name, role)
+    VALUES (${membershipId}, ${teamId}, ${userId}, ${name}, ${role})`)
+  return { membershipId, teamId, role, displayName: name, userId }
+}
+
+/** One deck for the member and one match-only result per outcome. */
+async function play(m: Member, outcomes: ('W' | 'L' | 'D')[]) {
+  const arch = randomUUID()
+  const deckId = randomUUID()
+  await db.execute(sql`INSERT INTO archetype (id, team_id, format, display_name, normalized_name, canonical_id)
+    VALUES (${arch}, ${m.teamId}, 'modern', ${`Burn ${arch}`}, ${`burn ${arch}`}, ${arch})`)
+  await db.execute(sql`INSERT INTO deck (id, team_id, owner_membership_id, name, format, archetype_id)
+    VALUES (${deckId}, ${m.teamId}, ${m.membershipId}, 'Burn', 'modern', ${arch})`)
+  for (const outcome of outcomes) {
+    await db.insert(match).values({
+      teamId: m.teamId,
+      reporterMembershipId: m.membershipId,
+      deckId,
+      format: 'modern',
+      ownArchetypeId: arch,
+      opponentStatus: 'unknown',
+      entryMode: 'match_only',
+      outcome,
+    })
+  }
+}
+
+const code = (p: Promise<unknown>) =>
+  p.then(
+    () => 'resolved',
+    (e: unknown) =>
+      e instanceof AppError
+        ? [e.code, ...Object.values(e.fieldErrors ?? {}).map((f) => f[0]?.code)].join(':')
+        : String(e),
+  )
+
+/** Everything the erasure must leave alone, as seen by an admin of the team. */
+async function teamView(admin: Member) {
+  const summary = await readSummary(db, admin, reportFiltersSchema.parse({ view: 'team' }))
+  const players = await readPlayers(db, admin, playersQuerySchema.parse({}))
+  return {
+    totals: [summary.wins, summary.losses, summary.draws],
+    players: players.rows.map((r) => [r.player.membershipId, r.summary.total]),
+    matches: await count(sql`SELECT count(*)::int AS n FROM match WHERE team_id = ${admin.teamId}`),
+    decks: await count(sql`SELECT count(*)::int AS n FROM deck WHERE team_id = ${admin.teamId}`),
+  }
+}
+
+afterAll(async () => {
+  for (const t of teams) {
+    await db.execute(
+      sql`DELETE FROM game WHERE match_id IN (SELECT id FROM match WHERE team_id = ${t})`,
+    )
+    for (const table of ['match', 'deck', 'archetype', 'invite', 'membership']) {
+      await db.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE team_id = ${t}`)
+    }
+    await db.execute(sql`DELETE FROM team WHERE id = ${t}`)
+  }
+  for (const u of users) await db.execute(sql`DELETE FROM "user" WHERE id = ${u}`)
+  await pool.end()
+})
+
+describe('eraseMember', () => {
+  it('deletes the sign-in, keeps history, and removes every membership of that user', async () => {
+    const subject = randomUUID()
+    const playerId = await newUser(subject)
+    const t1 = await newTeam()
+    const t2 = await newTeam()
+    const admin = await join(t1, await newUser(), 'admin', 'Admin')
+    await join(t2, await newUser(), 'admin', 'Other admin')
+    const player = await join(t1, playerId, 'team_sharer', 'Real Name')
+    const elsewhere = await join(t2, playerId, 'member', 'Real Name too')
+    await play(player, ['W', 'W', 'L', 'D'])
+    await play(admin, ['L'])
+    const invite = randomUUID()
+    await db.execute(sql`INSERT INTO invite (id, team_id, creator_membership_id, token_hash)
+      VALUES (${invite}, ${t1}, ${player.membershipId}, ${randomUUID()})`)
+    const before = await teamView(admin)
+
+    const result = await eraseMember(db, player.membershipId)
+
+    expect(result).toEqual({
+      status: 'erased',
+      membershipIds: [player.membershipId, elsewhere.membershipId].sort(),
+      accounts: 1,
+      sessions: 1,
+    })
+    expect(await count(sql`SELECT count(*)::int AS n FROM "user" WHERE id = ${playerId}`)).toBe(0)
+    expect(
+      await count(sql`SELECT count(*)::int AS n FROM account WHERE account_id = ${subject}`),
+    ).toBe(0)
+    for (const m of [player, elsewhere]) {
+      expect(
+        await one(sql`SELECT user_id, display_name, status, removed_at IS NOT NULL AS removed
+          FROM membership WHERE id = ${m.membershipId}`),
+      ).toEqual({ user_id: null, display_name: FORMER_MEMBER, status: 'removed', removed: true })
+    }
+    expect(
+      await one(sql`SELECT revoked_at IS NOT NULL AS revoked FROM invite WHERE id = ${invite}`),
+    ).toEqual({ revoked: true })
+    // Same W–L–D, same per-player rows, same matches and decks.
+    expect(await teamView(admin)).toEqual(before)
+    expect(before.totals).toEqual([2, 2, 1])
+    const roster = (await listMembers(db, admin)).members
+    expect(roster.find((r) => r.membershipId === player.membershipId)).toMatchObject({
+      displayName: FORMER_MEMBER,
+      status: 'removed',
+    })
+    // The other members are untouched.
+    expect(await code(resolveMembership(db, { id: admin.userId }))).toBe('resolved')
+
+    // An admin cannot restore an erased member: there is no sign-in left.
+    expect(await code(updateMember(db, admin, player.membershipId, { status: 'active' }))).toBe(
+      `validation_failed:${ERASED}`,
+    )
+
+    // Signing in again with the same Google account makes a new user with no membership.
+    const again = `erase-${randomUUID()}`
+    users.push(again)
+    await db.execute(
+      sql`INSERT INTO "user" (id, name, email) VALUES (${again}, 'P', ${`${again}@hash.invalid`})`,
+    )
+    await db.execute(sql`INSERT INTO account (id, account_id, provider_id, user_id)
+      VALUES (${randomUUID()}, ${subject}, 'google', ${again})`)
+    expect(await code(resolveMembership(db, { id: again }))).toBe('access_removed')
+  })
+
+  it('a second run changes nothing and says so', async () => {
+    const t = await newTeam()
+    await join(t, await newUser(), 'admin', 'Admin')
+    const m = await join(t, await newUser(), 'member', 'Gone')
+    await eraseMember(db, m.membershipId)
+    const row = sql`SELECT display_name, status, removed_at, updated_at FROM membership WHERE id = ${m.membershipId}`
+    const before = await one(row)
+    expect(await eraseMember(db, m.membershipId)).toEqual({ status: 'already_erased' })
+    expect(await one(row)).toEqual(before)
+  })
+
+  it('refuses, changing nothing, when it would leave a team with no active admin', async () => {
+    const t = await newTeam()
+    const t2 = await newTeam()
+    const userId = await newUser()
+    const admin = await join(t, userId, 'admin', 'Only admin')
+    const member = await join(t2, userId, 'member', 'Member elsewhere')
+    await join(t2, await newUser(), 'admin', 'Admin elsewhere')
+    await expect(eraseMember(db, member.membershipId)).rejects.toThrow(
+      `Refusing: membership ${admin.membershipId} is the last active admin of team ${t}.`,
+    )
+    expect(await count(sql`SELECT count(*)::int AS n FROM "user" WHERE id = ${userId}`)).toBe(1)
+    expect(
+      await count(sql`SELECT count(*)::int AS n FROM membership
+        WHERE user_id = ${userId} AND status = 'active' AND display_name <> ${FORMER_MEMBER}`),
+    ).toBe(2)
+
+    // With a second active admin it goes ahead.
+    await join(t, await newUser(), 'admin', 'Second admin')
+    expect((await eraseMember(db, admin.membershipId)).status).toBe('erased')
+  })
+
+  it('erases an already-removed admin even if no active admin is left', async () => {
+    const t = await newTeam()
+    const m = await join(t, await newUser(), 'admin', 'Removed admin')
+    await db.execute(
+      sql`UPDATE membership SET status = 'removed', removed_at = now() - interval '1 day' WHERE id = ${m.membershipId}`,
+    )
+    const { removed_at } = await one<{ removed_at: Date }>(
+      sql`SELECT removed_at FROM membership WHERE id = ${m.membershipId}`,
+    )
+    expect((await eraseMember(db, m.membershipId)).status).toBe('erased')
+    // The original removal time is kept.
+    expect(await one(sql`SELECT removed_at FROM membership WHERE id = ${m.membershipId}`)).toEqual({
+      removed_at,
+    })
+  })
+
+  it('rejects an id that is not a membership', async () => {
+    await expect(eraseMember(db, 'not a uuid')).rejects.toThrow('not a membership id')
+    await expect(eraseMember(db, randomUUID())).rejects.toThrow('No membership')
+  })
+})
