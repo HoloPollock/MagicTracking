@@ -348,12 +348,13 @@ describe('getMatch and deleteMatch (#173)', () => {
   })
 
   it('another team’s, a missing, and a malformed id are the same 404', async () => {
+    const MATCH_GONE = 'We can’t find that match. It may have been deleted.'
     expect(otherTeamMatch).not.toBe('')
     for (const id of [otherTeamMatch, randomUUID(), 'not-a-uuid', '']) {
       const err = (await getMatch(db, me, id).catch((e: unknown) => e)) as AppError
-      expect([err.code, err.message]).toEqual(['not_found', 'That match does not exist.'])
+      expect([err.code, err.message]).toEqual(['not_found', MATCH_GONE])
       const del = (await deleteMatch(db, me, id).catch((e: unknown) => e)) as AppError
-      expect([del.code, del.message]).toEqual(['not_found', 'That match does not exist.'])
+      expect([del.code, del.message]).toEqual(['not_found', MATCH_GONE])
     }
     expect((await db.execute(sql`SELECT 1 FROM match WHERE id = ${otherTeamMatch}`)).rowCount).toBe(
       1,
@@ -363,7 +364,10 @@ describe('getMatch and deleteMatch (#173)', () => {
   it('a teammate’s match is 403 for everyone but its reporter, admins included, and is unchanged', async () => {
     const id = await insertMatch(m.me, decks.mine, '2026-06-03 10:00:00+00', null, ['W', 'W'])
     const before = await get(me, id)
-    expect(await code(deleteMatch(db, admin, id))).toBe('forbidden')
+    expect(await deleteMatch(db, admin, id).catch((e: unknown) => e)).toMatchObject({
+      code: 'forbidden',
+      message: 'Only the member who logged this match can change it.',
+    })
     expect(await get(me, id)).toEqual(before)
     expect(await gameCount(id)).toBe(2)
   })

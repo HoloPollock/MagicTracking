@@ -6,7 +6,11 @@ import {
 } from '../../shared/contracts/errors'
 
 /** Message for every `internal` error. Real details go to logs, never to the client. */
-export const INTERNAL_ERROR_MESSAGE = 'Something went wrong on our side. Please try again.'
+export const INTERNAL_ERROR_MESSAGE = 'Something went wrong on our side. Try again in a moment.'
+
+/** `not_found` for a deck or match that is missing or outside the viewer's team (DESIGN_SYSTEM §8). */
+export const notFound = (what: 'deck' | 'match') =>
+  new AppError('not_found', `We can’t find that ${what}. It may have been deleted.`)
 
 /** An expected, client-safe failure. Its message is shown to the user. */
 export class AppError extends Error {
