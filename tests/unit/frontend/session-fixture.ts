@@ -28,3 +28,8 @@ export async function readySession(overrides: Partial<BootstrapResponse> = {}) {
   await loadSession()
   vi.unstubAllGlobals()
 }
+
+/** A signed-in session with these flags on or off; the rest keep the fixture's values. */
+export function withFlags(flags: Partial<BootstrapResponse['flags']>) {
+  return readySession({ flags: { ...bootstrapFixture.flags, ...flags } })
+}
