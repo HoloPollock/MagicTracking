@@ -213,6 +213,7 @@ Feature flags are the only way to dark-launch (spike #260, BACKEND_ARCHITECTURE 
 - **Where it runs:** agents' sandboxes can't reach Neon's database hosts, so the command runs in GitHub Actions, like the first-admin bootstrap: **Actions → Set feature flag → Run workflow** (`.github/workflows/set-flag.yml`, owner-only file; #285). Pick the flag, on or off, and the scope (with an id for team or member). The job resolves the `dev` connection string from the Neon API (masked), runs the command, and prints the flag rows (key, scope, on/off) after the change. It shares the `db-migrations` concurrency group.
 - **`dev` (previews and staging):** standing approval; synthetic data only.
 - **Production** (after go-live only, on a verified owner request): the workflow targets only `dev` today. Add a `main` target that requires a typed confirmation and the `production` GitHub environment, as `migrate.yml` does (owner-only file; tracked on #233).
+- **Rehearsed** on `dev`, 2026-12-07: `example` on globally ([run](https://github.com/HoloPollock/MagicTracking/actions/runs/47927806704), row shows `t`), then off ([run](https://github.com/HoloPollock/MagicTracking/actions/runs/47928012390), row shows `f`).
 - **Check the result:** the workflow's last step lists the rows. On the app, a signed-in viewer's `GET /api/v1/bootstrap` shows `flags.<key>` as `true` or `false`; a route guarded with `requireFlag` answers 404 while the flag is off for that viewer.
 
 ## Retire a flag
