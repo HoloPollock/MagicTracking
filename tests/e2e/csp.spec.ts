@@ -54,6 +54,13 @@ test('sign-in loads under the production CSP without a violation', async ({ page
   expect(await violations(page)).toEqual([])
 })
 
+test('the privacy page loads under the production CSP without a violation', async ({ page }) => {
+  await withCsp(page)
+  await page.goto('/privacy')
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()
+  expect(await violations(page)).toEqual([])
+})
+
 test('signed-in pages, including lazy-loaded ones, run under the production CSP without a violation', async ({
   page,
 }) => {
