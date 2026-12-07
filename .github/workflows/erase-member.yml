@@ -124,7 +124,7 @@ jobs:
         run: |
           left="$(psql "$DATABASE_URL" -At -c "select count(*) from membership where id = '$MEMBERSHIP_ID' and user_id is not null")"
           shown="$(psql "$DATABASE_URL" -At -c "select display_name || ' | ' || status from membership where id = '$MEMBERSHIP_ID'")"
-          psql "$DATABASE_URL" -At -c "select outcome, count(*) from match where team_id = '$TEAM_ID' group by 1 order by 1" > after.txt
+          psql "$DATABASE_URL" -At -F ' | ' -c "select outcome, count(*) from match where team_id = '$TEAM_ID' group by 1 order by 1" > after.txt
           {
             echo '### After'
             echo "    memberships still linked to a sign-in: $left"
