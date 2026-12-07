@@ -1,0 +1,140 @@
+# Account deletion on request (#232 2A, #265): runs server/cli/erase-member.ts. See docs/ops/RUNBOOK.md
+# "Account deletion requests". Agents' sandboxes can't reach Neon, so this runs here, like migrations.
+# - rehearsal: a throwaway branch of the synthetic `dev` branch, seeded, erases seed "Test Player C",
+#   checks the result, and deletes the branch. Touches no real data.
+# - production: Neon `main`, in the `production` environment, with `confirm` typed exactly
+#   `erase <team name> / <display name>`. Display names are masked in the log; delete the run after.
+name: Erase member
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: rehearsal (throwaway seeded branch) or production
+        type: choice
+        options: [rehearsal, production]
+        default: rehearsal
+      team_name:
+        description: Production only. Team name exactly as in the app
+        type: string
+        default: ''
+      display_name:
+        description: Production only. Member display name exactly as in the app
+        type: string
+        default: ''
+      confirm:
+        description: 'Production only. Type exactly: erase <team name> / <display name>'
+        type: string
+        default: ''
+
+concurrency:
+  group: db-migrations
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NEON_PROJECT_ID: snowy-glade-83479529
+
+jobs:
+  erase:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target == 'production' && 'production' || 'preview-dev' }}
+    env:
+      TARGET: ${{ inputs.target }}
+      BRANCH: ${{ inputs.target == 'production' && 'main' || format('erase-rehearsal-{0}-{1}', github.run_id, github.run_attempt) }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      TEAM_NAME: ${{ inputs.team_name }}
+      DISPLAY_NAME: ${{ inputs.display_name }}
+      CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - name: Mask names; production guard
+        run: |
+          [ -n "$TEAM_NAME" ] && echo "::add-mask::$TEAM_NAME"
+          [ -n "$DISPLAY_NAME" ] && echo "::add-mask::$DISPLAY_NAME"
+          if [ "$TARGET" = production ]; then
+            if [ -z "$TEAM_NAME" ] || [ -z "$DISPLAY_NAME" ] || [ "$CONFIRM" != "erase $TEAM_NAME / $DISPLAY_NAME" ]; then
+              echo "::error::Not confirmed: fill team_name and display_name, and type 'erase <team name> / <display name>' in confirm."
+              exit 1
+            fi
+          fi
+
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: npm install -g neon@9.12.0
+
+      - name: Rehearsal only, create a throwaway branch of dev
+        if: env.TARGET == 'rehearsal'
+        run: |
+          neon branches create --project-id "$NEON_PROJECT_ID" --parent dev --name "$BRANCH" \
+            --expires-at "$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ)" --no-secrets > /dev/null
+
+      - name: Resolve connection string (masked, never printed)
+        run: |
+          url="$(neon connection-string "$BRANCH" --project-id "$NEON_PROJECT_ID")"
+          echo "::add-mask::$url"
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+          echo "DB_HOST=$(DATABASE_URL="$url" bun -e 'console.log(new URL(process.env.DATABASE_URL).hostname)')" >> "$GITHUB_ENV"
+
+      - name: Rehearsal only, seed synthetic data
+        if: env.TARGET == 'rehearsal'
+        run: SEED_TARGET=dev SEED_DATABASE_HOST="$DB_HOST" bun run db:seed
+
+      - name: Find the one membership to erase
+        run: |
+          if [ "$TARGET" = rehearsal ]; then TEAM_NAME='Test Team (seed)'; DISPLAY_NAME='Test Player C'; fi
+          ids="$(psql "$DATABASE_URL" -At -v team="$TEAM_NAME" -v name="$DISPLAY_NAME" <<'SQL'
+          select m.id from membership m join team t on t.id = m.team_id
+          where t.name = :'team' and m.display_name = :'name' and m.user_id is not null;
+          SQL
+          )"
+          n="$(printf '%s' "$ids" | grep -c . || true)"
+          if [ "$n" != 1 ]; then
+            echo "::error::Expected exactly 1 membership with a sign-in for that team and name, found $n. Nothing changed."
+            exit 1
+          fi
+          echo "MEMBERSHIP_ID=$ids" >> "$GITHUB_ENV"
+          echo "TEAM_ID=$(psql "$DATABASE_URL" -At -c "select team_id from membership where id = '$ids'")" >> "$GITHUB_ENV"
+
+      - name: Before (counts only)
+        run: |
+          q() { psql "$DATABASE_URL" -At -F ' | ' -c "$1"; }
+          m="'$MEMBERSHIP_ID'"
+          q "select outcome, count(*) from match where team_id = '$TEAM_ID' group by 1 order by 1" > before.txt
+          {
+            echo "## Erase member: $TARGET (membership $MEMBERSHIP_ID)"
+            echo '### Before'
+            echo "    user rows: $(q "select count(*) from \"user\" u join membership m on m.user_id = u.id where m.id = $m")"
+            echo "    account rows: $(q "select count(*) from account a join membership m on m.user_id = a.user_id where m.id = $m")"
+            echo "    session rows: $(q "select count(*) from session s join membership m on m.user_id = s.user_id where m.id = $m")"
+            echo '    team match totals (outcome | matches):'
+            sed 's/^/      /' before.txt
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Erase
+        run: bun server/cli/erase-member.run.ts "$MEMBERSHIP_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: After (counts only; fails if anything is left or totals changed)
+        run: |
+          left="$(psql "$DATABASE_URL" -At -c "select count(*) from membership where id = '$MEMBERSHIP_ID' and user_id is not null")"
+          shown="$(psql "$DATABASE_URL" -At -c "select display_name || ' | ' || status from membership where id = '$MEMBERSHIP_ID'")"
+          psql "$DATABASE_URL" -At -c "select outcome, count(*) from match where team_id = '$TEAM_ID' group by 1 order by 1" > after.txt
+          {
+            echo '### After'
+            echo "    memberships still linked to a sign-in: $left"
+            echo "    membership now shows: $shown"
+            echo '    team match totals (outcome | matches):'
+            sed 's/^/      /' after.txt
+            if cmp -s before.txt after.txt; then echo '    totals unchanged: yes'; else echo '    totals unchanged: NO'; fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$left" = 0 ] && [ "$shown" = 'Former member | removed' ] && cmp -s before.txt after.txt
+
+      - name: Rehearsal only, delete the throwaway branch
+        if: always() && env.TARGET == 'rehearsal'
+        run: neon branches delete "$BRANCH" --project-id "$NEON_PROJECT_ID" > /dev/null || echo "::warning::Branch $BRANCH not deleted; it expires within 2 h."
