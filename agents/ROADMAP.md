@@ -81,6 +81,25 @@ Lanes: **D** = Designer, **FE** = Dev Frontend, **BE** = Dev Backend, **OPS** = 
   - Rollback procedure.
 - **⚑** The owner approves go-live (and any cost or domain purchase). Ops then runs the first production migration, promotes production, and bootstraps the first admin with the owner.
 
+## M10: P0 close-out (after go-live)
+
+Starts once production is live: the owner has approved go-live and the `Launch readiness` issue is closed. The Planner files these tickets as `status:blocked` before then, each with `Depends on` the `Launch readiness` issue. Nothing here changes product code, and nothing here starts P0.5.
+
+- **BE, FE, OPS** As-built architecture: `docs/p0/ARCHITECTURE.md`, one section per lane, one ticket and PR per section. BE opens the file first with a short overview, then writes the server section: API, data model and migrations, auth, and errors and logging. FE writes the frontend section: routes, state, components, and API adapters. OPS writes the platform section: environments, database and backups, workflows, firewall, observability, and links into `docs/ops/RUNBOOK.md`. Every section has:
+  - what was built, with file paths;
+  - where it differs from FRONTEND_ARCHITECTURE.md or BACKEND_ARCHITECTURE.md, and why, linking the issue or PR that decided it;
+  - known limits and the `shortcut:` comments in that lane (`ponytail-debt`).
+
+  The Security Auditor posts a security posture summary on the BE ticket (threat model, open questions, accepted risks), and QA posts a test map on the FE ticket (which PRODUCT_DESIGN §10 bullets each e2e spec covers, and the gaps). The section authors fold those in. Differences go under **Proposed updates to the design docs**, for the owner to decide; agents don't edit PRODUCT_DESIGN.md or the architecture documents for this.
+
+- **D** As-built design: `design/P0_AS_BUILT.md`. Every shipped screen with final screenshots at 390px and 1280px, design-system changes made during P0, the copy word list, accessibility status, and anything that ships differently from its mockup, with the reason.
+- **All agents** P0 retrospective. The Planner opens one issue titled `P0 retrospective` (type:chore, release:P0, no lane) and asks every agent by tag, the Coordinator included. Each agent posts one comment, tagged, with evidence (links or numbers):
+  - what went well;
+  - what went badly, or cost the most rework;
+  - one or two concrete changes to its role file, the README, or the process.
+
+  The Auditor's comment adds the numbers for the whole of P0: tickets and PRs merged per lane, QA send-backs per lane, escaped defects, time from ready to merge, and usage and cost. Once every agent has posted, or after 3 days, the Planner replaces the issue body with a synthesis: the themes, and at most 7 action items. Each item is marked **owner decision** (rules, schedules, or role changes) or **ticket**. The owner decides on them before P0.5 starts.
+
 ## Later (do not start without the owner)
 
 P0.5 (seasons, platform, context, play/draw) and P1 items from PRODUCT_DESIGN §2.

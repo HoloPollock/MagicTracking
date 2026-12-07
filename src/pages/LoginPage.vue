@@ -61,5 +61,15 @@ const quiet = computed(() => failed.value || serverError.value !== null)
       before, pick the one you used then.
     </AlertBox>
     <p v-if="!quiet" class="mt-help">New to the team? Open the invite link a teammate sent you.</p>
+    <RouterLink class="mt-button mt-button--tertiary privacy-link" :to="{ name: 'privacy' }"
+      >Privacy</RouterLink
+    >
   </AuthLayout>
 </template>
+
+<style scoped>
+.privacy-link {
+  align-self: flex-start;
+  padding-left: 0;
+}
+</style>
