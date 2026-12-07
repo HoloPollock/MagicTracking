@@ -1,4 +1,8 @@
 <!-- Static and public (#268): no session, no /api/ request. Copy is the merged mockup's, verbatim. -->
+<script setup lang="ts">
+import AuthLayout from '../components/AuthLayout.vue'
+</script>
+
 <template>
   <AuthLayout wide>
     <div class="mt-auth__intro">
@@ -167,10 +171,6 @@
     >
   </AuthLayout>
 </template>
-
-<script setup lang="ts">
-import AuthLayout from '../components/AuthLayout.vue'
-</script>
 
 <style scoped>
 .pv-section {
