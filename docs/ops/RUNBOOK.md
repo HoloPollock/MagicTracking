@@ -72,7 +72,7 @@ No secret ever uses a `VITE_` prefix.
 
 | Item              | Value                                                                                                                                                                                                                            |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Store             | Neon `neon-erin-island` (`store_BHYY2Ef0XyishDMe`), Vercel Marketplace, **Free plan**, region `pdx1`. Installed and connected by the owner (#63)                                                                                 |
+| Store             | Neon `neon-erin-island` (`store_BHYY2Ef0XyishDMe`), Vercel Marketplace, **Launch plan** (`launch_v3`, paid, usage-billed; was Free until Dec 2026, #324), region `pdx1`. Installed and connected by the owner (#63)              |
 | Connected project | `magictracking` only. Environment: **Production only** (Preview removed 2026-12-05, owner-approved on #44)                                                                                                                       |
 | Production        | The Neon project's default branch, through the integration's Production variables                                                                                                                                                |
 | Preview           | Not covered by the integration any more. Ops set `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` scoped to Preview, pointing at `dev`, piped from `neon connection-string` and never shown (#44). All previews share `dev`   |
@@ -85,17 +85,17 @@ Variables injected by the integration (names only; all `sensitive`, scoped Produ
 
 **Reset preview/staging data:** never reset `dev` from its parent (`main` is production). Re-run **Migrate database** with target `dev`; synthetic seed data comes with #103. After changing a Preview or staging variable, redeploy (`redeploy <url>`, plus `--target staging` for staging) because deployments keep the values they were built with.
 
-**Branch limit and pruning.** The Free plan allows **10 branches per project**. Since #44 the integration no longer creates `preview/*` branches, but the ones it made before are not deleted when their PR merges or Git branch is deleted. When the limit is reached, new previews fail before building with `BUILD_FAILED`, "Resource provisioning failed" (#96). Every Ops shift runs `scripts/ops/prune-preview-branches.sh` (a dry run), then `--apply`. It deletes only `preview/*` branches whose Git branch no longer exists, and never touches `main`. A failed preview can then be redeployed.
+**Branch limit and pruning.** The Launch plan allows **5000 branches** (Neon API `owner.branches_limit`, read 2026-12-07); the Free plan's limit of 10 caused #96. Since #44 the integration no longer creates `preview/*` branches, but the ones it made before are not deleted when their PR merges or Git branch is deleted. Hitting a limit makes new previews fail before building with `BUILD_FAILED`, "Resource provisioning failed" (#96). Each stray branch is still billed storage, so every Ops shift runs `scripts/ops/prune-preview-branches.sh` (a dry run), then `--apply`. It deletes only `preview/*` branches whose Git branch no longer exists, and never touches `main`. A failed preview can then be redeployed.
 
 ## Backups and restore
 
 Neon has no separate backup job: every branch keeps a **history window**, and a restore is a new branch created from a point in time inside it.
 
-| Item           | Value                                                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Plan           | Neon **Free** (through the Vercel Marketplace store)                                                                      |
-| Restore window | **6 hours** (`history_retention_seconds` 21600). Older points fail: "timestamp is before retention window"                |
-| Longer window  | Needs a paid Neon plan; that costs money, so it's the owner's decision (ops.md). Raise it on the go-live checklist (#233) |
+| Item           | Value                                                                                                                                                                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plan           | Neon **Launch** (`launch_v3`, through the Vercel Marketplace store); storage, compute, and history are billed by usage                                                                                                                                                                                        |
+| Restore window | **6 hours** (`history_retention_seconds` 21600, read 2026-12-07; still the Free default, since a plan change doesn't raise it). Older points fail: "timestamp is before retention window"                                                                                                                     |
+| Longer window  | Launch allows up to 7 days (Neon's plan docs; the API doesn't report the maximum). Extra history is billed, so the owner decides (ops.md); proposed 7 days on #233. Set it with a `PATCH /api/v2/projects/<neon project>` of `{"project":{"history_retention_seconds":<s>}}`, then re-run the rehearsal below |
 
 **Restore to a throwaway branch** (rehearsal, or to look at data from before an accident):
 
@@ -104,7 +104,7 @@ Neon has no separate backup job: every branch keeps a **history window**, and a 
    `curl -sS -X POST https://console.neon.tech/api/v2/projects/<neon project>/branches -H 'Authorization: Bearer proxy-injected' -H 'Content-Type: application/json' -d '{"branch":{"parent_id":"<branch id>","parent_timestamp":"<UTC time>","name":"rehearsal/restore-<n>"}}'`.
    Don't use the CLI's `--parent <timestamp>`: it always branches from the **default (production)** branch.
 3. Check it: `neon diff <source branch> --branch rehearsal/restore-<n> --project-id <neon project> --api-key proxy-injected` compares the schemas. Row-level checks need a Postgres connection, which agent sandboxes don't have (the database hosts don't resolve).
-4. Delete it: `neon branches delete rehearsal/restore-<n> …`. It counts toward the 10-branch limit.
+4. Delete it: `neon branches delete rehearsal/restore-<n> …`. It is billed storage while it exists.
 
 **Restoring production** (replacing the default branch's data with a past point) changes production data, so it needs a verified owner approval (ops.md) and is done from the Neon console's restore page with the owner. A rollback of the app never restores the database (see Rollback).
 
@@ -201,7 +201,7 @@ Agents' sandboxes can't reach Neon's database hosts, so this runs in GitHub Acti
 - [x] Vercel GitHub app installed on `HoloPollock/MagicTracking`; Vercel's GitHub login reconnected.
 - [x] Team-scoped Vercel API token saved through the Ops secure form.
 - [x] Two-factor authentication on the Vercel account and required for the Neon organization (owner, 2026-12-03).
-- [x] Neon installed from the Vercel Marketplace (`neon-erin-island`, Free, `pdx1`) and connected to `magictracking`.
+- [x] Neon installed from the Vercel Marketplace (`neon-erin-island`, Free at install, now Launch, `pdx1`) and connected to `magictracking`.
 - [x] Staging approved (#147, 2026-12-04): custom environment `staging` at `magictracking-staging.vercel.app`.
 - [x] Google and Discord OAuth clients for staging, scoped to `staging` only; both sign-ins work (#147, 2026-12-05).
 - [x] First admin on staging bootstrapped (owner, via Google, 2026-12-05).
