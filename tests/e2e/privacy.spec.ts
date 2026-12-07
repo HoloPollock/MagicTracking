@@ -19,6 +19,13 @@ test('/privacy loads directly with no session and makes no API request', async (
   await expect(page).toHaveTitle('Privacy · MagicTracking')
   await expect(page.getByRole('navigation')).toHaveCount(0)
   await expect(page.getByText('quinn@goodbyte.ca')).toHaveCount(3)
+  // A few distinctive lines from the approved wording, so a copy drift fails here.
+  await expect(page.getByText('Last updated 7 Dec 2026')).toBeVisible()
+  await expect(page.getByText('run by goodbyte')).toBeVisible()
+  await expect(page.getByText('7 days, renewed while you use the app')).toBeVisible()
+  await expect(
+    page.getByText("keep your decks, matches and notes, so your teammates' results still add up."),
+  ).toBeVisible()
 
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()

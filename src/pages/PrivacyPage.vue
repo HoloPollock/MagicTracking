@@ -1,4 +1,4 @@
-<!-- Static and public (#268): no session, no /api/ request. Copy is the merged mockup's, verbatim. -->
+<!-- Static and public (#268): no session, no /api/ request. Copy is the merged mockup's, verbatim except the date. -->
 <script setup lang="ts">
 import AuthLayout from '../components/AuthLayout.vue'
 </script>
