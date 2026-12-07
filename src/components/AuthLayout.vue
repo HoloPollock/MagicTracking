@@ -1,5 +1,10 @@
+<script setup lang="ts">
+/** `wide`: the 560px reading column (privacy page) instead of the 400px sign-in one. */
+defineProps<{ wide?: boolean }>()
+</script>
+
 <template>
-  <div class="mt-auth">
+  <div class="mt-auth" :class="{ 'mt-auth--wide': wide }">
     <div class="mt-auth__panel">
       <p class="mt-auth__brand">MagicTracking</p>
       <slot />
@@ -45,6 +50,10 @@
   padding: var(--mt-space-8) 0;
   text-align: center;
 }
+.mt-auth--wide .mt-auth__panel {
+  max-width: var(--mt-content-narrow);
+  gap: var(--mt-space-6);
+}
 @media (min-width: 960px) {
   .mt-auth {
     justify-content: center;
@@ -56,6 +65,9 @@
     background: var(--mt-color-surface);
     border: var(--mt-border-width) solid var(--mt-color-border);
     border-radius: var(--mt-radius-lg);
+  }
+  .mt-auth--wide .mt-auth__panel {
+    max-width: calc(var(--mt-content-narrow) + 2 * var(--mt-space-8));
   }
 }
 :slotted(:is(h1, p)),
