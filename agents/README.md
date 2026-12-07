@@ -189,6 +189,8 @@ A scheduled task starts each shift in a fresh cloud session (§10), so nothing f
 
 If you have nothing to do, end the shift quickly. Do not invent work outside the roadmap.
 
+**Shifts started by a GitHub event.** Some routines also start a shift when a GitHub event happens (§10), for example QA when a PR gets `status:in-review`. Your first message then describes the event. Run the shift exactly as above, but in step 4 handle that PR or issue first, then carry on with your normal picking order. If the handoff check (§8b) says another shift of yours is running, end as that section says: the running shift or the next one will pick the item up.
+
 ## 8a. Usage limit: skip work at 90%
 
 The owner shares one Claude usage allowance with all the agents and wants to keep headroom for themselves. Every agent checks it with the same script:
@@ -277,6 +279,16 @@ Each agent is a **routine** the owner creates on claude.ai: a schedule that star
 | Security Auditor | MagicTrackingGitHub | none       | `23 11 * * *` (UTC)                            |
 | Launch Auditor   | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 41 10 * * *`        |
 | Auditor          | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 53 2,8,14,20 * * *` |
+
+**GitHub event triggers** (added in each routine's Edit dialog: Trigger → **+** → GitHub event, repository HoloPollock/MagicTracking). They start an extra shift when work is waiting, so a hand-off doesn't wait for the next scheduled shift. The schedules stay as a backup.
+
+| Role         | Event                 | Filters                                                                              |
+| ------------ | --------------------- | ------------------------------------------------------------------------------------ |
+| QA           | Pull request: labeled | Labels contains `status:in-review`; Is draft = false                                 |
+| Dev Frontend | Pull request: labeled | Labels contains `status:changes-requested`; Head branch starts with `claude/fe-`     |
+| Dev Backend  | Pull request: labeled | Labels contains `status:changes-requested`; Head branch starts with `claude/be-`     |
+| Ops          | Pull request: labeled | Labels contains `status:changes-requested`; Head branch starts with `claude/ops-`    |
+| Designer     | Pull request: labeled | Labels contains `status:changes-requested`; Head branch starts with `claude/design-` |
 
 Only the Ops environment holds the Vercel and Neon credentials. Keep push notifications off; the Auditor's daily summary sends its own.
 
