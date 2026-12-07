@@ -151,6 +151,7 @@ If a ticket needs a change in another lane's files, such as a contract change th
 - Before marking it ready, run locally and paste the results into the body: `bun install --frozen-lockfile`, `bun run check`, and `bun run test:unit` (plus e2e when it exists).
 - Open the PR as a draft, then mark it ready (`gh api -X POST repos/HoloPollock/MagicTracking/pulls/<n>/ccr/ready_for_review`) and label both PR and issue `status:in-review`.
 - Do not subscribe to PR activity. Your schedule and the board drive your work.
+- **CI checks the mechanical rules.** The `Team rules` workflow (`scripts/agents/pr-rules.sh`) fails a lane PR that changes owner-only paths, has more than one `status:*` label, or, once it is ready, lacks the tag line, `## Summary`, `## Pre-ready checklist`, the issue reference, or its lane's review sections. Fix what it names before marking the PR ready. QA treats a red `Team rules` check like any other failing check.
 - **Only QA merges** (squash), including design PRs. No other agent merges, ever.
 - **Merging and branches:** QA runs the merge command on its own, not chained with other commands. Nobody deletes branches: GitHub deletes a PR's branch automatically when it merges.
 
