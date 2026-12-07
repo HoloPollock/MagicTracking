@@ -151,6 +151,7 @@ If a ticket needs a change in another lane's files, such as a contract change th
 - Before marking it ready, run locally and paste the results into the body: `bun install --frozen-lockfile`, `bun run check`, and `bun run test:unit` (plus e2e when it exists).
 - Open the PR as a draft, then mark it ready (`gh api -X POST repos/HoloPollock/MagicTracking/pulls/<n>/ccr/ready_for_review`) and label both PR and issue `status:in-review`.
 - Do not subscribe to PR activity. Your schedule and the board drive your work.
+- **CI checks the mechanical rules.** The `Team rules` workflow (`scripts/agents/pr-rules.sh`) fails a lane PR that changes owner-only paths, has more than one `status:*` label, or, once it is ready, lacks the tag line, `## Summary`, `## Pre-ready checklist`, the issue reference, or its lane's review sections. Fix what it names before marking the PR ready. QA treats a red `Team rules` check like any other failing check.
 - **Only QA merges** (squash), including design PRs. No other agent merges, ever.
 - **Merging and branches:** QA runs the merge command on its own, not chained with other commands. Nobody deletes branches: GitHub deletes a PR's branch automatically when it merges.
 
@@ -183,7 +184,7 @@ A scheduled task starts each shift in a fresh cloud session (§10), so nothing f
 1. Run `git fetch origin --prune`, then read this file and your role file **as they are on `origin/main`** (`git show origin/main:agents/README.md`).
 2. Read your handoff issue (§8b) and your section of `docs/LEARNINGS.md` plus its "Everyone" section (§8d), then the board: open issues and PRs, their labels, and only the comments since your handoff's time (§8c).
 3. Check your `status:needs-owner` items for a verified owner reply (§4).
-4. Do your role's work. Developers keep working through the whole shift, up to about 50 minutes, picking the next ticket after opening a PR. Hold at most **two** of your own PRs in review at once.
+4. Do your role's work. Developers keep working through the whole shift, up to about 50 minutes, picking the next ticket after opening a PR. Hold at most **two** of your own PRs in review at once. A PR labelled `status:needs-owner`, which waits only on the owner, doesn't count toward the two.
 5. Leave state clean: labels match reality, any half-done work is pushed to its branch with a progress comment on the issue, and no local-only changes remain.
 6. Update your handoff issue (§8b), then end with a summary of at most 8 lines. Don't restate what you already posted on GitHub.
 

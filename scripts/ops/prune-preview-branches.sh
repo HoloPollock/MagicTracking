@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Delete Neon preview branches whose Git branch no longer exists on GitHub.
 # The Vercel Neon integration creates `preview/<git-branch>` per preview deployment
-# but never removes it, and the Free plan allows 10 branches per project.
+# but never removes it; each stray branch counts toward the plan's branch limit and storage.
 # Usage: scripts/ops/prune-preview-branches.sh          # dry run
 #        scripts/ops/prune-preview-branches.sh --apply  # delete
 # Needs: neon CLI, gh CLI, jq. The Neon key is proxy-injected (agents/ops.md).
