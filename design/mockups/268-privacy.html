@@ -10,8 +10,8 @@
       Mockup for #268: the public /privacy page, and its link on /login (see 17-sign-in.html).
       Uses only tokens and components from design/DESIGN_SYSTEM.md (page title, help text,
       tertiary button as a link) and the pre-access layout from mockup 17. `mt-` classes are the
-      specification; `ds-` classes are scaffolding for this page only. The `ds-todo` marks are
-      placeholders the owner fills in on the design PR; they never ship as marks.
+      specification; `ds-` classes are scaffolding for this page only. The one `ds-todo` mark is
+      the go-live date, which the frontend fills in when the page ships; it never ships as a mark.
       The `.ds-frame` is one full screen; in the app the screen title (h2 here) is the page's h1.
     -->
     <style>
@@ -207,8 +207,8 @@
                 <h2 class="mt-page-title">Privacy</h2>
                 <p>
                   MagicTracking is a private match tracker for invited Magic: The Gathering teams,
-                  run by <span class="ds-todo">[who runs it]</span>. This page says what we keep
-                  about you, why, who can see it, how long we keep it, and how to have it deleted.
+                  run by goodbyte. This page says what we keep about you, why, who can see it, how
+                  long we keep it, and how to have it deleted.
                 </p>
                 <p class="mt-help">Last updated <span class="ds-todo">[date it goes live]</span></p>
               </div>
@@ -342,16 +342,13 @@
                 <p>
                   You can change your name, decks and matches yourself in the app. For a copy of
                   everything we keep about you, or to fix something you can't change, ask
-                  <span class="ds-todo">[deletion contact]</span>.
+                  quinn@goodbyte.ca.
                 </p>
               </section>
 
               <section class="pv-section" aria-labelledby="pv-delete">
                 <h3 id="pv-delete">Deleting your account</h3>
-                <p>
-                  Ask <span class="ds-todo">[deletion contact]</span> to delete your account. We
-                  will:
-                </p>
+                <p>Ask quinn@goodbyte.ca to delete your account. We will:</p>
                 <ul>
                   <li>delete how you sign in, the scrambled email, and your sign-ins;</li>
                   <li>remove you from every team and show your name as “Former member”;</li>
@@ -372,7 +369,7 @@
                 <h3 id="pv-changes">Changes and questions</h3>
                 <p>
                   If what we keep changes, we'll update this page and its date. Questions? Ask
-                  <span class="ds-todo">[deletion contact]</span>.
+                  quinn@goodbyte.ca.
                 </p>
               </section>
 
@@ -405,8 +402,17 @@
           Document title: “Privacy · MagicTracking”.
         </li>
         <li>
-          <strong>Copy.</strong> Use the text exactly as written, with the owner's values in place
-          of the highlighted placeholders. Curly quotes and apostrophes as shown.
+          <strong>Copy.</strong> Use the text exactly as written, including “goodbyte” and the
+          contact email. Curly quotes and apostrophes as shown.
+        </li>
+        <li>
+          <strong>Last updated.</strong> The highlighted date is the day this page goes live,
+          written like “7 Dec 2026” (the app's date format) in a <code>&lt;time datetime&gt;</code>.
+          Change it whenever the page's wording changes.
+        </li>
+        <li>
+          <strong>Contact.</strong> The email address is plain text, not a link, so the page keeps
+          one interactive element and its 44px target rule.
         </li>
         <li>
           <strong>Back to sign in</strong> is a link to <code>/login</code> (tertiary button style,
