@@ -9,6 +9,7 @@ import {
   type Role,
 } from '../../shared/contracts/bootstrap'
 import { createMatchRequestSchema, matchSchema } from '../../shared/contracts/matches'
+import type { FlagKey } from '../../shared/flags'
 
 // A signed-in member's logger with the API stubbed: previews have no real sign-in
 // (docs/LEARNINGS.md), so the M9 acceptance specs test the shipped app's client side. Stubs and
@@ -38,8 +39,15 @@ export const ENERGY = deck(1, 'My Energy', CATALOG.modern[0]!)
 export const PHOENIX = deck(2, 'Phoenix', CATALOG.pioneer[1]!)
 
 type Body = Record<string, unknown>
-/** Stubs every API call a signed-in player's logger makes, and records what was sent. */
-export async function signedInLogger(page: Page, role: Role = 'member') {
+/**
+ * Stubs every API call a signed-in player's logger makes, and records what was sent. Flags are off
+ * unless `flags` turns them on.
+ */
+export async function signedInLogger(
+  page: Page,
+  role: Role = 'member',
+  flags: Partial<Record<FlagKey, boolean>> = {},
+) {
   const sent = { matches: [] as Body[], archetypes: [] as Body[], preferences: [] as Body[] }
   /** Set to make the next `POST /matches` fail: a 503, or a dropped connection. */
   const next = { matchFailure: null as 'server' | 'abort' | null }
@@ -68,7 +76,7 @@ export async function signedInLogger(page: Page, role: Role = 'member') {
           decks: [PHOENIX, ENERGY], // the remembered deck is not the first one
           rememberedDeckId: ENERGY.id,
           archetypes: catalog.modern,
-          flags: { example: false },
+          flags: { example: false, ...flags },
         }),
       })
     }

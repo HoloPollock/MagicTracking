@@ -25,6 +25,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - h3 `console.error`s any unhandled thrown error in full, and Drizzle's `DrizzleQueryError` message includes the query params (match notes, emails); the request-ID middleware rethrows everything as a handled `HTTPError` for that reason (#244).
 - h3 drops prepared headers (including `x-request-id`) from a handler-returned `Response` with status ≥ 400; set them on that `Response` yourself (#244).
 - Integration test files run in parallel against one shared database, so a row every viewer sees (a global `feature_flag`) leaks into other files' assertions. Write such rows in a transaction you roll back (`isolated` in `tests/integration/services/flags.test.ts`, #283).
+- A "read-only" review subagent (the Ponytail review) may still `git checkout origin/main` in the shared worktree, leaving you on a detached HEAD with your branch's files gone. Run `git branch --show-current` after it returns (#297).
 
 ## QA
 
