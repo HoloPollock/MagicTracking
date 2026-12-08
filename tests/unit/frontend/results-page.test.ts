@@ -362,6 +362,7 @@ describe('results page', () => {
     ])
     const recent = () => w.get('[aria-label="Recent matches (my)"]')
     const live = () => recent().get('[aria-live="polite"]').text()
+    expect(recent().get('caption').text()).toContain('Newest first.')
     await recent().get('.rs-more button').trigger('click')
     await flushPromises()
     expect(live()).toBe('1 more match loaded.')
