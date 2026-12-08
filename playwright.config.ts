@@ -6,7 +6,8 @@ const port = 4187
 const deployedURL = process.env.PW_BASE_URL
 const baseURL = deployedURL || `http://127.0.0.1:${port}`
 // Vercel's Protection Bypass for Automation; the cookie keeps page navigations past protection too.
-const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+// Only for a deployed URL, never the local build. The CSP keeps every page request on that origin.
+const bypass = deployedURL && process.env.VERCEL_AUTOMATION_BYPASS_SECRET
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -18,6 +19,8 @@ export default defineConfig({
         'x-vercel-protection-bypass': bypass,
         'x-vercel-set-bypass-cookie': 'true',
       },
+      // Traces record request headers, so they stay off while the secret is in use (a CLI --trace still wins).
+      trace: 'off',
     }),
   },
   projects: [
@@ -41,6 +44,7 @@ export default defineConfig({
       : []),
   ],
   // The built app, not the dev server, so routing matches what ships. Always a fresh build.
+  // With PW_BASE_URL nothing is built: the deployment is tested as it is.
   ...(!deployedURL && {
     webServer: {
       command: 'bun run build && bun run start',
