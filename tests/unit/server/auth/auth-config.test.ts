@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { isLocalHttp, isTestModeEnabled } from '../../../../server/auth/auth'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createAuth, isLocalHttp, isTestModeEnabled } from '../../../../server/auth/auth'
 
 describe('isLocalHttp (only plain-http localhost may drop the Secure cookie flag)', () => {
   it.each([
@@ -24,5 +25,43 @@ describe('isTestModeEnabled', () => {
     expect(
       isTestModeEnabled({ AUTH_TEST_MODE: '1', NODE_ENV: 'test', VERCEL_ENV: 'preview' }),
     ).toBe(false)
+  })
+})
+
+describe('Better Auth logger (#79 item 5: never log profiles or tokens)', () => {
+  // The real config; drizzle.mock() never connects, and the logger needs no database.
+  const auth = createAuth(drizzle.mock(), {
+    AUTH_EMAIL_HMAC_KEY: 'unit-test-hmac-key-0123456789abcdef',
+    BETTER_AUTH_URL: 'http://localhost:3000',
+  })
+  const email = 'qa-user@example.test'
+  const token = 'ya29.fake-access-token-value'
+  const profile = { id: '123', email, name: 'QA User', accessToken: token }
+
+  // Better Auth calls `log(level, message, ...args)` (@better-auth/core env/logger); the inferred
+  // type only mirrors our two-parameter wrapper, so widen it to pass the extra arguments.
+  const log = auth.options.logger?.log as (
+    level: string,
+    message: string,
+    ...args: unknown[]
+  ) => void
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each([
+    ['debug', 'log'],
+    ['info', 'info'],
+    ['warn', 'warn'],
+    ['error', 'error'],
+  ] as const)('%s prints only the message via console.%s', (level, method) => {
+    const spy = vi.spyOn(console, method).mockImplementation(() => {})
+    log(level, 'sign-in failed', profile, token, { tokens: { token } })
+
+    expect(spy).toHaveBeenCalledOnce()
+    // JSON, not String(): an object argument must show its contents, not [object Object].
+    const output = JSON.stringify(spy.mock.calls)
+    expect(output).toContain('[auth] sign-in failed')
+    expect(output).not.toContain(email)
+    expect(output).not.toContain(token)
   })
 })
