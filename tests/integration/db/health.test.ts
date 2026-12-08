@@ -31,6 +31,7 @@ describe('readDatabaseHealth', () => {
     })
   })
 
+  // Longer timeout: on Neon, creating, connecting to, and dropping a database takes seconds (#346).
   it('reports unavailable for a reachable database with no applied migrations', async () => {
     const name = `health_${Math.random().toString(36).slice(2, 8)}`
     const admin = drizzle(pool)
@@ -55,7 +56,6 @@ describe('readDatabaseHealth', () => {
       await empty.end()
       await dropDatabase(admin, name)
     }
-    // Creating a database and connecting to it takes several seconds on a fresh Neon compute (#346).
   }, 20_000)
 
   it('reports unavailable instead of hanging when the database is slow', async () => {

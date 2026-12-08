@@ -16,14 +16,14 @@ it('drops a database another session still holds open, as Neon’s pooler does (
   const url = new URL(inject('databaseUrl'))
   url.pathname = `/${name}`
   const holder = new pg.Client({ connectionString: url.toString() })
-  const ended: unknown[] = []
-  holder.on('error', (e) => ended.push(e))
+  const ended = new Promise((resolve) => holder.on('error', resolve))
   await holder.connect()
   try {
     await dropDatabase(admin, name)
     const { rows } = await pool.query('SELECT 1 FROM pg_database WHERE datname = $1', [name])
     expect(rows).toEqual([])
-    expect(ended[0]).toMatchObject({ code: '57P01' })
+    // The plain drop waited on this session and failed with 55006; FORCE then ended it.
+    expect(await ended).toMatchObject({ code: '57P01' })
   } finally {
     await holder.end().catch(() => undefined)
   }
