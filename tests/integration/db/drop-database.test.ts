@@ -25,7 +25,7 @@ it('drops a database another session still holds open, as Neon’s pooler does (
     expect(rows).toEqual([])
     // The plain drop waited on this session and failed with 55006; FORCE then ended it, so the
     // holder can no longer reach the database (it never sees an error event over a pooler, #351).
-    await expect(holder.query('SELECT 1')).rejects.toThrow()
+    await expect(holder.query('SELECT 1')).rejects.toThrow(/does not exist|not queryable/)
   } finally {
     await holder.end().catch(() => undefined)
   }
