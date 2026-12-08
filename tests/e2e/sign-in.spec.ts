@@ -1,0 +1,36 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const discord = (page: Page, logo: 'black' | 'white') =>
+  page
+    .getByRole('button', { name: 'Continue with Discord' })
+    .locator(`img.mt-provider__logo--on-${logo === 'black' ? 'light' : 'dark'}`)
+
+test('/login leads with the wordmark and shows the provider logos', async ({ page }) => {
+  await page.goto('/login')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('MagicTracking')
+  await expect(page).toHaveTitle('Sign in · MagicTracking')
+  await expect(
+    page.getByRole('button', { name: 'Continue with Google' }).locator('img'),
+  ).toBeVisible()
+})
+
+test('Discord uses its black symbol in light mode and white in dark, following data-theme', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/login')
+  await expect(discord(page, 'black')).toBeVisible()
+  await expect(discord(page, 'white')).toBeHidden()
+
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(discord(page, 'white')).toBeVisible()
+  await expect(discord(page, 'black')).toBeHidden()
+
+  // An explicit theme wins over the system scheme.
+  await page.evaluate("document.documentElement.dataset.theme = 'light'")
+  await expect(discord(page, 'black')).toBeVisible()
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.evaluate("document.documentElement.dataset.theme = 'dark'")
+  await expect(discord(page, 'white')).toBeVisible()
+  await expect(discord(page, 'black')).toBeHidden()
+})

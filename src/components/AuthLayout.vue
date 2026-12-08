@@ -1,12 +1,27 @@
 <script setup lang="ts">
-/** `wide`: the 560px reading column (privacy page) instead of the 400px sign-in one. */
-defineProps<{ wide?: boolean }>()
+/**
+ * `wide`: the 560px reading column (privacy page) instead of the 400px sign-in one.
+ * `brandHeading`: the wordmark is the page's `<h1>` (sign-in); elsewhere it is a `<p>` and the page
+ * keeps its own `<h1>`. The `lead` slot sits right under the wordmark.
+ */
+defineProps<{ wide?: boolean; brandHeading?: boolean }>()
 </script>
 
 <template>
   <div class="mt-auth" :class="{ 'mt-auth--wide': wide }">
     <div class="mt-auth__panel">
-      <p class="mt-auth__brand">MagicTracking</p>
+      <div class="mt-auth__head">
+        <component :is="brandHeading ? 'h1' : 'p'" class="mt-wordmark">
+          <svg class="mt-wordmark__mark" viewBox="0 0 36 36" aria-hidden="true" focusable="false">
+            <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+            <path
+              class="mt-wordmark__tally"
+              d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+            /></svg
+          ><span>MagicTracking</span>
+        </component>
+        <slot name="lead" />
+      </div>
       <slot />
     </div>
   </div>
@@ -28,11 +43,16 @@ defineProps<{ wide?: boolean }>()
   flex-direction: column;
   gap: var(--mt-space-5);
 }
-.mt-auth__brand {
+.mt-auth__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-3);
+}
+.mt-wordmark {
   margin: 0;
-  font-size: var(--mt-text-lg);
-  font-weight: var(--mt-weight-bold);
-  line-height: var(--mt-leading-tight);
+}
+:slotted(.mt-auth__lead) {
+  color: var(--mt-color-text-muted);
 }
 :slotted(.mt-auth__intro) {
   display: flex;

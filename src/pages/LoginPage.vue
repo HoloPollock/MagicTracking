@@ -30,11 +30,12 @@ const quiet = computed(() => failed.value || serverError.value !== null)
 </script>
 
 <template>
-  <AuthLayout>
-    <div class="mt-auth__intro">
-      <h1 class="mt-page-title">Sign in</h1>
-      <p v-if="!quiet">Log your matches and see how your team's decks are doing.</p>
-    </div>
+  <AuthLayout brand-heading>
+    <template #lead>
+      <p v-if="!quiet" class="mt-auth__lead">
+        Log your matches and see how your team's decks are doing.
+      </p>
+    </template>
     <template v-if="conflict && mounted">
       <AlertBox
         v-if="accountProvider && tried"
