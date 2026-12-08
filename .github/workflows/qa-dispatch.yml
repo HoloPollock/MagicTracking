@@ -1,0 +1,37 @@
+# Starts the QA routine once when a PR gets `status:in-review` (#311). This replaces the routine's own
+# GitHub-event trigger, which fired once per label added to a PR (board #10, Dec 8).
+# pull_request_target runs this file from `main` with the secret available; it never checks out or runs
+# PR code. The `routines` environment is limited to `main` and holds QA_ROUTINE_TOKEN (the QA routine's
+# API token, generated in its Edit dialog → Trigger → API).
+name: Start QA on ready PR
+
+on:
+  pull_request_target:
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: qa-dispatch-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  start-qa:
+    if: github.event.label.name == 'status:in-review' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    environment: routines
+    steps:
+      - name: Start the QA routine
+        env:
+          TOKEN: ${{ secrets.QA_ROUTINE_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::QA_ROUTINE_TOKEN is not set in the routines environment."; exit 1; fi
+          curl -fsS -X POST "https://api.anthropic.com/v1/claude_code/routines/trig_01CdnT72XPX4BAEskkfHPgWR/fire" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
+            -H "anthropic-version: 2023-06-01" \
+            -H "Content-Type: application/json" \
+            --data "{\"text\": \"PR #$PR was marked ready (status:in-review). Review it first.\"}" \
+            -o /dev/null
+          echo "Started QA for PR #$PR."

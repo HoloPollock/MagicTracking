@@ -281,11 +281,12 @@ Each agent is a **routine** the owner creates on claude.ai: a schedule that star
 | Launch Auditor   | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 41 10,16 * * *`              |
 | Auditor          | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 53 2,8,14,20 * * *`          |
 
-**GitHub event trigger** (QA only; added in QA's routine Edit dialog: Trigger → **+** → GitHub event, repository HoloPollock/MagicTracking). QA starts as soon as a PR is ready, instead of waiting up to 2 hours. Its schedule stays as a backup. Other roles stay on schedules, because their work is building rather than reacting, and the owner keeps schedules as the cost control (3-day review, #313).
+**QA starts when a PR is ready.** The `Start QA on ready PR` workflow (`.github/workflows/qa-dispatch.yml`) runs when a PR gets the `status:in-review` label, and starts QA's routine once through its API trigger, so a review starts within minutes instead of waiting for the next scheduled shift. QA's schedule stays as a backup. It only reacts to that one label, so adding other labels starts nothing. (The routine's own GitHub-event trigger fired once per label, which caused duplicate reviews; don't use it.) Other roles stay on schedules, because their work is building rather than reacting, and the owner keeps schedules as the cost control (3-day review, #313).
 
-| Role | Event                 | Filters                                              |
-| ---- | --------------------- | ---------------------------------------------------- |
-| QA   | Pull request: labeled | Labels contains `status:in-review`; Is draft = false |
+Owner setup, once:
+
+1. In QA's routine: Edit → Trigger → **+** → **API** → Generate token. Remove any GitHub-event trigger.
+2. In GitHub, go to Settings → Environments → **New environment** named `routines`. Set its deployment branches to `main` only, and add the secret `QA_ROUTINE_TOKEN` with that token.
 
 **Launch push.** Until go-live, the Planner runs every 3 hours, Ops every 2 hours, and the Launch Auditor twice a day, so the final hand-offs don't wait on 6-hour gaps. After go-live, the owner sets them back to the "after launch" schedules above and moves the Launch Auditor to whatever M10 needs.
 
