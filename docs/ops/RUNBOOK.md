@@ -136,7 +136,8 @@ Every `/api/**` response carries an `x-request-id` header, and an error body rep
 - **Find a request by its ID** (a user reports the ID from an error screen): connector `get_runtime_logs` with `projectId` `prj_lXBCGket20WGxJudIJDGGFf0J3Qc`, team `goodbyte`, `query: "<requestId>"`, and a `since` window that covers the time. Or the dashboard: project → **Logs**, search the ID. A new line is searchable about 10 s after the request.
 - **Error rate:** connector `get_runtime_errors` (`since: "24h"`) for the grouped 5xx errors by route; `get_runtime_logs` with `level: ["error"]` and `group_by: "requestPath"` for counts per route.
 - **Route timings:** `get_runtime_logs` with `query: "api request slow"` lists slow requests with `durationMs`. Full latency per route is on the dashboard: project → **Observability** → Vercel Functions.
-- **Retention:** runtime logs from 14 hours earlier were still readable on 2026-12-05; check further back with a `since`/`until` window before relying on it.
+- **Retention:** the Goodbyte team is on the **Pro** plan without Observability Plus, so Vercel keeps runtime logs for **1 day** ([Vercel: runtime logs, limits](https://vercel.com/docs/logs/runtime#limits)). That is the plan minimum we promise on the privacy page (#108 item 6): don't buy Observability Plus (30 days) without an owner decision.
+- **Nothing else collects request data.** Checked through the Vercel API on 2026-12-06 (#265): no log drains on the team or the project, and Web Analytics and Speed Insights are not enabled on `magictracking` (no `enabledAt`; the app loads neither script). Adding a drain, Web Analytics, Speed Insights, or an error tracker needs an owner decision (#232 item 4A) and a privacy page update.
 - Verified on production (`main` f4574db) on 2026-12-05 (#233): `GET /api/v1/health/db` returned 503 with `x-request-id: DUpnN8vnlF8F0gCwY0ygrQ`, and a `query` for that ID found the line `{"msg":"api request failed",…,"status":503,"durationMs":593,"errorName":"AppError","errorCode":"unavailable","dbCode":"42P01"}` (no migrations yet, #101).
 
 ## Scheduled jobs
@@ -195,6 +196,26 @@ Agents' sandboxes can't reach Neon's database hosts, so this runs in GitHub Acti
 
 **Production** (at go-live, with the owner, after the go-live approval): the workflow targets only `dev` today. Extend it with a `main` target that requires a typed confirmation and the `production` GitHub environment, as `migrate.yml` does (owner-only file). The owner signs in once on the production domain, then runs it. Tracked on the go-live checklist (#233).
 
+## Account deletion requests
+
+A member can ask for their account to be deleted (owner decision #232 2A; the privacy page says how to ask). The command is `bun server/cli/erase-member.run.ts <membership-id>` (`server/cli/erase-member.ts`, #261). In one transaction it deletes the member's sign-in (user, provider accounts, sessions, and the hashed email) and turns every membership of that person into a removed **Former member**. Matches, decks, and team totals stay. It refuses to remove a team's last active admin, and a second run changes nothing.
+
+Agents' sandboxes can't reach Neon's database hosts, and this deletes production data, so **the owner runs it** with the **Erase member** workflow (`.github/workflows/erase-member.yml`, owner-only file, #327 and #328). Never put the requester's name, email, or message in GitHub issues, PRs, commits, or this runbook.
+
+1. **Where requests arrive:** the deletion contact the owner sets on the privacy page (#268). Only the owner reads it.
+2. **Confirm it's really that member, before deleting anything.** The app keeps no readable email, so check through the team:
+   - The requester names their team, their display name in the app, and the provider they sign in with (Google or Discord).
+   - The team's admin confirms, outside the app, that this person is the one behind that display name. If the requester is the only admin, they first make someone else admin (the CLI refuses otherwise), and that admin confirms.
+   - If anything doesn't match, don't delete; reply asking for the missing detail.
+3. **Run it:** GitHub **Actions → Erase member → Run workflow** on `main`, target `production`, the team name and display name exactly as the app shows them, and `confirm` typed as `erase <team name> / <display name>`. The workflow masks both names in its log, finds exactly one membership with a sign-in for that team and name (or stops, changing nothing), and runs the command.
+4. **Confirm the result** in the run's summary: before and after counts of the member's user, account, and session rows; "memberships still linked to a sign-in: 0"; the membership now shows `Former member | removed`; and "totals unchanged: yes". The run fails if any of these don't hold.
+5. **Delete the workflow run** (the run page → **⋯ → Delete workflow run**), so its inputs don't stay in Actions.
+6. **Reply** to the requester: "Your MagicTracking sign-in has been deleted. Your past matches stay in your team's history as "Former member". If you sign in again, you'll need a new invite." Then delete the request message if it's no longer needed.
+
+**Rehearsal** (no real data): the same workflow with target `rehearsal` makes a throwaway branch of `dev` (expires in 2 h), seeds the synthetic data, erases seed member "Test Player C", runs the same checks, and deletes the branch. Run it after any change to the erase command or the membership schema. Last run: 2026-12-08, green ([run 47961557967](https://github.com/HoloPollock/MagicTracking/actions/runs/47961557967)).
+
+Logs: runtime logs never contain names or emails (see Observability), and Vercel deletes them after 1 day.
+
 ## Turn a flag on or off
 
 Feature flags are the only way to dark-launch (spike #260, BACKEND_ARCHITECTURE §11). Every flag is declared in `shared/flags.ts`, is **off** unless a row turns it on, and is decided by the server. Changing one needs no deploy: it takes effect on each viewer's next `/api/v1/bootstrap`.
@@ -236,4 +257,5 @@ After a flag has been on for everyone and nobody wants it off again (spike #260)
 - [x] First admin on staging bootstrapped (owner, via Google, 2026-12-05).
 - [ ] Later: production OAuth clients for `mtgmatchtracking.net`.
 - [ ] Later: attach the production domain `mtgmatchtracking.net` (chosen by the owner, 2026-12-04) and set DNS at go-live.
+- [x] Add the **Erase member** workflow from #265 (owner, #327 and #328); rehearsal green on 2026-12-08.
 - [ ] Later: approve go-live.
