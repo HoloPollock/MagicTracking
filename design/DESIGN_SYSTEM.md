@@ -108,6 +108,7 @@ Full-width buttons, Google then Discord (the account's provider first after a pr
 - **Google** uses Google's own button themes, not our tokens: light `#FFFFFF` / stroke `#747775` / text `#1F1F1F`, dark `#131314` / `#8E918F` / `#E3E3E3`, following the colour scheme. The label uses our system font (owner decision, #331). Never put the G on the accent fill.
 - **Discord** is a secondary button with Discord's black symbol in light mode and white symbol in dark mode.
 - Logos come from `design/assets/` unchanged: never recoloured, cropped or redrawn.
+- The Google G is `google-g.png`, a 60×60 (3×) raster of Google's official gradient G, shown at 20×20. The vector export draws its gradient with `<foreignObject>`, which Safari renders unreliably inside `<img>`, so we ship the raster alone: one asset, the same look in every browser, no fallback. Never swap it back to an SVG that uses `<foreignObject>`. Spec: #333.
 - Pending: a spinner replaces the pressed button's logo (“Opening Google…”); the other button is disabled with its logo at 50%.
 
 ### Deck picker
