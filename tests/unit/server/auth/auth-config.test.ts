@@ -54,13 +54,17 @@ describe('Better Auth logger (#79 item 5: never log profiles or tokens)', () => 
     ['warn', 'warn'],
     ['error', 'error'],
   ] as const)('%s prints only the message via console.%s', (level, method) => {
-    const spy = vi.spyOn(console, method).mockImplementation(() => {})
+    const methods = ['log', 'info', 'warn', 'error', 'debug'] as const
+    const spies = Object.fromEntries(
+      methods.map((m) => [m, vi.spyOn(console, m).mockImplementation(() => {})]),
+    )
     log(level, 'sign-in failed', profile, token, { tokens: { token } })
 
-    expect(spy).toHaveBeenCalledOnce()
+    expect(spies[method]).toHaveBeenCalledOnce()
+    expect(spies[method]).toHaveBeenCalledWith('[auth] sign-in failed')
+    for (const m of methods) if (m !== method) expect(spies[m]).not.toHaveBeenCalled()
     // JSON, not String(): an object argument must show its contents, not [object Object].
-    const output = JSON.stringify(spy.mock.calls)
-    expect(output).toContain('[auth] sign-in failed')
+    const output = JSON.stringify(methods.map((m) => spies[m]!.mock.calls))
     expect(output).not.toContain(email)
     expect(output).not.toContain(token)
     expect(output).not.toContain(profile.name)
