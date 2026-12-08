@@ -187,6 +187,20 @@ Migrations never run from a build or a request handler. They run only in the Git
 
 Until go-live, production's `/api/v1/health/db` returns 503 `no_migrations`. That is expected.
 
+### Neon integration tests
+
+The local and CI integration tests run on PGlite. **Neon integration tests** (`.github/workflows/neon-integration.yml`, #132) run the same migrations and db/server integration tests against real Neon, behind its pooler, before launch and after changes to migrations or database code.
+
+- **Run it:** Actions → Neon integration tests → Run workflow on `main` (the job refuses other refs). It uses the `preview-dev` environment's `NEON_API_KEY`, never runs on PRs, and shares `concurrency: db-migrations` with Migrate database, so the two never overlap.
+- **What it does:** creates a throwaway branch `it/run-<run id>-<attempt>` of synthetic `dev` (expires in 2 h) with an empty `it_test` database, applies migrations over the **direct** connection, runs `vitest --project integration` over the **pooled** connection, and always deletes the branch, even on failure. Connection strings and the password are masked.
+- **Read the result** in the run's summary:
+  - _Applied migrations:_ `id | hash | created_at` from `drizzle.__drizzle_migrations`.
+  - _Journal:_ `tag | when | sha256` for each file. The count and order should match the applied list.
+  - _Server:_ the Postgres version.
+  - _Integration tests:_ files, passed, failed, skipped. Green means failed 0.
+- **After it runs:** `neon branches list` shows no `it/*` branch. If the delete step warned instead, the branch expires within 2 h; delete it by hand if it's still there.
+- Last run: 2026-12-08, green, 287 passed ([run 48033426586](https://github.com/HoloPollock/MagicTracking/actions/runs/48033426586)).
+
 ## Rollback
 
 - **Preview:** push a fix to the branch (a new preview replaces the old one), or redeploy an earlier preview: `bunx vercel@68.2.0 redeploy <deployment-url> --scope goodbyte --token proxyinjected`. Ops may do this at any time.
