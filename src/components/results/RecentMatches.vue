@@ -64,9 +64,7 @@ async function onLoadMore() {
       <caption>
         Recent matches<span class="rs-swipe">Swipe sideways for more columns.</span
         ><span>{{
-          team
-            ? 'Newest first. You can edit only your own reports.'
-            : 'Newest first. Tap View for details.'
+          team ? 'Newest first. You can edit only your own reports.' : 'Newest first.'
         }}</span>
       </caption>
       <thead>

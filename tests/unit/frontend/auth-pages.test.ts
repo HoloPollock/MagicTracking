@@ -197,7 +197,7 @@ describe('join', () => {
     expect(wrapper.get('h1').text()).toBe('Join Team Thursday')
     expect(document.title).toBe('Join Team Thursday · MagicTracking')
     expect(button(wrapper, 'Continue with Google')).toBeDefined()
-    expect(wrapper.text()).toContain('Pick one and stick with it')
+    expect(wrapper.text()).toContain('Use the same sign-in every time')
   })
 
   it.each([

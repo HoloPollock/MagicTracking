@@ -139,7 +139,7 @@ describe('logger page', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(wrapper.get('[role="alert"]').text()).toContain('Almost there')
+    expect(wrapper.get('[role="alert"]').text()).toContain("Can't save yet")
     expect(wrapper.get('#opp-error').text()).toBe(
       "Choose the opponent's archetype, or mark it as Unknown.",
     )

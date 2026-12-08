@@ -158,6 +158,30 @@ describe('team page: who sees what', () => {
     expect(w.findAll('button').filter((b) => b.text() === 'Revoke')).toHaveLength(1)
   })
 
+  it('titles every invite row "Invite link" and badges only expired and revoked links', async () => {
+    const w = await mountTeam(
+      'admin',
+      [self('admin')],
+      [
+        invite(),
+        invite({ id: uid(7), status: 'expired', expiresAt: '2026-12-01T00:00:00.000Z' }),
+        invite({ id: uid(8), status: 'revoked', revokedAt: '2026-12-02T00:00:00.000Z' }),
+      ],
+    )
+    const rows = w.get('[aria-labelledby="tm-invites"]').findAll('li')
+    expect(rows.map((r) => r.get('.mt-deck-picker__name').text())).toEqual([
+      'Invite link',
+      'Invite link',
+      'Invite link',
+    ])
+    expect(rows.map((r) => r.findAll('.mt-badge').map((b) => b.text()))).toEqual([
+      [],
+      ['Expired'],
+      ['Revoked'],
+    ])
+    expect(rows[0]!.text()).toContain('Created by You')
+  })
+
   it('offers Try again when loading fails', async () => {
     let up = false
     const w = await mountTeam('member', roster, [], (m, p) =>
