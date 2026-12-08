@@ -364,3 +364,100 @@
     border-color: GrayText;
   }
 }
+
+/* Wordmark lockup, from mockup 329 (#331, owner-approved). The pre-access pages (/login, /join,
+   /access-required, /privacy) lead with it: a 36px mark + "MagicTracking" at --mt-text-2xl bold.
+   The mark is a tally (four strokes and a strike) in on-accent on an accent tile, drawn as inline
+   SVG with aria-hidden="true"; the text is the accessible name. */
+.mt-wordmark {
+  display: flex;
+  align-items: center;
+  gap: var(--mt-space-3);
+  font-size: var(--mt-text-2xl);
+  font-weight: var(--mt-weight-bold);
+  line-height: var(--mt-leading-tight);
+  color: var(--mt-color-text);
+}
+.mt-wordmark__mark {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+.mt-wordmark__tile {
+  fill: var(--mt-color-accent);
+}
+.mt-wordmark__tally {
+  fill: none;
+  stroke: var(--mt-color-on-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+@media (forced-colors: active) {
+  .mt-wordmark__tile {
+    fill: CanvasText;
+  }
+  .mt-wordmark__tally {
+    stroke: Canvas;
+  }
+}
+
+/* Sign-in provider button, from mockup 329 (#331, owner-approved). Used with .mt-button and
+   .mt-button--block. Logo then label, centred together; 12px before the logo, 10px after it
+   (Google's spacing, used for both so they line up). Logos are decorative (alt=""). */
+.mt-provider {
+  gap: 10px;
+  padding-inline: 12px;
+}
+.mt-provider__logo {
+  flex: none;
+  display: block;
+}
+/* Google's "Sign in with Google" themes: light in light mode, dark in dark mode. These colours are
+   Google's, not ours, and are used for this button only. */
+.mt-provider--google {
+  background: #ffffff;
+  border-color: #747775;
+  color: #1f1f1f;
+}
+/* Discord's symbol ships in black and white: black in light mode, white in dark mode. */
+.mt-provider__logo--on-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .mt-provider--google {
+    background: #131314;
+    border-color: #8e918f;
+    color: #e3e3e3;
+  }
+  :root:not([data-theme='light']) .mt-provider__logo--on-light {
+    display: none;
+  }
+  :root:not([data-theme='light']) .mt-provider__logo--on-dark {
+    display: block;
+  }
+}
+:root[data-theme='dark'] .mt-provider--google {
+  background: #131314;
+  border-color: #8e918f;
+  color: #e3e3e3;
+}
+:root[data-theme='dark'] .mt-provider__logo--on-light {
+  display: none;
+}
+:root[data-theme='dark'] .mt-provider__logo--on-dark {
+  display: block;
+}
+/* Busy: keep the provider's own fill, accent outline like every busy secondary button. */
+.mt-provider--google[aria-busy='true'] {
+  border-color: var(--mt-color-accent);
+  cursor: progress;
+}
+/* Disabled while the other one opens: the standard disabled look; the logo dims with it. */
+.mt-provider[aria-disabled='true'] .mt-provider__logo {
+  opacity: 0.5;
+}
+.mt-provider--google[aria-disabled='true'] {
+  background: var(--mt-color-surface-sunken);
+  color: var(--mt-color-text-subtle);
+  border-color: var(--mt-color-border);
+}
