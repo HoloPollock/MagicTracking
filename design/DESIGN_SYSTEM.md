@@ -1,6 +1,6 @@
 # MagicTracking design system
 
-Status: **proposal, awaiting owner approval.** Until the owner approves it, nothing here is binding and no screen mockups build on it.
+Status: **approved by the owner.** Changes to brand, colour, typography or overall visual direction still need the owner (agents/README.md §5).
 
 - Tokens: [`tokens.css`](./tokens.css) (the frontend imports this file; components use only these custom properties).
 - Living reference: [`mockups/2-design-system.html`](./mockups/2-design-system.html), with every component and its states.
