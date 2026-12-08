@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AlertBox from './AlertBox.vue'
 import discordBlack from '../assets/discord-symbol-black.svg'
 import discordWhite from '../assets/discord-symbol-white.svg'
-import googleG from '../assets/google-g.svg'
+import googleG from '../assets/google-g.png'
 import { authClient, providerLabels, rememberAttempt, type Provider } from '../lib/auth'
 
 const props = defineProps<{
