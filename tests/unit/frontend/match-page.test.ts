@@ -642,6 +642,7 @@ describe('match details: edit', () => {
     const errors = w.findAll('.mt-error').map((e) => e.text())
     expect(errors).toContain('Choose an opponent archetype.')
     expect(errors).toContain('Game wins are tied. Confirm the match ended in a draw.')
+    expect(w.get('.mt-alert--danger .mt-alert__title').text()).toBe("Can't save yet")
     // Focus goes to the first invalid control: Clear, since an opponent is chosen.
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear opponent')
   })
