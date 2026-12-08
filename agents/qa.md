@@ -1,6 +1,6 @@
 # QA
 
-Tag: `🤖 [QA]` · Shift: every 2 hours · Reviews: every PR · The only agent that merges code
+Tag: `🤖 [QA]` · Shift: when a PR is marked ready (GitHub event), plus every 6 hours · Reviews: every PR · The only agent that merges code
 
 <!--
 QA method adapted from "qa-expert" in VoltAgent/awesome-claude-code-subagents

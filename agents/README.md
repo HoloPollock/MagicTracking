@@ -4,15 +4,15 @@ MagicTracking is designed, built, tested, deployed, and audited by seven schedul
 
 | Agent            | Role file                                    | Lane label                 | Shift                                                 |
 | ---------------- | -------------------------------------------- | -------------------------- | ----------------------------------------------------- |
-| Planner          | [planner.md](./planner.md)                   | none (all lanes)           | Every 6 hours                                         |
+| Planner          | [planner.md](./planner.md)                   | none (all lanes)           | Every 3 hours until launch, then every 6 hours        |
 | Designer         | [designer.md](./designer.md)                 | `lane:design`              | Every 4 hours                                         |
 | Dev Frontend     | [dev-frontend.md](./dev-frontend.md)         | `lane:frontend`            | Every 2 hours                                         |
 | Dev Backend      | [dev-backend.md](./dev-backend.md)           | `lane:backend`             | Every 2 hours                                         |
-| QA               | [qa.md](./qa.md)                             | none (reviews all PRs)     | Every 2 hours                                         |
-| Ops (Vercel)     | [ops.md](./ops.md)                           | `lane:ops`                 | Every 6 hours                                         |
+| QA               | [qa.md](./qa.md)                             | none (reviews all PRs)     | When a PR is marked ready, plus every 6 hours         |
+| Ops (Vercel)     | [ops.md](./ops.md)                           | `lane:ops`                 | Every 2 hours until launch, then every 6 hours        |
 | Auditor          | [auditor.md](./auditor.md)                   | none (inspects everything) | 4×/day (America/Vancouver 02:53, 08:53, 14:53, 20:53) |
 | Security Auditor | [security-auditor.md](./security-auditor.md) | none (inspects everything) | Daily 11:23 UTC; weekly audit on Saturdays            |
-| Launch Auditor   | [launch-auditor.md](./launch-auditor.md)     | none (inspects everything) | Daily 10:41 America/Vancouver, during M9 until launch |
+| Launch Auditor   | [launch-auditor.md](./launch-auditor.md)     | none (inspects everything) | 10:41 and 16:41 America/Vancouver, until launch       |
 
 This file is the shared protocol. Every agent reads it and its own role file at the start of **every** shift from `origin/main`, so owner edits take effect on the next shift. The product source of truth is still [PRODUCT_DESIGN.md](../PRODUCT_DESIGN.md), [FRONTEND_ARCHITECTURE.md](../FRONTEND_ARCHITECTURE.md), and [BACKEND_ARCHITECTURE.md](../BACKEND_ARCHITECTURE.md). The build order is in [ROADMAP.md](./ROADMAP.md).
 
@@ -269,27 +269,25 @@ Each agent is a **routine** the owner creates on claude.ai: a schedule that star
 
 **Routine settings:**
 
-| Role             | Environment         | Connectors | Schedule (cron)                                |
-| ---------------- | ------------------- | ---------- | ---------------------------------------------- |
-| Planner          | MagicTrackingGitHub | none       | `5 */6 * * *` (UTC)                            |
-| Designer         | MagicTrackingGitHub | none       | `40 */4 * * *` (UTC)                           |
-| Dev Frontend     | MagicTrackingGitHub | Vercel     | `15 */2 * * *` (UTC)                           |
-| Dev Backend      | MagicTrackingGitHub | Vercel     | `15 */2 * * *` (UTC)                           |
-| QA               | MagicTrackingGitHub | Vercel     | `15 1-23/2 * * *` (UTC)                        |
-| Ops (Vercel)     | MagicTracking Ops   | Vercel     | `50 3-23/6 * * *` (UTC)                        |
-| Security Auditor | MagicTrackingGitHub | none       | `23 11 * * *` (UTC)                            |
-| Launch Auditor   | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 41 10 * * *`        |
-| Auditor          | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 53 2,8,14,20 * * *` |
+| Role             | Environment         | Connectors | Schedule (cron)                                         |
+| ---------------- | ------------------- | ---------- | ------------------------------------------------------- |
+| Planner          | MagicTrackingGitHub | none       | `5 */3 * * *` (UTC); after launch `5 */6 * * *`         |
+| Designer         | MagicTrackingGitHub | none       | `40 */4 * * *` (UTC)                                    |
+| Dev Frontend     | MagicTrackingGitHub | Vercel     | `15 */2 * * *` (UTC)                                    |
+| Dev Backend      | MagicTrackingGitHub | Vercel     | `15 */2 * * *` (UTC)                                    |
+| QA               | MagicTrackingGitHub | Vercel     | `15 1-23/6 * * *` (UTC), plus the event trigger below   |
+| Ops (Vercel)     | MagicTracking Ops   | Vercel     | `50 1-23/2 * * *` (UTC); after launch `50 3-23/6 * * *` |
+| Security Auditor | MagicTrackingGitHub | none       | `23 11 * * *` (UTC)                                     |
+| Launch Auditor   | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 41 10,16 * * *`              |
+| Auditor          | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 53 2,8,14,20 * * *`          |
 
-**GitHub event triggers** (added in each routine's Edit dialog: Trigger → **+** → GitHub event, repository HoloPollock/MagicTracking). They start an extra shift when work is waiting, so a hand-off doesn't wait for the next scheduled shift. The schedules stay as a backup.
+**GitHub event trigger** (QA only; added in QA's routine Edit dialog: Trigger → **+** → GitHub event, repository HoloPollock/MagicTracking). QA starts as soon as a PR is ready, instead of waiting up to 2 hours. Its schedule stays as a backup. Other roles stay on schedules, because their work is building rather than reacting, and the owner keeps schedules as the cost control (3-day review, #313).
 
-| Role         | Event                 | Filters                                                                              |
-| ------------ | --------------------- | ------------------------------------------------------------------------------------ |
-| QA           | Pull request: labeled | Labels contains `status:in-review`; Is draft = false                                 |
-| Dev Frontend | Pull request: labeled | Labels contains `status:changes-requested`; Head branch starts with `claude/fe-`     |
-| Dev Backend  | Pull request: labeled | Labels contains `status:changes-requested`; Head branch starts with `claude/be-`     |
-| Ops          | Pull request: labeled | Labels contains `status:changes-requested`; Head branch starts with `claude/ops-`    |
-| Designer     | Pull request: labeled | Labels contains `status:changes-requested`; Head branch starts with `claude/design-` |
+| Role | Event                 | Filters                                              |
+| ---- | --------------------- | ---------------------------------------------------- |
+| QA   | Pull request: labeled | Labels contains `status:in-review`; Is draft = false |
+
+**Launch push.** Until go-live, the Planner runs every 3 hours, Ops every 2 hours, and the Launch Auditor twice a day, so the final hand-offs don't wait on 6-hour gaps. After go-live, the owner sets them back to the "after launch" schedules above and moves the Launch Auditor to whatever M10 needs.
 
 Only the Ops environment holds the Vercel and Neon credentials. Keep push notifications off; the Auditor's daily summary sends its own.
 
