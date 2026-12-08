@@ -31,6 +31,8 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 
 ## Ops
 
+- Vercel Authentication answers before Vercel Firewall custom rules, so a burst against a protected staging or preview deployment never gets a rate-limit `429` (all `302`s, no `waf_rule_id`). Agent sessions also send requests from many IPs. Prove a `429` from one machine on an unprotected deployment ([#305](https://github.com/HoloPollock/MagicTracking/issues/305)).
+
 ## Auditor
 
 ## Security Auditor

@@ -129,6 +129,21 @@ Vercel adds `Strict-Transport-Security: max-age=63072000; includeSubDomains; pre
 - **The Vercel Toolbar** (comments on previews) loads from `vercel.live`, which the CSP blocks. That's accepted: agents don't use it, and production has no toolbar.
 - **Check on a deployment:** fetch `/` and `/api/v1/health` with the connector's `web_fetch_vercel_url` and read the headers.
 
+## Rate limits
+
+Vercel Firewall custom rules (project → **Firewall**), published 2026-12-06 (#233 step 2). Each counts requests **per client IP** in a fixed 60-second window and answers `429` over the limit:
+
+| Rule                 | Matches                                                | Limit      |
+| -------------------- | ------------------------------------------------------ | ---------- |
+| `RL auth`            | `POST` on paths starting `/api/auth/`                  | 20 / 60 s  |
+| `RL invite and join` | `POST /api/v1/invites/preview`, `POST /api/v1/join`    | 20 / 60 s  |
+| `RL writes`          | `POST`, `PATCH`, `DELETE` on paths starting `/api/v1/` | 300 / 60 s |
+
+- **Where they apply:** each rule also has the condition `environment` **≠ `production`** (`neg: true`, `op: eq`, `value: production`; live config version 5, 2026-12-07). That covers PR previews, the `staging` custom environment, and any other non-production environment. The earlier condition `environment = preview` never matched staging traffic (#305, 2026-12-07), so it was replaced. Production is excluded until the go-live step (#233 step 3), which drops or inverts that condition so the rules also cover production; start that change from this `≠ production` condition.
+- **Vercel Authentication answers first (proven 2026-12-07, #305).** Requests that deployment protection answers never reach the custom rules. The owner's 22-`POST` burst from one IP got 22 × `302` (the login redirect) with no `waf_rule_id`. A temporary log-only rule on the probe path then logged only the request that had passed protection (a `404` from the app), not the share-link `307` before it. So on staging and previews the rate limits only count requests that are already past Vercel Authentication, and an anonymous burst there can never get a `429`.
+- **Proving a `429`:** on production at go-live (#233 step 3), which has no Vercel Authentication, with a burst from **one** machine (agent cloud sessions send requests from many IPs: the Launch Auditor's 33-request burst came from 20). For example from the owner's computer: `for i in $(seq 22); do curl -s -o /dev/null -w '%{http_code} ' -X POST https://mtgmatchtracking.net/api/auth/ops-rate-limit-probe; done; echo`. Expected: twenty answers that are not `429` (the app's `404`), then `429`.
+- **Read what the rules did:** connector `create_observability_query` with metric `vercel.request.count`, filter `waf_action ne 'allow'`, grouped by `environment`, `waf_rule_id`, and `http_status`. Group by `client_ip` to see how many addresses a burst came from.
+
 ## Observability
 
 Every `/api/**` response carries an `x-request-id` header, and an error body repeats it as `error.requestId`. The app writes **one JSON line** to the runtime logs for each API request that returns a 5xx (`console.error`, `"msg":"api request failed"`) or takes at least 1000 ms (`console.warn`, `"msg":"api request slow"`), with `requestId`, `method`, `path`, `status`, and `durationMs`, plus `errorName`, `errorCode`, and the Postgres `dbCode` (SQLSTATE) on failures (#244). It never logs bodies, headers, query strings, or error messages. Fast successful requests write nothing.
