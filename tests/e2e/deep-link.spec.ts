@@ -41,7 +41,7 @@ const signedIn = (page: Page) =>
   page.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/v1/bootstrap') return route.fulfill({ json: bootstrap })
-    if (path === '/api/v1/matches/abc') return route.fulfill({ json: match })
+    if (path === `/api/v1/matches/${match.id}`) return route.fulfill({ json: match })
     return route.fulfill({
       status: 404,
       json: { error: { code: 'not_found', message: 'x', requestId: 'r' } },
@@ -52,9 +52,10 @@ test('a nested route loads directly and survives a reload', async ({ page }) => 
   await signedIn(page)
   const loaded = async () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Match details' })).toBeVisible()
+    // The failed state shows the same h1; only the loaded match shows the deck.
     await expect(page.getByText(ENERGY.name)).toBeVisible()
   }
-  await page.goto('/matches/abc')
+  await page.goto(`/matches/${match.id}`)
   await loaded()
 
   await page.reload()
