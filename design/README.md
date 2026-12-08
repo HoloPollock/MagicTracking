@@ -14,7 +14,7 @@ A mockup is the frontend's specification for layout, copy, and states. The produ
 
 ## Shared components (`components.css`)
 
-`components.css` holds the global primitives only: button (all variants), icon and icon button, focus ring, skip link, sr-only, spinner, alerts, help, error, label, page title, badge, input, textarea, segmented control and skeleton. Its rules are the approved design-system rules, copied exactly; it has no reset and no page or feature layout (logger, decks, results, sheets, tables and navigation stay in each mockup and in scoped Vue components).
+`components.css` holds the global primitives only: button (all variants), icon and icon button, focus ring, skip link, sr-only, spinner, alerts, help, error, label, page title, badge, input, textarea, segmented control, skeleton, the wordmark and the sign-in provider button. Its rules are the approved design-system rules, copied exactly; it has no reset and no page or feature layout (logger, decks, results, sheets, tables and navigation stay in each mockup and in scoped Vue components).
 
 - Both the app and every mockup import it after `tokens.css`. Mockups must not carry their own copy of these rules.
 - **Any change to `components.css` is a design PR.** QA checks the mockups and the app against it.

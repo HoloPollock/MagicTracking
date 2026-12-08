@@ -18,6 +18,15 @@ export default defineConfig({
       name: 'desktop',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
     },
+    // Safari's engine (WebKit) on an iPhone 14, whose viewport is already 390 wide. CI only: agent sessions have no WebKit.
+    ...(process.env.PW_WEBKIT === '1' || process.env.CI
+      ? [
+          {
+            name: 'mobile-safari',
+            use: devices['iPhone 14'],
+          },
+        ]
+      : []),
   ],
   // The built app, not the dev server, so routing matches what ships. Always a fresh build.
   webServer: {

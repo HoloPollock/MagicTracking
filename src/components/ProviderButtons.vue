@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AlertBox from './AlertBox.vue'
+import discordBlack from '../assets/discord-symbol-black.svg'
+import discordWhite from '../assets/discord-symbol-white.svg'
+import googleG from '../assets/google-g.png'
 import { authClient, providerLabels, rememberAttempt, type Provider } from '../lib/auth'
 
 const props = defineProps<{
   callbackUrl: string
-  /** Shown first as the primary choice (the account's provider after a conflict). */
+  /** Shown first (the account's provider after a conflict); no accent fill, per Google's rules. */
   primary?: Provider | null | undefined
   /** The server reported that the last sign-in didn't finish (`/login?error=sign_in_failed`). */
   failedBefore?: boolean
@@ -52,16 +55,38 @@ async function start(provider: Provider) {
       v-for="provider in providers"
       :key="provider"
       type="button"
-      class="mt-button mt-button--block"
-      :class="provider === primary ? 'mt-button--primary' : 'mt-button--secondary'"
+      class="mt-button mt-button--block mt-provider"
+      :class="provider === 'google' ? 'mt-provider--google' : 'mt-button--secondary'"
       :aria-busy="pending === provider ? 'true' : undefined"
       :aria-disabled="pending && pending !== provider ? 'true' : undefined"
       @click="start(provider)"
     >
-      <template v-if="pending === provider">
-        <span class="mt-spinner" aria-hidden="true"></span>Opening {{ providerLabels[provider] }}…
+      <span v-if="pending === provider" class="mt-spinner" aria-hidden="true"></span>
+      <img
+        v-else-if="provider === 'google'"
+        class="mt-provider__logo"
+        :src="googleG"
+        alt=""
+        width="20"
+        height="20"
+      />
+      <template v-else>
+        <img
+          class="mt-provider__logo mt-provider__logo--on-light"
+          :src="discordBlack"
+          alt=""
+          width="21"
+          height="16"
+        /><img
+          class="mt-provider__logo mt-provider__logo--on-dark"
+          :src="discordWhite"
+          alt=""
+          width="21"
+          height="16"
+        />
       </template>
-      <template v-else>Continue with {{ providerLabels[provider] }}</template>
+      <span v-if="pending === provider">Opening {{ providerLabels[provider] }}…</span>
+      <span v-else>Continue with {{ providerLabels[provider] }}</span>
     </button>
   </div>
 </template>

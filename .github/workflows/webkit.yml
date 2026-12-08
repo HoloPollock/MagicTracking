@@ -1,0 +1,92 @@
+# Safari's engine (WebKit) on PRs, because agent sessions only have Chromium.
+# - mockups: when a PR changes design/mockups/*.html, shoots each at 390/1280, light/dark, in WebKit
+#   and uploads the PNGs as the `webkit-mockups` artifact (scripts/agents/webkit-shots.mjs).
+# - e2e: runs the Playwright `mobile-safari` project (an iPhone profile), once the Frontend ticket
+#   adds it to playwright.config.ts; until then the step is skipped with a notice.
+name: Safari (WebKit)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mockups:
+        description: Space-separated mockup paths to shoot, e.g. design/mockups/329-sign-in-wordmark.html
+        type: string
+        required: true
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'design/**'
+      - 'tests/e2e/**'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'playwright.config.ts'
+      - 'package.json'
+      - 'bun.lock'
+      - '.github/workflows/webkit.yml'
+      - 'scripts/agents/webkit-shots.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webkit-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  webkit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps webkit
+
+      - name: Mockups in WebKit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REQUESTED: ${{ inputs.mockups }}
+        run: |
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            read -ra pages <<< "$REQUESTED"
+            for p in "${pages[@]}"; do
+              case "$p" in design/mockups/*.html) [ -f "$p" ] || { echo "::error::No such mockup: $p"; exit 1; } ;;
+              *) echo "::error::Only design/mockups/*.html paths are allowed: $p"; exit 1 ;; esac
+            done
+          else
+            mapfile -t pages < <(git diff --name-only --diff-filter=AM "$BASE_SHA...$HEAD_SHA" -- 'design/mockups/*.html')
+          fi
+          if [ "${#pages[@]}" -eq 0 ]; then echo "No mockups changed."; exit 0; fi
+          node scripts/agents/webkit-shots.mjs webkit-mockups "${pages[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload mockup screenshots
+        if: always() && hashFiles('webkit-mockups/*.png') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-mockups
+          path: webkit-mockups/
+          retention-days: 14
+
+      - name: e2e in WebKit (mobile-safari project)
+        if: github.event_name == 'pull_request'
+        run: |
+          if ! grep -q "'mobile-safari'" playwright.config.ts; then
+            echo "::notice::playwright.config.ts has no 'mobile-safari' project yet; skipping WebKit e2e."
+            exit 0
+          fi
+          bunx playwright test --project mobile-safari --trace off --reporter=line
+
+      - name: Upload e2e report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-e2e-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
