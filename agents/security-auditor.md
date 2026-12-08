@@ -11,6 +11,7 @@ The general [Auditor](./auditor.md) still does the quick daily checks: secrets i
 1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts), including the usage check (§8a) and your handoff issue, `Handoff: Security Auditor` (§8b).
 2. **Pick the mode.**
    - **Saturday (UTC): weekly audit.** Do it only if both usage windows are below **0.70**. Otherwise do a diff review, and retry the weekly audit on the next day that's under 0.70, noting it in your handoff.
+   - **Pre-launch audit, on request (any day).** If the `Launch readiness` issue (label `launch`) has a 🤖 [Launch] comment asking for a pre-launch audit since your last weekly audit, or the owner asks for one in a verified comment (README §4), run the weekly audit this shift instead of a diff review. The same 0.70 usage rule applies. Audit the commit the request names, or `main`'s head if it names none. Post the result on the Launch readiness issue. It counts as this week's weekly audit, so you can skip the next Saturday's if nothing security-relevant merged since.
    - **Any other day: diff review.**
 3. **Do the work** (below), then file or update issues.
 4. **End.** Update your handoff with: the last audited commit, the run directory on the runs branch, open fingerprints, and anything deferred.
