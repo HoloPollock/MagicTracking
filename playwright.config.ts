@@ -2,12 +2,24 @@ import { defineConfig, devices } from '@playwright/test'
 
 // Not Vite's preview port, so a stray `vite preview` can't stand in for the built app.
 const port = 4187
-const baseURL = `http://127.0.0.1:${port}`
+// PW_BASE_URL runs the suite against a deployed URL (a preview or staging) instead of a local build.
+const deployedURL = process.env.PW_BASE_URL
+const baseURL = deployedURL || `http://127.0.0.1:${port}`
+// Vercel's Protection Bypass for Automation; the cookie keeps page navigations past protection too.
+const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET
 
 export default defineConfig({
   testDir: 'tests/e2e',
   forbidOnly: !!process.env.CI,
-  use: { baseURL },
+  use: {
+    baseURL,
+    ...(bypass && {
+      extraHTTPHeaders: {
+        'x-vercel-protection-bypass': bypass,
+        'x-vercel-set-bypass-cookie': 'true',
+      },
+    }),
+  },
   projects: [
     {
       name: 'mobile',
@@ -29,11 +41,13 @@ export default defineConfig({
       : []),
   ],
   // The built app, not the dev server, so routing matches what ships. Always a fresh build.
-  webServer: {
-    command: 'bun run build && bun run start',
-    env: { HOST: '127.0.0.1', PORT: String(port) },
-    url: `${baseURL}/api/v1/health`,
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
+  ...(!deployedURL && {
+    webServer: {
+      command: 'bun run build && bun run start',
+      env: { HOST: '127.0.0.1', PORT: String(port) },
+      url: `${baseURL}/api/v1/health`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  }),
 })

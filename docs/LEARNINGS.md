@@ -18,6 +18,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - Vite/Rollup runs a chunk's static imports before the entry's own code, so a side-effect module imported only by `main.ts` runs after every shared chunk. Zod builds its JIT check when schemas are created, so its config must ride in the shared chunk (imported from `src/lib/api.ts` too) (#240).
 - Previews have no sign-in: OAuth needs fixed callback addresses, so real sign-in is only tested on staging (#147).
 - `.mt-sr-only` text is absolutely positioned: inside an `overflow-x: auto` table wrapper that isn't `position: relative`, it escapes the wrapper and widens the whole page at 390px. Give scroll wrappers `position: relative` (#160).
+- To run e2e against a deployed preview or staging instead of a local build: `PW_BASE_URL=<url> VERCEL_AUTOMATION_BYPASS_SECRET=<secret> bunx playwright test --trace off --project=mobile --project=desktop tests/e2e/acceptance-*`. No local server starts; the secret goes only in request headers, so keep traces off (#347).
 
 ## Dev Backend
 
