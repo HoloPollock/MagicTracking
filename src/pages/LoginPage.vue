@@ -36,6 +36,8 @@ const quiet = computed(() => failed.value || serverError.value !== null)
         Log your matches and see how your team's decks are doing.
       </p>
     </template>
+    <!-- The wordmark is the h1; this names the page's purpose for screen readers (owner, #334). -->
+    <h2 class="mt-sr-only">Sign in</h2>
     <template v-if="conflict && mounted">
       <AlertBox
         v-if="accountProvider && tried"

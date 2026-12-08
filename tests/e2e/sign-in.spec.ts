@@ -9,6 +9,10 @@ test('/login leads with the wordmark and shows the provider logos', async ({ pag
   await page.goto('/login')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('MagicTracking')
   await expect(page).toHaveTitle('Sign in · MagicTracking')
+  // Hidden from sight, but screen readers hear the page's purpose.
+  const purpose = page.getByRole('heading', { level: 2, name: 'Sign in' })
+  await expect(purpose).toBeAttached()
+  await expect(purpose).toHaveClass(/mt-sr-only/)
   await expect(
     page.getByRole('button', { name: 'Continue with Google' }).locator('img'),
   ).toBeVisible()

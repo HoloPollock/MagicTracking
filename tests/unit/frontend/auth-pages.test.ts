@@ -42,7 +42,8 @@ describe('login', () => {
     const { wrapper } = await mountAt('/login?next=/results')
     expect(wrapper.findAll('h1').map((h) => h.text())).toEqual(['MagicTracking'])
     expect(wrapper.get('h1.mt-wordmark svg').attributes('aria-hidden')).toBe('true')
-    expect(wrapper.text()).not.toContain('Sign in')
+    // A visually hidden h2 names the page for screen readers.
+    expect(wrapper.get('h2.mt-sr-only').text()).toBe('Sign in')
 
     await button(wrapper, 'Continue with Google').trigger('click')
     expect(signIn).toHaveBeenCalledWith('google', '/results')
