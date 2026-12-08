@@ -12,6 +12,9 @@ export const INTERNAL_ERROR_MESSAGE = 'Something went wrong on our side. Try aga
 export const notFound = (what: 'deck' | 'match') =>
   new AppError('not_found', `We can’t find that ${what}. It may have been deleted.`)
 
+/** The 404 for an API route that does not exist, or is switched off (a flag or test mode). */
+export const noSuchRoute = () => new AppError('not_found', 'No such API route')
+
 /** An expected, client-safe failure. Its message is shown to the user. */
 export class AppError extends Error {
   readonly code: ErrorCode

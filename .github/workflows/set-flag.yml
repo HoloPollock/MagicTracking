@@ -1,0 +1,80 @@
+# Turn a feature flag on or off, or prune retired flags (spike #260; runbook "Turn a flag on or off", #285).
+# Staging only: targets the synthetic `dev` Neon branch. Production is added at go-live (#233).
+name: Set feature flag
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: set = turn one flag on or off; prune = delete rows for flags no longer in shared/flags.ts
+        type: choice
+        options: [set, prune]
+        default: set
+      key:
+        description: Flag key from shared/flags.ts (ignored for prune)
+        type: string
+        default: example
+      value:
+        description: on or off (ignored for prune)
+        type: choice
+        options: ['on', 'off']
+        default: 'on'
+      scope:
+        description: Who it applies to (ignored for prune)
+        type: choice
+        options: [global, team, membership]
+        default: global
+      id:
+        description: Team or membership id (only for scope team or membership)
+        type: string
+        required: false
+
+concurrency:
+  group: db-migrations
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NEON_PROJECT_ID: snowy-glade-83479529
+
+jobs:
+  set-flag:
+    runs-on: ubuntu-latest
+    environment: preview-dev
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: npm install -g neon@9.12.0
+
+      - name: Resolve dev connection string (masked, never printed)
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          url="$(neon connection-string dev --project-id "$NEON_PROJECT_ID" --api-key "$NEON_API_KEY")"
+          echo "::add-mask::$url"
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+
+      - name: Run set-flag
+        env:
+          ACTION: ${{ inputs.action }}
+          KEY: ${{ inputs.key }}
+          VALUE: ${{ inputs.value }}
+          SCOPE: ${{ inputs.scope }}
+          ID: ${{ inputs.id }}
+        run: |
+          if [ "$ACTION" = prune ]; then
+            bun server/cli/set-flag.run.ts --prune
+          elif [ "$SCOPE" = global ]; then
+            bun server/cli/set-flag.run.ts "$KEY" "$VALUE"
+          else
+            bun server/cli/set-flag.run.ts "$KEY" "$VALUE" "--$SCOPE" "$ID"
+          fi
+
+      - name: Flag rows after the change
+        run: psql "$DATABASE_URL" -c "select key, scope, enabled, updated_at from feature_flag order by key, scope"

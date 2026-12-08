@@ -11,6 +11,7 @@ const expected: Array<[path: string, name: string]> = [
   ['/login', 'login'],
   ['/join', 'join'],
   ['/access-required', 'access-required'],
+  ['/privacy', 'privacy'],
   ['/results', 'results'],
   ['/matches/42', 'match'],
   ['/decks', 'decks'],

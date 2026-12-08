@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Privacy page · MagicTracking design</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <!--
+      Mockup for #268: the public /privacy page, and its link on /login (see 17-sign-in.html).
+      Uses only tokens and components from design/DESIGN_SYSTEM.md (page title, help text,
+      tertiary button as a link) and the pre-access layout from mockup 17. `mt-` classes are the
+      specification; `ds-` classes are scaffolding for this page only. The one `ds-todo` mark is
+      the go-live date, which the frontend fills in when the page ships; it never ships as a mark.
+      The `.ds-frame` is one full screen; in the app the screen title (h2 here) is the page's h1.
+    -->
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--mt-color-bg);
+        color: var(--mt-color-text);
+        font-family: var(--mt-font-sans);
+        font-size: var(--mt-text-md);
+        line-height: var(--mt-leading-normal);
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ul {
+        margin: 0;
+      }
+
+      /* ---------- Pre-access page layout (from mockup 17) ----------
+         No app navigation. Mobile: one column with 16px gutters. Desktop (>= 960px): the
+         column inside a bordered surface panel, centred. The privacy page uses the narrow
+         content width (560px) instead of the 400px sign-in column, for reading. */
+      .mt-auth {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: var(--mt-space-10) var(--mt-space-4) var(--mt-space-8);
+      }
+      .mt-auth__panel {
+        width: 100%;
+        max-width: var(--mt-content-narrow);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-6);
+      }
+      .mt-auth__brand {
+        font-size: var(--mt-text-lg);
+        font-weight: var(--mt-weight-bold);
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-auth__intro {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .mt-auth__intro p {
+        color: var(--mt-color-text-muted);
+      }
+
+      /* ---------- Privacy text ---------- */
+      .pv-section {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+      }
+      .pv-section h3 {
+        font-size: var(--mt-text-lg);
+        font-weight: var(--mt-weight-semibold);
+        line-height: var(--mt-leading-tight);
+      }
+      .pv-section ul {
+        padding-left: var(--mt-space-5);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .pv-section strong {
+        font-weight: var(--mt-weight-semibold);
+      }
+      .pv-back {
+        align-self: flex-start;
+        padding-left: 0;
+      }
+      @media (min-width: 960px) {
+        .mt-auth {
+          padding-top: var(--mt-space-12);
+        }
+        .mt-auth__panel {
+          max-width: calc(var(--mt-content-narrow) + 2 * var(--mt-space-8));
+          padding: var(--mt-space-8);
+          background: var(--mt-color-surface);
+          border: var(--mt-border-width) solid var(--mt-color-border);
+          border-radius: var(--mt-radius-lg);
+        }
+      }
+
+      /* ---------- Page scaffolding (ds-) ---------- */
+      .ds-todo {
+        background: var(--mt-color-accent-soft);
+        color: var(--mt-color-text);
+        outline: 1px dashed var(--mt-color-accent-text);
+        padding: 0 var(--mt-space-1);
+        border-radius: var(--mt-radius-sm);
+      }
+      .ds-header,
+      .ds-notes {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: var(--mt-space-6) var(--mt-space-4) var(--mt-space-4);
+      }
+      .ds-header h1 {
+        font-size: var(--mt-text-xl);
+      }
+      .ds-header p,
+      .ds-notes li {
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-sm);
+      }
+      .ds-header nav ol {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-1) var(--mt-space-3);
+        list-style: none;
+        padding: 0;
+        margin: var(--mt-space-3) 0 0;
+        font-size: var(--mt-text-sm);
+      }
+      .ds-header a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        min-width: var(--mt-touch-min);
+        color: var(--mt-color-accent-text);
+      }
+      .ds-screen {
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .ds-screen__label {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: var(--mt-space-3) var(--mt-space-4);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-notes h2 {
+        font-size: var(--mt-text-lg);
+        margin: var(--mt-space-6) 0 var(--mt-space-2);
+      }
+      .ds-notes ul {
+        padding-left: var(--mt-space-5);
+        margin: 0;
+      }
+      .ds-notes li {
+        margin-bottom: var(--mt-space-1);
+      }
+      .ds-notes strong {
+        color: var(--mt-color-text);
+      }
+    </style>
+  </head>
+  <body>
+    <a class="mt-skip-link" href="#main">Skip to content</a>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></symbol>
+    </svg>
+
+    <header class="ds-header">
+      <h1>Privacy page (#268)</h1>
+      <p>
+        The public <code>/privacy</code> page. It has one state: static text, the same signed in or
+        out, with no loading, empty or error state. The sign-in page's link to it is in
+        <code>17-sign-in.html</code>. Highlighted text is a placeholder for the owner to fill in.
+      </p>
+      <nav aria-label="Sections of this mockup">
+        <ol>
+          <li><a href="#s-privacy">Privacy page</a></li>
+          <li><a href="#notes">Notes</a></li>
+        </ol>
+      </nav>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <!-- ================= /privacy ================= -->
+      <section class="ds-screen" id="s-privacy" data-shot="privacy">
+        <p class="ds-screen__label">/privacy</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-auth__brand">MagicTracking</p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">Privacy</h2>
+                <p>
+                  MagicTracking is a private match tracker for invited Magic: The Gathering teams,
+                  run by goodbyte. This page says what we keep about you, why, who can see it, how
+                  long we keep it, and how to have it deleted.
+                </p>
+                <p class="mt-help">Last updated <span class="ds-todo">[date it goes live]</span></p>
+              </div>
+
+              <section class="pv-section" aria-labelledby="pv-store">
+                <h3 id="pv-store">What we keep</h3>
+                <ul>
+                  <li>
+                    <strong>Your name on this team.</strong> The name you choose when you join. You
+                    can change it at any time.
+                  </li>
+                  <li>
+                    <strong>Your decks and matches.</strong> The decks you save, and for each match:
+                    the date, the format, your deck and its archetype, the opponent's archetype (or
+                    Unknown), each game's result, and any note you add.
+                  </li>
+                  <li>
+                    <strong>Your place on the team.</strong> Your role (member, team sharer or
+                    admin) and any invite links you create.
+                  </li>
+                  <li>
+                    <strong>How you sign in.</strong> Whether you use Google or Discord, and the
+                    account ID it gives us, so we know it's you next time.
+                  </li>
+                  <li>
+                    <strong>A scrambled copy of your email.</strong> If Google or Discord shares a
+                    verified email, we keep only a one-way code made from it, never the address. If
+                    the same email later signs in with the other provider, we stop it from making a
+                    second account.
+                  </li>
+                  <li>
+                    <strong>Your sign-in.</strong> A record that keeps you signed in on a device.
+                  </li>
+                  <li>
+                    <strong>Your last deck.</strong> The deck you last logged with, so the next
+                    match starts with it.
+                  </li>
+                </ul>
+              </section>
+
+              <section class="pv-section" aria-labelledby="pv-not">
+                <h3 id="pv-not">What we don't keep</h3>
+                <ul>
+                  <li>Your email address, real name or profile photo from Google or Discord.</li>
+                  <li>A password. Google or Discord handles that.</li>
+                  <li>Your IP address or browser details with your account.</li>
+                  <li>Advertising or analytics trackers. We don't sell your data.</li>
+                </ul>
+              </section>
+
+              <section class="pv-section" aria-labelledby="pv-browser">
+                <h3 id="pv-browser">In your browser</h3>
+                <ul>
+                  <li>A cookie that keeps you signed in. No tracking cookies.</li>
+                  <li>
+                    While you join a team: a short-lived cookie with your invite, and the team's
+                    name, until sign-in finishes.
+                  </li>
+                  <li>The last deck you used, so the next match is quicker to log.</li>
+                </ul>
+                <p>Signing out removes your sign-in and the remembered deck from this browser.</p>
+              </section>
+
+              <section class="pv-section" aria-labelledby="pv-why">
+                <h3 id="pv-why">Why</h3>
+                <p>
+                  Only to run your team's tracker: to know who you are when you sign in, to show
+                  your team its matches and results, and to keep everyone else out.
+                </p>
+              </section>
+
+              <section class="pv-section" aria-labelledby="pv-who">
+                <h3 id="pv-who">Who can see it</h3>
+                <ul>
+                  <li>
+                    <strong>Your team.</strong> Everyone on your team can see your name, decks,
+                    matches, notes and results. Only you can change your own matches and decks.
+                  </li>
+                  <li>
+                    <strong>Nobody outside your team.</strong> Other teams and people without an
+                    invite can't see anything.
+                  </li>
+                  <li>
+                    <strong>The people who run MagicTracking</strong> can reach the database to keep
+                    the app working and to handle deletion requests.
+                  </li>
+                  <li>
+                    <strong>The services we use:</strong> Vercel runs the app, Neon stores the
+                    database, and Google or Discord signs you in.
+                  </li>
+                  <li>
+                    <strong>Where it's stored:</strong> Vercel and Neon keep it in the United
+                    States, so US law applies to it there.
+                  </li>
+                </ul>
+              </section>
+
+              <section class="pv-section" aria-labelledby="pv-long">
+                <h3 id="pv-long">How long we keep it</h3>
+                <ul>
+                  <li>
+                    <strong>Your name, decks, matches and notes:</strong> while your team uses
+                    MagicTracking, or until you ask us to delete your account. If an admin removes
+                    you from a team, your matches stay in the team's results under your name, marked
+                    as a former member.
+                  </li>
+                  <li>
+                    <strong>Sign-ins:</strong> 7 days, renewed while you use the app. Expired
+                    sign-ins are deleted.
+                  </li>
+                  <li>
+                    <strong>Invite links:</strong> deleted 30 days after they expire or are revoked.
+                  </li>
+                  <li>
+                    <strong>Match saves:</strong> we keep a copy of each save, note included, for 24
+                    hours, so a save that's sent twice is only logged once.
+                  </li>
+                  <li>
+                    <strong>Technical logs:</strong> Vercel keeps logs of requests to the app, which
+                    can include your IP address and browser, for fixing problems, for 1 day. Our own
+                    logs record errors and slow requests, not who made them.
+                  </li>
+                  <li>
+                    <strong>Backups:</strong> the database keeps a restore history for 6 hours.
+                  </li>
+                </ul>
+              </section>
+
+              <section class="pv-section" aria-labelledby="pv-copy">
+                <h3 id="pv-copy">Getting a copy or fixing it</h3>
+                <p>
+                  You can change your name, decks and matches yourself in the app. For a copy of
+                  everything we keep about you, or to fix something you can't change, ask
+                  quinn@goodbyte.ca.
+                </p>
+              </section>
+
+              <section class="pv-section" aria-labelledby="pv-delete">
+                <h3 id="pv-delete">Deleting your account</h3>
+                <p>Ask quinn@goodbyte.ca to delete your account. We will:</p>
+                <ul>
+                  <li>delete how you sign in, the scrambled email, and your sign-ins;</li>
+                  <li>remove you from every team and show your name as “Former member”;</li>
+                  <li>cancel any invite links you made;</li>
+                  <li>
+                    keep your decks, matches and notes, so your teammates' results still add up.
+                  </li>
+                </ul>
+                <p>
+                  Want a match or its note gone too? Delete or edit your own matches in the app
+                  before you ask. If you're your team's only admin, make someone else an admin
+                  first. Copies in the restore history are gone within 6 hours. If you sign in again
+                  later, you start with no team and need a new invite.
+                </p>
+              </section>
+
+              <section class="pv-section" aria-labelledby="pv-changes">
+                <h3 id="pv-changes">Changes and questions</h3>
+                <p>
+                  If what we keep changes, we'll update this page and its date. Questions? Ask
+                  quinn@goodbyte.ca.
+                </p>
+              </section>
+
+              <a class="mt-button mt-button--tertiary pv-back" href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Back to sign
+                in</a
+              >
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <section class="ds-notes" id="notes" aria-labelledby="notes-title">
+      <h2 id="notes-title">Notes for the frontend</h2>
+      <ul>
+        <li>
+          <strong>Public and static.</strong> <code>/privacy</code> renders with or without a
+          session, makes no <code>/api/</code> request, never redirects to sign-in, and shows no app
+          navigation (same pre-access layout as /login). Deep links work.
+        </li>
+        <li>
+          <strong>Layout.</strong> Mobile: one column, 16px gutters, 40px from the top, max 560px
+          (<code>--mt-content-narrow</code>). Desktop (≥ 960px): the same column in a surface panel
+          with the card border and radius, 32px padding, 48px from the top. Body text 16px.
+        </li>
+        <li>
+          <strong>Headings.</strong> “Privacy” is the page's only <code>h1</code>; the section
+          titles are <code>h2</code> (shown as h3 here because the mockup page has its own h1).
+          Document title: “Privacy · MagicTracking”.
+        </li>
+        <li>
+          <strong>Copy.</strong> Use the text exactly as written, including “goodbyte” and the
+          contact email. Curly quotes and apostrophes as shown.
+        </li>
+        <li>
+          <strong>Last updated.</strong> The highlighted date is the day this page goes live,
+          written like “7 Dec 2026” (the app's date format) in a <code>&lt;time datetime&gt;</code>.
+          Change it whenever the page's wording changes.
+        </li>
+        <li>
+          <strong>Contact.</strong> The email address is plain text, not a link, so the page keeps
+          one interactive element and its 44px target rule.
+        </li>
+        <li>
+          <strong>Back to sign in</strong> is a link to <code>/login</code> (tertiary button style,
+          44px tall). A signed-in member who follows it is sent on to the app as /login already
+          does.
+        </li>
+        <li>
+          <strong>Focus order:</strong> skip link → Back to sign in. No other interactive elements.
+        </li>
+        <li>
+          <strong>CSP:</strong> no inline script or style; everything comes from the app's CSS.
+        </li>
+      </ul>
+    </section>
+  </body>
+</html>
