@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
+import { matchResponseSchema } from '../../shared/contracts/matches'
+import { ENERGY, ME } from './logger-stub'
 
 // A signed-in member, shaped like the bootstrap contract (#39), until the real endpoint exists.
 const bootstrap = {
@@ -16,16 +18,48 @@ const bootstrap = {
   flags: { example: false },
 }
 
+const match = matchResponseSchema.parse({
+  id: 'e1000000-0000-4000-8000-000000000001',
+  reporter: ME,
+  deck: { id: ENERGY.id, name: ENERGY.name },
+  format: ENERGY.format,
+  ownArchetype: ENERGY.archetype,
+  opponent: { kind: 'unknown' },
+  mode: 'games',
+  games: ['W', 'W'],
+  outcome: 'W',
+  note: null,
+  loggedAt: '2026-12-05T20:00:00.000Z',
+  updatedAt: '2026-12-05T20:00:00.000Z',
+  version: 1,
+  isOwn: true,
+})
+
+// Stubs every API call, so the test never reaches a real server: a deployment would answer 401
+// and a local server 500 (#371).
 const signedIn = (page: Page) =>
-  page.route('**/api/v1/bootstrap', (route) => route.fulfill({ json: bootstrap }))
+  page.route('**/api/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/v1/bootstrap') return route.fulfill({ json: bootstrap })
+    if (path === `/api/v1/matches/${match.id}`) return route.fulfill({ json: match })
+    return route.fulfill({
+      status: 404,
+      json: { error: { code: 'not_found', message: 'x', requestId: 'r' } },
+    })
+  })
 
 test('a nested route loads directly and survives a reload', async ({ page }) => {
   await signedIn(page)
-  await page.goto('/matches/abc')
-  await expect(page.getByRole('heading', { level: 1, name: 'Match' })).toBeVisible()
+  const loaded = async () => {
+    await expect(page.getByRole('heading', { level: 1, name: 'Match details' })).toBeVisible()
+    // The failed state shows the same h1; only the loaded match shows the deck.
+    await expect(page.getByText(ENERGY.name)).toBeVisible()
+  }
+  await page.goto(`/matches/${match.id}`)
+  await loaded()
 
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Match' })).toBeVisible()
+  await loaded()
 })
 
 test('a signed-out visitor to a nested route lands on sign-in with a return path', async ({
