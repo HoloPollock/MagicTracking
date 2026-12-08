@@ -91,11 +91,11 @@ Variables injected by the integration (names only; all `sensitive`, scoped Produ
 
 Neon has no separate backup job: every branch keeps a **history window**, and a restore is a new branch created from a point in time inside it.
 
-| Item           | Value                                                                                                                                                                                                                                                                                                         |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plan           | Neon **Launch** (`launch_v3`, through the Vercel Marketplace store); storage, compute, and history are billed by usage                                                                                                                                                                                        |
-| Restore window | **6 hours** (`history_retention_seconds` 21600, read 2026-12-07; still the Free default, since a plan change doesn't raise it). Older points fail: "timestamp is before retention window"                                                                                                                     |
-| Longer window  | Launch allows up to 7 days (Neon's plan docs; the API doesn't report the maximum). Extra history is billed, so the owner decides (ops.md); proposed 7 days on #233. Set it with a `PATCH /api/v2/projects/<neon project>` of `{"project":{"history_retention_seconds":<s>}}`, then re-run the rehearsal below |
+| Item           | Value                                                                                                                                                                                                                                                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plan           | Neon **Launch** (`launch_v3`, through the Vercel Marketplace store); storage, compute, and history are billed by usage                                                                                                                                                                        |
+| Restore window | **7 days** (`history_retention_seconds` 604800, set 2026-12-08 after the owner's approval on #233, option A). Older points fail: "timestamp is before retention window"                                                                                                                       |
+| Changing it    | Launch allows up to 7 days (Neon's plan docs; the API doesn't report the maximum). Extra history is billed, so any change needs the owner (ops.md). Set it with a `PATCH /api/v2/projects/<neon project>` of `{"project":{"history_retention_seconds":<s>}}`, then re-run the rehearsal below |
 
 **Restore to a throwaway branch** (rehearsal, or to look at data from before an accident):
 
@@ -109,6 +109,8 @@ Neon has no separate backup job: every branch keeps a **history window**, and a 
 **Restoring production** (replacing the default branch's data with a past point) changes production data, so it needs a verified owner approval (ops.md) and is done from the Neon console's restore page with the owner. A rollback of the app never restores the database (see Rollback).
 
 **Rehearsed** 2026-12-05 (#233) on the synthetic `dev` branch: a branch at 19:55 UTC (2 h back) was created (resolved to LSN `0/1C2C850`), `neon diff` against `dev` showed no schema differences, and it was deleted. A point 8 h back was refused with the retention error. Not yet proven: that restored **rows** match the past state, because `dev` holds no data until the migration workflow runs (#101). Next rehearsal after that: branch `dev` from before its first migration and expect `neon diff` to show the tables missing.
+
+**Rehearsed again** 2026-12-08 (#233) after the window was raised to 7 days: on `dev`, branches at 8 h back (LSN `0/1F56568`, older than the old 6-hour window) and 5 h back (LSN `0/1F76F58`) were both created, `neon diff` against `dev` showed no schema differences, and both were deleted. Points older than 6 hours now restore.
 
 ## Security headers
 
@@ -255,7 +257,7 @@ After a flag has been on for everyone and nobody wants it off again (spike #260)
 - [x] Staging approved (#147, 2026-12-04): custom environment `staging` at `magictracking-staging.vercel.app`.
 - [x] Google and Discord OAuth clients for staging, scoped to `staging` only; both sign-ins work (#147, 2026-12-05).
 - [x] First admin on staging bootstrapped (owner, via Google, 2026-12-05).
-- [ ] Later: production OAuth clients for `mtgmatchtracking.net`.
-- [ ] Later: attach the production domain `mtgmatchtracking.net` (chosen by the owner, 2026-12-04) and set DNS at go-live.
+- [x] Production Google and Discord OAuth clients for `https://mtgmatchtracking.net`, scoped to Production only (owner, 2026-12-08, #233).
+- [x] Production domains attached and verified on Vercel DNS: `mtgmatchtracking.net` (canonical) and `www.mtgmatchtracking.net` (308 to it) (owner, 2026-12-08, #233).
 - [x] Add the **Erase member** workflow from #265 (owner, #327 and #328); rehearsal green on 2026-12-08.
 - [ ] Later: approve go-live.
