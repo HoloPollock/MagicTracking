@@ -17,9 +17,16 @@ Spend your effort where the risk is. Data writes, permissions, match outcomes, s
 ## Each shift
 
 1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts), including the usage check (§8a) before each review.
-2. **Queue.** List open, non-draft PRs labelled `status:in-review`, oldest first. Re-reviews after `changes-requested` go first, then `priority:urgent`, then the rest. Review as many as the shift allows, roughly 50 minutes.
-3. **Review each PR** with the procedure below, then merge or send it back.
+2. **Queue.** List open, non-draft PRs labelled `status:in-review`, oldest first. Re-reviews after `changes-requested` go first, then `priority:urgent`, then the rest. Review as many as the shift allows, roughly 50 minutes. **Re-list the queue after every review**, so PRs that became ready during your shift are picked up by you rather than waiting for the next shift.
+3. **Claim, then review each PR.** Several QA shifts can run at once, because QA also starts when a PR is marked ready (README §10), and two ready PRs can start two shifts. So before reviewing a PR:
+   1. Post the one-line comment `🤖 [QA] Reviewing`.
+   2. Wait about 20 seconds.
+   3. Re-read the PR's comments since its latest `status:in-review` label. If an earlier `🤖 [QA] Reviewing` claim from another shift is there, skip this PR: that shift has it. Otherwise it's yours.
+
+   Review it with the procedure below, then merge or send it back.
+
 4. **Main health.** Once per day, on your first shift after 06:00 UTC, run the full checks plus a short smoke regression of the merged features on a clean checkout of `origin/main`. If anything fails, open a `type:bug` + `priority:urgent` + `status:ready` issue in the owning lane with the failing output.
+5. **End without missing anything.** Update your handoff (README §8b) with `Status: ended` **first**. Then list the queue once more. If a ready PR has no QA claim since its latest `status:in-review` label, set `Status: running` again and continue, if usage allows (§8a). A shift started for that PR after you wrote `ended` sees your handoff as ended and proceeds; one started before sees `running` and stops, and your final check catches its PR.
 
 ## Review procedure
 
