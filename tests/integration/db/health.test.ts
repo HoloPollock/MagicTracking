@@ -7,6 +7,7 @@ import pg from 'pg'
 import { afterAll, describe, expect, inject, it, vi } from 'vitest'
 import { readDatabaseHealth } from '../../../server/db/health'
 import { AppError, toErrorResponse } from '../../../server/utils/errors'
+import { dropDatabase } from './drop-database'
 
 const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
 afterAll(async () => {
@@ -52,9 +53,10 @@ describe('readDatabaseHealth', () => {
       )
     } finally {
       await empty.end()
-      await admin.execute(sql.raw(`DROP DATABASE IF EXISTS ${name}`))
+      await dropDatabase(admin, name)
     }
-  })
+    // Creating a database and connecting to it takes several seconds on a fresh Neon compute (#346).
+  }, 20_000)
 
   it('reports unavailable instead of hanging when the database is slow', async () => {
     const slow = { transaction: () => new Promise(() => {}) } as unknown as Parameters<
@@ -103,7 +105,7 @@ describe('readDatabaseHealth', () => {
       }
     } finally {
       await own.end()
-      await admin.execute(sql.raw(`DROP DATABASE IF EXISTS ${name}`))
+      await dropDatabase(admin, name)
     }
   }, 20_000)
 
