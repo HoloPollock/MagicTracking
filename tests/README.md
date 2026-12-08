@@ -21,7 +21,7 @@ If neither is available, the run fails with a message naming both options; integ
 
 Playwright needs a Chromium build that matches `@playwright/test`. Cloud agent sessions have one pre-installed. On another machine, run `bunx playwright install chromium` once. It always starts a fresh build and never reuses a running server. CI does not run e2e yet: the workflow is owner-maintained.
 
-A third project, `mobile-safari`, runs every spec in Safari's engine (WebKit) on an iPhone profile 390 wide. It is included only when `CI` or `PW_WEBKIT=1` is set, because agent sessions have Chromium only and can't run it locally. The **Safari (WebKit)** workflow runs it on every PR that touches `src/`, `design/`, `tests/e2e/`, or the build config. When it fails, open the run's summary and download the `webkit-e2e-report` artifact: `test-results/` has each failing test's error context and screenshot, and `playwright-report/` the full report.
+A third project, `mobile-safari`, runs every spec in Safari's engine (WebKit) on an iPhone profile 390 wide. It is included only when `CI` or `PW_WEBKIT=1` is set, because agent sessions have Chromium only and can't run it locally. The **Safari (WebKit)** workflow runs it on every PR that touches `src/`, `design/`, `tests/e2e/`, or the build config. When it fails, open the run's summary and download the `webkit-e2e-report` artifact: its `test-results/` folder has each failing test's error context and screenshot.
 
 ## Seed data (`bun run db:seed`)
 
