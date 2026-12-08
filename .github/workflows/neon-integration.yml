@@ -1,0 +1,86 @@
+# Neon integration tests (#132): migrations and the db/server integration tests on real Neon
+# (TLS, pooler, Neon's Postgres), in a throwaway branch of the synthetic `dev` branch.
+# Manual, from main only, never on PRs (the key is environment-locked). The branch is always
+# deleted at the end, and expires after 2 h as a backstop. Tests use a new empty database on it.
+name: Neon integration tests
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: db-migrations
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NEON_PROJECT_ID: snowy-glade-83479529
+
+jobs:
+  neon-integration:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: preview-dev
+    env:
+      BRANCH: it/run-${{ github.run_id }}-${{ github.run_attempt }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: npm install -g neon@9.12.0
+
+      - name: Create a throwaway branch of dev with an empty database
+        run: |
+          neon branches create --project-id "$NEON_PROJECT_ID" --parent dev --name "$BRANCH" \
+            --expires-at "$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ)" --no-secrets > /dev/null
+          neon databases create --project-id "$NEON_PROJECT_ID" --branch "$BRANCH" \
+            --name it_test --owner-name neondb_owner > /dev/null
+
+      - name: Resolve connection strings (masked, never printed)
+        run: |
+          args=(--project-id "$NEON_PROJECT_ID" --database-name it_test --role-name neondb_owner)
+          direct="$(neon connection-string "$BRANCH" "${args[@]}")"
+          pooled="$(neon connection-string "$BRANCH" "${args[@]}" --pooled)"
+          echo "::add-mask::$direct"
+          echo "::add-mask::$pooled"
+          pw="$(DATABASE_URL="$direct" bun -e 'import { parse } from "pg-connection-string"; console.log(parse(process.env.DATABASE_URL).password)' 2>/dev/null)"
+          echo "::add-mask::$pw"
+          echo "DIRECT_URL=$direct" >> "$GITHUB_ENV"
+          echo "POOLED_URL=$pooled" >> "$GITHUB_ENV"
+
+      - name: Apply migrations (direct connection)
+        run: DATABASE_URL="$DIRECT_URL" bunx drizzle-kit migrate
+
+      - name: Evidence (applied migrations vs journal and files)
+        run: |
+          {
+            echo '## Neon integration run (throwaway branch of dev)'
+            echo '### Applied migrations: id | hash | created_at'
+            psql "$DIRECT_URL" -At -F ' | ' -c 'select id, hash, created_at from drizzle.__drizzle_migrations order by id' | sed 's/^/    /'
+            echo '### Journal: tag | when, and file sha256'
+            jq -r '.entries[] | "\(.tag) \(.when)"' db/migrations/meta/_journal.json | while read -r tag when; do
+              echo "    $tag | $when | $(sha256sum "db/migrations/$tag.sql" | cut -d' ' -f1)"
+            done
+            echo '### Server'
+            psql "$DIRECT_URL" -At -c 'show server_version' | sed 's/^/    /'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Integration tests (pooled connection)
+        run: TEST_DATABASE_URL="$POOLED_URL" bunx vitest run --project integration --reporter=default --reporter=json --outputFile=integration.json
+
+      - name: Test counts
+        if: always()
+        run: |
+          if [ -f integration.json ]; then
+            jq -r '"### Integration tests\n    files \(.numTotalTestSuites) · passed \(.numPassedTests) · failed \(.numFailedTests) · skipped \(.numPendingTests)"' integration.json >> "$GITHUB_STEP_SUMMARY"
+          fi
+          cat "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete the throwaway branch
+        if: always()
+        run: neon branches delete "$BRANCH" --project-id "$NEON_PROJECT_ID" > /dev/null || echo "::warning::Branch $BRANCH not deleted; it expires within 2 h."
