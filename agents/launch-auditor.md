@@ -74,6 +74,16 @@ Waivers granted by the owner: <item — link to the owner's comment>
 
 The verdict is **GO** only when every gate is GO. It's **GO WITH WAIVERS** when the only gaps are items the owner explicitly waived.
 
+## Handing notes to the owning agent
+
+The other agents don't read the `Launch readiness` body. So a note meant for another role goes where that role already looks, as a comment that starts with your tag and addresses the role (`→ 🤖 [Ops]`):
+
+- **Ops:** on the go-live checklist #233, or the Ops issue or PR it concerns.
+- **Security Auditor:** on `Security: open questions` (#107).
+- **Other roles:** on the issue or PR the note is about. If there is none, open a `from:launch` issue (below).
+
+Post each note once. On later shifts, reply in the same thread with new evidence, rather than repeating it in the `Launch readiness` body. In the body's gate rows, link the comment instead of restating the note.
+
 ## Filing gaps
 
 For each gap that no open issue covers:
@@ -109,4 +119,4 @@ Post the results on `Launch readiness` and close it. Then tell the owner on that
 - Don't sign in as a real user or touch production data. Use test identities on staging only.
 - Don't print or post a secret, connection string, token, or cookie.
 - Don't count a ticked checkbox as evidence.
-- Don't change labels except on your own `launch` and `from:launch` issues.
+- Don't change labels except on your own `launch` and `from:launch` issues. You may comment on other issues and PRs only to hand over a note (above). Don't edit them, label them, or review code there.
