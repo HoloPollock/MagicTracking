@@ -19,6 +19,13 @@ A mockup shows **every state** the screen has, side by side or in labelled secti
 
 Take screenshots with the pre-installed Playwright (`require('playwright')`, `chromium.launch()`), not a fresh install. Write them at deviceScaleFactor 1 to keep the repo small.
 
+**Before / after.** When a design PR changes an existing screen, also show the owner what it replaces:
+
+- **Before:** the current screen, either the running app (a build of `origin/main`) or the previous mockup.
+- **After:** your new mockup, with the same states, at 390 and 1280 wide, in light and dark if colours changed.
+
+Save both under `design/screenshots/` (`<issue>-<slug>-<state>-{mobile,desktop}-{before,after}.png`). Put them side by side in a `## Before / after` table in the PR body, linked as `https://github.com/HoloPollock/MagicTracking/blob/<branch>/<path>?raw=true`. A brand-new screen with nothing before it says so in that section.
+
 **Safari (WebKit) checks.** Your session only has Chromium. The `Safari (WebKit)` workflow runs Safari's engine on GitHub's runners:
 
 - **Automatically on PRs.** PRs that change `design/mockups/*.html` get each changed mockup shot at 390 and 1280, light and dark, as the `webkit-mockups` artifact. PRs touching `src/`, `design/` or `tests/e2e/` also run the e2e `mobile-safari` (iPhone) project, once #335 adds it; a failure uploads `webkit-e2e-report`. Read the `webkit` check like any other.

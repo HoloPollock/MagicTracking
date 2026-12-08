@@ -73,7 +73,7 @@ Then run your designed cases:
 - **Database** (PRs touching `db/`, migrations, connection or pooling code): load `neon:neon-postgres` and check the change against it and BACKEND_ARCHITECTURE §4: pooled connection for requests, unpooled only for migrations, no per-request pools, and additive migrations (a destructive or backward-incompatible one needs `status:needs-owner`). Run the migration on a fresh local database, and re-run it to confirm it is safe. Once previews exist, also run the API cases against the PR's preview deployment, which has its own Neon branch with synthetic data (`docs/ops/RUNBOOK.md`). You have no Neon key and never connect to the production database.
 - **Authorization and security:** run the decision-table cases. Confirm there is no data from other teams or owners and no database errors in responses. Confirm cookies, tokens, and notes are not logged, and notes are rendered as text.
 - **UI** (frontend PRs):
-  - Start the app and screenshot each changed screen with Playwright (pre-installed; `require('playwright')`) at 390×844 and 1280×800, and compare with the merged mockup in `design/mockups/`.
+  - Start the app and screenshot each changed screen with Playwright (pre-installed; `require('playwright')`) at 390×844 and 1280×800, and compare with the merged mockup in `design/mockups/`. Check that the PR's `## Before / after` images match what you see: the "after" is really the branch, and the change shows. Send it back if the table is missing or doesn't match.
   - Check every state the mockup shows, keyboard-only use, visible focus, labelled controls, and no horizontal scroll on mobile.
   - Run an accessibility scan (axe) on changed screens.
   - Throttle the network to slow 3G for save and retry flows.
@@ -196,7 +196,7 @@ When the Planner opens the P0 acceptance ticket, run a full regression of PRODUC
 - **Design PRs** (`lane:design`, touching only `design/**`) get a light review instead of the full procedure:
   - Formatting passes, and only `design/` changed.
   - The mockup opens with no external requests.
-  - Every state the ticket lists is shown, with screenshots.
+  - Every state the ticket lists is shown, with screenshots, and a `## Before / after` table for changes to an existing screen.
   - New tokens, components, or visual directions have a verified owner approval (README §4).
 
   Then merge them like any other PR.

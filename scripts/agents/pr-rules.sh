@@ -59,5 +59,11 @@ case "$lane" in
 esac
 [ "$lane" = fe ] && need "Vue expert review" "dev-frontend.md"
 
+# Before/after screenshots for visible changes (owner request, Dec 8).
+if [ "$lane" = fe ] || [ "$lane" = design ]; then
+  visible="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -E '^(src/.*\.(vue|css)|index\.html|design/mockups/.*\.html|design/tokens\.css|design/components\.css)$' || true)"
+  [ -n "$visible" ] && need "Before / after" "dev-frontend.md, designer.md"
+fi
+
 if [ "$fail" -eq 0 ]; then echo "Team rules: all checks pass."; fi
 exit "$fail"
