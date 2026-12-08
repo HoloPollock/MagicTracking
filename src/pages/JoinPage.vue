@@ -302,7 +302,7 @@ watchEffect(() => {
       </div>
       <!-- Back from the provider, this page redeems the invite from the server's join-state cookie. -->
       <ProviderButtons callback-url="/join" @started="rememberJoining(preview.teamName)" />
-      <AlertBox tone="info" title="Pick one and stick with it"
+      <AlertBox tone="info" title="Use the same sign-in every time"
         >Google and Discord make separate accounts, and they can't be joined later. Choose the one
         you'll use every time.</AlertBox
       >

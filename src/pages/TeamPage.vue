@@ -33,7 +33,7 @@ const CONFIRM = {
   revoke: ['Revoke link', 'Revoking…'],
   remove: ['Remove from team', 'Removing…'],
 } as const
-const STATUS = { active: 'Active', expired: 'Expired', revoked: 'Revoked' } as const
+const STATUS = { active: null, expired: 'Expired', revoked: 'Revoked' } as const
 
 // Dates in the viewer's locale, day and month only (mockup 95: "Expires 10 Dec").
 const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
@@ -374,10 +374,10 @@ const confirmation = computed(
             class="mt-deck-picker mt-deck-picker--static tm-row"
           >
             <span class="mt-deck-picker__body"
-              ><span class="mt-deck-picker__name">Invite link · {{ STATUS[i.status] }}</span>
+              ><span class="mt-deck-picker__name">Invite link</span>
               <span class="mt-deck-picker__meta"
-                ><span class="mt-badge">{{ STATUS[i.status] }}</span> Created by
-                {{ creatorName(i) }} · {{ expiry(i) }}</span
+                ><span v-if="STATUS[i.status]" class="mt-badge">{{ STATUS[i.status] }}</span>
+                Created by {{ creatorName(i) }} · {{ expiry(i) }}</span
               ></span
             ><button
               v-if="i.status === 'active' && canRevoke(i)"

@@ -158,7 +158,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
           <path d="M12 7.5v5.5M12 16.5v.01" />
         </svg>
         <div class="mt-alert__body">
-          <span class="mt-alert__title">Almost there</span>
+          <span class="mt-alert__title">Can't save yet</span>
           <span>{{ summary }}</span>
         </div>
       </div>
