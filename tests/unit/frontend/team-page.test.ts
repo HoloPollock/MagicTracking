@@ -158,7 +158,7 @@ describe('team page: who sees what', () => {
     expect(w.findAll('button').filter((b) => b.text() === 'Revoke')).toHaveLength(1)
   })
 
-  it('titles every invite row "Invite link" and badges only expired and revoked links', async () => {
+  it('titles every invite row "Invite link" and states expired or revoked once, in the date line', async () => {
     const w = await mountTeam(
       'admin',
       [self('admin')],
@@ -174,12 +174,15 @@ describe('team page: who sees what', () => {
       'Invite link',
       'Invite link',
     ])
-    expect(rows.map((r) => r.findAll('.mt-badge').map((b) => b.text()))).toEqual([
-      [],
-      ['Expired'],
-      ['Revoked'],
-    ])
-    expect(rows[0]!.text()).toContain('Created by You')
+    // Owner on #359, mockup 95 (#362): no badge; the date line alone carries the status.
+    expect(rows.map((r) => r.findAll('.mt-badge'))).toEqual([[], [], []])
+    const count = (text: string, word: string) => text.split(word).length - 1
+    expect(count(rows[1]!.text(), 'Expired')).toBe(1)
+    expect(count(rows[2]!.text(), 'Revoked')).toBe(1)
+    const meta = rows.map((r) => r.get('.mt-deck-picker__meta').text())
+    expect(meta[0]).toBe('Created by You · Never expires')
+    expect(meta[1]).toMatch(/^Created by You · Expired \S/)
+    expect(meta[2]).toMatch(/^Created by You · Revoked \S/)
   })
 
   it('offers Try again when loading fails', async () => {
