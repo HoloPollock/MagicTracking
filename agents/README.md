@@ -269,17 +269,17 @@ Each agent is a **routine** the owner creates on claude.ai: a schedule that star
 
 **Routine settings:**
 
-| Role             | Environment         | Connectors | Schedule (cron)                                         |
-| ---------------- | ------------------- | ---------- | ------------------------------------------------------- |
-| Planner          | MagicTrackingGitHub | none       | `5 */3 * * *` (UTC); after launch `5 */6 * * *`         |
-| Designer         | MagicTrackingGitHub | none       | `40 */4 * * *` (UTC)                                    |
-| Dev Frontend     | MagicTrackingGitHub | Vercel     | `15 */2 * * *` (UTC)                                    |
-| Dev Backend      | MagicTrackingGitHub | Vercel     | `15 */2 * * *` (UTC)                                    |
-| QA               | MagicTrackingGitHub | Vercel     | `15 1-23/6 * * *` (UTC), plus the event trigger below   |
-| Ops (Vercel)     | MagicTracking Ops   | Vercel     | `50 1-23/2 * * *` (UTC); after launch `50 3-23/6 * * *` |
-| Security Auditor | MagicTrackingGitHub | none       | `23 11 * * *` (UTC)                                     |
-| Launch Auditor   | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 41 10,16 * * *`              |
-| Auditor          | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 53 2,8,14,20 * * *`          |
+| Role             | Environment         | Connectors | Schedule (cron)                                                 |
+| ---------------- | ------------------- | ---------- | --------------------------------------------------------------- |
+| Planner          | MagicTrackingGitHub | none       | `5 */3 * * *` (UTC); after launch `5 */6 * * *`                 |
+| Designer         | MagicTrackingGitHub | none       | `40 */4 * * *` (UTC)                                            |
+| Dev Frontend     | MagicTrackingGitHub | Vercel     | `15 */2 * * *` (UTC)                                            |
+| Dev Backend      | MagicTrackingGitHub | Vercel     | `15 */2 * * *` (UTC)                                            |
+| QA               | MagicTrackingGitHub | Vercel     | `15 1-23/6 * * *` (UTC), plus the start-on-ready workflow below |
+| Ops (Vercel)     | MagicTracking Ops   | Vercel     | `50 1-23/2 * * *` (UTC); after launch `50 3-23/6 * * *`         |
+| Security Auditor | MagicTrackingGitHub | none       | `23 11 * * *` (UTC)                                             |
+| Launch Auditor   | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 41 10,16 * * *`                      |
+| Auditor          | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 53 2,8,14,20 * * *`                  |
 
 **QA starts when a PR is ready.** The `Start QA on ready PR` workflow (`.github/workflows/qa-dispatch.yml`) runs when a PR gets the `status:in-review` label, and starts QA's routine once through its API trigger, so a review starts within minutes instead of waiting for the next scheduled shift. QA's schedule stays as a backup. It only reacts to that one label, so adding other labels starts nothing. (The routine's own GitHub-event trigger fired once per label, which caused duplicate reviews; don't use it.) Other roles stay on schedules, because their work is building rather than reacting, and the owner keeps schedules as the cost control (3-day review, #313).
 
