@@ -13,9 +13,13 @@ test('/login leads with the wordmark and shows the provider logos', async ({ pag
   const purpose = page.getByRole('heading', { level: 2, name: 'Sign in' })
   await expect(purpose).toBeAttached()
   await expect(purpose).toHaveClass(/mt-sr-only/)
-  await expect(
-    page.getByRole('button', { name: 'Continue with Google' }).locator('img'),
-  ).toBeVisible()
+  const google = page.getByRole('button', { name: 'Continue with Google' }).locator('img')
+  await expect(google).toBeVisible()
+  // The raster G decoded (60×60 for 3×), so Safari draws it rather than a blank box.
+  await expect(google).toHaveAttribute('src', /google-g.*\.png$/)
+  await expect
+    .poll(() => google.evaluate((img) => (img as unknown as { naturalWidth: number }).naturalWidth))
+    .toBe(60)
 })
 
 test('Discord uses its black symbol in light mode and white in dark, following data-theme', async ({

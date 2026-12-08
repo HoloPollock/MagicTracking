@@ -41,7 +41,9 @@ describe('login', () => {
     const signIn = vi.spyOn(authClient, 'signIn').mockReturnValue(new Promise(() => {}))
     const { wrapper } = await mountAt('/login?next=/results')
     expect(wrapper.findAll('h1').map((h) => h.text())).toEqual(['MagicTracking'])
-    expect(wrapper.get('h1.mt-wordmark svg').attributes('aria-hidden')).toBe('true')
+    const mark = wrapper.get('h1.mt-wordmark svg')
+    expect(mark.attributes('aria-hidden')).toBe('true')
+    expect(mark.attributes('focusable')).toBe('false')
     // A visually hidden h2 names the page for screen readers.
     expect(wrapper.get('h2.mt-sr-only').text()).toBe('Sign in')
 
@@ -61,6 +63,23 @@ describe('login', () => {
     expect(signIn).toHaveBeenCalledOnce()
   })
 
+  it('shows the spinner on Discord when Discord is pressed, and keeps Google’s logo', async () => {
+    vi.spyOn(authClient, 'signIn').mockReturnValue(new Promise(() => {}))
+    const { wrapper } = await mountAt('/login')
+    await button(wrapper, 'Continue with Discord').trigger('click')
+
+    const [google, discord] = wrapper.findAll('.mt-auth__actions button')
+    expect(discord!.text()).toBe('Opening Discord…')
+    expect(discord!.attributes('aria-busy')).toBe('true')
+    expect(discord!.find('.mt-spinner').exists()).toBe(true)
+    expect(discord!.find('img').exists()).toBe(false)
+    expect(google!.attributes('aria-disabled')).toBe('true')
+    expect(google!.find('.mt-spinner').exists()).toBe(false)
+    expect(google!.findAll('img').map((i) => i.attributes('src'))).toEqual([
+      expect.stringMatching(/google-g.*\.png$/),
+    ])
+  })
+
   it('ignores a return path to another site', async () => {
     const signIn = vi.spyOn(authClient, 'signIn').mockResolvedValue()
     const { wrapper } = await mountAt('/login?next=//evil.example')
@@ -75,7 +94,7 @@ describe('login', () => {
     expect(google!.classes()).toContain('mt-provider--google')
     const g = google!.findAll('img')
     expect(g.map((i) => [i.attributes('src'), i.attributes('alt')])).toEqual([
-      [expect.stringContaining('google-g'), ''],
+      [expect.stringMatching(/google-g.*\.png$/), ''],
     ])
     expect(discord!.text()).toBe('Continue with Discord')
     const d = discord!.findAll('img')
