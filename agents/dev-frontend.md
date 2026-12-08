@@ -29,6 +29,21 @@ You build the Vue 3 + Vite + Vue Router + TypeScript single-page app. Your guide
 7. **PR.** Follow README §6. Start the body with the plain-language summary (README §6), then add the `## Ponytail review` section (README §6a) and a `## Vue expert review` section: the verdict, what you fixed, and what you declined and why. Then include the checklist with how you verified each item, mobile and desktop screenshots of the running app, and any deviation from the mockup with its reason. Mark it ready and label the PR and issue `status:in-review`. Then run the `mt-pre-ready` skill and paste its ticked checklist under `## Pre-ready checklist` in the PR body before marking it ready (QA checks it).
 8. **Keep going** with the next ticket while QA reviews, up to two of your PRs in review at once. Around 50 minutes into the shift, push any work in progress to its branch, comment progress on the issue, and end the shift.
 
+**Safari (WebKit) checks.** Your session only has Chromium. The `Safari (WebKit)` workflow runs Safari's engine on GitHub's runners:
+
+- **Automatically on PRs.** PRs that change `design/mockups/*.html` get each changed mockup shot at 390 and 1280, light and dark, as the `webkit-mockups` artifact. PRs touching `src/`, `design/` or `tests/e2e/` also run the e2e `mobile-safari` (iPhone) project, once #335 adds it; a failure uploads `webkit-e2e-report`. Read the `webkit` check like any other.
+- **On demand,** for any mockup on any branch based on `main` from 2026-12-08 or later:
+  ```bash
+  gh api -X POST repos/HoloPollock/MagicTracking/actions/workflows/webkit.yml/dispatches \
+    -f ref=<your branch> -f 'inputs[mockups]=design/mockups/<a>.html design/mockups/<b>.html'
+  gh api 'repos/HoloPollock/MagicTracking/actions/workflows/webkit.yml/runs?event=workflow_dispatch&branch=<your branch>&per_page=1' --jq '.workflow_runs[0] | [.id, .status, .conclusion, .html_url] | @tsv'
+  gh api repos/HoloPollock/MagicTracking/actions/runs/<run id>/artifacts --jq '.artifacts[] | [.id, .name] | @tsv'
+  gh api repos/HoloPollock/MagicTracking/actions/artifacts/<artifact id>/zip > webkit.zip   # unzip in your scratchpad
+  ```
+  It takes about 2 minutes. A `FAIL` line in the run summary means a page error, a non-file request, or an image that didn't draw. A passing run doesn't prove an image looks right (an SVG can load but draw blank), so have a subagent compare the WebKit PNGs with your Chromium ones (§8c).
+
+For UI that relies on SVG, filters, or newer CSS, look at the WebKit result before marking a PR ready, and mention it in the PR body.
+
 ## Architecture rules QA will check
 
 - **Feature modules:** pages compose components and feature composables (logger, results, decks, team). No business rules inside page components. Use pure rules from `shared/domain` for previews; the server stays authoritative.
