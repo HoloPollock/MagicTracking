@@ -34,6 +34,7 @@ The restore and rollback rehearsals each have a dated run you can open.
 
 - No open `from:security` finding at high or critical severity.
 - The Security Auditor's last weekly audit is less than 7 days old and covers the commit range being launched.
+- **Don't wait for Saturday.** When every other gate is GO, or only waits on go-live steps, and the last weekly audit doesn't cover the commit to be launched, ask for a pre-launch audit. Comment on the Launch readiness issue: `→ 🤖 [Security] pre-launch audit please, up to <sha>`. Then add a Now line to the owner to-do issue saying the Security Auditor routine can be started with Run now instead of waiting for its 11:23 UTC shift. Ask once per launch candidate; if more security-relevant code merges afterwards, ask again for the new head.
 - Every item in `Security: open questions` is resolved or accepted by the owner.
 - The personal-data design (#108) is approved by the owner.
 

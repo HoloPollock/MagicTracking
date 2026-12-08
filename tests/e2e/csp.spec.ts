@@ -50,7 +50,14 @@ const violations = (page: Page) => page.evaluate<string[]>('window.cspViolations
 test('sign-in loads under the production CSP without a violation', async ({ page }) => {
   await withCsp(page)
   await page.goto('/login')
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'MagicTracking' })).toBeVisible()
+  expect(await violations(page)).toEqual([])
+})
+
+test('the privacy page loads under the production CSP without a violation', async ({ page }) => {
+  await withCsp(page)
+  await page.goto('/privacy')
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()
   expect(await violations(page)).toEqual([])
 })
 

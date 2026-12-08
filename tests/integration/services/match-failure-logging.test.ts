@@ -20,6 +20,7 @@ import createMatchRoute from '../../../server/api/v1/matches.post'
 import editMatchRoute from '../../../server/api/v1/matches/[id].patch'
 import errorHandler from '../../../server/utils/error-handler'
 import requestIdMiddleware from '../../../server/utils/request-id-middleware'
+import { dropDatabase } from '../db/drop-database'
 
 /*
  * #264 (#108 item 6): when the database refuses a match save or edit, nothing we write to the
@@ -91,7 +92,7 @@ afterAll(async () => {
   await appPool.end()
   await pool.end()
   vi.unstubAllEnvs()
-  await setupDb.execute(sql.raw(`DROP DATABASE IF EXISTS ${name}`))
+  await dropDatabase(setupDb, name)
   await setupPool.end()
 })
 

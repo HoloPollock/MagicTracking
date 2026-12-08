@@ -72,30 +72,32 @@ No secret ever uses a `VITE_` prefix.
 
 | Item              | Value                                                                                                                                                                                                                            |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Store             | Neon `neon-erin-island` (`store_BHYY2Ef0XyishDMe`), Vercel Marketplace, **Free plan**, region `pdx1`. Installed and connected by the owner (#63)                                                                                 |
+| Store             | Neon `neon-erin-island` (`store_BHYY2Ef0XyishDMe`), Vercel Marketplace, **Launch plan** (`launch_v3`, paid, usage-billed; was Free until Dec 2026, #324), region `pdx1`. Installed and connected by the owner (#63)              |
 | Connected project | `magictracking` only. Environment: **Production only** (Preview removed 2026-12-05, owner-approved on #44)                                                                                                                       |
 | Production        | The Neon project's default branch, through the integration's Production variables                                                                                                                                                |
 | Preview           | Not covered by the integration any more. Ops set `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` scoped to Preview, pointing at `dev`, piped from `neon connection-string` and never shown (#44). All previews share `dev`   |
 | Staging           | Not covered by the integration (custom environments aren't). Ops set `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` scoped to `staging` only, pointing at `dev`, piped from `neon connection-string` and never shown (#147) |
 | Development       | Not connected. Local Postgres per #4, never a cloud branch with real data                                                                                                                                                        |
 
-Variables injected by the integration (names only; all `sensitive`, scoped Production only): `DATABASE_URL` (pooled, for the app), `DATABASE_URL_UNPOOLED` (direct, migrations only), `NEON_PROJECT_ID`, `PGHOST`, `PGHOST_UNPOOLED`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `POSTGRES_URL`, `POSTGRES_URL_NON_POOLING`, `POSTGRES_URL_NO_SSL`, `POSTGRES_PRISMA_URL`, `POSTGRES_HOST`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DATABASE`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `VITE_NEON_AUTH_URL`. The app reads only `DATABASE_URL` and `DATABASE_URL_UNPOOLED`. `VITE_NEON_AUTH_URL` comes from the integration, and the app must not read it, because `VITE_*` values reach the browser.
+Variables injected by the integration (names only; all `sensitive`, scoped Production only): `DATABASE_URL` (pooled, for the app), `DATABASE_URL_UNPOOLED` (direct, migrations only), `NEON_PROJECT_ID`, `PGHOST`, `PGHOST_UNPOOLED`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `POSTGRES_URL`, `POSTGRES_URL_NON_POOLING`, `POSTGRES_URL_NO_SSL`, `POSTGRES_PRISMA_URL`, `POSTGRES_HOST`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DATABASE`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `VITE_NEON_AUTH_URL`, `NEON_DATA_API_URL` (added 2026-12-08). The integration rewrites these when it rotates credentials (it did on 2026-12-08 at 00:55 and 01:06 UTC); production then still reached `main` (`/api/v1/health/db` → `no_migrations`; `main`'s Neon endpoint went active in that same second), and staging and previews still reached `dev` (200). The app reads only `DATABASE_URL` and `DATABASE_URL_UNPOOLED`. `VITE_NEON_AUTH_URL` comes from the integration, and the app must not read it, because `VITE_*` values reach the browser.
 
 **Preview data isolation (done, #44).** Previews and staging read only the synthetic `dev` branch; nothing outside Production gets production's variables. Checked 2026-12-05 by listing variable scopes (names only) and by `/api/v1/health/db` returning 200 with the latest migration on a redeployed preview and on staging. A preview of a PR that adds a migration doesn't see it until the migration merges and the workflow below migrates `dev`.
 
-**Reset preview/staging data:** never reset `dev` from its parent (`main` is production). Re-run **Migrate database** with target `dev`; synthetic seed data comes with #103. After changing a Preview or staging variable, redeploy (`redeploy <url>`, plus `--target staging` for staging) because deployments keep the values they were built with.
+**Synthetic seed data (#103).** Every **Migrate database** run against `dev` ends with **Seed synthetic data (dev only)**, which applies the #102 seed (team "Test Team (seed)"). The run summary lists its row counts. The seed uses fixed IDs and `ON CONFLICT DO NOTHING`, so re-running it changes nothing; it skips seed rows that already exist rather than repairing them. Runs against `main` skip this step, and the seed itself refuses without `SEED_TARGET=dev` or when the host doesn't match. First seeded 2026-12-08 ([run 47996279719](https://github.com/HoloPollock/MagicTracking/actions/runs/47996279719)); a second run left the data as it was ([run 47996395266](https://github.com/HoloPollock/MagicTracking/actions/runs/47996395266)).
 
-**Branch limit and pruning.** The Free plan allows **10 branches per project**. Since #44 the integration no longer creates `preview/*` branches, but the ones it made before are not deleted when their PR merges or Git branch is deleted. When the limit is reached, new previews fail before building with `BUILD_FAILED`, "Resource provisioning failed" (#96). Every Ops shift runs `scripts/ops/prune-preview-branches.sh` (a dry run), then `--apply`. It deletes only `preview/*` branches whose Git branch no longer exists, and never touches `main`. A failed preview can then be redeployed.
+**Re-seed or reset preview/staging data:** never reset `dev` from its parent (`main` is production). To re-seed, run **Migrate database** by hand (Actions → Run workflow → target `dev`). Merging a PR doesn't start a run unless it changes `db/migrations/**`. Previews and staging read `dev` directly (they don't branch from it), so they see the seed straight away with no redeploy. If seed rows were edited or deleted on `dev`, the seed won't repair them: delete the seed team's rows first, then re-run. After changing a Preview or staging variable, redeploy (`redeploy <url>`, plus `--target staging` for staging) because deployments keep the values they were built with.
+
+**Branch limit and pruning.** The Launch plan allows **5000 branches** (Neon API `owner.branches_limit`, read 2026-12-07); the Free plan's limit of 10 caused #96. Since #44 the integration no longer creates `preview/*` branches, but the ones it made before are not deleted when their PR merges or Git branch is deleted. Hitting a limit makes new previews fail before building with `BUILD_FAILED`, "Resource provisioning failed" (#96). Each stray branch is still billed storage, so every Ops shift runs `scripts/ops/prune-preview-branches.sh` (a dry run), then `--apply`. It deletes only `preview/*` branches whose Git branch no longer exists, and never touches `main`. A failed preview can then be redeployed.
 
 ## Backups and restore
 
 Neon has no separate backup job: every branch keeps a **history window**, and a restore is a new branch created from a point in time inside it.
 
-| Item           | Value                                                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Plan           | Neon **Free** (through the Vercel Marketplace store)                                                                      |
-| Restore window | **6 hours** (`history_retention_seconds` 21600). Older points fail: "timestamp is before retention window"                |
-| Longer window  | Needs a paid Neon plan; that costs money, so it's the owner's decision (ops.md). Raise it on the go-live checklist (#233) |
+| Item           | Value                                                                                                                                                                                                                                                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plan           | Neon **Launch** (`launch_v3`, through the Vercel Marketplace store); storage, compute, and history are billed by usage                                                                                                                                                                        |
+| Restore window | **7 days** (`history_retention_seconds` 604800, set 2026-12-08 after the owner's approval on #233, option A). Older points fail: "timestamp is before retention window"                                                                                                                       |
+| Changing it    | Launch allows up to 7 days (Neon's plan docs; the API doesn't report the maximum). Extra history is billed, so any change needs the owner (ops.md). Set it with a `PATCH /api/v2/projects/<neon project>` of `{"project":{"history_retention_seconds":<s>}}`, then re-run the rehearsal below |
 
 **Restore to a throwaway branch** (rehearsal, or to look at data from before an accident):
 
@@ -104,11 +106,13 @@ Neon has no separate backup job: every branch keeps a **history window**, and a 
    `curl -sS -X POST https://console.neon.tech/api/v2/projects/<neon project>/branches -H 'Authorization: Bearer proxy-injected' -H 'Content-Type: application/json' -d '{"branch":{"parent_id":"<branch id>","parent_timestamp":"<UTC time>","name":"rehearsal/restore-<n>"}}'`.
    Don't use the CLI's `--parent <timestamp>`: it always branches from the **default (production)** branch.
 3. Check it: `neon diff <source branch> --branch rehearsal/restore-<n> --project-id <neon project> --api-key proxy-injected` compares the schemas. Row-level checks need a Postgres connection, which agent sandboxes don't have (the database hosts don't resolve).
-4. Delete it: `neon branches delete rehearsal/restore-<n> …`. It counts toward the 10-branch limit.
+4. Delete it: `neon branches delete rehearsal/restore-<n> …`. It is billed storage while it exists.
 
 **Restoring production** (replacing the default branch's data with a past point) changes production data, so it needs a verified owner approval (ops.md) and is done from the Neon console's restore page with the owner. A rollback of the app never restores the database (see Rollback).
 
 **Rehearsed** 2026-12-05 (#233) on the synthetic `dev` branch: a branch at 19:55 UTC (2 h back) was created (resolved to LSN `0/1C2C850`), `neon diff` against `dev` showed no schema differences, and it was deleted. A point 8 h back was refused with the retention error. Not yet proven: that restored **rows** match the past state, because `dev` holds no data until the migration workflow runs (#101). Next rehearsal after that: branch `dev` from before its first migration and expect `neon diff` to show the tables missing.
+
+**Rehearsed again** 2026-12-08 (#233) after the window was raised to 7 days: on `dev`, branches at 8 h back (LSN `0/1F56568`, older than the old 6-hour window) and 5 h back (LSN `0/1F76F58`) were both created, `neon diff` against `dev` showed no schema differences, and both were deleted. Points older than 6 hours now restore.
 
 ## Security headers
 
@@ -129,6 +133,21 @@ Vercel adds `Strict-Transport-Security: max-age=63072000; includeSubDomains; pre
 - **The Vercel Toolbar** (comments on previews) loads from `vercel.live`, which the CSP blocks. That's accepted: agents don't use it, and production has no toolbar.
 - **Check on a deployment:** fetch `/` and `/api/v1/health` with the connector's `web_fetch_vercel_url` and read the headers.
 
+## Rate limits
+
+Vercel Firewall custom rules (project → **Firewall**), published 2026-12-06 (#233 step 2). Each counts requests **per client IP** in a fixed 60-second window and answers `429` over the limit:
+
+| Rule                 | Matches                                                | Limit      |
+| -------------------- | ------------------------------------------------------ | ---------- |
+| `RL auth`            | `POST` on paths starting `/api/auth/`                  | 20 / 60 s  |
+| `RL invite and join` | `POST /api/v1/invites/preview`, `POST /api/v1/join`    | 20 / 60 s  |
+| `RL writes`          | `POST`, `PATCH`, `DELETE` on paths starting `/api/v1/` | 300 / 60 s |
+
+- **Where they apply:** each rule also has the condition `environment` **≠ `production`** (`neg: true`, `op: eq`, `value: production`; live config version 5, 2026-12-07). That covers PR previews, the `staging` custom environment, and any other non-production environment. The earlier condition `environment = preview` never matched staging traffic (#305, 2026-12-07), so it was replaced. Production is excluded until the go-live step (#233 step 3), which drops or inverts that condition so the rules also cover production; start that change from this `≠ production` condition.
+- **Vercel Authentication answers first (proven 2026-12-07, #305).** Requests that deployment protection answers never reach the custom rules. The owner's 22-`POST` burst from one IP got 22 × `302` (the login redirect) with no `waf_rule_id`. A temporary log-only rule on the probe path then logged only the request that had passed protection (a `404` from the app), not the share-link `307` before it. So on staging and previews the rate limits only count requests that are already past Vercel Authentication, and an anonymous burst there can never get a `429`.
+- **Proving a `429`:** on production at go-live (#233 step 3), which has no Vercel Authentication, with a burst from **one** machine (agent cloud sessions send requests from many IPs: the Launch Auditor's 33-request burst came from 20). For example from the owner's computer: `for i in $(seq 22); do curl -s -o /dev/null -w '%{http_code} ' -X POST https://mtgmatchtracking.net/api/auth/ops-rate-limit-probe; done; echo`. Expected: twenty answers that are not `429` (the app's `404`), then `429`.
+- **Read what the rules did:** connector `create_observability_query` with metric `vercel.request.count`, filter `waf_action ne 'allow'`, grouped by `environment`, `waf_rule_id`, and `http_status`. Group by `client_ip` to see how many addresses a burst came from.
+
 ## Observability
 
 Every `/api/**` response carries an `x-request-id` header, and an error body repeats it as `error.requestId`. The app writes **one JSON line** to the runtime logs for each API request that returns a 5xx (`console.error`, `"msg":"api request failed"`) or takes at least 1000 ms (`console.warn`, `"msg":"api request slow"`), with `requestId`, `method`, `path`, `status`, and `durationMs`, plus `errorName`, `errorCode`, and the Postgres `dbCode` (SQLSTATE) on failures (#244). It never logs bodies, headers, query strings, or error messages. Fast successful requests write nothing.
@@ -136,7 +155,8 @@ Every `/api/**` response carries an `x-request-id` header, and an error body rep
 - **Find a request by its ID** (a user reports the ID from an error screen): connector `get_runtime_logs` with `projectId` `prj_lXBCGket20WGxJudIJDGGFf0J3Qc`, team `goodbyte`, `query: "<requestId>"`, and a `since` window that covers the time. Or the dashboard: project → **Logs**, search the ID. A new line is searchable about 10 s after the request.
 - **Error rate:** connector `get_runtime_errors` (`since: "24h"`) for the grouped 5xx errors by route; `get_runtime_logs` with `level: ["error"]` and `group_by: "requestPath"` for counts per route.
 - **Route timings:** `get_runtime_logs` with `query: "api request slow"` lists slow requests with `durationMs`. Full latency per route is on the dashboard: project → **Observability** → Vercel Functions.
-- **Retention:** runtime logs from 14 hours earlier were still readable on 2026-12-05; check further back with a `since`/`until` window before relying on it.
+- **Retention:** the Goodbyte team is on the **Pro** plan without Observability Plus, so Vercel keeps runtime logs for **1 day** ([Vercel: runtime logs, limits](https://vercel.com/docs/logs/runtime#limits)). That is the plan minimum we promise on the privacy page (#108 item 6): don't buy Observability Plus (30 days) without an owner decision.
+- **Nothing else collects request data.** Checked through the Vercel API on 2026-12-06 (#265): no log drains on the team or the project, and Web Analytics and Speed Insights are not enabled on `magictracking` (no `enabledAt`; the app loads neither script). Adding a drain, Web Analytics, Speed Insights, or an error tracker needs an owner decision (#232 item 4A) and a privacy page update.
 - Verified on production (`main` f4574db) on 2026-12-05 (#233): `GET /api/v1/health/db` returned 503 with `x-request-id: DUpnN8vnlF8F0gCwY0ygrQ`, and a `query` for that ID found the line `{"msg":"api request failed",…,"status":503,"durationMs":593,"errorName":"AppError","errorCode":"unavailable","dbCode":"42P01"}` (no migrations yet, #101).
 
 ## Scheduled jobs
@@ -161,7 +181,7 @@ One schedule, declared in `vercel.json` under `schedules` (Vercel Schedules, a `
 Migrations never run from a build or a request handler. They run only in the GitHub Actions workflow **Migrate database** (`.github/workflows/migrate.yml`), one run at a time (`concurrency: db-migrations`), with `bunx drizzle-kit migrate` over the **direct** connection string, resolved from the Neon API in the job and masked.
 
 1. **`dev` (previews and staging):** runs automatically on every push to `main` that changes `db/migrations/**`. Ops can also run it by hand: Actions → Migrate database → Run workflow → target `dev`.
-2. **Check:** the run's summary lists the applied migrations, migration file hashes, and tables. Then `/api/v1/health/db` on staging returns 200 with the newest migration id.
+2. **Check:** the run's summary lists the applied migrations, migration file hashes, tables, and (for `dev`) the seed row counts. Then `/api/v1/health/db` on staging returns 200 with the newest migration id.
 3. **`main` (production), only after go-live approval:** Run workflow → target `main`, with `confirm` typed exactly `migrate production`. It runs in the `production` GitHub environment. Then check `/api/v1/health/db` on production. Destructive or non-backward-compatible production migrations need a separate owner approval (agents/ops.md).
 4. Comment the result on the PR that added the migration.
 
@@ -195,16 +215,66 @@ Agents' sandboxes can't reach Neon's database hosts, so this runs in GitHub Acti
 
 **Production** (at go-live, with the owner, after the go-live approval): the workflow targets only `dev` today. Extend it with a `main` target that requires a typed confirmation and the `production` GitHub environment, as `migrate.yml` does (owner-only file). The owner signs in once on the production domain, then runs it. Tracked on the go-live checklist (#233).
 
+## Account deletion requests
+
+A member can ask for their account to be deleted (owner decision #232 2A; the privacy page says how to ask). The command is `bun server/cli/erase-member.run.ts <membership-id>` (`server/cli/erase-member.ts`, #261). In one transaction it deletes the member's sign-in (user, provider accounts, sessions, and the hashed email) and turns every membership of that person into a removed **Former member**. Matches, decks, and team totals stay. It refuses to remove a team's last active admin, and a second run changes nothing.
+
+Agents' sandboxes can't reach Neon's database hosts, and this deletes production data, so **the owner runs it** with the **Erase member** workflow (`.github/workflows/erase-member.yml`, owner-only file, #327 and #328). Never put the requester's name, email, or message in GitHub issues, PRs, commits, or this runbook.
+
+1. **Where requests arrive:** the deletion contact the owner sets on the privacy page (#268). Only the owner reads it.
+2. **Confirm it's really that member, before deleting anything.** The app keeps no readable email, so check through the team:
+   - The requester names their team, their display name in the app, and the provider they sign in with (Google or Discord).
+   - The team's admin confirms, outside the app, that this person is the one behind that display name. If the requester is the only admin, they first make someone else admin (the CLI refuses otherwise), and that admin confirms.
+   - If anything doesn't match, don't delete; reply asking for the missing detail.
+3. **Run it:** GitHub **Actions → Erase member → Run workflow** on `main`, target `production`, the team name and display name exactly as the app shows them, and `confirm` typed as `erase <team name> / <display name>`. The workflow masks both names in its log, finds exactly one membership with a sign-in for that team and name (or stops, changing nothing), and runs the command.
+4. **Confirm the result** in the run's summary: before and after counts of the member's user, account, and session rows; "memberships still linked to a sign-in: 0"; the membership now shows `Former member | removed`; and "totals unchanged: yes". The run fails if any of these don't hold.
+5. **Delete the workflow run** (the run page → **⋯ → Delete workflow run**), so its inputs don't stay in Actions.
+6. **Reply** to the requester: "Your MagicTracking sign-in has been deleted. Your past matches stay in your team's history as "Former member". If you sign in again, you'll need a new invite." Then delete the request message if it's no longer needed.
+
+**Rehearsal** (no real data): the same workflow with target `rehearsal` makes a throwaway branch of `dev` (expires in 2 h), seeds the synthetic data, erases seed member "Test Player C", runs the same checks, and deletes the branch. Run it after any change to the erase command or the membership schema. Last run: 2026-12-08, green ([run 47961557967](https://github.com/HoloPollock/MagicTracking/actions/runs/47961557967)).
+
+Logs: runtime logs never contain names or emails (see Observability), and Vercel deletes them after 1 day.
+
+## Turn a flag on or off
+
+Feature flags are the only way to dark-launch (spike #260, BACKEND_ARCHITECTURE §11). Every flag is declared in `shared/flags.ts`, is **off** unless a row turns it on, and is decided by the server. Changing one needs no deploy: it takes effect on each viewer's next `/api/v1/bootstrap`.
+
+- **Who may ask:** only the owner, in a comment that passes the verified-approval checks in agents/README.md §4, naming the flag, on or off, and the scope. Ops never flips a production flag on its own judgment or on another agent's request.
+- **The command** (`server/cli/set-flag.run.ts`, connects to `DATABASE_URL`, one transaction, prints IDs only):
+
+  | Scope                | Command                                                                     |
+  | -------------------- | --------------------------------------------------------------------------- |
+  | Everyone             | `bun server/cli/set-flag.run.ts <key> on\|off`                              |
+  | One team             | `bun server/cli/set-flag.run.ts <key> on\|off --team <team id>`             |
+  | One member (testing) | `bun server/cli/set-flag.run.ts <key> on\|off --membership <membership id>` |
+
+  A membership row beats a team row, which beats the global row. Running the same command twice changes nothing. An unknown key, a malformed id, or an id that doesn't exist is refused and changes nothing. Setting `off` keeps the row (an explicit off); retiring a flag removes rows (below).
+
+- **Where it runs:** agents' sandboxes can't reach Neon's database hosts, so the command runs in GitHub Actions, like the first-admin bootstrap: **Actions → Set feature flag → Run workflow** (`.github/workflows/set-flag.yml`, owner-only file; #285). Pick the flag, on or off, and the scope (with an id for team or member). The job resolves the `dev` connection string from the Neon API (masked), runs the command, and prints the flag rows (key, scope, on/off) after the change. It shares the `db-migrations` concurrency group.
+- **`dev` (previews and staging):** standing approval; synthetic data only.
+- **Production** (after go-live only, on a verified owner request): the workflow targets only `dev` today. Add a `main` target that requires a typed confirmation and the `production` GitHub environment, as `migrate.yml` does (owner-only file; tracked on #233).
+- **Rehearsed** on `dev`, 2026-12-07: `example` on globally ([run](https://github.com/HoloPollock/MagicTracking/actions/runs/47927806704), row shows `t`), then off ([run](https://github.com/HoloPollock/MagicTracking/actions/runs/47928012390), row shows `f`).
+- **Check the result:** the workflow's last step lists the rows. On the app, a signed-in viewer's `GET /api/v1/bootstrap` shows `flags.<key>` as `true` or `false`; a route guarded with `requireFlag` answers 404 while the flag is off for that viewer.
+
+## Retire a flag
+
+After a flag has been on for everyone and nobody wants it off again (spike #260):
+
+1. **Remove the checks** (a developer ticket): delete the `requireFlag` / `useFlag` calls so the feature is always on.
+2. **Delete the key** from `FLAGS` in `shared/flags.ts` (same ticket). Typecheck catches any leftover use.
+3. **Delete its rows** once that change is deployed: run the workflow with **prune**, which runs `bun server/cli/set-flag.run.ts --prune` and deletes rows for every key that is no longer declared. Run it on `dev` first, then on production (after go-live, same rules as above). It prints how many rows it deleted.
+
 ## Owner to-do list
 
 - [x] Vercel team chosen: Goodbyte.
 - [x] Vercel GitHub app installed on `HoloPollock/MagicTracking`; Vercel's GitHub login reconnected.
 - [x] Team-scoped Vercel API token saved through the Ops secure form.
 - [x] Two-factor authentication on the Vercel account and required for the Neon organization (owner, 2026-12-03).
-- [x] Neon installed from the Vercel Marketplace (`neon-erin-island`, Free, `pdx1`) and connected to `magictracking`.
+- [x] Neon installed from the Vercel Marketplace (`neon-erin-island`, Free at install, now Launch, `pdx1`) and connected to `magictracking`.
 - [x] Staging approved (#147, 2026-12-04): custom environment `staging` at `magictracking-staging.vercel.app`.
 - [x] Google and Discord OAuth clients for staging, scoped to `staging` only; both sign-ins work (#147, 2026-12-05).
 - [x] First admin on staging bootstrapped (owner, via Google, 2026-12-05).
-- [ ] Later: production OAuth clients for `mtgmatchtracking.net`.
-- [ ] Later: attach the production domain `mtgmatchtracking.net` (chosen by the owner, 2026-12-04) and set DNS at go-live.
+- [x] Production Google and Discord OAuth clients for `https://mtgmatchtracking.net`, scoped to Production only (owner, 2026-12-08, #233).
+- [x] Production domains attached and verified on Vercel DNS: `mtgmatchtracking.net` (canonical) and `www.mtgmatchtracking.net` (308 to it) (owner, 2026-12-08, #233).
+- [x] Add the **Erase member** workflow from #265 (owner, #327 and #328); rehearsal green on 2026-12-08.
 - [ ] Later: approve go-live.

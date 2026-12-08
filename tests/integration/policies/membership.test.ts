@@ -10,6 +10,7 @@ import { account, user } from '../../../server/db/schema/auth'
 import { membership, team } from '../../../server/db/schema/team'
 import { resolveMembership } from '../../../server/policies/membership'
 import { AppError } from '../../../server/utils/errors'
+import { dropDatabase } from '../db/drop-database'
 
 const shared = new pg.Pool({ connectionString: inject('databaseUrl'), max: 2 })
 const db = drizzle(shared)
@@ -98,7 +99,7 @@ describe('first-admin bootstrap (on its own fresh database: it refuses once any 
 
   afterAll(async () => {
     await pool.end()
-    await db.execute(sql.raw(`DROP DATABASE IF EXISTS ${name}`))
+    await dropDatabase(db, name)
   })
 
   it('lets exactly one of two concurrent bootstraps succeed', async () => {

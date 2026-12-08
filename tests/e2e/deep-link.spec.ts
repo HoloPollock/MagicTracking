@@ -39,7 +39,7 @@ test('a signed-out visitor to a nested route lands on sign-in with a return path
   )
   await page.goto('/matches/abc')
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'MagicTracking' })).toBeVisible()
   expect(new URL(page.url()).searchParams.get('next')).toBe('/matches/abc')
 })
 

@@ -18,6 +18,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - Vite/Rollup runs a chunk's static imports before the entry's own code, so a side-effect module imported only by `main.ts` runs after every shared chunk. Zod builds its JIT check when schemas are created, so its config must ride in the shared chunk (imported from `src/lib/api.ts` too) (#240).
 - Previews have no sign-in: OAuth needs fixed callback addresses, so real sign-in is only tested on staging (#147).
 - `.mt-sr-only` text is absolutely positioned: inside an `overflow-x: auto` table wrapper that isn't `position: relative`, it escapes the wrapper and widens the whole page at 390px. Give scroll wrappers `position: relative` (#160).
+- To run e2e against a deployed preview or staging instead of a local build: export `VERCEL_AUTOMATION_BYPASS_SECRET` from a secret store (never inline or echoed), then `PW_BASE_URL=<url> bunx playwright test --trace off --project=mobile --project=desktop tests/e2e/acceptance-*`. Nothing is built or started locally; traces record the secret, so never pass `--trace on` with it set (#347).
 
 ## Dev Backend
 
@@ -26,10 +27,13 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - h3 drops prepared headers (including `x-request-id`) from a handler-returned `Response` with status ≥ 400; set them on that `Response` yourself (#244).
 - Integration test files run in parallel against one shared database, so a row every viewer sees (a global `feature_flag`) leaks into other files' assertions. Write such rows in a transaction you roll back (`isolated` in `tests/integration/services/flags.test.ts`, #283).
 - A "read-only" review subagent (the Ponytail review) may still `git checkout origin/main` in the shared worktree, leaving you on a detached HEAD with your branch's files gone. Run `git branch --show-current` after it returns (#297).
+- `pg` `Pool.end()` resolves before its sockets close, so `DROP DATABASE … WITH (FORCE)` straight after it kills them mid-close: an unhandled 57P01 fails the run. Drop plainly first (it waits up to 5 s) and use FORCE only on 55006, as `tests/integration/db/drop-database.ts` does (#346).
 
 ## QA
 
 ## Ops
+
+- Vercel Authentication answers before Vercel Firewall custom rules, so a burst against a protected staging or preview deployment never gets a rate-limit `429` (all `302`s, no `waf_rule_id`). Agent sessions also send requests from many IPs. Prove a `429` from one machine on an unprotected deployment ([#305](https://github.com/HoloPollock/MagicTracking/issues/305)).
 
 ## Auditor
 
