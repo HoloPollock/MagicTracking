@@ -40,7 +40,10 @@ describe('login', () => {
   it('starts the chosen provider and returns to a safe local path', async () => {
     const signIn = vi.spyOn(authClient, 'signIn').mockReturnValue(new Promise(() => {}))
     const { wrapper } = await mountAt('/login?next=/results')
-    expect(wrapper.get('h1').text()).toBe('Sign in')
+    expect(wrapper.findAll('h1').map((h) => h.text())).toEqual(['MagicTracking'])
+    expect(wrapper.get('h1.mt-wordmark svg').attributes('aria-hidden')).toBe('true')
+    // A visually hidden h2 names the page for screen readers.
+    expect(wrapper.get('h2.mt-sr-only').text()).toBe('Sign in')
 
     await button(wrapper, 'Continue with Google').trigger('click')
     expect(signIn).toHaveBeenCalledWith('google', '/results')
@@ -48,7 +51,11 @@ describe('login', () => {
     const [google, discord] = wrapper.findAll('.mt-auth__actions button')
     expect(google!.text()).toBe('Opening Google…')
     expect(google!.attributes('aria-busy')).toBe('true')
+    // The spinner replaces the pressed button's logo; the other keeps its logos, dimmed by CSS.
+    expect(google!.find('.mt-spinner').exists()).toBe(true)
+    expect(google!.find('img').exists()).toBe(false)
     expect(discord!.attributes('aria-disabled')).toBe('true')
+    expect(discord!.findAll('img')).toHaveLength(2)
     expect(discord!.attributes('disabled')).toBeUndefined()
     await discord!.trigger('click')
     expect(signIn).toHaveBeenCalledOnce()
@@ -59,6 +66,31 @@ describe('login', () => {
     const { wrapper } = await mountAt('/login?next=//evil.example')
     await button(wrapper, 'Continue with Discord').trigger('click')
     expect(signIn).toHaveBeenCalledWith('discord', '/')
+  })
+
+  it('shows each provider its own logo, with Discord in black and white for the theme', async () => {
+    const { wrapper } = await mountAt('/login')
+    const [google, discord] = wrapper.findAll('.mt-auth__actions button')
+    expect(google!.text()).toBe('Continue with Google')
+    expect(google!.classes()).toContain('mt-provider--google')
+    const g = google!.findAll('img')
+    expect(g.map((i) => [i.attributes('src'), i.attributes('alt')])).toEqual([
+      [expect.stringContaining('google-g'), ''],
+    ])
+    expect(discord!.text()).toBe('Continue with Discord')
+    const d = discord!.findAll('img')
+    expect(d.map((i) => [i.attributes('src'), i.classes(), i.attributes('alt')])).toEqual([
+      [
+        expect.stringMatching(/discord-symbol-black|Discord-Symbol-Black/),
+        expect.arrayContaining(['mt-provider__logo--on-light']),
+        '',
+      ],
+      [
+        expect.stringMatching(/discord-symbol-white|Discord-Symbol-White/),
+        expect.arrayContaining(['mt-provider__logo--on-dark']),
+        '',
+      ],
+    ])
   })
 
   it('says sign-in did not finish when the provider flow cannot start', async () => {
@@ -99,7 +131,8 @@ describe('login errors', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('You tried Google')
     const buttons = wrapper.findAll('.mt-auth__actions button')
     expect(buttons.map((b) => b.text())).toEqual(['Continue with Discord', 'Continue with Google'])
-    expect(buttons[0]!.classes()).toContain('mt-button--primary')
+    // Google's brand rules forbid its G on the accent fill, so neither button gets it.
+    expect(wrapper.findAll('.mt-button--primary')).toHaveLength(0)
     expect(wrapper.text()).not.toContain('Always use the same one')
   })
 
@@ -577,6 +610,19 @@ describe('join: redeeming the invite', () => {
   })
 })
 
+describe('pre-access wordmark', () => {
+  it.each([
+    ['/privacy', 'Privacy'],
+    [`/join#${TOKEN}`, 'Join Team Thursday'],
+  ])('is a paragraph on %s, under which the page keeps its own h1', async (path, title) => {
+    api({ '/invites/preview': valid })
+    const { wrapper } = await mountAt(path)
+    expect(wrapper.get('p.mt-wordmark').text()).toBe('MagicTracking')
+    expect(wrapper.get('p.mt-wordmark svg').attributes('aria-hidden')).toBe('true')
+    expect(wrapper.findAll('h1').map((h) => h.text())).toEqual([title])
+  })
+})
+
 describe('access required', () => {
   it('signs out, clears private state, and goes to login', async () => {
     await readySession()
@@ -600,6 +646,7 @@ describe('access required', () => {
     api({ '/access': () => json(200, { access: 'removed', teamName: 'Team Thursday' }) })
     const { wrapper } = await mountAt('/access-required')
     expect(wrapper.get('h1').text()).toBe('Your team access was removed')
+    expect(wrapper.get('p.mt-wordmark').text()).toBe('MagicTracking')
     expect(wrapper.text()).toContain('An admin removed you from Team Thursday.')
   })
 

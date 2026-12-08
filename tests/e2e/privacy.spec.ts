@@ -39,7 +39,7 @@ test('sign-in links to /privacy, and /privacy links back to sign-in', async ({ p
   await expect(page).toHaveURL(/\/privacy$/)
 
   await page.getByRole('link', { name: 'Back to sign in' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'MagicTracking' })).toBeVisible()
   await expect(page).toHaveURL(/\/login$/)
 })
 
