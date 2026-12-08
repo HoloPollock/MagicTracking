@@ -185,6 +185,22 @@ describe('team page: who sees what', () => {
     expect(meta[2]).toMatch(/^Created by You · Revoked \S/)
   })
 
+  it('states an active link with an expiry date as "Expires <date>", and still offers Revoke', async () => {
+    const w = await mountTeam(
+      'admin',
+      [self('admin')],
+      [invite({ expiresAt: '2099-12-10T12:00:00.000Z' })],
+    )
+    const row = w.get('[aria-labelledby="tm-invites"]').get('li')
+    const meta = row.get('.mt-deck-picker__meta').text()
+    expect(meta).toMatch(/^Created by You · Expires \S/)
+    expect(row.text().split('Expires').length - 1).toBe(1)
+    expect(row.text()).not.toContain('Expired')
+    expect(row.text()).not.toContain('Never expires')
+    const expiry = meta.replace('Created by You · ', '')
+    expect(byLabel(`Revoke invite link created by You, ${expiry}`)).not.toBeNull()
+  })
+
   it('offers Try again when loading fails', async () => {
     let up = false
     const w = await mountTeam('member', roster, [], (m, p) =>
