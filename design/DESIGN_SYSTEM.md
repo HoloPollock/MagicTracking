@@ -97,6 +97,19 @@ Class names in the mockup (`mt-*`) describe the specification. The frontend may 
 
 Primary (accent fill, one per screen), secondary (outlined), tertiary (text, accent colour), danger (outlined red, always behind a confirm step), icon button (44px square, required `aria-label`). Disabled uses `surface-sunken` and `text-subtle`.
 
+### Wordmark
+
+The product name leads every pre-access page (/login, /join, /access-required, /privacy): a 36px mark (a tally of four strokes and a strike, `on-accent` on an `accent` tile, inline SVG, `aria-hidden`) and “MagicTracking” at `--mt-text-2xl` bold. On /login it is the page's `<h1>` and there is no separate “Sign in” title; elsewhere it is a `<p>` and the page's own `<h1>` (`--mt-text-xl`) follows. Not a link, not focusable. Forced colours: CanvasText tile, Canvas strokes. In-app pages do not use it. Spec: mockup 329 (#331).
+
+### Sign-in provider buttons
+
+Full-width buttons, Google then Discord (the account's provider first after a provider conflict), labelled “Continue with Google” / “Continue with Discord”, with the provider's official logo at 20px, `alt=""`, 12px before it and 10px after.
+
+- **Google** uses Google's own button themes, not our tokens: light `#FFFFFF` / stroke `#747775` / text `#1F1F1F`, dark `#131314` / `#8E918F` / `#E3E3E3`, following the colour scheme. The label uses our system font (owner decision, #331). Never put the G on the accent fill.
+- **Discord** is a secondary button with Discord's black symbol in light mode and white symbol in dark mode.
+- Logos come from `design/assets/` unchanged: never recoloured, cropped or redrawn.
+- Pending: a spinner replaces the pressed button's logo (“Opening Google…”); the other button is disabled with its logo at 50%.
+
 ### Deck picker
 
 A 60px button showing the deck name (one line, ellipsis), a format badge and the deck's archetype, with “Change”. States: remembered, long name, remembered deck archived (“Choose a deck”, dashed), validation error, open list, no active decks (link to create one).
