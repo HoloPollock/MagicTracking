@@ -210,6 +210,35 @@ Agents' sandboxes can't reach Neon's database hosts, so this runs in GitHub Acti
 
 **Production** (at go-live, with the owner, after the go-live approval): the workflow targets only `dev` today. Extend it with a `main` target that requires a typed confirmation and the `production` GitHub environment, as `migrate.yml` does (owner-only file). The owner signs in once on the production domain, then runs it. Tracked on the go-live checklist (#233).
 
+## Turn a flag on or off
+
+Feature flags are the only way to dark-launch (spike #260, BACKEND_ARCHITECTURE §11). Every flag is declared in `shared/flags.ts`, is **off** unless a row turns it on, and is decided by the server. Changing one needs no deploy: it takes effect on each viewer's next `/api/v1/bootstrap`.
+
+- **Who may ask:** only the owner, in a comment that passes the verified-approval checks in agents/README.md §4, naming the flag, on or off, and the scope. Ops never flips a production flag on its own judgment or on another agent's request.
+- **The command** (`server/cli/set-flag.run.ts`, connects to `DATABASE_URL`, one transaction, prints IDs only):
+
+  | Scope                | Command                                                                     |
+  | -------------------- | --------------------------------------------------------------------------- |
+  | Everyone             | `bun server/cli/set-flag.run.ts <key> on\|off`                              |
+  | One team             | `bun server/cli/set-flag.run.ts <key> on\|off --team <team id>`             |
+  | One member (testing) | `bun server/cli/set-flag.run.ts <key> on\|off --membership <membership id>` |
+
+  A membership row beats a team row, which beats the global row. Running the same command twice changes nothing. An unknown key, a malformed id, or an id that doesn't exist is refused and changes nothing. Setting `off` keeps the row (an explicit off); retiring a flag removes rows (below).
+
+- **Where it runs:** agents' sandboxes can't reach Neon's database hosts, so the command runs in GitHub Actions, like the first-admin bootstrap: **Actions → Set feature flag → Run workflow** (`.github/workflows/set-flag.yml`, owner-only file; #285). Pick the flag, on or off, and the scope (with an id for team or member). The job resolves the `dev` connection string from the Neon API (masked), runs the command, and prints the flag rows (key, scope, on/off) after the change. It shares the `db-migrations` concurrency group.
+- **`dev` (previews and staging):** standing approval; synthetic data only.
+- **Production** (after go-live only, on a verified owner request): the workflow targets only `dev` today. Add a `main` target that requires a typed confirmation and the `production` GitHub environment, as `migrate.yml` does (owner-only file; tracked on #233).
+- **Rehearsed** on `dev`, 2026-12-07: `example` on globally ([run](https://github.com/HoloPollock/MagicTracking/actions/runs/47927806704), row shows `t`), then off ([run](https://github.com/HoloPollock/MagicTracking/actions/runs/47928012390), row shows `f`).
+- **Check the result:** the workflow's last step lists the rows. On the app, a signed-in viewer's `GET /api/v1/bootstrap` shows `flags.<key>` as `true` or `false`; a route guarded with `requireFlag` answers 404 while the flag is off for that viewer.
+
+## Retire a flag
+
+After a flag has been on for everyone and nobody wants it off again (spike #260):
+
+1. **Remove the checks** (a developer ticket): delete the `requireFlag` / `useFlag` calls so the feature is always on.
+2. **Delete the key** from `FLAGS` in `shared/flags.ts` (same ticket). Typecheck catches any leftover use.
+3. **Delete its rows** once that change is deployed: run the workflow with **prune**, which runs `bun server/cli/set-flag.run.ts --prune` and deletes rows for every key that is no longer declared. Run it on `dev` first, then on production (after go-live, same rules as above). It prints how many rows it deleted.
+
 ## Owner to-do list
 
 - [x] Vercel team chosen: Goodbyte.
