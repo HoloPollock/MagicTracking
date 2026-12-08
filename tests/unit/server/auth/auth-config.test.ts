@@ -63,5 +63,6 @@ describe('Better Auth logger (#79 item 5: never log profiles or tokens)', () => 
     expect(output).toContain('[auth] sign-in failed')
     expect(output).not.toContain(email)
     expect(output).not.toContain(token)
+    expect(output).not.toContain(profile.name)
   })
 })
