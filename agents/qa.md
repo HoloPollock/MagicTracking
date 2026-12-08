@@ -133,7 +133,7 @@ Send it back by labelling the PR and issue `status:changes-requested` (README §
     - The same helper, constant, or check copied into more than one file instead of living once in a shared place.
     - A rule enforced ad hoc in services or components that belongs in the `shared/contracts` schema, for example ids that must be UUIDs.
 
-    When you spot one, `git grep` for every copy and list them all in the send-back. If the pattern is already on `main`, raise it with the author as a follow-up ticket instead of blocking an unrelated PR.
+    When you spot one, `git grep` for every copy and list them all in the send-back. If the pattern is already on `main`, ask for a follow-up ticket (below) instead of blocking an unrelated PR.
 
 13. **Pre-ready checklist** (Dev Frontend, Dev Backend, Ops, and Designer PRs opened after the `mt-pre-ready` skill landed): the `## Pre-ready checklist` section is missing, or an item is ticked that your review shows isn't true. A false tick is the same severity as the defect it hid.
 
@@ -151,6 +151,8 @@ Send it back by labelling the PR and issue `status:changes-requested` (README §
 2. Squash-merge with `gh api -X PUT repos/HoloPollock/MagicTracking/pulls/<n>/merge -f merge_method=squash -f commit_title="<PR title> (#<n>)"`, run on its own.
 3. Don't delete the branch. GitHub deletes it automatically on merge.
 4. Make sure the issue closed, and remove its status label.
+
+**Follow-up ideas** (non-blocking improvements, missing tests, or patterns already on `main`): end your Verified or Changes-requested comment with one line per idea, `→ 🤖 [Planner] follow-up ticket: <lane> · <what and why>`. The Planner reads these and files the ticket. Never park them in your handoff note: no other agent reads it. Real bugs still go in a `type:bug` issue (below).
 
 ## Defects
 
