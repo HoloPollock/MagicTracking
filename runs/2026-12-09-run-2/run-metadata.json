@@ -1,0 +1,43 @@
+{
+ "run_id": "2026-12-09-run-2",
+ "repo": "HoloPollock/MagicTracking",
+ "target": "<target>",
+ "source_ref": {
+  "commit": "7b01cf6fce9aa604154eb1cda9fc8a3070a38d44",
+  "branch": "origin/main",
+  "dirty": false
+ },
+ "profile": "quick",
+ "scope_paths": [
+  "."
+ ],
+ "budget": {
+  "max_agent_invocations": 25,
+  "spent": 16
+ },
+ "execution_policy": "sandboxed-source-and-local-only",
+ "selected_companions": [
+  "WEB-PROTOCOL-AND-AUTH.md",
+  "DATA-ISOLATION-AND-LIFECYCLE.md",
+  "SUPPLY-CHAIN-AND-RELEASE.md",
+  "CLIENT-SIDE.md",
+  "CLOUD-AND-DEPLOYMENT.md"
+ ],
+ "prior_runs": [
+  "~/security-audit-skill/MagicTracking/run-1 (2026-12-05-run-1 @ 926451c)"
+ ],
+ "shared_file_owners": {
+  "run-metadata.json": "parent",
+  "architecture.md": "parent",
+  "coverage-ledger.json": "parent",
+  "findings.json": "parent",
+  "REPORT.md": "parent",
+  "FINDINGS-DETAIL.md": "parent",
+  "NEEDS-VALIDATION.md": "parent"
+ },
+ "trigger": "Pre-launch audit requested by Launch Auditor on #306, up to 7b01cf6",
+ "budget_plan": "4 recon + 1 final critic (quick) reserved + validation reserve 6; hunters <= 14",
+ "run_status": "complete",
+ "final_critic": "crit-final: 2 missing units accepted and deferred (quick_profile_final_critic); 1 reassign_id on an already-deferred evidence-free unit recorded as deferred; 0 resolved prior leads.",
+ "local_execution": "unavailable: node_modules absent (installing forbidden); read-only mounts and disk/memory cgroup limits unproven. All checks source-only."
+}

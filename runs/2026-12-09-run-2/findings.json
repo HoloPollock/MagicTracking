@@ -1,0 +1,73 @@
+[
+ {
+  "verdict": "needs_validation",
+  "fingerprint": "ci-neon-key-dispatch-workflows-lack-main-ref-guard",
+  "title": "Neon-key workflows migrate, bootstrap-admin and set-flag run dispatched-branch code with NEON_API_KEY and no in-source main guard",
+  "description": "migrate.yml, bootstrap-admin.yml and set-flag.yml are workflow_dispatch workflows that check out the dispatched ref, run bun install --frozen-lockfile, and resolve a Neon connection string with secrets.NEON_API_KEY. A user with write access can push a branch changing package.json, drizzle config, migration SQL or server/cli code and dispatch the workflow from that branch, so branch-controlled code runs with the key available. If the preview-dev/production environments do not restrict deployment branches to main, that code could read the key and mint connection strings for any Neon branch in the project, including production main. Sibling workflows erase-member.yml (line 42) and neon-integration.yml (line 22) carry a job-level github.ref == 'refs/heads/main' guard; these three do not. In migrate.yml the production typed-confirmation step is in the same job, so a modified branch can remove it, and the environment is chosen from inputs.target (line 39). The only control is the hosted environment branch policy, which docs/harness/ARCHITECTURE.md:137 says allows only main but which is not source-visible. The write-access principal is the owner account, also used by scheduled agents; lane agents are barred by protocol from editing .github/**, which lowers likelihood but does not remove the dependency on hosted configuration.",
+  "claimed_root_cause": "For three of five privileged workflows, the ref restriction for jobs holding NEON_API_KEY relies solely on out-of-source GitHub environment deployment-branch policy; there is no job-level github.ref check.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": ".github/workflows/migrate.yml",
+    "line": 14,
+    "scope": "on.workflow_dispatch",
+    "description": "Write-access user dispatches the workflow from an arbitrary branch; workflow_dispatch has no ref filter."
+   },
+   {
+    "kind": "propagation",
+    "file": ".github/workflows/migrate.yml",
+    "line": 39,
+    "scope": "jobs.migrate.environment",
+    "description": "Environment production or preview-dev chosen from inputs.target; no job-level if: github.ref == 'refs/heads/main' (compare erase-member.yml:42)."
+   },
+   {
+    "kind": "propagation",
+    "file": ".github/workflows/migrate.yml",
+    "line": 53,
+    "scope": "jobs.migrate.steps checkout and install",
+    "description": "actions/checkout checks out the dispatched ref; bun install --frozen-lockfile (line 58) and later drizzle-kit steps execute branch-controlled package.json, lockfile, config and migration SQL."
+   },
+   {
+    "kind": "sink",
+    "file": ".github/workflows/migrate.yml",
+    "line": 63,
+    "scope": "Resolve connection string step",
+    "description": "NEON_API_KEY exposed to the job and the resolved DATABASE_URL propagated via env, so branch code runs with both. Same pattern in bootstrap-admin.yml 42-49 and set-flag.yml 52-59."
+   }
+  ],
+  "evidence": [
+   {
+    "file": ".github/workflows/erase-member.yml",
+    "line": 42,
+    "description": "Sibling job guarded with if: github.ref == 'refs/heads/main'."
+   },
+   {
+    "file": ".github/workflows/neon-integration.yml",
+    "line": 22,
+    "description": "Sibling job guarded with if: github.ref == 'refs/heads/main'; header says the key is environment-locked."
+   },
+   {
+    "file": ".github/workflows/bootstrap-admin.yml",
+    "line": 35,
+    "description": "environment: preview-dev, no job-level ref guard."
+   },
+   {
+    "file": ".github/workflows/set-flag.yml",
+    "line": 45,
+    "description": "environment: preview-dev, no job-level ref guard."
+   },
+   {
+    "file": "docs/harness/ARCHITECTURE.md",
+    "line": 137,
+    "description": "States NEON_API_KEY is scoped to preview-dev and production environments that only allow main: the real control is hosted configuration."
+   }
+  ],
+  "blockers": [
+   "Decisive fact is hosted GitHub configuration: the deployment-branch policy of the preview-dev and production environments is not in source, and sandbox execution is unavailable, so it cannot be observed locally.",
+   "Unknown whether the same Neon API key is stored in both environments, whether a repository- or organization-level NEON_API_KEY secret exists, and the key's Neon project scope."
+  ],
+  "validation_plan": {
+   "deployment": "Owner (or Ops) checks Settings > Environments > preview-dev and production: Deployment branches must be 'Selected branches' with only main (or protected branches only), with no wildcard patterns. Confirm no repository- or organization-level NEON_API_KEY secret exists, and note whether the two environments hold different Neon keys and each key's project scope. If the policy is not main-only, add job-level if: github.ref == 'refs/heads/main' to migrate.yml, bootstrap-admin.yml and set-flag.yml, matching erase-member.yml. Do not dispatch any workflow from a non-main branch to test this."
+  }
+ }
+]
