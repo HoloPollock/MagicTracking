@@ -33,9 +33,21 @@ describe('withVerifiedTls', () => {
     )
   })
 
+  // pg takes the last sslmode, so every weak one must be pinned, not only the first.
   it('pins every sslmode when the parameter repeats, and keeps a fragment', () => {
-    expect(withVerifiedTls(`${base}?sslmode=verify-full&sslmode=require#x`)).toBe(
+    expect(withVerifiedTls(`${base}?sslmode=require&sslmode=prefer#x`)).toBe(
       `${base}?sslmode=verify-full&sslmode=verify-full#x`,
+    )
+  })
+
+  it('leaves a value that only starts with a weak mode', () => {
+    expect(withVerifiedTls(`${base}?sslmode=requirement`)).toBe(`${base}?sslmode=requirement`)
+  })
+
+  it('only rewrites the query string', () => {
+    const url = 'postgresql://app:pw@db.example.test/magic&sslmode=require&v?sslmode=prefer'
+    expect(withVerifiedTls(url)).toBe(
+      'postgresql://app:pw@db.example.test/magic&sslmode=require&v?sslmode=verify-full',
     )
   })
 })
