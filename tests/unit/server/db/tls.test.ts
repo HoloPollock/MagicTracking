@@ -32,4 +32,10 @@ describe('withVerifiedTls', () => {
       'postgresql://app:p%40ss%3Fw%26rd%25@db.example.test/magic?x_sslmode=require&sslmode=verify-full',
     )
   })
+
+  it('pins every sslmode when the parameter repeats, and keeps a fragment', () => {
+    expect(withVerifiedTls(`${base}?sslmode=verify-full&sslmode=require#x`)).toBe(
+      `${base}?sslmode=verify-full&sslmode=verify-full#x`,
+    )
+  })
 })
