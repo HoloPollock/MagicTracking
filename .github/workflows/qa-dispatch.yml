@@ -1,32 +1,37 @@
-# Starts the QA routine once when a PR gets `status:in-review` (#311). This replaces the routine's own
-# GitHub-event trigger, which fired once per label added to a PR (board #10, Dec 8).
-# pull_request_target runs this file from `main` with the secret available; it never checks out or runs
-# PR code. The `routines` environment is limited to `main` and holds QA_ROUTINE_TOKEN (the QA routine's
-# API token, generated in its Edit dialog → Trigger → API).
+# Step 2: starts the QA routine once when `QA ready relay` succeeds, i.e. a PR got `status:in-review`
+# (#311, #386). workflow_run runs this file from `main` with the secret available; it never checks out
+# or runs PR code, and it ignores PRs from forks. The `routines` environment is limited to `main` and
+# holds QA_ROUTINE_TOKEN (the QA routine's API token, generated in its Edit dialog → Trigger → API).
 name: Start QA on ready PR
 
 on:
-  pull_request_target:
-    types: [labeled]
+  workflow_run:
+    workflows: [QA ready relay]
+    types: [completed]
 
 permissions: {}
 
 concurrency:
-  group: qa-dispatch-${{ github.event.pull_request.number }}
+  group: qa-dispatch-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
   start-qa:
-    if: github.event.label.name == 'status:in-review' && !github.event.pull_request.draft
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.pull_requests[0] != null
     runs-on: ubuntu-latest
     environment: routines
     steps:
       - name: Start the QA routine
         env:
           TOKEN: ${{ secrets.QA_ROUTINE_TOKEN }}
-          PR: ${{ github.event.pull_request.number }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
         run: |
           if [ -z "$TOKEN" ]; then echo "::error::QA_ROUTINE_TOKEN is not set in the routines environment."; exit 1; fi
+          case "$PR" in ''|*[!0-9]*) echo "::error::No PR number in the workflow_run event."; exit 1 ;; esac
           curl -fsS -X POST "https://api.anthropic.com/v1/claude_code/routines/trig_01CdnT72XPX4BAEskkfHPgWR/fire" \
             -H "Authorization: Bearer $TOKEN" \
             -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
