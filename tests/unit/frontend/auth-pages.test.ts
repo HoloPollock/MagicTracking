@@ -40,7 +40,12 @@ describe('login', () => {
   it('starts the chosen provider and returns to a safe local path', async () => {
     const signIn = vi.spyOn(authClient, 'signIn').mockReturnValue(new Promise(() => {}))
     const { wrapper } = await mountAt('/login?next=/results')
-    expect(wrapper.get('h1').text()).toBe('Sign in')
+    expect(wrapper.findAll('h1').map((h) => h.text())).toEqual(['MagicTracking'])
+    const mark = wrapper.get('h1.mt-wordmark svg')
+    expect(mark.attributes('aria-hidden')).toBe('true')
+    expect(mark.attributes('focusable')).toBe('false')
+    // A visually hidden h2 names the page for screen readers.
+    expect(wrapper.get('h2.mt-sr-only').text()).toBe('Sign in')
 
     await button(wrapper, 'Continue with Google').trigger('click')
     expect(signIn).toHaveBeenCalledWith('google', '/results')
@@ -48,10 +53,31 @@ describe('login', () => {
     const [google, discord] = wrapper.findAll('.mt-auth__actions button')
     expect(google!.text()).toBe('Opening Google…')
     expect(google!.attributes('aria-busy')).toBe('true')
+    // The spinner replaces the pressed button's logo; the other keeps its logos, dimmed by CSS.
+    expect(google!.find('.mt-spinner').exists()).toBe(true)
+    expect(google!.find('img').exists()).toBe(false)
     expect(discord!.attributes('aria-disabled')).toBe('true')
+    expect(discord!.findAll('img')).toHaveLength(2)
     expect(discord!.attributes('disabled')).toBeUndefined()
     await discord!.trigger('click')
     expect(signIn).toHaveBeenCalledOnce()
+  })
+
+  it('shows the spinner on Discord when Discord is pressed, and keeps Google’s logo', async () => {
+    vi.spyOn(authClient, 'signIn').mockReturnValue(new Promise(() => {}))
+    const { wrapper } = await mountAt('/login')
+    await button(wrapper, 'Continue with Discord').trigger('click')
+
+    const [google, discord] = wrapper.findAll('.mt-auth__actions button')
+    expect(discord!.text()).toBe('Opening Discord…')
+    expect(discord!.attributes('aria-busy')).toBe('true')
+    expect(discord!.find('.mt-spinner').exists()).toBe(true)
+    expect(discord!.find('img').exists()).toBe(false)
+    expect(google!.attributes('aria-disabled')).toBe('true')
+    expect(google!.find('.mt-spinner').exists()).toBe(false)
+    expect(google!.findAll('img').map((i) => i.attributes('src'))).toEqual([
+      expect.stringMatching(/google-g.*\.png$/),
+    ])
   })
 
   it('ignores a return path to another site', async () => {
@@ -59,6 +85,31 @@ describe('login', () => {
     const { wrapper } = await mountAt('/login?next=//evil.example')
     await button(wrapper, 'Continue with Discord').trigger('click')
     expect(signIn).toHaveBeenCalledWith('discord', '/')
+  })
+
+  it('shows each provider its own logo, with Discord in black and white for the theme', async () => {
+    const { wrapper } = await mountAt('/login')
+    const [google, discord] = wrapper.findAll('.mt-auth__actions button')
+    expect(google!.text()).toBe('Continue with Google')
+    expect(google!.classes()).toContain('mt-provider--google')
+    const g = google!.findAll('img')
+    expect(g.map((i) => [i.attributes('src'), i.attributes('alt')])).toEqual([
+      [expect.stringMatching(/google-g.*\.png$/), ''],
+    ])
+    expect(discord!.text()).toBe('Continue with Discord')
+    const d = discord!.findAll('img')
+    expect(d.map((i) => [i.attributes('src'), i.classes(), i.attributes('alt')])).toEqual([
+      [
+        expect.stringMatching(/discord-symbol-black|Discord-Symbol-Black/),
+        expect.arrayContaining(['mt-provider__logo--on-light']),
+        '',
+      ],
+      [
+        expect.stringMatching(/discord-symbol-white|Discord-Symbol-White/),
+        expect.arrayContaining(['mt-provider__logo--on-dark']),
+        '',
+      ],
+    ])
   })
 
   it('says sign-in did not finish when the provider flow cannot start', async () => {
@@ -99,7 +150,8 @@ describe('login errors', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('You tried Google')
     const buttons = wrapper.findAll('.mt-auth__actions button')
     expect(buttons.map((b) => b.text())).toEqual(['Continue with Discord', 'Continue with Google'])
-    expect(buttons[0]!.classes()).toContain('mt-button--primary')
+    // Google's brand rules forbid its G on the accent fill, so neither button gets it.
+    expect(wrapper.findAll('.mt-button--primary')).toHaveLength(0)
     expect(wrapper.text()).not.toContain('Always use the same one')
   })
 
@@ -145,7 +197,7 @@ describe('join', () => {
     expect(wrapper.get('h1').text()).toBe('Join Team Thursday')
     expect(document.title).toBe('Join Team Thursday · MagicTracking')
     expect(button(wrapper, 'Continue with Google')).toBeDefined()
-    expect(wrapper.text()).toContain('Pick one and stick with it')
+    expect(wrapper.text()).toContain('Use the same sign-in every time')
   })
 
   it.each([
@@ -284,6 +336,9 @@ describe('join: redeeming the invite', () => {
     const field = wrapper.get('#join-name')
     expect(wrapper.get('label[for="join-name"]').text()).toBe('Your name on this team')
     expect(field.attributes('aria-describedby')).toBe('join-name-help')
+    expect(wrapper.get('#join-name-help').text()).toBe(
+      "Teammates see this on matches and results. Up to 40 characters. You can change it later. Don't include other personal details.",
+    )
     expect((field.element as HTMLInputElement).value).toBe('')
 
     await submitName(wrapper)
@@ -412,7 +467,7 @@ describe('join: redeeming the invite', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false) // one field: no error summary
   })
 
-  it('shows a 422 name error from the server on the field, not as a page alert', async () => {
+  it('shows a 422 name error from the server on the field as fixed text, not as a page alert', async () => {
     const { wrapper } = await returnFromProvider(() =>
       json(422, {
         error: {
@@ -424,7 +479,8 @@ describe('join: redeeming the invite', () => {
       }),
     )
     expect(wrapper.get('h1').text()).toBe('Join Team Thursday')
-    expect(wrapper.get('#join-name-error').text()).toBe('Name is required.')
+    // Raw validator text never reaches people (DESIGN_SYSTEM §8).
+    expect(wrapper.get('#join-name-error').text()).toBe('Check this field and try again.')
     expect(document.activeElement).toBe(wrapper.get('#join-name').element)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
@@ -573,6 +629,19 @@ describe('join: redeeming the invite', () => {
   })
 })
 
+describe('pre-access wordmark', () => {
+  it.each([
+    ['/privacy', 'Privacy'],
+    [`/join#${TOKEN}`, 'Join Team Thursday'],
+  ])('is a paragraph on %s, under which the page keeps its own h1', async (path, title) => {
+    api({ '/invites/preview': valid })
+    const { wrapper } = await mountAt(path)
+    expect(wrapper.get('p.mt-wordmark').text()).toBe('MagicTracking')
+    expect(wrapper.get('p.mt-wordmark svg').attributes('aria-hidden')).toBe('true')
+    expect(wrapper.findAll('h1').map((h) => h.text())).toEqual([title])
+  })
+})
+
 describe('access required', () => {
   it('signs out, clears private state, and goes to login', async () => {
     await readySession()
@@ -596,6 +665,7 @@ describe('access required', () => {
     api({ '/access': () => json(200, { access: 'removed', teamName: 'Team Thursday' }) })
     const { wrapper } = await mountAt('/access-required')
     expect(wrapper.get('h1').text()).toBe('Your team access was removed')
+    expect(wrapper.get('p.mt-wordmark').text()).toBe('MagicTracking')
     expect(wrapper.text()).toContain('An admin removed you from Team Thursday.')
   })
 

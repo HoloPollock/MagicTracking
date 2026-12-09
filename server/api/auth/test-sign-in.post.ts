@@ -1,14 +1,14 @@
 import { defineHandler } from 'nitro/h3'
 import { getAuth, isTestModeEnabled } from '../../auth'
 import { PLACEHOLDER_NAME } from '../../auth/login-data'
-import { AppError } from '../../utils/errors'
+import { noSuchRoute } from '../../utils/errors'
 
 /**
  * Test-mode sign-in for local and e2e runs: a session for a synthetic user, without OAuth or a
  * password. Only with AUTH_TEST_MODE=1 outside production; otherwise it does not exist (404).
  */
 export default defineHandler(async (event) => {
-  if (!isTestModeEnabled(process.env)) throw new AppError('not_found', 'No such API route')
+  if (!isTestModeEnabled(process.env)) throw noSuchRoute()
   const ctx = await (await getAuth()).$context
   const user = await ctx.test.saveUser(
     ctx.test.createUser({

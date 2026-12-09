@@ -9,9 +9,18 @@ test('an invite token in the fragment never reaches a request URL or Referer', a
   await page.route('**/api/v1/invites/preview', (route) =>
     route.fulfill({ json: { status: 'valid', teamName: 'Team Thursday' } }),
   )
+  // Signed out, stubbed: the local server has no database, and its bootstrap 500 would show
+  // "Try again" instead of the invite (#300).
+  await page.route('**/api/v1/bootstrap', (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: 'unauthenticated', message: 'x', requestId: 'r' } },
+    }),
+  )
 
   await page.goto(`/join#${TOKEN}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Join Team Thursday' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Continue with/ }).first()).toBeVisible()
   // The page drops the fragment once it has read it.
   expect(page.url()).not.toContain(TOKEN)
   expect(new URL(page.url()).pathname).toBe('/join')
@@ -50,6 +59,7 @@ test('a signed-in non-member names themselves, joins, and can rename from "Your 
             decks: [],
             rememberedDeckId: null,
             archetypes: [],
+            flags: { example: false },
           },
         })
       : route.fulfill({

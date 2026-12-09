@@ -1,0 +1,42 @@
+# Step 2: starts the QA routine once when `QA ready relay` succeeds, i.e. a PR got `status:in-review`
+# (#311, #386). workflow_run runs this file from `main` with the secret available; it never checks out
+# or runs PR code, and it ignores PRs from forks. The `routines` environment is limited to `main` and
+# holds QA_ROUTINE_TOKEN (the QA routine's API token, generated in its Edit dialog → Trigger → API).
+name: Start QA on ready PR
+
+on:
+  workflow_run:
+    workflows: [QA ready relay]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: qa-dispatch-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  start-qa:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.pull_requests[0] != null
+    runs-on: ubuntu-latest
+    environment: routines
+    steps:
+      - name: Start the QA routine
+        env:
+          TOKEN: ${{ secrets.QA_ROUTINE_TOKEN }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::QA_ROUTINE_TOKEN is not set in the routines environment."; exit 1; fi
+          case "$PR" in ''|*[!0-9]*) echo "::error::No PR number in the workflow_run event."; exit 1 ;; esac
+          curl -fsS -X POST "https://api.anthropic.com/v1/claude_code/routines/trig_01CdnT72XPX4BAEskkfHPgWR/fire" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
+            -H "anthropic-version: 2023-06-01" \
+            -H "Content-Type: application/json" \
+            --data "{\"text\": \"PR #$PR was marked ready (status:in-review). Review it first.\"}" \
+            -o /dev/null
+          echo "Started QA for PR #$PR."

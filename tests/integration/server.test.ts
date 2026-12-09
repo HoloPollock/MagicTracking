@@ -28,6 +28,7 @@ import {
   memberListResponseSchema,
   memberSchema,
 } from '../../shared/contracts/team'
+import { FLAG_KEYS } from '../../shared/flags'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -61,6 +62,7 @@ beforeAll(async () => {
       BETTER_AUTH_URL: base,
       AUTH_EMAIL_HMAC_KEY: randomBytes(32).toString('hex'),
       AUTH_TEST_MODE: '1',
+      CRON_SECRET: randomBytes(32).toString('hex'),
       NODE_ENV: 'test',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -142,6 +144,15 @@ describe('built server', () => {
     expect(stderr.slice(before.length)).toBe('')
   })
 
+  it('GET /api/v1/cron/purge-expired is closed without the scheduler secret (#263)', async () => {
+    // The 200 path is covered by purge.test.ts; running it here would purge the shared database.
+    for (const headers of [{}, { authorization: 'Bearer wrong' }]) {
+      const res = await fetch(`${base}/api/v1/cron/purge-expired`, { headers })
+      expect(res.status).toBe(401)
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe('unauthenticated')
+    }
+  })
+
   it('test-mode sign-in sets an HttpOnly, SameSite session cookie that resolves the user', async () => {
     const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
     expect(res.status).toBe(200)
@@ -193,7 +204,11 @@ describe('built server', () => {
         .getSetCookie()
         .map((c) => c.split(';')[0])
         .join('; ')
-      return { userId, get: () => fetch(`${base}/api/v1/bootstrap`, { headers: { cookie } }) }
+      return {
+        userId,
+        cookie,
+        get: () => fetch(`${base}/api/v1/bootstrap`, { headers: { cookie } }),
+      }
     }
     const errorCode = async (res: Response) =>
       ((await res.json()) as { error: { code: string } }).error.code
@@ -242,7 +257,43 @@ describe('built server', () => {
       expect(body.viewer).toMatchObject({ displayName: 'Test Member', role: 'member' })
       expect(body.team).toEqual({ name: 'Bootstrap e2e' })
       expect(body).toMatchObject({ decks: [], rememberedDeckId: null, archetypes: [] })
+      // Every declared flag, off with no flag rows.
+      expect(body.flags).toEqual(Object.fromEntries(FLAG_KEYS.map((k) => [k, false])))
       expect(text).not.toMatch(/@|users\.invalid|token/i)
+    })
+
+    it('a flagged route is the unknown-route 404 when off and works when on (#283)', async () => {
+      const { userId, cookie, get } = await signIn()
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+        teamId,
+        'Bootstrap e2e',
+      ])
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO membership (team_id, user_id, display_name) VALUES ($1, $2, 'Test Flag')
+         RETURNING id`,
+        [teamId, userId],
+      )
+      const flagged = () => fetch(`${base}/api/v1/test-flag`, { headers: { cookie } })
+
+      const off = await flagged()
+      expect(off.status).toBe(404)
+      expect(off.headers.get('content-type')).toMatch(/^application\/json/)
+      const unknown = await fetch(`${base}/api/v1/does-not-exist`, { headers: { cookie } })
+      const strip = async (res: Response) => {
+        const body = (await res.json()) as { error: { requestId: string } }
+        expect(body.error.requestId).toBe(res.headers.get('x-request-id'))
+        return { error: { ...body.error, requestId: 'x' } }
+      }
+      expect(await strip(off)).toEqual(await strip(unknown))
+
+      await pool.query(
+        `INSERT INTO feature_flag (key, scope, membership_id, enabled) VALUES ('example', 'membership', $1, true)`,
+        [rows[0]?.id],
+      )
+      const on = await flagged()
+      expect(on.status).toBe(200)
+      expect(await on.json()).toEqual({ ok: true })
+      expect(bootstrapResponseSchema.parse(await (await get()).json()).flags.example).toBe(true)
     })
   })
 

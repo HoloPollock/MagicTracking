@@ -30,11 +30,14 @@ const quiet = computed(() => failed.value || serverError.value !== null)
 </script>
 
 <template>
-  <AuthLayout>
-    <div class="mt-auth__intro">
-      <h1 class="mt-page-title">Sign in</h1>
-      <p v-if="!quiet">Log your matches and see how your team's decks are doing.</p>
-    </div>
+  <AuthLayout brand-heading>
+    <template #lead>
+      <p v-if="!quiet" class="mt-auth__lead">
+        Log your matches and see how your team's decks are doing.
+      </p>
+    </template>
+    <!-- The wordmark is the h1; this names the page's purpose for screen readers (owner, #334). -->
+    <h2 class="mt-sr-only">Sign in</h2>
     <template v-if="conflict && mounted">
       <AlertBox
         v-if="accountProvider && tried"
@@ -61,5 +64,15 @@ const quiet = computed(() => failed.value || serverError.value !== null)
       before, pick the one you used then.
     </AlertBox>
     <p v-if="!quiet" class="mt-help">New to the team? Open the invite link a teammate sent you.</p>
+    <RouterLink class="mt-button mt-button--tertiary privacy-link" :to="{ name: 'privacy' }"
+      >Privacy</RouterLink
+    >
   </AuthLayout>
 </template>
+
+<style scoped>
+.privacy-link {
+  align-self: flex-start;
+  padding-left: 0;
+}
+</style>

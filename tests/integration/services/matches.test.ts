@@ -31,6 +31,12 @@ const a = { burn: id(), murktide: id(), rakdos: id(), otherBurn: id() }
 const d = { burn: id(), archived: id(), mate: id(), other: id(), failing: id(), edit: id() }
 
 type Failure = { code: string; fieldErrors?: FieldErrors | undefined }
+/** The thrown error, to check its message as well as its code. */
+const caught = (p: Promise<unknown>) =>
+  p.then(
+    () => null,
+    (e: unknown) => e as AppError | null,
+  )
 const fail = (p: Promise<unknown>): Promise<Failure> =>
   p.then(
     () => ({ code: 'resolved' }),
@@ -464,16 +470,22 @@ describe('editMatch (#174)', () => {
 
   it("teammates, admins included, get 403; another team's, missing, or malformed id → 404", async () => {
     const saved = await log()
-    expect((await fail(editMatch(db, as(m.mate, 'admin'), saved.id, edit()))).code).toBe(
+    const denied = await caught(editMatch(db, as(m.mate, 'admin'), saved.id, edit()))
+    expect([denied?.code, denied?.message]).toEqual([
       'forbidden',
-    )
+      'Only the member who logged this match can change it.',
+    ])
     const other = { ...as(m.other, 'admin'), teamId: teams.b }
     for (const [who, matchId] of [
       [other, saved.id],
       [me, id()],
       [me, 'abc'],
     ] as const) {
-      expect((await fail(editMatch(db, who, matchId, edit()))).code).toBe('not_found')
+      const gone = await caught(editMatch(db, who, matchId, edit()))
+      expect([gone?.code, gone?.message]).toEqual([
+        'not_found',
+        'We can’t find that match. It may have been deleted.',
+      ])
     }
   })
 

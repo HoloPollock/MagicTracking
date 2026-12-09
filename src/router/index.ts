@@ -39,6 +39,12 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('../pages/AccessRequiredPage.vue'),
     meta: { bare: true, title: 'Team access needed' },
   },
+  {
+    path: '/privacy',
+    name: 'privacy',
+    component: () => import('../pages/PrivacyPage.vue'),
+    meta: { bare: true, title: 'Privacy' },
+  },
   { path: '/results', name: 'results', component: () => import('../pages/ResultsPage.vue') },
   {
     path: '/matches/:id',

@@ -5,6 +5,7 @@ import { createMemoryHistory } from 'vue-router'
 import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import type { Invite, Member } from '../../../shared/contracts/team'
 import App from '../../../src/App.vue'
+import { CONNECTION_TEXT, RETRY_TEXT } from '../../../src/lib/errorText'
 import { useSession } from '../../../src/composables/useSession'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
@@ -157,6 +158,49 @@ describe('team page: who sees what', () => {
     expect(w.findAll('button').filter((b) => b.text() === 'Revoke')).toHaveLength(1)
   })
 
+  it('titles every invite row "Invite link" and states expired or revoked once, in the date line', async () => {
+    const w = await mountTeam(
+      'admin',
+      [self('admin')],
+      [
+        invite(),
+        invite({ id: uid(7), status: 'expired', expiresAt: '2026-12-01T00:00:00.000Z' }),
+        invite({ id: uid(8), status: 'revoked', revokedAt: '2026-12-02T00:00:00.000Z' }),
+      ],
+    )
+    const rows = w.get('[aria-labelledby="tm-invites"]').findAll('li')
+    expect(rows.map((r) => r.get('.mt-deck-picker__name').text())).toEqual([
+      'Invite link',
+      'Invite link',
+      'Invite link',
+    ])
+    // Owner on #359, mockup 95 (#362): no badge; the date line alone carries the status.
+    expect(rows.map((r) => r.findAll('.mt-badge'))).toEqual([[], [], []])
+    const count = (text: string, word: string) => text.split(word).length - 1
+    expect(count(rows[1]!.text(), 'Expired')).toBe(1)
+    expect(count(rows[2]!.text(), 'Revoked')).toBe(1)
+    const meta = rows.map((r) => r.get('.mt-deck-picker__meta').text())
+    expect(meta[0]).toBe('Created by You · Never expires')
+    expect(meta[1]).toMatch(/^Created by You · Expired \S/)
+    expect(meta[2]).toMatch(/^Created by You · Revoked \S/)
+  })
+
+  it('states an active link with an expiry date as "Expires <date>", and still offers Revoke', async () => {
+    const w = await mountTeam(
+      'admin',
+      [self('admin')],
+      [invite({ expiresAt: '2099-12-10T12:00:00.000Z' })],
+    )
+    const row = w.get('[aria-labelledby="tm-invites"]').get('li')
+    const meta = row.get('.mt-deck-picker__meta').text()
+    expect(meta).toMatch(/^Created by You · Expires \S/)
+    expect(row.text().split('Expires').length - 1).toBe(1)
+    expect(row.text()).not.toContain('Expired')
+    expect(row.text()).not.toContain('Never expires')
+    const expiry = meta.replace('Created by You · ', '')
+    expect(byLabel(`Revoke invite link created by You, ${expiry}`)).not.toBeNull()
+  })
+
   it('offers Try again when loading fails', async () => {
     let up = false
     const w = await mountTeam('member', roster, [], (m, p) =>
@@ -272,6 +316,34 @@ describe('team page: members', () => {
     expect(sheet().hasAttribute('open')).toBe(true)
     expect(sheet().textContent).toContain("You're the only admin")
     expect(w.text()).toContain('Admin') // the roster is unchanged
+  })
+
+  it.each([
+    [
+      'a server error',
+      () => json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } }),
+      'Try again. If it keeps failing, reload the page.',
+    ],
+    [
+      'no connection',
+      () => {
+        throw new TypeError('offline')
+      },
+      'Check your connection and try again.',
+    ],
+  ])("says “Couldn't save the change” on %s", async (_, fail, text) => {
+    await mountTeam('admin', [self('admin'), member(1)], [], (m) =>
+      m === 'PATCH' ? fail() : undefined,
+    )
+    byLabel('Change role for Sam')!.click()
+    await flushPromises()
+    sheet().querySelector<HTMLElement>('#tm-role-team_sharer')!.click()
+    byText('Save role', sheet())!.click()
+    await flushPromises()
+    const alert = sheet().querySelector('[role="alert"]')?.textContent
+    expect(alert).toContain("Couldn't save the change")
+    expect(alert).toContain(text)
+    expect(alert).not.toContain('boom')
   })
 
   it('confirms Remove, then shows who was removed', async () => {
@@ -422,5 +494,46 @@ describe('team page: members', () => {
     byLabel('Restore access for Player 2')!.click()
     await flushPromises()
     expect(sent).toEqual([{ status: 'active' }])
+  })
+
+  it.each([
+    [
+      'a server error',
+      () => json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } }),
+      RETRY_TEXT,
+    ],
+    [
+      'no connection',
+      () => {
+        throw new TypeError('offline')
+      },
+      CONNECTION_TEXT,
+    ],
+  ])('explains a failed restore after %s with fixed text', async (_, fail, text) => {
+    await mountTeam('admin', [self('admin'), member(2, { status: 'removed' })], [], (m) =>
+      m === 'PATCH' ? fail() : undefined,
+    )
+    byText('Former members (1)')!.click()
+    await flushPromises()
+    byLabel('Restore access for Player 2')!.click()
+    await flushPromises()
+    const alert = document.querySelector('[role="alert"]')!.textContent
+    expect(alert).toContain("Couldn't restore access")
+    expect(alert).toContain(text)
+    expect(alert).not.toContain('boom')
+  })
+
+  it('explains a failed invite link with fixed text', async () => {
+    await mountTeam('team_sharer', [self('team_sharer')], [], (m) =>
+      m === 'POST'
+        ? json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } })
+        : undefined,
+    )
+    byText('Create invite link')!.click()
+    await flushPromises()
+    byText('Create link', sheet())!.click()
+    await flushPromises()
+    expect(sheet().textContent).toContain(RETRY_TEXT)
+    expect(sheet().textContent).not.toContain('boom')
   })
 })

@@ -15,7 +15,7 @@ import { membership } from '../db/schema/team'
 import type { Db } from '../db/types'
 import type { ResolvedMembership } from '../policies/membership'
 import { canManageOwn } from '../policies/permissions'
-import { AppError, fieldError } from '../utils/errors'
+import { AppError, fieldError, notFound } from '../utils/errors'
 
 /*
  * Decks (BACKEND_ARCHITECTURE §5, §8). Every query is scoped to the viewer's team; an id from
@@ -24,8 +24,6 @@ import { AppError, fieldError } from '../utils/errors'
 
 /** Postgres 18 reports a RESTRICT delete as 23001, earlier versions as 23503 (#133). */
 const STILL_REFERENCED = new Set(['23001', '23503'])
-
-const notFound = () => new AppError('not_found', 'That deck does not exist.')
 
 /** Team decks with owner and archetype. A later `.where` replaces this one, so repeat the team. */
 function deckRows(db: Db, teamId: string) {
@@ -64,7 +62,7 @@ const toDeck = (r: DeckRow): Deck => ({
 
 async function readDeck(db: Db, teamId: string, id: string): Promise<Deck> {
   const [row] = await deckRows(db, teamId).where(and(eq(deck.teamId, teamId), eq(deck.id, id)))
-  if (!row) throw notFound()
+  if (!row) throw notFound('deck')
   return toDeck(row)
 }
 
@@ -147,9 +145,9 @@ async function lockOwnDeck(tx: Db, viewer: ResolvedMembership, id: string) {
         .where(and(eq(deck.id, id), eq(deck.teamId, viewer.teamId)))
         .for('update')
     : []
-  if (!row) throw notFound()
+  if (!row) throw notFound('deck')
   if (!canManageOwn(viewer, row.owner)) {
-    throw new AppError('forbidden', 'Only the deck’s owner can change it.')
+    throw new AppError('forbidden', 'You can only change your own decks.')
   }
   return row
 }

@@ -1,0 +1,27 @@
+# Step 1 of starting QA when a PR is ready (#386). Runs on the PR's label and ready-for-review events with
+# no secrets and no permissions, and only succeeds for a non-draft PR that has `status:in-review`: either
+# the label was just added, or a PR that already had it left draft (agents sometimes label first, #391).
+# Its success triggers `Start QA on ready PR` (qa-dispatch.yml), which runs from `main` and holds the token.
+# This split replaces `pull_request_target`, which GitHub blocks by default on public repositories.
+name: QA ready relay
+
+on:
+  pull_request:
+    types: [labeled, ready_for_review]
+
+permissions: {}
+
+jobs:
+  ready:
+    if: >-
+      !github.event.pull_request.draft && (
+        (github.event.action == 'labeled' && github.event.label.name == 'status:in-review') ||
+        (github.event.action == 'ready_for_review' &&
+         contains(github.event.pull_request.labels.*.name, 'status:in-review'))
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mark the PR ready for QA
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: echo "PR #$PR was marked ready for QA."

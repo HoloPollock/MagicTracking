@@ -3,7 +3,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import { isPathId } from '../../../shared/contracts/common'
 import type { ReportFilters } from '../../../shared/contracts/reports'
 import type { ResolvedMembership } from '../../policies/membership'
-import { AppError } from '../../utils/errors'
+import { AppError, notFound } from '../../utils/errors'
 import { archetype, deck } from '../schema/catalog'
 import { match } from '../schema/matches'
 import { membership } from '../schema/team'
@@ -18,10 +18,11 @@ import type { Db } from '../types'
 const ownArchetype = alias(archetype, 'own_archetype')
 const opponentArchetype = alias(archetype, 'opponent_archetype')
 
-const notInTeam = (what: string) => new AppError('not_found', `That ${what} does not exist.`)
+const notInTeam = (what: 'archetype' | 'player' | 'deck') =>
+  what === 'deck' ? notFound('deck') : new AppError('not_found', `That ${what} does not exist.`)
 
 /** A filter's id must exist in the viewer's team; a non-UUID cannot, so it is 404 without a query. */
-function need<T>(what: string, row: T | undefined): T {
+function need<T>(what: Parameters<typeof notInTeam>[0], row: T | undefined): T {
   if (row === undefined) throw notInTeam(what)
   return row
 }

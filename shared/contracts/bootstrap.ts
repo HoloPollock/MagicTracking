@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { archetypeSchema } from './archetypes'
 import { formatSchema, idSchema, memberNameSchema } from './common'
 import { deckSchema } from './decks'
+import { FLAG_KEYS, type FlagKey } from '../flags'
 
 export const roleSchema = z.enum(['member', 'team_sharer', 'admin'])
 export type Role = z.infer<typeof roleSchema>
@@ -34,6 +35,10 @@ export const bootstrapResponseSchema = z.strictObject({
   rememberedDeckId: idSchema.nullable(),
   /** Catalog for the remembered deck's format; empty when there is no remembered deck. */
   archetypes: z.array(archetypeSchema),
+  /** Every declared flag, resolved for the viewer; each key is required (#282). */
+  flags: z.strictObject(
+    Object.fromEntries(FLAG_KEYS.map((key) => [key, z.boolean()])) as Record<FlagKey, z.ZodBoolean>,
+  ),
 })
 export type BootstrapResponse = z.infer<typeof bootstrapResponseSchema>
 

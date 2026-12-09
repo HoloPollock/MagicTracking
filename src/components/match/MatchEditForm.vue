@@ -89,7 +89,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
         <span class="mt-alert__title">This match changed somewhere else</span>
         <span
           >It was edited in another tab or on another device after you opened it. Reload to see the
-          latest version, then make your change again. Your edits here won't be saved.</span
+          latest version, then make your change again. Your changes here won't be saved.</span
         >
         <button
           class="mt-button mt-button--primary"
@@ -107,7 +107,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
         <path d="M12 7.5v5.5M12 16.5v.01" />
       </svg>
       <div class="mt-alert__body">
-        <span class="mt-alert__title">Almost there</span>
+        <span class="mt-alert__title">Can't save yet</span>
         <span>{{ summary }}</span>
       </div>
     </div>
@@ -118,7 +118,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
       </svg>
       <div class="mt-alert__body">
         <span class="mt-alert__title">Couldn't save your changes</span>
-        <span>Your edits are still here. Check your connection and try again.</span>
+        <span>Your changes are still here. Check your connection and try again.</span>
       </div>
     </div>
 

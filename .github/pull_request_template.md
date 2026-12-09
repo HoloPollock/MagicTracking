@@ -34,9 +34,15 @@ bun run test:unit
 
 <!-- Paste the summary lines. Add e2e/integration commands when they exist. -->
 
-## Screenshots (UI changes)
+## Before / after
 
-<!-- Mobile 390px and desktop 1280px of the running app; note any deviation from the mockup and why. -->
+<!-- UI changes: before (origin/main) and after (this branch), side by side, 390px and 1280px, plus dark mode if colours changed.
+Link images as https://github.com/HoloPollock/MagicTracking/blob/<branch>/<path>?raw=true. Note any deviation from the mockup and why.
+No visible change? Write "No visible change" and why. -->
+
+| State | Before | After |
+| ----- | ------ | ----- |
+|       |        |       |
 
 ## Notes for QA
 

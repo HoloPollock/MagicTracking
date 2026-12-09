@@ -6,6 +6,7 @@ import type { ListedMatch } from '../../shared/contracts/matches'
 import MatchEditForm from '../components/match/MatchEditForm.vue'
 import { useMatch } from '../composables/useMatch'
 import { RESULT_ICONS, RESULT_TONES, RESULT_WORDS, scoreGames } from '../lib/results'
+import { errorText } from '../lib/errorText'
 
 const route = useRoute()
 const router = useRouter()
@@ -112,10 +113,7 @@ async function confirmDelete() {
     return reload()
   }
   if (!res.ok) {
-    deleteError.value =
-      res.error.code === 'network_error'
-        ? "Couldn't reach the server. Check your connection and try again."
-        : res.error.message
+    deleteError.value = errorText(res.error)
     return
   }
   deleteDialog.value?.close()

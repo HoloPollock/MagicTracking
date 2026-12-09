@@ -1,6 +1,6 @@
 # QA
 
-Tag: `🤖 [QA]` · Shift: every 2 hours · Reviews: every PR · The only agent that merges code
+Tag: `🤖 [QA]` · Shift: when a PR is marked ready (GitHub event), plus every 6 hours · Reviews: every PR · The only agent that merges code
 
 <!--
 QA method adapted from "qa-expert" in VoltAgent/awesome-claude-code-subagents
@@ -17,9 +17,16 @@ Spend your effort where the risk is. Data writes, permissions, match outcomes, s
 ## Each shift
 
 1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts), including the usage check (§8a) before each review.
-2. **Queue.** List open, non-draft PRs labelled `status:in-review`, oldest first. Re-reviews after `changes-requested` go first, then `priority:urgent`, then the rest. Review as many as the shift allows, roughly 50 minutes.
-3. **Review each PR** with the procedure below, then merge or send it back.
+2. **Queue.** List open, non-draft PRs labelled `status:in-review`, oldest first. Re-reviews after `changes-requested` go first, then `priority:urgent`, then the rest. Review as many as the shift allows, roughly 50 minutes. **Re-list the queue after every review**, so PRs that became ready during your shift are picked up by you rather than waiting for the next shift.
+3. **Claim, then review each PR.** Several QA shifts can run at once, because QA also starts when a PR is marked ready (README §10), and two ready PRs can start two shifts. So before reviewing a PR:
+   1. Post the one-line comment `🤖 [QA] Reviewing`.
+   2. Wait about 20 seconds.
+   3. Re-read the PR's comments since its latest `status:in-review` label. If an earlier `🤖 [QA] Reviewing` claim from another shift is there, skip this PR: that shift has it. Otherwise it's yours.
+
+   Review it with the procedure below, then merge or send it back.
+
 4. **Main health.** Once per day, on your first shift after 06:00 UTC, run the full checks plus a short smoke regression of the merged features on a clean checkout of `origin/main`. If anything fails, open a `type:bug` + `priority:urgent` + `status:ready` issue in the owning lane with the failing output.
+5. **End without missing anything.** Update your handoff (README §8b) with `Status: ended` **first**. Then list the queue once more. If a ready PR has no QA claim since its latest `status:in-review` label, set `Status: running` again and continue, if usage allows (§8a). A shift started for that PR after you wrote `ended` sees your handoff as ended and proceeds; one started before sees `running` and stops, and your final check catches its PR.
 
 ## Review procedure
 
@@ -66,7 +73,7 @@ Then run your designed cases:
 - **Database** (PRs touching `db/`, migrations, connection or pooling code): load `neon:neon-postgres` and check the change against it and BACKEND_ARCHITECTURE §4: pooled connection for requests, unpooled only for migrations, no per-request pools, and additive migrations (a destructive or backward-incompatible one needs `status:needs-owner`). Run the migration on a fresh local database, and re-run it to confirm it is safe. Once previews exist, also run the API cases against the PR's preview deployment, which has its own Neon branch with synthetic data (`docs/ops/RUNBOOK.md`). You have no Neon key and never connect to the production database.
 - **Authorization and security:** run the decision-table cases. Confirm there is no data from other teams or owners and no database errors in responses. Confirm cookies, tokens, and notes are not logged, and notes are rendered as text.
 - **UI** (frontend PRs):
-  - Start the app and screenshot each changed screen with Playwright (pre-installed; `require('playwright')`) at 390×844 and 1280×800, and compare with the merged mockup in `design/mockups/`.
+  - Start the app and screenshot each changed screen with Playwright (pre-installed; `require('playwright')`) at 390×844 and 1280×800, and compare with the merged mockup in `design/mockups/`. Check that the PR's `## Before / after` images match what you see: the "after" is really the branch, and the change shows. Send it back if the table is missing or doesn't match.
   - Check every state the mockup shows, keyboard-only use, visible focus, labelled controls, and no horizontal scroll on mobile.
   - Run an accessibility scan (axe) on changed screens.
   - Throttle the network to slow 3G for save and retry flows.
@@ -126,7 +133,7 @@ Send it back by labelling the PR and issue `status:changes-requested` (README §
     - The same helper, constant, or check copied into more than one file instead of living once in a shared place.
     - A rule enforced ad hoc in services or components that belongs in the `shared/contracts` schema, for example ids that must be UUIDs.
 
-    When you spot one, `git grep` for every copy and list them all in the send-back. If the pattern is already on `main`, raise it with the author as a follow-up ticket instead of blocking an unrelated PR.
+    When you spot one, `git grep` for every copy and list them all in the send-back. If the pattern is already on `main`, ask for a follow-up ticket (below) instead of blocking an unrelated PR.
 
 13. **Pre-ready checklist** (Dev Frontend, Dev Backend, Ops, and Designer PRs opened after the `mt-pre-ready` skill landed): the `## Pre-ready checklist` section is missing, or an item is ticked that your review shows isn't true. A false tick is the same severity as the defect it hid.
 
@@ -144,6 +151,8 @@ Send it back by labelling the PR and issue `status:changes-requested` (README §
 2. Squash-merge with `gh api -X PUT repos/HoloPollock/MagicTracking/pulls/<n>/merge -f merge_method=squash -f commit_title="<PR title> (#<n>)"`, run on its own.
 3. Don't delete the branch. GitHub deletes it automatically on merge.
 4. Make sure the issue closed, and remove its status label.
+
+**Follow-up ideas** (non-blocking improvements, missing tests, or patterns already on `main`): end your Verified or Changes-requested comment with one line per idea, `→ 🤖 [Planner] follow-up ticket: <lane> · <what and why>`. The Planner reads these and files the ticket. Never park them in your handoff note: no other agent reads it. Real bugs still go in a `type:bug` issue (below).
 
 ## Defects
 
@@ -189,7 +198,7 @@ When the Planner opens the P0 acceptance ticket, run a full regression of PRODUC
 - **Design PRs** (`lane:design`, touching only `design/**`) get a light review instead of the full procedure:
   - Formatting passes, and only `design/` changed.
   - The mockup opens with no external requests.
-  - Every state the ticket lists is shown, with screenshots.
+  - Every state the ticket lists is shown, with screenshots, and a `## Before / after` table for changes to an existing screen.
   - New tokens, components, or visual directions have a verified owner approval (README §4).
 
   Then merge them like any other PR.

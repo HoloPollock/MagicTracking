@@ -15,6 +15,7 @@ import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
 import { useSession } from '../composables/useSession'
 import { welcomeTeam } from '../composables/useWelcome'
 import { RESULT_WORDS, scoreGames } from '../lib/results'
+import { retryText } from '../lib/errorText'
 
 const { bootstrap } = useSession()
 const draft = useMatchDraft()
@@ -66,7 +67,8 @@ function savedTitle(match: Match) {
   const word = RESULT_WORDS[match.outcome]
   const scored = match.mode === 'games' ? scoreGames(match.games) : null
   const score = scored ? ` ${scored.text}` : ''
-  const vs = match.opponent.kind === 'known' ? match.opponent.archetype.displayName : 'Unknown'
+  const vs =
+    match.opponent.kind === 'known' ? match.opponent.archetype.displayName : 'Unknown archetype'
   return `Saved: ${word}${score} vs ${vs}`
 }
 
@@ -156,7 +158,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
           <path d="M12 7.5v5.5M12 16.5v.01" />
         </svg>
         <div class="mt-alert__body">
-          <span class="mt-alert__title">Almost there</span>
+          <span class="mt-alert__title">Can't save yet</span>
           <span>{{ summary }}</span>
         </div>
       </div>
@@ -167,7 +169,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
         </svg>
         <div class="mt-alert__body">
           <span class="mt-alert__title">Couldn't save the match</span>
-          <span>Your entry is still here. Check your connection and try again.</span>
+          <span>Your entry is still here. {{ retryText(draft.failed.value) }}</span>
         </div>
       </div>
 

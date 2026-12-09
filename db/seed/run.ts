@@ -5,11 +5,13 @@
  */
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
+import { withVerifiedTls } from '../../server/db/tls'
 import { assertSeedAllowed, seed } from './seed'
 
 const host = assertSeedAllowed(process.env)
+const connectionString = withVerifiedTls(process.env.DATABASE_URL ?? '')
 console.log(`Seeding synthetic dev data into ${host}…`)
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 })
+const pool = new pg.Pool({ connectionString, max: 1 })
 try {
   await seed(drizzle(pool))
   console.log('Seeded synthetic dev data.')

@@ -796,10 +796,8 @@
       .mt-sidebar__group {
         margin: var(--mt-space-4) var(--mt-space-3) var(--mt-space-1);
         font-size: var(--mt-text-xs);
-        font-weight: var(--mt-weight-bold);
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--mt-color-text-subtle);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
       }
       .mt-sidebar__footer {
         margin-top: auto;
@@ -1339,7 +1337,8 @@
                   />
 
                   <p class="mt-help" id="name-help-edit">
-                    Teammates see this on matches and results. Up to 40 characters.
+                    Teammates see this on matches and results. Up to 40 characters. Don't include
+                    other personal details.
                   </p>
                 </div>
               </div>
@@ -1428,7 +1427,8 @@
                     name.
                   </p>
                   <p class="mt-help" id="name-help-empty">
-                    Teammates see this on matches and results. Up to 40 characters.
+                    Teammates see this on matches and results. Up to 40 characters. Don't include
+                    other personal details.
                   </p>
                 </div>
               </div>
@@ -1517,7 +1517,8 @@
                     characters or fewer.
                   </p>
                   <p class="mt-help" id="name-help-too-long">
-                    Teammates see this on matches and results. Up to 40 characters.
+                    Teammates see this on matches and results. Up to 40 characters. Don't include
+                    other personal details.
                   </p>
                 </div>
               </div>
@@ -1602,7 +1603,8 @@
                   />
 
                   <p class="mt-help" id="name-help-pending">
-                    Teammates see this on matches and results. Up to 40 characters.
+                    Teammates see this on matches and results. Up to 40 characters. Don't include
+                    other personal details.
                   </p>
                 </div>
               </div>
@@ -1685,7 +1687,7 @@
                 <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
                 <div class="mt-alert__body">
                   <span class="mt-alert__title">Couldn't save your name</span
-                  ><span>Check your connection and try again. Your change is still here.</span>
+                  ><span>Your change is still here. Check your connection and try again.</span>
                 </div>
               </div>
               <div class="yn-fields">
@@ -1703,7 +1705,8 @@
                   />
 
                   <p class="mt-help" id="name-help-failed">
-                    Teammates see this on matches and results. Up to 40 characters.
+                    Teammates see this on matches and results. Up to 40 characters. Don't include
+                    other personal details.
                   </p>
                 </div>
               </div>
@@ -1801,9 +1804,10 @@
           <li>
             <strong>Field:</strong> <code>id="member-name"</code>, <code>name="displayName"</code>,
             label “Your name on this team”, help “Teammates see this on matches and results. Up to
-            40 characters.”, <code>autocomplete="nickname"</code>, <code>spellcheck="false"</code>.
-            Pre-filled with the current name. No <code>maxlength</code>, because it silently cuts
-            pasted text; check the length on Save instead.
+            40 characters. Don't include other personal details.”,
+            <code>autocomplete="nickname"</code>, <code>spellcheck="false"</code>. Pre-filled with
+            the current name. No <code>maxlength</code>, because it silently cuts pasted text; check
+            the length on Save instead.
           </li>
           <li>
             <strong>Validation</strong> follows the backend rule (trimmed, 1–40 characters). Trim

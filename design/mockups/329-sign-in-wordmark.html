@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Sign-in wordmark and provider logos · MagicTracking design</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <!--
+      Mockup for #329: the product name leads every pre-access page (/login, /join, /access-required,
+      /privacy), and the sign-in buttons carry the official Google and Discord logos.
+      Option A, approved by the owner on #331. The wordmark lockup (.mt-wordmark) and the provider
+      button (.mt-provider, with Google's own button colours) are design-system primitives in
+      ../components.css (DESIGN_SYSTEM §6). Everything else uses existing tokens and components. Base pre-access layout
+      is mockup 17; the privacy page body is mockup 268.
+      In the app each frame is its own page, so the h2 shown here is that page's <h1>.
+    -->
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--mt-color-bg);
+        color: var(--mt-color-text);
+        font-family: var(--mt-font-sans);
+        font-size: var(--mt-text-md);
+        line-height: var(--mt-leading-normal);
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      button {
+        font: inherit;
+      }
+
+      /* ---------- Pre-access layout (unchanged from mockup 17) ---------- */
+      .mt-auth {
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        padding: var(--mt-space-10) var(--mt-space-4) var(--mt-space-8);
+      }
+      .mt-auth__panel {
+        width: 100%;
+        max-width: 400px;
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      .mt-auth--wide .mt-auth__panel {
+        max-width: var(--mt-content-narrow);
+        gap: var(--mt-space-6);
+      }
+      .mt-auth__intro {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .mt-auth__intro p {
+        color: var(--mt-color-text-muted);
+      }
+      .mt-auth__actions {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+      }
+      .mt-auth__privacy {
+        align-self: flex-start;
+        padding-left: 0;
+      }
+      .mt-auth__identity {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-auth__identity strong {
+        color: var(--mt-color-text);
+      }
+      @media (min-width: 960px) {
+        .mt-auth {
+          justify-content: center;
+          padding-top: var(--mt-space-12);
+        }
+        .mt-auth__panel {
+          max-width: 440px;
+          padding: var(--mt-space-8);
+          background: var(--mt-color-surface);
+          border: var(--mt-border-width) solid var(--mt-color-border);
+          border-radius: var(--mt-radius-lg);
+        }
+        .mt-auth--wide .mt-auth__panel {
+          max-width: calc(var(--mt-content-narrow) + 2 * var(--mt-space-8));
+        }
+      }
+
+      .mt-auth__intro .mt-wordmark + p {
+        margin-top: var(--mt-space-1);
+      }
+
+      /* ---------- Page scaffolding (ds-) ---------- */
+      .ds-header,
+      .ds-notes {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: var(--mt-space-6) var(--mt-space-4) var(--mt-space-4);
+      }
+      .ds-header h1 {
+        font-size: var(--mt-text-xl);
+      }
+      .ds-header p,
+      .ds-notes li,
+      .ds-notes p {
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-sm);
+      }
+      .ds-header nav ol {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-1) var(--mt-space-3);
+        list-style: none;
+        padding: 0;
+        margin: var(--mt-space-3) 0 0;
+        font-size: var(--mt-text-sm);
+      }
+      .ds-header a,
+      .ds-notes a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        min-width: var(--mt-touch-min);
+        color: var(--mt-color-accent-text);
+      }
+      .ds-screen {
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .ds-screen__label {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: var(--mt-space-3) var(--mt-space-4);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-frame {
+        min-height: 560px;
+        display: flex;
+        flex-direction: column;
+      }
+      .ds-placeholder {
+        color: var(--mt-color-text-subtle);
+        font-size: var(--mt-text-sm);
+        font-style: italic;
+      }
+      .ds-notes h2 {
+        font-size: var(--mt-text-lg);
+        margin: var(--mt-space-6) 0 var(--mt-space-2);
+      }
+      .ds-notes ul {
+        padding-left: var(--mt-space-5);
+        margin: 0;
+      }
+      .ds-notes li {
+        margin-bottom: var(--mt-space-1);
+      }
+      .ds-notes strong {
+        color: var(--mt-color-text);
+      }
+    </style>
+  </head>
+  <body>
+    <a class="mt-skip-link" href="#main">Skip to content</a>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7.5v5.5M12 16.5v.01" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5.5M12 7.5v.01" />
+      </symbol>
+    </svg>
+
+    <header class="ds-header">
+      <h1>Sign-in wordmark and provider logos (#329)</h1>
+      <p>
+        The product name leads every page you see before you're in the team, and the sign-in buttons
+        show the Google and Discord logos (option A, approved by the owner on #331), shown on every
+        affected screen. Screenshots:
+        <code>design/screenshots/329-sign-in-wordmark-*</code>.
+      </p>
+      <nav aria-label="States in this mockup">
+        <ol>
+          <li><a href="#s-a-login">Sign in</a></li>
+          <li><a href="#s-a-login-pending">redirecting</a></li>
+          <li><a href="#s-a-login-conflict">other provider</a></li>
+          <li><a href="#s-a-join">Join</a></li>
+          <li><a href="#s-a-access">Access required</a></li>
+          <li><a href="#s-a-privacy">Privacy</a></li>
+          <li><a href="#notes">Notes</a></li>
+        </ol>
+      </nav>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section class="ds-screen" id="s-a-login" data-shot="login">
+        <p class="ds-screen__label">
+          /login: mark + wordmark lead; “Sign in” folds into the buttons
+        </p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <h2 class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </h2>
+                <p>Log your matches and see how your team's decks are doing.</p>
+              </div>
+              <div class="mt-auth__actions">
+                <button
+                  class="mt-button mt-button--block mt-provider mt-provider--google"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo"
+                    src="../assets/google-g.png"
+                    alt=""
+                    width="20"
+                    height="20"
+                  /><span>Continue with Google</span></button
+                ><button
+                  class="mt-button mt-button--secondary mt-button--block mt-provider"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo mt-provider__logo--on-light"
+                    src="../assets/discord-symbol-black.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><img
+                    class="mt-provider__logo mt-provider__logo--on-dark"
+                    src="../assets/discord-symbol-white.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><span>Continue with Discord</span>
+                </button>
+              </div>
+              <div class="mt-alert mt-alert--info">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Always use the same one</span
+                  ><span
+                    >Google and Discord make separate accounts, and they can't be joined later. If
+                    you've signed in before, pick the one you used then.</span
+                  >
+                </div>
+              </div>
+              <p class="mt-help">New to the team? Open the invite link a teammate sent you.</p>
+              <a class="mt-button mt-button--tertiary mt-auth__privacy" href="#">Privacy</a>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-a-login-pending" data-shot="login-pending">
+        <p class="ds-screen__label">/login: redirecting to Google</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <h2 class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </h2>
+                <p>Log your matches and see how your team's decks are doing.</p>
+              </div>
+              <div class="mt-auth__actions">
+                <button
+                  class="mt-button mt-button--block mt-provider mt-provider--google"
+                  type="button"
+                  aria-busy="true"
+                >
+                  <span class="mt-spinner" aria-hidden="true"></span
+                  ><span>Opening Google…</span></button
+                ><button
+                  class="mt-button mt-button--secondary mt-button--block mt-provider"
+                  type="button"
+                  aria-disabled="true"
+                >
+                  <img
+                    class="mt-provider__logo mt-provider__logo--on-light"
+                    src="../assets/discord-symbol-black.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><img
+                    class="mt-provider__logo mt-provider__logo--on-dark"
+                    src="../assets/discord-symbol-white.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><span>Continue with Discord</span>
+                </button>
+              </div>
+              <div class="mt-alert mt-alert--info">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Always use the same one</span
+                  ><span
+                    >Google and Discord make separate accounts, and they can't be joined later. If
+                    you've signed in before, pick the one you used then.</span
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-a-login-conflict" data-shot="login-conflict">
+        <p class="ds-screen__label">
+          /login: signed in with the other provider (account uses Discord)
+        </p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <h2 class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </h2>
+              </div>
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Your account uses Discord</span
+                  ><span
+                    >You tried Google, but your MagicTracking account was made with Discord.
+                    Accounts aren't linked automatically. Continue with Discord to get to your
+                    matches.</span
+                  >
+                </div>
+              </div>
+              <div class="mt-auth__actions">
+                <button
+                  class="mt-button mt-button--secondary mt-button--block mt-provider"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo mt-provider__logo--on-light"
+                    src="../assets/discord-symbol-black.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><img
+                    class="mt-provider__logo mt-provider__logo--on-dark"
+                    src="../assets/discord-symbol-white.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><span>Continue with Discord</span></button
+                ><button
+                  class="mt-button mt-button--block mt-provider mt-provider--google"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo"
+                    src="../assets/google-g.png"
+                    alt=""
+                    width="20"
+                    height="20"
+                  /><span>Continue with Google</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-a-join" data-shot="join">
+        <p class="ds-screen__label">/join#[token], valid invite, not signed in</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">Join Team Thursday</h2>
+                <p>
+                  You've been invited to log matches with Team Thursday. Sign in first, then choose
+                  the name your team will see.
+                </p>
+              </div>
+              <div class="mt-auth__actions">
+                <button
+                  class="mt-button mt-button--block mt-provider mt-provider--google"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo"
+                    src="../assets/google-g.png"
+                    alt=""
+                    width="20"
+                    height="20"
+                  /><span>Continue with Google</span></button
+                ><button
+                  class="mt-button mt-button--secondary mt-button--block mt-provider"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo mt-provider__logo--on-light"
+                    src="../assets/discord-symbol-black.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><img
+                    class="mt-provider__logo mt-provider__logo--on-dark"
+                    src="../assets/discord-symbol-white.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><span>Continue with Discord</span>
+                </button>
+              </div>
+              <div class="mt-alert mt-alert--info">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Use the same sign-in every time</span
+                  ><span
+                    >Google and Discord make separate accounts, and they can't be joined later.
+                    Choose the one you'll use every time.</span
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-a-access" data-shot="access-required">
+        <p class="ds-screen__label">/access-required, signed in, never joined</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">You're not on the team yet</h2>
+                <p>
+                  To get in, ask a teammate for an invite link and open it on this device. Signing
+                  in again won't add you.
+                </p>
+              </div>
+              <p class="mt-auth__identity">Signed in with <strong>Google</strong></p>
+              <div class="mt-alert mt-alert--info">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Already on the team?</span
+                  ><span
+                    >You may have used Discord before. Sign out, then continue with Discord.</span
+                  >
+                </div>
+              </div>
+              <button class="mt-button mt-button--secondary mt-button--block" type="button">
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-a-privacy" data-shot="privacy">
+        <p class="ds-screen__label">
+          /privacy (top of the page; the rest is unchanged from mockup 268)
+        </p>
+        <div class="ds-frame">
+          <div class="mt-auth mt-auth--wide">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">Privacy</h2>
+                <p>
+                  MagicTracking is a private match tracker for invited Magic: The Gathering teams,
+                  run by goodbyte. This page says what we keep about you, why, who can see it, how
+                  long we keep it, and how to have it deleted.
+                </p>
+                <p class="mt-help">Last updated [date it goes live]</p>
+              </div>
+              <p class="ds-placeholder">… sections from mockup 268 continue here …</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <section class="ds-notes" id="notes" aria-labelledby="notes-title">
+      <h2 id="notes-title">Notes for the developer</h2>
+      <ul>
+        <li>
+          <strong>One layout change, four pages.</strong> The wordmark replaces the small
+          “MagicTracking” line in the shared pre-access layout, so /login, /join, /access-required
+          and /privacy all change together. In-app pages (sidebar, tab bar) are not part of this.
+        </li>
+        <li>
+          <strong>Headings.</strong> On /login the wordmark is the page's <code>&lt;h1&gt;</code>
+          (“MagicTracking”) and there is no visible “Sign in” title; the tab title stays “Sign in ·
+          MagicTracking”. On every other pre-access page the wordmark is a plain
+          <code>&lt;p&gt;</code> and the page keeps its own <code>&lt;h1&gt;</code> (“Join Team
+          Thursday”, “Privacy”), set at <code>--mt-text-xl</code> below it.
+        </li>
+        <li>
+          <strong>The mark</strong> is inline SVG with <code>aria-hidden="true"</code>: the text
+          “MagicTracking” is the accessible name. Tile is <code>accent</code>, strokes are
+          <code>on-accent</code> (7.1:1 light, 8.0:1 dark). Under forced colours it draws in
+          CanvasText/Canvas. It is not a link and not focusable.
+        </li>
+        <li>
+          <strong>Provider order and labels are unchanged:</strong> Google then Discord; after a
+          provider conflict, the account's provider goes first. Labels stay “Continue with Google” /
+          “Continue with Discord” (one of Google's three allowed labels).
+        </li>
+        <li>
+          <strong>Conflict state change:</strong> the account's provider is no longer filled with
+          the accent colour. Google forbids its G on any background other than its light, dark or
+          neutral themes, so neither button gets the accent fill; the red alert above names the
+          right one and it comes first. Keyboard focus order is unchanged.
+        </li>
+        <li>
+          <strong>Pending:</strong> the spinner replaces the pressed button's logo (“Opening
+          Google…”) and the other button uses the standard disabled look with its logo at 50%
+          opacity. Busy and disabled rules are otherwise the existing ones.
+        </li>
+        <li>
+          <strong>Logos:</strong> use the files in <code>design/assets/</code> as they are (copy to
+          <code>src/assets</code>), <code>alt=""</code>, 20px. The Google G is Google's own “G” from
+          its sign-in asset kit with only the button frame removed. The Discord symbol is Discord's
+          black file in light mode and white file in dark mode; never recolour either.
+        </li>
+        <li>
+          <strong>Google button colours</strong> come from Google's “Sign in with Google” themes:
+          light <code>#FFFFFF</code> / stroke <code>#747775</code> / text <code>#1F1F1F</code>, dark
+          <code>#131314</code> / <code>#8E918F</code> / <code>#E3E3E3</code>. They follow the colour
+          scheme like our tokens do, including <code>data-theme</code>.
+        </li>
+      </ul>
+      <h2>Brand rules checked</h2>
+      <ul>
+        <li>
+          <strong>Google</strong> (developers.google.com/identity/branding-guidelines): standard
+          full-colour G only, never monochrome or recoloured; light, dark or neutral theme;
+          “Continue with Google” allowed; 12px before the G and 10px after. Their rules also name
+          Google Sans Medium for the label; the owner chose to keep our system font (DESIGN_SYSTEM
+          §3, no web fonts) rather than host a font for one button (#331).
+        </li>
+        <li>
+          <strong>Discord</strong> (discord.com/branding): the logo may be used in colour, black or
+          white; no editing, recolouring or distortion.
+        </li>
+      </ul>
+    </section>
+  </body>
+</html>

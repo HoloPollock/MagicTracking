@@ -8,6 +8,7 @@ import { useDeckForm, type DeckField } from '../../composables/useDeckForm'
 import type { useDecks } from '../../composables/useDecks'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
 import type { ApiError } from '../../lib/api'
+import { errorText } from '../../lib/errorText'
 import { matchCount } from '../../lib/results'
 import FieldError from '../FieldError.vue'
 import OpponentPicker from '../logger/OpponentPicker.vue'
@@ -196,10 +197,7 @@ async function onFailure(error: ApiError) {
     form.applyServerErrors(error.fieldErrors)
     if (invalid.value.length) return focusFirstInvalid()
   }
-  failure.value =
-    error.code === 'network_error'
-      ? 'Your entry is still here. Check your connection and try again.'
-      : `Your entry is still here. ${error.message}`
+  failure.value = `Your entry is still here. ${errorText(error)}`
 }
 async function onActionFailure(error: ApiError) {
   await onFailure(error)
@@ -340,7 +338,7 @@ const deckName = props.deck?.name ?? ''
           <span class="mt-alert__title">This deck changed somewhere else</span>
           <span
             >It was edited in another tab or on another device after you opened it. Reload to see
-            the latest version, then make your change again. Your edits here won't be saved.</span
+            the latest version, then make your change again. Your changes here won't be saved.</span
           >
           <button
             ref="reloadButton"
@@ -508,8 +506,8 @@ const deckName = props.deck?.name ?? ''
               Archive deck
             </button>
             <p class="mt-help">
-              Archiving hides the deck from the logger. Decks with matches can be archived but not
-              deleted.
+              Archived decks don't show when you log a match. Decks with matches can be archived but
+              not deleted.
             </p>
           </template>
         </template>
@@ -566,7 +564,7 @@ const deckName = props.deck?.name ?? ''
         <p id="deck-discard-desc">
           {{
             editing
-              ? `Your edits to “${deckName}” haven't been saved.`
+              ? `Your changes to “${deckName}” haven't been saved.`
               : "Your new deck hasn't been saved."
           }}
         </p>

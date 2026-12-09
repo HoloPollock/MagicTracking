@@ -131,7 +131,7 @@ const filterNames = computed(() => {
   if (f.opponentArchetype) {
     names.push(
       f.opponentArchetype === 'unknown'
-        ? 'Unknown opponents'
+        ? 'vs Unknown archetype'
         : `vs ${archetypeName(f.opponentArchetype)}`,
     )
   }

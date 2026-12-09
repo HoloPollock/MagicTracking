@@ -1,6 +1,6 @@
 # MagicTracking design system
 
-Status: **proposal, awaiting owner approval.** Until the owner approves it, nothing here is binding and no screen mockups build on it.
+Status: **approved by the owner.** Changes to brand, colour, typography or overall visual direction still need the owner (agents/README.md §5).
 
 - Tokens: [`tokens.css`](./tokens.css) (the frontend imports this file; components use only these custom properties).
 - Living reference: [`mockups/2-design-system.html`](./mockups/2-design-system.html), with every component and its states.
@@ -97,6 +97,20 @@ Class names in the mockup (`mt-*`) describe the specification. The frontend may 
 
 Primary (accent fill, one per screen), secondary (outlined), tertiary (text, accent colour), danger (outlined red, always behind a confirm step), icon button (44px square, required `aria-label`). Disabled uses `surface-sunken` and `text-subtle`.
 
+### Wordmark
+
+The product name leads every pre-access page (/login, /join, /access-required, /privacy): a 36px mark (a tally of four strokes and a strike, `on-accent` on an `accent` tile, inline SVG, `aria-hidden`) and “MagicTracking” at `--mt-text-2xl` bold. On /login it is the page's `<h1>` and there is no separate “Sign in” title; elsewhere it is a `<p>` and the page's own `<h1>` (`--mt-text-xl`) follows. Not a link, not focusable. Forced colours: CanvasText tile, Canvas strokes. In-app pages do not use it. Spec: mockup 329 (#331).
+
+### Sign-in provider buttons
+
+Full-width buttons, Google then Discord (the account's provider first after a provider conflict), labelled “Continue with Google” / “Continue with Discord”, with the provider's official logo at 20px, `alt=""`, 12px before it and 10px after.
+
+- **Google** uses Google's own button themes, not our tokens: light `#FFFFFF` / stroke `#747775` / text `#1F1F1F`, dark `#131314` / `#8E918F` / `#E3E3E3`, following the colour scheme. The label uses our system font (owner decision, #331). Never put the G on the accent fill.
+- **Discord** is a secondary button with Discord's black symbol in light mode and white symbol in dark mode.
+- Logos come from `design/assets/` unchanged: never recoloured, cropped or redrawn.
+- The Google G is `google-g.png`, a 60×60 (3×) raster of Google's official gradient G, shown at 20×20. The vector export draws its gradient with `<foreignObject>`, which Safari renders unreliably inside `<img>`, so we ship the raster alone: one asset, the same look in every browser, no fallback. Never swap it back to an SVG that uses `<foreignObject>`. Spec: #333.
+- Pending: a spinner replaces the pressed button's logo (“Opening Google…”); the other button is disabled with its logo at 50%.
+
 ### Deck picker
 
 A 60px button showing the deck name (one line, ellipsis), a format badge and the deck's archetype, with “Change”. States: remembered, long name, remembered deck archived (“Choose a deck”, dashed), validation error, open list, no active decks (link to create one).
@@ -127,7 +141,7 @@ A segmented control switches **Games** (default) and **Match only**.
 
 ### Note
 
-Collapsed tertiary disclosure, “+ Add note (optional)”, with `aria-expanded`. Expanded: a 16px textarea and help text, “Teammates can read notes. Only you can edit them.” When collapsed with text, it shows a one-line preview.
+Collapsed tertiary disclosure, “+ Add note (optional)”, with `aria-expanded`. Expanded: a 16px textarea and help text, “Teammates can read notes. Only you can edit them. Don't include opponents' names or personal details.” When collapsed with text, it shows a one-line preview.
 
 ### Save and feedback
 
@@ -223,3 +237,43 @@ QA repeats steps 1–3 on the built screen. Developers should also smoke-test th
 - Plain, short and second person: “Choose the deck you played.” Sentence case everywhere.
 - Errors say what to do next. Failures say what was kept (“Your entry is still here”).
 - Use “Unknown archetype”, “match only”, “decisive matches”, and “reports” (team totals) consistently.
+- Failure messages put what was kept first, then the next step: “Your entry is still here. Check your connection and try again.” Blame the connection only when the request never reached the server; otherwise say “Try again. If it keeps failing, reload the page.”
+- Never show a raw error code, an HTTP status or a validator’s own message. Unknown, rate-limit and server errors use the fixed client text in the table below.
+- Empty states say what goes here and how to fill it: “No teammate decks yet. They appear here once teammates add decks.”
+
+### Words we use
+
+| Use                        | Means                                               | Don’t use                                   |
+| -------------------------- | --------------------------------------------------- | ------------------------------------------- |
+| match                      | One logged match against one opponent               | result, entry, record (for the match)       |
+| game                       | One game inside a match                             | round                                       |
+| Win, Loss, Draw            | The result of a game or a match                     | W/L/D on its own, outside the record column |
+| match only                 | Logging just the match result, without games        | match result mode                           |
+| log a match, Log (the tab) | Saving a new match                                  | the logger, record a match                  |
+| deck                       | A deck you saved: name, format, archetype           | list, decklist                              |
+| archetype                  | The shared deck type, per format                    | deck type                                   |
+| Unknown archetype          | The opponent’s archetype wasn’t known               | Unknown (alone), Unknown opponent           |
+| decisive matches           | Wins plus losses; draws left out                    | Decisive (alone), games played              |
+| reports                    | Team totals: each member’s report of a match        | matches (in team totals), mirrored reports  |
+| team                       | The group that shares results                       | group, club                                 |
+| member                     | Anyone on the team                                  | user, player (outside results)              |
+| teammate                   | Another member, from your side                      | other members                               |
+| player                     | A row or filter in results only                     | member (in results tables)                  |
+| admin, team sharer, member | The three roles                                     | owner (for a role)                          |
+| invite link                | The link that lets someone join                     | invitation, invite (as a noun)              |
+| your changes / your entry  | What was kept after a failed save (edit / new item) | your edits                                  |
+| Sign in, Sign out          | Starting and ending a session                       | Log in, Log out, Login                      |
+
+### Fixed error text
+
+| When                                     | Text                                                                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------ |
+| No response (offline, network)           | Check your connection and try again.                                                       |
+| Too many requests (`rate_limited`)       | You’re going a bit fast. Wait a minute, then try again.                                    |
+| Server error, unavailable, unknown code  | Something went wrong on our side. Try again in a moment.                                   |
+| Field check failed with no known message | Check this field and try again.                                                            |
+| Not found (deck or match)                | We can’t find that deck. It may have been deleted. (“match” for matches)                   |
+| Not yours to change                      | You can only change your own decks. / Only the member who logged this match can change it. |
+| Page not found                           | Page not found. Check the address, or go back to logging: “Log a match” link.              |
+
+Prefix a save failure with what was kept (“Your entry is still here.”). The client shows a server message only for `forbidden`, `not_found`, `in_use`, `stale_edit` and `invalid_result`, and a field message only when it is one the client already has text for. Every other code (`rate_limited`, `unavailable`, `internal`, `idempotency_conflict`) and any raw validator text uses this table. `unauthenticated` and `access_removed` show no message in place: they send the person to the sign-in or access-required screen. `validation_failed` shows its field errors with the field rows above (a known field message, or “Check this field and try again.”).

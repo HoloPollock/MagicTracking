@@ -795,10 +795,8 @@
       .mt-sidebar__group {
         margin: var(--mt-space-4) var(--mt-space-3) var(--mt-space-1);
         font-size: var(--mt-text-xs);
-        font-weight: var(--mt-weight-bold);
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--mt-color-text-subtle);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
       }
       .mt-sidebar__footer {
         margin-top: auto;
@@ -1394,7 +1392,7 @@
               <svg class="mt-icon" aria-hidden="true"><use href="#i-archive" /></svg>
               <div class="mt-alert__body">
                 <span class="mt-alert__title">Rakdos Midrange archived</span>
-                <span>It's hidden from the logger. Its 14 matches stay in results.</span>
+                <span>It won't show when you log a match. Its 14 matches stay in results.</span>
               </div>
               <button class="mt-button mt-button--tertiary" type="button">Undo</button>
             </div>
@@ -1437,7 +1435,8 @@
                 </button>
                 <div id="archived-archived" class="dk-section dk-archived">
                   <p class="mt-help">
-                    Archived decks are hidden from the logger. Their matches still count in results.
+                    Archived decks don't show when you log a match. Their matches still count in
+                    results.
                   </p>
                   <ul class="dk-list">
                     <li class="mt-deck-picker mt-deck-picker--static">
@@ -2716,8 +2715,8 @@
                   deck
                 </button>
                 <p class="mt-help">
-                  Archiving hides the deck from the logger. Decks with matches can be archived but
-                  not deleted.
+                  Archived decks don't show when you log a match. Decks with matches can be archived
+                  but not deleted.
                 </p>
               </div>
             </form>
@@ -3073,7 +3072,7 @@
               <svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg>
               <div class="mt-alert__body">
                 <span class="mt-alert__title">Deck created: Boros Convoke</span>
-                <span>It's ready to pick in the logger. <a href="#">Log a match</a></span>
+                <span>It's ready to use. <a href="#">Log a match</a></span>
               </div>
             </div>
 

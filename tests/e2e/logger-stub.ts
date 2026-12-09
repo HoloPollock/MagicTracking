@@ -3,14 +3,19 @@ import {
   createArchetypeRequestSchema,
   createArchetypeResponseSchema,
 } from '../../shared/contracts/archetypes'
-import { bootstrapResponseSchema, preferencesRequestSchema } from '../../shared/contracts/bootstrap'
+import {
+  bootstrapResponseSchema,
+  preferencesRequestSchema,
+  type Role,
+} from '../../shared/contracts/bootstrap'
 import { createMatchRequestSchema, matchSchema } from '../../shared/contracts/matches'
+import type { FlagKey } from '../../shared/flags'
 
 // A signed-in member's logger with the API stubbed: previews have no real sign-in
 // (docs/LEARNINGS.md), so the M9 acceptance specs test the shipped app's client side. Stubs and
 // request bodies are parsed with the shared contracts, so they can't drift from the server's.
 
-const ME = { membershipId: '11111111-1111-4111-8111-111111111111', displayName: 'Sam' }
+export const ME = { membershipId: '11111111-1111-4111-8111-111111111111', displayName: 'Sam' }
 type Format = 'modern' | 'pioneer'
 export const archetype = (n: number, format: Format, displayName: string) => {
   const id = `a${n}000000-0000-4000-8000-000000000001`
@@ -34,8 +39,15 @@ export const ENERGY = deck(1, 'My Energy', CATALOG.modern[0]!)
 export const PHOENIX = deck(2, 'Phoenix', CATALOG.pioneer[1]!)
 
 type Body = Record<string, unknown>
-/** Stubs every API call a signed-in member's logger makes, and records what was sent. */
-export async function signedInLogger(page: Page) {
+/**
+ * Stubs every API call a signed-in player's logger makes, and records what was sent. Flags are off
+ * unless `flags` turns them on.
+ */
+export async function signedInLogger(
+  page: Page,
+  role: Role = 'member',
+  flags: Partial<Record<FlagKey, boolean>> = {},
+) {
   const sent = { matches: [] as Body[], archetypes: [] as Body[], preferences: [] as Body[] }
   /** Set to make the next `POST /matches` fail: a 503, or a dropped connection. */
   const next = { matchFailure: null as 'server' | 'abort' | null }
@@ -48,9 +60,14 @@ export async function signedInLogger(page: Page) {
     if (path === '/bootstrap') {
       return route.fulfill({
         json: bootstrapResponseSchema.parse({
-          viewer: { ...ME, role: 'member' },
+          viewer: { ...ME, role },
           team: { name: 'Team Thursday' },
-          capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
+          // As the server derives them from the role (PRODUCT_DESIGN §4).
+          capabilities: {
+            canInvite: role !== 'member',
+            canManageMembers: role === 'admin',
+            canManageArchetypes: role === 'admin',
+          },
           formats: [
             { key: 'modern', label: 'Modern' },
             { key: 'pioneer', label: 'Pioneer' },
@@ -59,6 +76,7 @@ export async function signedInLogger(page: Page) {
           decks: [PHOENIX, ENERGY], // the remembered deck is not the first one
           rememberedDeckId: ENERGY.id,
           archetypes: catalog.modern,
+          flags: { example: false, ...flags },
         }),
       })
     }

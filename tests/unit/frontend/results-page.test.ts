@@ -362,6 +362,7 @@ describe('results page', () => {
     ])
     const recent = () => w.get('[aria-label="Recent matches (my)"]')
     const live = () => recent().get('[aria-live="polite"]').text()
+    expect(recent().get('caption span:last-child').text()).toBe('Newest first.')
     await recent().get('.rs-more button').trigger('click')
     await flushPromises()
     expect(live()).toBe('1 more match loaded.')
@@ -652,6 +653,17 @@ describe('results filters sheet', () => {
       routes,
     )
     expect(w.text()).toContain('Showing vs Murktide')
+    w.unmount()
+  })
+
+  it('names the Unknown opponent filter', async () => {
+    const w = await mountAt(
+      '/results?opponentArchetype=unknown',
+      () => json(200, decisive),
+      false,
+      routes,
+    )
+    expect(w.text()).toContain('Showing vs Unknown archetype')
     w.unmount()
   })
 

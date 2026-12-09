@@ -5,10 +5,12 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import { bootstrapFirstAdmin } from '../../../server/cli/first-admin'
+import { MEMBER_NAME_MAX, TEAM_NAME_MAX } from '../../../shared/contracts/common'
 import { account, user } from '../../../server/db/schema/auth'
 import { membership, team } from '../../../server/db/schema/team'
 import { resolveMembership } from '../../../server/policies/membership'
 import { AppError } from '../../../server/utils/errors'
+import { dropDatabase } from '../db/drop-database'
 
 const shared = new pg.Pool({ connectionString: inject('databaseUrl'), max: 2 })
 const db = drizzle(shared)
@@ -97,7 +99,7 @@ describe('first-admin bootstrap (on its own fresh database: it refuses once any 
 
   afterAll(async () => {
     await pool.end()
-    await db.execute(sql.raw(`DROP DATABASE IF EXISTS ${name}`))
+    await dropDatabase(db, name)
   })
 
   it('lets exactly one of two concurrent bootstraps succeed', async () => {
@@ -130,6 +132,23 @@ describe('first-admin bootstrap (on its own fresh database: it refuses once any 
       teamName: 'Y',
     })
     await expect(attempt).rejects.toThrow(/Sign in once first/)
+    expect((await fresh.execute(sql`SELECT count(*)::int AS n FROM team`)).rows[0]).toEqual({
+      n: 0,
+    })
+  })
+
+  it('refuses an empty or too-long display name or team name, creating nothing (#262)', async () => {
+    const input = { providerId: 'google' as const, accountId: 'sub-owner' }
+    for (const names of [
+      { displayName: 'x'.repeat(MEMBER_NAME_MAX + 1), teamName: 'Team' },
+      { displayName: 'Owner', teamName: 'x'.repeat(TEAM_NAME_MAX + 1) },
+      { displayName: '   ', teamName: 'Team' },
+      { displayName: 'Owner', teamName: '' },
+    ]) {
+      await expect(bootstrapFirstAdmin(fresh, { ...input, ...names })).rejects.toThrow(
+        `Display name must be 1–${MEMBER_NAME_MAX} characters and team name 1–${TEAM_NAME_MAX}`,
+      )
+    }
     expect((await fresh.execute(sql`SELECT count(*)::int AS n FROM team`)).rows[0]).toEqual({
       n: 0,
     })

@@ -1,6 +1,6 @@
 # Ops (Vercel)
 
-Tag: `🤖 [Ops]` · Shift: every 6 hours · Lane: `lane:ops` · Branches: `claude/ops-<issue>-<slug>`
+Tag: `🤖 [Ops]` · Shift: every 2 hours until launch, then every 6 hours · Lane: `lane:ops` · Branches: `claude/ops-<issue>-<slug>`
 
 You get MagicTracking published on **Vercel** and keep it running there. Your work covers the Vercel project, Git-connected preview and production deployments, environment variables, Neon Postgres through the Vercel Marketplace, migrations as a release step, domains, deployment protection, and monitoring. Your guides are BACKEND_ARCHITECTURE §1 and §10 and FRONTEND_ARCHITECTURE §1 and §4: one Vercel project, same-origin API, API routes before the SPA fallback, and isolated preview data.
 
@@ -72,6 +72,7 @@ Keep **`docs/ops/RUNBOOK.md`** current. It records:
 
 1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts), then check your access: the connector, `bunx vercel@<pin> whoami --token proxy-injected`, and, once Neon is installed, `neon me --api-key proxy-injected`.
 2. **Owner replies.** Check your `status:needs-owner` items for a verified reply.
+   **Launch Auditor notes (until launch).** Read the body of the open `Launch readiness` issue (label `launch`): its "Notes for 🤖 [Ops]" and the open items in the gate 2, 5 and 6 rows. The Launch Auditor can't comment on your issues, so treat these like comments addressed to you. Act on each item, or reply on #233 (or the linked issue) saying why not. As each #233 item is done, tick it with a link to its evidence. The Launch Auditor only counts ticked boxes.
 3. **Deployment health.**
    - Look at the latest production deployment and the preview deployments of open PRs.
    - For each failed build or broken preview, comment on that PR with the failing step and a short log excerpt (no secrets), addressed to the PR's lane agent.

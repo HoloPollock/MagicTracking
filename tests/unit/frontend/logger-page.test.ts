@@ -115,6 +115,19 @@ describe('logger page', () => {
     expect(wrapper.get('#deck-value').text()).toContain('Rakdos Midrange')
   })
 
+  it('keeps the note collapsed, with the privacy hint once it opens', async () => {
+    const { wrapper } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    const toggle = wrapper.get('[aria-controls="note-panel"]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.get('#note-panel').attributes('hidden')).toBeDefined()
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('textarea').attributes('aria-describedby')).toBe('note-help')
+    expect(wrapper.get('#note-help').text()).toContain(
+      "Don't include opponents' names or personal details.",
+    )
+  })
+
   it('asks for a deck when the remembered one is archived', async () => {
     const archived = { ...deck, id: 'd9', archivedAt: '2026-12-01T00:00:00Z' }
     const { wrapper } = await setup({ decks: [deck, archived], rememberedDeckId: 'd9' })
@@ -126,7 +139,7 @@ describe('logger page', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(wrapper.get('[role="alert"]').text()).toContain('Almost there')
+    expect(wrapper.get('[role="alert"]').text()).toContain("Can't save yet")
     expect(wrapper.get('#opp-error').text()).toBe(
       "Choose the opponent's archetype, or mark it as Unknown.",
     )
@@ -143,7 +156,7 @@ describe('logger page', () => {
     await flushPromises()
 
     const status = wrapper.get('form > [role="status"]')
-    expect(status.text()).toContain('Saved: Win 2–1 vs Unknown')
+    expect(status.text()).toContain('Saved: Win 2–1 vs Unknown archetype')
     expect(wrapper.get('#deck-value').text()).toContain('Rakdos Midrange')
     expect(wrapper.find('.mt-selection').exists()).toBe(false)
     expect(wrapper.text()).toContain("Tap game 1's result")
@@ -163,9 +176,45 @@ describe('logger page', () => {
     await flushPromises()
 
     expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't save the match")
+    expect(wrapper.get('[role="alert"]').text()).toContain('Check your connection and try again.')
     expect(wrapper.get('button[type="submit"]').text()).toBe('Try again')
     expect(document.activeElement).toBe(wrapper.get('button[type="submit"]').element)
     expect(wrapper.get('.mt-selection').text()).toBe('Unknown archetype')
+  })
+
+  it('says “reload the page”, not “check your connection”, when the server fails', async () => {
+    const { wrapper, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' }, () =>
+      json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } }),
+    )
+    await button("Don't know?").trigger('click')
+    await button('Win').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const alert = wrapper.get('[role="alert"]').text()
+    expect(alert).toContain('Try again. If it keeps failing, reload the page.')
+    expect(alert).not.toContain('Check your connection')
+    expect(alert).not.toContain('boom')
+  })
+
+  it('shows fixed text, not raw validator text, for a server field error', async () => {
+    const { wrapper, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' }, () =>
+      json(422, {
+        error: {
+          code: 'validation_failed',
+          message: 'x',
+          requestId: 'r',
+          fieldErrors: { opponent: [{ code: 'invalid_type', message: 'Invalid input: raw' }] },
+        },
+      }),
+    )
+    await button("Don't know?").trigger('click')
+    await button('Win').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Check this field and try again.')
+    expect(wrapper.text()).not.toContain('Invalid input: raw')
   })
 
   it('makes the fields inert while saving, and live again after', async () => {

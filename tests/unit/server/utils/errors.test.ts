@@ -82,6 +82,10 @@ describe('toErrorResponse', () => {
     expect(JSON.stringify(res)).not.toContain('duplicate key')
   })
 
+  it('uses the design system’s fixed text for internal errors (#288)', () => {
+    expect(INTERNAL_ERROR_MESSAGE).toBe('Something went wrong on our side. Try again in a moment.')
+  })
+
   it('keeps internal AppError messages private', () => {
     const res = toErrorResponse(new AppError('internal', `query failed: ${dbMessage}`), 'req-4')
     expect(res.body.error.message).toBe(INTERNAL_ERROR_MESSAGE)

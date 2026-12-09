@@ -289,6 +289,22 @@ describe('match details: delete', () => {
       "Couldn't delete the match",
     )
     expect(w.router.currentRoute.value.path).toBe('/matches/x1')
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toContain('Not allowed.')
+  })
+
+  it('never shows the server’s text for a 500', async () => {
+    await mountAt('/matches/x1', (m, u) => {
+      if (u !== '/api/v1/matches/x1') return undefined
+      return m === 'DELETE'
+        ? json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } })
+        : json(200, match())
+    })
+    await byText('Delete match')!.click()
+    byText('Delete match', dialog())!.click()
+    await flushPromises()
+    const alert = dialog().querySelector('[role="alert"]')?.textContent
+    expect(alert).toContain('Something went wrong on our side. Try again in a moment.')
+    expect(alert).not.toContain('boom')
   })
 
   it.each(['/resultsfoo', '//evil.example'])(
@@ -421,6 +437,10 @@ describe('match details: edit', () => {
     expect(w.get('[aria-controls="note-panel"]').attributes('aria-expanded')).toBe('true')
     expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('Boarded in 2 Duress.')
     expect(w.find('a.mx-back').exists()).toBe(false)
+    expect(w.get('textarea').attributes('aria-describedby')).toBe('note-help')
+    expect(w.get('#note-help').text()).toContain(
+      "Don't include opponents' names or personal details.",
+    )
   })
 
   it('opens a match-only record with Unknown opponent and no note, and Cancel leaves directly', async () => {
@@ -622,6 +642,7 @@ describe('match details: edit', () => {
     const errors = w.findAll('.mt-error').map((e) => e.text())
     expect(errors).toContain('Choose an opponent archetype.')
     expect(errors).toContain('Game wins are tied. Confirm the match ended in a draw.')
+    expect(w.get('.mt-alert--danger .mt-alert__title').text()).toBe("Can't save yet")
     // Focus goes to the first invalid control: Clear, since an opponent is chosen.
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear opponent')
   })

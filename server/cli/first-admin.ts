@@ -1,5 +1,11 @@
 import { and, eq, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
+import {
+  MEMBER_NAME_MAX,
+  TEAM_NAME_MAX,
+  memberNameSchema,
+  teamNameSchema,
+} from '../../shared/contracts/common'
 import { account } from '../db/schema/auth'
 import { membership, team } from '../db/schema/team'
 
@@ -22,9 +28,13 @@ export type FirstAdminInput = {
 
 /** Creates the team and its admin in one transaction; refuses once any membership exists. */
 export async function bootstrapFirstAdmin(db: NodePgDatabase, input: FirstAdminInput) {
-  const displayName = input.displayName.trim()
-  const teamName = input.teamName.trim()
-  if (!displayName || !teamName) throw new Error('Display name and team name are required.')
+  const displayName = memberNameSchema.safeParse(input.displayName)
+  const teamName = teamNameSchema.safeParse(input.teamName)
+  if (!displayName.success || !teamName.success) {
+    throw new Error(
+      `Display name must be 1–${MEMBER_NAME_MAX} characters and team name 1–${TEAM_NAME_MAX}, after trimming.`,
+    )
+  }
 
   return db.transaction(async (tx) => {
     // Serialize concurrent bootstraps so two operators cannot both pass the "no members" check.
@@ -42,11 +52,19 @@ export async function bootstrapFirstAdmin(db: NodePgDatabase, input: FirstAdminI
       )
     }
 
-    const [newTeam] = await tx.insert(team).values({ name: teamName }).returning({ id: team.id })
+    const [newTeam] = await tx
+      .insert(team)
+      .values({ name: teamName.data })
+      .returning({ id: team.id })
     if (!newTeam) throw new Error('Team insert returned no row.')
     const [admin] = await tx
       .insert(membership)
-      .values({ teamId: newTeam.id, userId: identity.userId, displayName, role: 'admin' })
+      .values({
+        teamId: newTeam.id,
+        userId: identity.userId,
+        displayName: displayName.data,
+        role: 'admin',
+      })
       .returning({ id: membership.id })
     if (!admin) throw new Error('Membership insert returned no row.')
     return { teamId: newTeam.id, membershipId: admin.id }

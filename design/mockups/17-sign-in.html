@@ -9,6 +9,7 @@
     <!--
       Mockup for #17: /login, /access-required, /join#[token], and the bootstrap loading state.
       #228 adds the required name field to the join form.
+      #268 adds the "Privacy" link to /login.
       Uses only tokens and components from design/DESIGN_SYSTEM.md (buttons, alerts, spinner,
       page title, help text). `mt-` classes are the specification; `ds-` classes are scaffolding
       for this page only. Each `.ds-frame` is one full screen; in the app each is its own page,
@@ -103,6 +104,11 @@
       }
       .jn-fields[inert] {
         opacity: 0.6;
+      }
+      /* #268: the link to /privacy, last in the panel on every /login state. */
+      .mt-auth__privacy {
+        align-self: flex-start;
+        padding-left: 0;
       }
       .mt-auth__identity {
         font-size: var(--mt-text-sm);
@@ -277,6 +283,7 @@
                 </div>
               </div>
               <p class="mt-help">New to the team? Open the invite link a teammate sent you.</p>
+              <a class="mt-button mt-button--tertiary mt-auth__privacy" href="#">Privacy</a>
             </div>
           </div>
         </div>
@@ -425,7 +432,7 @@
                 <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
                 <div class="mt-alert__body">
                   <span class="mt-alert__title">Couldn't load MagicTracking</span>
-                  <span>Check your connection, then try again.</span>
+                  <span>Check your connection and try again.</span>
                 </div>
               </div>
               <button class="mt-button mt-button--primary mt-button--block" type="button">
@@ -516,7 +523,7 @@
               <div class="mt-alert mt-alert--info">
                 <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
                 <div class="mt-alert__body">
-                  <span class="mt-alert__title">Pick one and stick with it</span>
+                  <span class="mt-alert__title">Use the same sign-in every time</span>
                   <span
                     >Google and Discord make separate accounts, and they can't be joined later.
                     Choose the one you'll use every time.</span
@@ -561,7 +568,7 @@
 
                     <p class="mt-help" id="join-help-join-signed-in">
                       Teammates see this on matches and results. Up to 40 characters. You can change
-                      it later.
+                      it later. Don't include other personal details.
                     </p>
                   </div>
                 </div>
@@ -610,7 +617,7 @@
                     </p>
                     <p class="mt-help" id="join-help-join-name-empty">
                       Teammates see this on matches and results. Up to 40 characters. You can change
-                      it later.
+                      it later. Don't include other personal details.
                     </p>
                   </div>
                 </div>
@@ -659,7 +666,7 @@
                     </p>
                     <p class="mt-help" id="join-help-join-name-long">
                       Teammates see this on matches and results. Up to 40 characters. You can change
-                      it later.
+                      it later. Don't include other personal details.
                     </p>
                   </div>
                 </div>
@@ -702,7 +709,7 @@
 
                     <p class="mt-help" id="join-help-joining">
                       Teammates see this on matches and results. Up to 40 characters. You can change
-                      it later.
+                      it later. Don't include other personal details.
                     </p>
                   </div>
                 </div>
@@ -738,7 +745,7 @@
                   <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
                   <div class="mt-alert__body">
                     <span class="mt-alert__title">Couldn't join Team Thursday</span
-                    ><span>Check your connection and try again. Your name is still here.</span>
+                    ><span>Your name is still here. Check your connection and try again.</span>
                   </div>
                 </div>
                 <div class="jn-fields">
@@ -759,7 +766,7 @@
 
                     <p class="mt-help" id="join-help-join-failed">
                       Teammates see this on matches and results. Up to 40 characters. You can change
-                      it later.
+                      it later. Don't include other personal details.
                     </p>
                   </div>
                 </div>
@@ -911,9 +918,10 @@
           the provider redirect, and nobody who turns out to be a member already is asked for a
           name. Field: <code>id="join-name"</code>, <code>name="displayName"</code>, label “Your
           name on this team”, help “Teammates see this on matches and results. Up to 40 characters.
-          You can change it later.”, <code>autocomplete="nickname"</code>,
-          <code>spellcheck="false"</code>, empty to start (no provider profile is stored, #79), no
-          <code>maxlength</code> (it silently cuts pasted text).
+          You can change it later. Don't include other personal details.”,
+          <code>autocomplete="nickname"</code>, <code>spellcheck="false"</code>, empty to start (no
+          provider profile is stored, #79), no <code>maxlength</code> (it silently cuts pasted
+          text).
         </li>
         <li>
           <strong>Name rules</strong> match the backend: trim, then 1–40 characters. Checked when
@@ -952,6 +960,12 @@
           <code>/</code> (the logger) by default. After joining: <code>/</code> with the welcome
           alert (<code>role="status"</code>), which stays until they start logging. No access:
           <code>/access-required</code>.
+        </li>
+        <li>
+          <strong>Privacy link (#268).</strong> Every /login state ends with a “Privacy” link to
+          <code>/privacy</code> (tertiary button style, 44px tall, left-aligned), after the help
+          text. It is last in the focus order. Shown on the default login screen here; the other
+          /login states place it the same way.
         </li>
         <li>
           <strong>Access required:</strong> show only which provider the player signed in with

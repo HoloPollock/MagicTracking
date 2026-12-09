@@ -79,3 +79,21 @@ jobs:
           echo '### Tables in public' >> "$GITHUB_STEP_SUMMARY"
           psql "$DATABASE_URL" -At -c "select table_name from information_schema.tables where table_schema = 'public' order by 1" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
           cat "$GITHUB_STEP_SUMMARY"
+
+      # Synthetic seed (#102/#103): dev only. Production never seeds: this step is skipped for
+      # target main, and db/seed refuses without SEED_TARGET=dev or when the host doesn't match.
+      - name: Seed synthetic data (dev only)
+        if: env.TARGET == 'dev'
+        run: |
+          host="$(bun -e 'import { parse } from "pg-connection-string"; console.log(parse(process.env.DATABASE_URL).host)' 2>/dev/null)"
+          echo "::add-mask::$host"
+          SEED_TARGET=dev SEED_DATABASE_HOST="$host" bun run db:seed
+          echo '### Seed rows on dev (team "Test Team (seed)")' >> "$GITHUB_STEP_SUMMARY"
+          psql "$DATABASE_URL" -At -F ' | ' -c "
+            with t as (select '5eed0000-0000-4000-8000-000100000001'::uuid as id)
+            select 'memberships', count(*) from membership, t where team_id = t.id
+            union all select 'archetypes', count(*) from archetype, t where team_id = t.id
+            union all select 'decks', count(*) from deck, t where team_id = t.id
+            union all select 'matches', count(*) from match, t where team_id = t.id
+            union all select 'games', count(*) from game join match on match.id = game.match_id, t where match.team_id = t.id
+          " | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"

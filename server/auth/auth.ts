@@ -100,6 +100,9 @@ export function createAuth(
       schema: { user, session, account, verification },
     }),
     emailAndPassword: { enabled: false },
+    // Sessions last 7 days and renew on use, at most once a day (#108 item 2); expired rows are
+    // deleted by the scheduled purge (#263).
+    session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24 },
     account: { accountLinking: { enabled: false } },
     socialProviders,
     advanced: {
