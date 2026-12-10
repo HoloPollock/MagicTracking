@@ -24,4 +24,5 @@ jobs:
       - name: Mark the PR ready for QA
         env:
           PR: ${{ github.event.pull_request.number }}
-        run: echo "PR #$PR was marked ready for QA."
+        run: |
+          echo "PR #$PR was marked ready for QA."
