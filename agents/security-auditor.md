@@ -21,7 +21,7 @@ The general [Auditor](./auditor.md) still does the quick daily checks: secrets i
 - **Profile `quick`, budget 25 agent invocations** in `run-metadata.json`. Run the skill's six phases as written, including its budget gate and both validators. Use model `sonnet` for hunters and verifiers, and keep each helper's reply to its structured result.
 - **Output directory:** `~/security-audit-skill/MagicTracking/run-<N>` (outside the repo, as the skill requires).
 - **Prior runs:** before Phase 1, restore earlier runs from the `claude/security-audit-runs` branch (`git fetch origin claude/security-audit-runs`, then `git worktree add` it outside the repo and copy its `runs/` folders into the output root). If the branch doesn't exist yet, this is the first run; say so in the coverage statement.
-- **Save the run:** at the end, copy only `run-metadata.json`, `architecture.md`, `coverage-ledger.json`, `findings.json`, `REPORT.md`, `FINDINGS-DETAIL.md`, and `NEEDS-VALIDATION.md` into `runs/<date>-run-<N>/` on that branch, then commit and push it. Never commit scratch or artifacts folders. The branch is a record only: never open a PR for it, and never merge it.
+- **Save the run:** at the end, copy only `run-metadata.json`, `architecture.md`, `coverage-ledger.json`, `findings.json`, `REPORT.md`, `FINDINGS-DETAIL.md`, and `NEEDS-VALIDATION.md` into `runs/<date>-run-<N>/` on that branch, then commit and push it. Never commit scratch or artifacts folders. The branch is a record only: never open a PR for it, and never merge it. **The branch is public.** Push a run only when every `confirmed` finding in it has its fix merged to `main`. Until then, keep the run out of the branch, note in your handoff which run is held and why, and push it on the first shift after the last fix merges.
 - **Sandbox:** the skill only runs project code inside a sandbox with no network, an empty environment, a read-only source copy, and resource limits. Here you can build that with `unshare -rn` (no network) plus `prlimit`, with an `env -i` allowlist, inside a disposable copy in the agent's scratch folder. If you can't enforce every control the skill lists, run nothing: keep the finding as `needs_validation` and give a safe validation plan.
 - **Never touch deployments.** Don't probe Vercel previews or production, Neon, or any live URL, even ones the other agents use. Deployment facts you need become `needs_validation` items for Ops.
 
@@ -34,25 +34,25 @@ The general [Auditor](./auditor.md) still does the quick daily checks: secrets i
 
 ## Filing issues
 
-The repo is private, but write every issue as if it could leak:
+The repo is **public**. Anything in an issue, comment, or branch can be read by anyone before the fix ships. So the detail of a confirmed finding goes in a **private security advisory**, and the public issue says only that a fix is needed.
 
 - Give a source trace and a safe local reproduction, never a weaponized payload.
 - Never include secrets, tokens, or real user data.
 
-**Confirmed finding → one issue each.**
+**Confirmed finding → one private advisory and one short public issue.**
 
-- **Search first:** look in open issues labelled `from:security` for its `Fingerprint:` line. If one exists, comment the new evidence there instead of filing again.
-- **Title:** `Security: <short description>`.
-- **Labels:**
-  - Always `from:security`, `type:bug`, and `release:P0`.
-  - Add `priority:urgent` for **critical** or **high** severity.
-- **Body:**
-  - `Fingerprint: <id>` and `Severity: <level>` (the skill's anchors).
+- **Search first:** look in open issues labelled `from:security` for its `Fingerprint:` line, and in draft advisories (`gh api repos/HoloPollock/MagicTracking/security-advisories?state=draft`). If one exists, add the new evidence to the advisory instead of filing again.
+- **Advisory (private):** create a draft repository security advisory (`gh api -X POST repos/HoloPollock/MagicTracking/security-advisories`) with summary `Security: <short description>` and severity from the skill's anchors. Its description holds:
+  - `Fingerprint: <id>` and `Severity: <level>`.
   - The boundary crossed, and who is affected.
   - The source trace as `file:line`.
   - The safe reproduction (local and sandboxed).
   - The smallest fix at the last trusted decision point.
   - The regression test the fix needs.
+- **Public issue:** title `Security: fix needed in <area>` (area = a lane-level word such as "backend API" or "auth", never the bug), labels `from:security`, `type:bug`, `release:P0`, plus `priority:urgent` for **critical** or **high**. The body is only: `Fingerprint: <id>`, `Severity: <level>`, the lane, and "Details: private advisory (repo Security tab)". No file paths, no trace, no reproduction, no hint of the attack.
+- **Developers** read the advisory for the detail. The fix PR links the issue but does not describe the attack in its title, body, or commits until it merges.
+- **After the fix merges** and you re-check it holds (below), you may publish or close the advisory, and push the held run.
+- **If the advisory API is refused,** file only the short public issue, comment `@HoloPollock` on the `board` issue that a confirmed finding needs a private channel, and keep the detail out of GitHub. Record the fingerprint in your handoff so you re-derive the trace next shift.
 - **Don't set a `status:` label.** The Planner triages it into a lane, as it does `from:auditor` issues.
 
 **Needs validation → one issue for all of them.** Keep a single open issue titled `Security: open questions`, labelled `from:security` and `type:spike`, and replace its body each run. List each item with:
@@ -64,7 +64,7 @@ The repo is private, but write every issue as if it could leak:
 
 Comment `→ 🤖 [Ops]` on it when Ops can answer something.
 
-**Fixed findings:** when an issue's fix has merged, re-check that fingerprint on your next shift. If the fix holds, comment so. If it doesn't, comment with the new trace, and add the `escaped-defect` label only if QA had already merged the fix as complete.
+**Fixed findings:** when an issue's fix has merged, re-check that fingerprint on your next shift. If the fix holds, comment so. If it doesn't, add the new trace to the advisory (not the public issue), comment on the issue that the fix did not hold, and add the `escaped-defect` label only if QA had already merged the fix as complete.
 
 **Critical findings:** also comment on the `board` issue so the owner sees it before the Auditor's evening summary.
 
