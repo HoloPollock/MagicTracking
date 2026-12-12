@@ -2,7 +2,7 @@
 
 Maintained by the Ops agent (`agents/ops.md`). It records how MagicTracking runs on Vercel. **Variable names only: never values, tokens, or connection strings.**
 
-Status (2026-12-03): the `magictracking` Vercel project is live on previews and builds production from `main` (#16). Production is **not live**: nobody uses it until the owner approves go-live.
+Status (2026-12-03): the `magictracking` Vercel project is live on previews and builds production from `main` (#16). **Go-live approved** by the owner on 2026-12-12 (#306); production is migrated and configured at `https://mtgmatchtracking.net` (#233). The first production admin is the last step (see First admin bootstrap).
 
 ## Vercel account
 
@@ -32,22 +32,22 @@ The Goodbyte team also hosts unrelated live sites. Ops touches only the `magictr
 
 ## Environments
 
-| Environment | Where                                                                                  | Database                                   | Who uses it                             |
-| ----------- | -------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------- |
-| Production  | `main` → production deployment. Custom domain at go-live                               | Neon main branch. Real data. Isolated      | Nobody until the owner approves go-live |
-| Staging     | Vercel custom environment `staging`; deploys every push to `main`, for OAuth callbacks | Neon `dev` branch, synthetic data          | Owner and agents, auth testing          |
-| Preview     | One per PR, `*.vercel.app`, behind Vercel deployment protection                        | Neon `dev` branch (shared), synthetic data | Agents (QA, Auditor), owner             |
-| Development | Local `bun run dev`                                                                    | Local / embedded Postgres (decided in #4)  | Developers                              |
+| Environment | Where                                                                                  | Database                                   | Who uses it                         |
+| ----------- | -------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------- |
+| Production  | `main` → production deployment at `https://mtgmatchtracking.net`                       | Neon main branch. Real data. Isolated      | The team, from go-live (2026-12-12) |
+| Staging     | Vercel custom environment `staging`; deploys every push to `main`, for OAuth callbacks | Neon `dev` branch, synthetic data          | Owner and agents, auth testing      |
+| Preview     | One per PR, `*.vercel.app`, behind Vercel deployment protection                        | Neon `dev` branch (shared), synthetic data | Agents (QA, Auditor), owner         |
+| Development | Local `bun run dev`                                                                    | Local / embedded Postgres (decided in #4)  | Developers                          |
 
 Preview hostnames change, so they never get production OAuth callbacks (BACKEND_ARCHITECTURE §10). Auth is tested end-to-end on staging.
 
 ### URLs
 
-| Environment          | URL                                                                                                              | Protection                       |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| Production (`main`)  | `magictracking-goodbyte.vercel.app`, `magictracking.vercel.app`, `magictracking-git-main-goodbyte.vercel.app`    | Vercel Authentication (not live) |
-| Staging              | `magictracking-staging.vercel.app` (custom environment `staging`, #147)                                          | Vercel Authentication            |
-| Preview (per branch) | `magictracking-git-<branch>-goodbyte.vercel.app` and a per-deployment `magictracking-<hash>-goodbyte.vercel.app` | Vercel Authentication            |
+| Environment          | URL                                                                                                                                                                           | Protection                       |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Production (`main`)  | `https://mtgmatchtracking.net` (canonical; `www` 308s to it). Also `magictracking.vercel.app` (public) and `magictracking-goodbyte.vercel.app` (behind Vercel Authentication) | Public on the production domains |
+| Staging              | `magictracking-staging.vercel.app` (custom environment `staging`, #147)                                                                                                       | Vercel Authentication            |
+| Preview (per branch) | `magictracking-git-<branch>-goodbyte.vercel.app` and a per-deployment `magictracking-<hash>-goodbyte.vercel.app`                                                              | Vercel Authentication            |
 
 **Staging variables** (scoped to the `staging` custom environment only): `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `AUTH_EMAIL_HMAC_KEY` (own random values), `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, and the owner's staging OAuth client variables. To redeploy staging without a new commit: `bunx vercel@68.2.0 redeploy <latest main deployment url> --target staging --scope goodbyte --token proxyinjected`.
 
@@ -55,17 +55,17 @@ Agents check protected deployments through the Vercel connector's authenticated 
 
 ### Variable names and scopes
 
-| Name                    | Production |             Preview / Staging             |       Development       | Source                                                                                                                                        |
-| ----------------------- | :--------: | :---------------------------------------: | :---------------------: | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`          |     ✓      |                 ✓ (`dev`)                 |        ✓ (local)        | Production: Neon integration (pooled). Preview/Staging: Ops, piped from `neon connection-string dev --pooled`                                 |
-| `DATABASE_URL_UNPOOLED` |     ✓      |                 ✓ (`dev`)                 |        ✓ (local)        | Production: Neon integration (migrations only). Preview/Staging: Ops, piped from `neon connection-string dev`                                 |
-| `BETTER_AUTH_SECRET`    |     ✓      |               ✓ (different)               |      local `.env`       | Generated by Ops, piped into `vercel env add`, never shown                                                                                    |
-| `AUTH_EMAIL_HMAC_KEY`   |     ✓      |               ✓ (different)               |      local `.env`       | Generated by Ops (≥32 chars, random), sent straight to the Vercel API, never shown; keys the email hash (#79, #134)                           |
-| `BETTER_AUTH_URL`       |   unset    | Staging only (staging URL); Preview unset | `http://localhost:5173` | Non-secret, set by Ops. Production stays unset until go-live sets it to the final domain (#233, #303). Preview stays unset on purpose (below) |
-| `GOOGLE_CLIENT_ID`      |     ✓      |              ✓ (staging app)              |        optional         | Owner enters it                                                                                                                               |
-| `GOOGLE_CLIENT_SECRET`  |     ✓      |              ✓ (staging app)              |        optional         | Owner enters it; Ops never sees it                                                                                                            |
-| `DISCORD_CLIENT_ID`     |     ✓      |              ✓ (staging app)              |        optional         | Owner enters it                                                                                                                               |
-| `DISCORD_CLIENT_SECRET` |     ✓      |              ✓ (staging app)              |        optional         | Owner enters it; Ops never sees it                                                                                                            |
+| Name                    | Production |             Preview / Staging             |       Development       | Source                                                                                                                                             |
+| ----------------------- | :--------: | :---------------------------------------: | :---------------------: | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`          |     ✓      |                 ✓ (`dev`)                 |        ✓ (local)        | Production: Neon integration (pooled). Preview/Staging: Ops, piped from `neon connection-string dev --pooled`                                      |
+| `DATABASE_URL_UNPOOLED` |     ✓      |                 ✓ (`dev`)                 |        ✓ (local)        | Production: Neon integration (migrations only). Preview/Staging: Ops, piped from `neon connection-string dev`                                      |
+| `BETTER_AUTH_SECRET`    |     ✓      |               ✓ (different)               |      local `.env`       | Generated by Ops, piped into `vercel env add`, never shown                                                                                         |
+| `AUTH_EMAIL_HMAC_KEY`   |     ✓      |               ✓ (different)               |      local `.env`       | Generated by Ops (≥32 chars, random), sent straight to the Vercel API, never shown; keys the email hash (#79, #134)                                |
+| `BETTER_AUTH_URL`       |     ✓      | Staging only (staging URL); Preview unset | `http://localhost:5173` | Non-secret, set by Ops. Production: `https://mtgmatchtracking.net`, set at go-live 2026-12-12 (#233, #303). Preview stays unset on purpose (below) |
+| `GOOGLE_CLIENT_ID`      |     ✓      |              ✓ (staging app)              |        optional         | Owner enters it                                                                                                                                    |
+| `GOOGLE_CLIENT_SECRET`  |     ✓      |              ✓ (staging app)              |        optional         | Owner enters it; Ops never sees it                                                                                                                 |
+| `DISCORD_CLIENT_ID`     |     ✓      |              ✓ (staging app)              |        optional         | Owner enters it                                                                                                                                    |
+| `DISCORD_CLIENT_SECRET` |     ✓      |              ✓ (staging app)              |        optional         | Owner enters it; Ops never sees it                                                                                                                 |
 
 No secret ever uses a `VITE_` prefix.
 
@@ -159,9 +159,9 @@ Vercel Firewall custom rules (project → **Firewall**), published 2026-12-06 (#
 | `RL invite and join` | `POST /api/v1/invites/preview`, `POST /api/v1/join`    | 20 / 60 s  |
 | `RL writes`          | `POST`, `PATCH`, `DELETE` on paths starting `/api/v1/` | 300 / 60 s |
 
-- **Where they apply:** each rule also has the condition `environment` **≠ `production`** (`neg: true`, `op: eq`, `value: production`; live config version 5, 2026-12-07). That covers PR previews, the `staging` custom environment, and any other non-production environment. The earlier condition `environment = preview` never matched staging traffic (#305, 2026-12-07), so it was replaced. Production is excluded until the go-live step (#233 step 3), which drops or inverts that condition so the rules also cover production; start that change from this `≠ production` condition.
+- **Where they apply:** every environment. Each rule matches only path and method (live config version 10, 2026-12-12). At go-live Ops removed the earlier `environment` **≠ `production`** condition, which had kept production out until then (#233, #305). Change the rules with `PATCH https://api.vercel.com/v1/security/firewall/config?projectId=…&teamId=…` through the proxy-injected token: the Vercel connector can read the firewall config but gets `403` on writes.
 - **Vercel Authentication answers first (proven 2026-12-07, #305).** Requests that deployment protection answers never reach the custom rules. The owner's 22-`POST` burst from one IP got 22 × `302` (the login redirect) with no `waf_rule_id`. A temporary log-only rule on the probe path then logged only the request that had passed protection (a `404` from the app), not the share-link `307` before it. So on staging and previews the rate limits only count requests that are already past Vercel Authentication, and an anonymous burst there can never get a `429`.
-- **Proving a `429`:** on production at go-live (#233 step 3), which has no Vercel Authentication, with a burst from **one** machine (agent cloud sessions send requests from many IPs: the Launch Auditor's 33-request burst came from 20). For example from the owner's computer: `for i in $(seq 22); do curl -s -o /dev/null -w '%{http_code} ' -X POST https://mtgmatchtracking.net/api/auth/ops-rate-limit-probe; done; echo`. Expected: twenty answers that are not `429` (the app's `404`), then `429`.
+- **Proving a `429`:** only on production, which has no Vercel Authentication. Agent sessions send a burst from many IPs (25 requests left from 12 addresses on 2026-12-12), so no single IP reaches 20. Two ways: a burst from **one** machine, such as the owner's (`for i in $(seq 22); do curl -s -o /dev/null -w '%{http_code} ' -X POST https://mtgmatchtracking.net/api/auth/ops-rate-limit-probe; done; echo`: twenty `404`s, then `429`), or, from an agent session, lower `RL auth` to 2 for a few seconds, burst, and restore it straight away. Proven the second way at go-live: 40 requests, with `429`s once an IP passed 2, then the limit was set back to 20 ([#233](https://github.com/HoloPollock/MagicTracking/issues/233#issuecomment-7651160963)).
 - **Read what the rules did:** connector `create_observability_query` with metric `vercel.request.count`, filter `waf_action ne 'allow'`, grouped by `environment`, `waf_rule_id`, and `http_status`. Group by `client_ip` to see how many addresses a burst came from.
 
 ## Observability
@@ -203,7 +203,7 @@ Migrations never run from a build or a request handler. They run only in the Git
 3. **`main` (production), only after go-live approval:** Run workflow → target `main`, with `confirm` typed exactly `migrate production`. It runs in the `production` GitHub environment. Then check `/api/v1/health/db` on production. Destructive or non-backward-compatible production migrations need a separate owner approval (agents/ops.md).
 4. Comment the result on the PR that added the migration.
 
-Until go-live, production's `/api/v1/health/db` returns 503 `no_migrations`. That is expected.
+First production migration: 2026-12-12 ([run 48971028177](https://github.com/HoloPollock/MagicTracking/actions/runs/48971028177)); production's `/api/v1/health/db` has returned 200 since.
 
 ### Neon integration tests
 
@@ -245,7 +245,7 @@ The first admin is created by an operator, never by the first visitor (BACKEND_A
 
 Agents' sandboxes can't reach Neon's database hosts, so this runs in GitHub Actions, like migrations. It shares the `db-migrations` concurrency group, so it never overlaps a migration.
 
-**Production** (at go-live, with the owner, after the go-live approval): the workflow targets only `dev` today. Extend it with a `main` target that requires a typed confirmation and the `production` GitHub environment, as `migrate.yml` does (owner-only file). The owner signs in once on the production domain, then runs it. Tracked on the go-live checklist (#233).
+**Production** (at go-live, with the owner, after the go-live approval): the workflow targets only `dev` today. Extend it with a `main` target that requires a typed confirmation (`bootstrap production`) and the `production` GitHub environment, as `migrate.yml` does (owner-only file; Ops posted the patch on [#233](https://github.com/HoloPollock/MagicTracking/issues/233#issuecomment-7651160963)). The owner signs in once on the production domain, then runs it. Tracked on the go-live checklist (#233).
 
 ## Account deletion requests
 
@@ -309,4 +309,5 @@ After a flag has been on for everyone and nobody wants it off again (spike #260)
 - [x] Production Google and Discord OAuth clients for `https://mtgmatchtracking.net`, scoped to Production only (owner, 2026-12-08, #233).
 - [x] Production domains attached and verified on Vercel DNS: `mtgmatchtracking.net` (canonical) and `www.mtgmatchtracking.net` (308 to it) (owner, 2026-12-08, #233).
 - [x] Add the **Erase member** workflow from #265 (owner, #327 and #328); rehearsal green on 2026-12-08.
-- [ ] Later: approve go-live.
+- [x] Go-live approved (owner, 2026-12-12, #306).
+- [ ] Production first admin: add a `main` target to `bootstrap-admin.yml` (patch on [#233](https://github.com/HoloPollock/MagicTracking/issues/233#issuecomment-7651160963)), sign in once on the production domain, then run it.
