@@ -1,6 +1,6 @@
 # P0 as-built architecture
 
-What P0 actually shipped, as of go-live on 2026-12-12 (#306). The plans are [BACKEND_ARCHITECTURE.md](../../BACKEND_ARCHITECTURE.md) and [FRONTEND_ARCHITECTURE.md](../../FRONTEND_ARCHITECTURE.md). Where the build differs from them, each section says so, and the differences are collected under [Proposed updates to the design docs](#proposed-updates-to-the-design-docs) for the owner to decide. Agents don't edit the design docs for this (ROADMAP M10).
+What P0 actually shipped, as of go-live on 2026-12-12 (#306). The plans are [BACKEND_ARCHITECTURE.md](../../BACKEND_ARCHITECTURE.md) and [FRONTEND_ARCHITECTURE.md](../../FRONTEND_ARCHITECTURE.md). Where the build differs from them, each section says so, and the differences are collected under [Proposed updates to the design docs](#proposed-updates-to-the-design-docs) for the owner to decide. Agents don't edit the design docs for this (ROADMAP M10). This is a snapshot at go-live: later changes are recorded in their own PRs, not here.
 
 ## Overview
 
@@ -45,7 +45,7 @@ _To be written by the ops lane (separate ticket)._
 
 Every route file under `server/api/` (`git ls-files server/api`, 35 files). Paths under `/api/v1` unless they start with `/api/`.
 
-**Who may call:** _anyone_ needs no session. _Signed in_ needs a session but no membership. _Member_ means signed in with an active membership, resolved from the database on every request by `requireViewer` (`server/utils/viewer.ts`); otherwise `401 unauthenticated` or `403 access_removed`. _Owner_ means the member who reported the match or owns the deck; admin status grants no write access to another player's rows. Every non-GET `/api/v1` request must also pass the same-origin check.
+**Who may call:** _anyone_ needs no session. _Signed in_ needs a session but no membership. _Member_ means signed in with an active membership, resolved from the database on every request by `resolveMembership` (`server/policies/membership.ts`), usually through `requireViewer` (`server/utils/viewer.ts`); otherwise `401 unauthenticated` or `403 access_removed`. _Owner_ means the member who reported the match or owns the deck; admin status grants no write access to another player's rows. Every `/api/v1` request other than GET, HEAD, and OPTIONS must also pass the same-origin check.
 
 | Method | Path                       | Who may call                                                                          | File                                          |
 | ------ | -------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------- |
@@ -167,11 +167,11 @@ _Pending the Security Auditor's summary on #318; this part is drafted from the r
 ### Known limits
 
 - **`shortcut:` / `ponytail:` comments:** none. `git grep -nE 'shortcut:|ponytail:' -- server shared db` returns nothing on `main`.
-- **Migrations connect with the raw `DATABASE_URL`.** `drizzle.config.ts:8` doesn't apply the `verify-full` upgrade that `server/db/tls.ts` gives the app pool (raised by QA on #388; no ticket yet). `DATABASE_URL_UNPOOLED` in `.env.example` is read by no code.
+- **Migrations connect with the raw `DATABASE_URL`.** `drizzle.config.ts:8` doesn't apply the `verify-full` upgrade that `server/db/tls.ts` gives the app pool (raised by QA on #388; no ticket yet). `DATABASE_URL_UNPOOLED` in `.env.example` is read by no code, although `docs/ops/RUNBOOK.md` says the app reads it (an ops-lane fix).
 - **No app-level rate limiting.** The `rate_limited` code is reserved in `shared/contracts/errors.ts` but nothing in `server/` returns it; limits rely on the Vercel Firewall, which on protected staging and preview deployments only counts requests that already passed Vercel Authentication (runbook).
 - **One team per deployment.** `resolveMembership` takes the caller's oldest active membership; there is no team switching.
 - **QA follow-ups from #294, untracked:** exit-code tests for `server/cli/set-flag.run.ts`, and an untested test-mode guard on `/test-flag`.
-- **Stale READMEs:** `db/README.md` and `server/README.md` still describe the pre-implementation state.
+- **Stale READMEs:** `db/README.md` and `server/README.md` still describe the pre-implementation state (no ticket yet).
 
 ## Proposed updates to the design docs
 
