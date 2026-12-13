@@ -2,7 +2,7 @@
 
 Maintained by the Ops agent (`agents/ops.md`). It records how MagicTracking runs on Vercel. **Variable names only: never values, tokens, or connection strings.**
 
-Status (2026-12-03): the `magictracking` Vercel project is live on previews and builds production from `main` (#16). **Go-live approved** by the owner on 2026-12-12 (#306); production is migrated and configured at `https://mtgmatchtracking.net` (#233). The first production admin is the last step (see First admin bootstrap).
+Status (2026-12-13): the `magictracking` Vercel project is live on previews and builds production from `main` (#16). **Go-live approved** by the owner on 2026-12-12 (#306); production is migrated and configured at `https://mtgmatchtracking.net` (#233), and its first admin was bootstrapped on 2026-12-12 (see First admin bootstrap).
 
 ## Vercel account
 
@@ -310,4 +310,4 @@ After a flag has been on for everyone and nobody wants it off again (spike #260)
 - [x] Production domains attached and verified on Vercel DNS: `mtgmatchtracking.net` (canonical) and `www.mtgmatchtracking.net` (308 to it) (owner, 2026-12-08, #233).
 - [x] Add the **Erase member** workflow from #265 (owner, #327 and #328); rehearsal green on 2026-12-08.
 - [x] Go-live approved (owner, 2026-12-12, #306).
-- [ ] Production first admin: add a `main` target to `bootstrap-admin.yml` (patch on [#233](https://github.com/HoloPollock/MagicTracking/issues/233#issuecomment-7651160963)), sign in once on the production domain, then run it.
+- [x] Production first admin bootstrapped (owner, 2026-12-12): `main` target added to `bootstrap-admin.yml` (#398), then [run 48977753877](https://github.com/HoloPollock/MagicTracking/actions/runs/48977753877) succeeded.
