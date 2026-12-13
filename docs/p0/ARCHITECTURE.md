@@ -37,24 +37,24 @@ A Vue 3 + Vite + Vue Router + TypeScript single-page app, as [FRONTEND_ARCHITECT
 
 ### Routes
 
-Every route in `src/router/index.ts`. **Guard:** _public_ routes have `meta.bare` and skip the session check. _Member_ routes wait for the bootstrap (`GET /api/v1/bootstrap`): signed out goes to `/login?next=<path>`, no active membership goes to `/access-required`, and a failed load shows "Try again". There is no admin route guard. `/admin/archetypes` is a member route whose page shows its tools only when the bootstrap's `capabilities.canManageArchetypes` is true; the server refuses non-admins either way. Only the logger and login pages are in the main bundle; every other page is a lazy chunk.
+Every route in `src/router/index.ts`. **Guard:** _public_ routes have `meta.bare` and skip the session check. _Member_ routes wait for the bootstrap (`GET /api/v1/bootstrap`): signed out goes to `/login?next=<path>`, no active membership goes to `/access-required`, and a failed load shows "Try again". There is no admin route guard. `/admin/archetypes` is a member route whose page shows its tools only when the bootstrap's `capabilities.canManageArchetypes` is true; the server refuses non-admins either way. Only the logger and login route components are in the main bundle; every other page is a lazy chunk.
 
-| Path                | Name               | Guard                                                      | View                                |
-| ------------------- | ------------------ | ---------------------------------------------------------- | ----------------------------------- |
-| `/`                 | `logger`           | member                                                     | `src/pages/LoggerPage.vue` (eager)  |
-| `/login`            | `login`            | public; a signed-in member is sent to `next` or `/`        | `src/pages/LoginPage.vue` (eager)   |
-| `/join`             | `join`             | public; the invite token is the fragment (`/join#<token>`) | `src/pages/JoinPage.vue`            |
-| `/join/:legacy(.*)` | none               | public; redirects to `/join`, dropping the old path token  | none (redirect)                     |
-| `/access-required`  | `access-required`  | public                                                     | `src/pages/AccessRequiredPage.vue`  |
-| `/privacy`          | `privacy`          | public                                                     | `src/pages/PrivacyPage.vue`         |
-| `/results`          | `results`          | member                                                     | `src/pages/ResultsPage.vue`         |
-| `/matches/:id`      | `match`            | member                                                     | `src/pages/MatchPage.vue`           |
-| `/decks`            | `decks`            | member                                                     | `src/pages/DecksPage.vue`           |
-| `/team`             | `team`             | member                                                     | `src/pages/TeamPage.vue`            |
-| `/admin/archetypes` | `admin-archetypes` | member; admin tools follow `canManageArchetypes`           | `src/pages/AdminArchetypesPage.vue` |
-| `/:pathMatch(.*)*`  | `not-found`        | member (not bare, so signed-out visitors go to sign-in)    | `src/pages/NotFoundPage.vue`        |
+| Path                | Name               | Guard                                                                                               | View                                |
+| ------------------- | ------------------ | --------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `/`                 | `logger`           | member                                                                                              | `src/pages/LoggerPage.vue` (eager)  |
+| `/login`            | `login`            | public; once the session has loaded, a member is sent to `next` or `/` (a cold load shows the page) | `src/pages/LoginPage.vue` (eager)   |
+| `/join`             | `join`             | public; the invite token is the fragment (`/join#<token>`)                                          | `src/pages/JoinPage.vue`            |
+| `/join/:legacy(.*)` | none               | public; redirects to `/join`, dropping the old path token                                           | none (redirect)                     |
+| `/access-required`  | `access-required`  | public                                                                                              | `src/pages/AccessRequiredPage.vue`  |
+| `/privacy`          | `privacy`          | public                                                                                              | `src/pages/PrivacyPage.vue`         |
+| `/results`          | `results`          | member                                                                                              | `src/pages/ResultsPage.vue`         |
+| `/matches/:id`      | `match`            | member                                                                                              | `src/pages/MatchPage.vue`           |
+| `/decks`            | `decks`            | member                                                                                              | `src/pages/DecksPage.vue`           |
+| `/team`             | `team`             | member                                                                                              | `src/pages/TeamPage.vue`            |
+| `/admin/archetypes` | `admin-archetypes` | member; admin tools follow `canManageArchetypes`                                                    | `src/pages/AdminArchetypesPage.vue` |
+| `/:pathMatch(.*)*`  | `not-found`        | member (not bare, so signed-out visitors go to sign-in)                                             | `src/pages/NotFoundPage.vue`        |
 
-`safeNextPath` in `src/router/guards.ts` accepts only a local `next` path (no `//`, `/\`, or control characters). After every navigation the document title becomes `<meta.title> · MagicTracking`.
+`safeNextPath` in `src/router/guards.ts` accepts only a local `next` path (no `//`, `/\`, or control characters). After every navigation the document title becomes `<meta.title> · MagicTracking`, or plain `MagicTracking` when the route has no title.
 
 ### State
 
@@ -63,10 +63,10 @@ Every route in `src/router/index.ts`. **Guard:** _public_ routes have `meta.bare
 - **Logger draft** (`src/composables/useMatchDraft.ts`): page-scoped, one per logger or edit page. It holds deck, opponent (archetype, Unknown, or none), games or match-only, the draw confirmation, and the note, with a pending lock that ignores edits while a save runs. A `crypto.randomUUID()` submission ID is kept for a retry of the same payload and replaced when the payload changes. Previews use `shared/domain`. Field errors from the client and the server map to the same copy in `src/composables/useMatchForm.ts`.
 - **Remembered deck** (`src/composables/useRememberedDeck.ts`): the server preference from the bootstrap, else a `localStorage` copy keyed by membership ID, reconciled against the viewer's active decks. If that deck is archived or gone, the logger asks; it never substitutes another. `PATCH /me/preferences` is fire-and-forget and never blocks a save.
 - **Catalogs** (`src/composables/useArchetypes.ts`): one archetype list per format, kept for the visit. It is seeded from the bootstrap's catalog, shares concurrent loads, adds an inline-created archetype in place, and is dropped with `forgetCatalog` after an admin rename or merge.
-- **Page data:** each page's composable owns its data and refetches after every write: `useDecks`, `useTeam`, `useArchetypeAdmin`, `useMatch`, and `useReport`/`useRecentMatches` in `useResults`. Nothing is cached across pages, so returning to a view refreshes it. Superseded requests are aborted with an `AbortController`.
+- **Page data:** each page's composable owns its data and refetches after every write: `useDecks`, `useTeam`, `useArchetypeAdmin`, `useMatch`, and `useReport`/`useRecentMatches` in `useResults`. Nothing is cached across pages, so returning to a view refreshes it. In these page composables, superseded requests are aborted with an `AbortController`.
 - **URL state:** results filters (`parseFilters`/`filtersToQuery` in `src/composables/useResults.ts`, each value checked on its own against the shared contract, with bad values dropped and named) and the admin page's format (`?format=`).
 - **Feature flags** (`src/composables/useFlag.ts`): read from the bootstrap. Off until it loads and after sign-out. Cosmetic only (#298).
-- **Browser storage:** `localStorage` only through `src/lib/storage.ts` (remembered-deck IDs). `sessionStorage` in `src/lib/auth.ts` holds the last provider pressed and the team being joined, for this tab only, never the invite token. No tokens are stored in the browser; the session is an HTTP-only cookie.
+- **Browser storage:** `localStorage` only through `src/lib/storage.ts` (remembered-deck IDs). `sessionStorage` in `src/lib/auth.ts` holds the last provider pressed and the display name of the team being joined, for this tab only, never the invite token. The invite itself rides through OAuth in a signed HTTP-only cookie set by the server (see Server). No tokens are stored in the browser; the session is an HTTP-only cookie.
 
 ### Components
 
@@ -77,7 +77,7 @@ Pages compose feature components and composables:
 - **Match** (`src/components/match/MatchEditForm.vue`): edit mode for `/matches/:id`, reusing the logger's controls, with the record version for conflict detection and the same leave prompt.
 - **Results** (`src/components/results/`): `src/components/results/ResultsSummary.vue` (record, win %, Wilson interval, or a placeholder when no match is decisive), `src/components/results/RecordTable.vue` (deck, matchup, and player tables), `src/components/results/RecentMatches.vue`, and `src/components/results/FiltersSheet.vue`.
 - **Decks** (`src/components/decks/DeckSheet.vue`): create, edit, archive, and delete sheet, with checks from `src/composables/useDeckForm.ts`.
-- **Shared CSS:** `src/assets/base.css`, `src/assets/match.css` (game chips and outcome styles shared by the logger and match page, #211), and `src/assets/sheet.css` (native-dialog sheets, #235). Everything else is scoped CSS on `design/tokens.css` and `design/components.css`.
+- **Shared CSS:** `src/assets/base.css`, `src/assets/match.css` (game chips and outcome styles shared by the logger and match page, #211), and `src/assets/sheet.css` (native-dialog sheets, #235). `src/components/results/results-table.css` is shared by the two results tables but loaded scoped by each. Everything else is scoped CSS on `design/tokens.css` and `design/components.css`.
 - **Small helpers** (`src/lib/`): `src/lib/errorText.ts` (fixed error copy, so people never see raw codes), `src/lib/results.ts` (rate rounding, counts, result words and icons, so a result never relies on colour alone), `src/lib/radio.ts` (arrow keys in radio groups), `src/lib/memberName.ts`, and `src/lib/clipboard.ts`.
 
 ### API adapters
@@ -89,7 +89,7 @@ Pages compose feature components and composables:
 
 ### Test map
 
-_Provisional, from the e2e spec titles; QA's map on #319 replaces it when posted._ The `tests/e2e/acceptance-*` specs run the built app with `/api/v1` stubbed through `tests/e2e/logger-stub.ts` and parsed with the shared contracts, because previews have no real sign-in (#147). They prove the client side. Server enforcement is covered by `tests/integration/`. Projects: `mobile`, `desktop`, and `mobile-safari` (`playwright.config.ts`). Frontend unit tests: 31 files in `tests/unit/frontend/`.
+_Provisional, from the e2e spec titles; QA's map on #319 replaces it when posted._ The `tests/e2e/acceptance-*` specs run the built app with `/api/v1` stubbed through `tests/e2e/logger-stub.ts` and parsed with the shared contracts, because previews have no real sign-in (#147). They prove the client side. Server enforcement is covered by `tests/integration/`. Projects: `mobile`, `desktop`, and `mobile-safari` (`playwright.config.ts`). Frontend unit tests live in `tests/unit/frontend/`.
 
 | PRODUCT_DESIGN §10 bullet                                  | e2e spec(s)                                                                                           | Gap                                     |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------- |
@@ -116,7 +116,7 @@ Outside §10: `tests/e2e/csp.spec.ts` (no CSP violation on public, signed-in, an
 - **`shortcut:` / `ponytail:` comments** (`git grep -nE 'shortcut:|ponytail:' -- src tests/e2e`):
   - `src/composables/useRememberedDeck.ts:37`: the preferences call accepts any 2xx with `z.unknown()` because the response schema wasn't in the contracts (#94). `shared/contracts/bootstrap.ts` now documents a `204` with no body, so the comment is stale but the behaviour is right.
   - `src/pages/ResultsPage.vue:126`: an active player filter shows as "One player" rather than the player's name until the player comparison loads names (#160 part 2).
-- **Large pages.** `src/pages/TeamPage.vue` (775 lines), `src/pages/AdminArchetypesPage.vue` (569), and `src/pages/DecksPage.vue` (540) keep their sheets and view logic in the page. There is no team folder under `src/components/`. Data and rules sit in their composables, but the pages are the biggest frontend files to split if they grow.
+- **Large pages.** `src/pages/TeamPage.vue`, `src/pages/AdminArchetypesPage.vue`, and `src/pages/DecksPage.vue`, the three largest frontend files, keep their sheets and view logic in the page. There is no team folder under `src/components/`. Data and rules sit in their composables, but they are the first candidates to split if they grow.
 - **No sign-in in e2e** outside staging (#147), so the acceptance specs stub the API (see Test map).
 - **`/access-required`** doesn't show mockup 17's "Signed in with <provider>" line, because `GET /access` doesn't return the provider (no ticket yet).
 - **`sessionStorage` is not behind `src/lib/storage.ts`.** It is used directly in `src/lib/auth.ts`, which is itself the auth adapter and tolerates blocked storage.
@@ -127,11 +127,11 @@ Outside §10: `tests/e2e/csp.spec.ts` (no CSP violation on public, signed-in, an
 
 For the owner to decide. Each item is a place where FRONTEND_ARCHITECTURE.md no longer matches what shipped.
 
-1. **§3 Pages: routes not in the table.** Add `/privacy`, the public privacy page linked from sign-in (#315); the `/join/:legacy` redirect that drops old path-form tokens (#212); and the catch-all not-found page (#18), which is member-guarded. Note that there is no admin route guard: the admin page and nav link follow the bootstrap's `canManageArchetypes` capability.
+1. **§3 Pages: routes not in the table.** Add `/privacy`, the public privacy page linked from sign-in (#315); the `/join/:legacy` redirect that drops old path-form tokens (#212); and the catch-all not-found page (#18), which is member-guarded. Also note there is no admin route guard (see Routes).
 2. **§7 Better Auth's Vue client.** The SPA doesn't use Better Auth's Vue client. `src/lib/auth.ts` calls Better Auth's sign-in and sign-out endpoints with plain `fetch`, so tests stub one object and no client auth package ships (#74). Proposed: describe the endpoint adapter.
 3. **§8 Styling: five global stylesheets, not three.** `src/main.ts` also imports `src/assets/match.css` (game chips and outcomes shared by the logger and match page, #211) and `src/assets/sheet.css` (native-dialog sheets, #235). Proposed: allow a frontend-owned shared stylesheet in `src/assets/` for styles two features share, alongside the design-owned `design/components.css`.
-4. **§8 Source organization.** The planned team components folder doesn't exist (the team and admin pages hold their own sheets), and `src/components/match/` was added for the match edit form (#224). Two more adapters exist in `src/lib/`: `src/lib/storage.ts` for `localStorage` and `src/lib/zod-config.ts` for the CSP (#240).
-5. **§4 Fetching.** Shipped as planned with no query-cache library: page-scoped composables refetch after writes and on revisit, and only archetype catalogs persist for the visit. Proposed: record this as decided rather than "add a query cache … only if justified".
+4. **§8 Source organization.** The planned team components folder doesn't exist (the team and admin pages hold their own sheets), and `src/components/match/` was added for the match edit form (#224). `src/components/` also holds top-level shared components, and `src/lib/` holds small shared helpers (see Components) beyond the planned fetch wrapper and auth client, including `src/lib/storage.ts` for `localStorage` and `src/lib/zod-config.ts` for the CSP (#240).
+5. **§5 and §7 remembered-deck key.** The local copy is keyed by membership ID, which is per user and team, as "keyed by user/team" intends (#118). Proposed: name the key.
 
 ## Platform
 
