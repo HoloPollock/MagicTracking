@@ -167,7 +167,7 @@ _Pending the Security Auditor's summary on #318; this part is drafted from the r
 ### Known limits
 
 - **`shortcut:` / `ponytail:` comments:** none. `git grep -nE 'shortcut:|ponytail:' -- server shared db` returns nothing on `main`.
-- **Migrations connect with the raw `DATABASE_URL`.** `drizzle.config.ts:8` doesn't apply the `verify-full` upgrade that `server/db/tls.ts` gives the app pool (raised by QA on #388; no ticket yet). `DATABASE_URL_UNPOOLED` in `.env.example` is read by no code, although `docs/ops/RUNBOOK.md` says the app reads it (an ops-lane fix).
+- **Migrations connect with the raw `DATABASE_URL`.** `drizzle.config.ts:8` doesn't apply the `verify-full` upgrade that `server/db/tls.ts` gives the app pool (raised by QA on #388; no ticket yet). `DATABASE_URL_UNPOOLED` in `.env.example` is read by no code (the runbook says so since #403).
 - **No app-level rate limiting.** The `rate_limited` code is reserved in `shared/contracts/errors.ts` but nothing in `server/` returns it; limits rely on the Vercel Firewall, which on protected staging and preview deployments only counts requests that already passed Vercel Authentication (runbook).
 - **One team per deployment.** `resolveMembership` takes the caller's oldest active membership; there is no team switching.
 - **QA follow-ups from #294, untracked:** exit-code tests for `server/cli/set-flag.run.ts`, and an untested test-mode guard on `/test-flag`.
