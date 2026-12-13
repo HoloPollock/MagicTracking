@@ -37,7 +37,92 @@ _To be written by the frontend lane (separate ticket)._
 
 ## Platform
 
-_To be written by the ops lane (separate ticket)._
+How P0 runs on Vercel and Neon at go-live. The operational detail (commands, checks, rehearsals) lives in [`docs/ops/RUNBOOK.md`](../ops/RUNBOOK.md); this section records what was built and where it differs from [BACKEND_ARCHITECTURE.md §10](../../BACKEND_ARCHITECTURE.md#10-deployment-environments-and-operation).
+
+### Environments
+
+One Vercel project (`magictracking`) on the Goodbyte team builds every branch from GitHub (#16). Functions run in `pdx1`, next to the Neon store (#63). The build is `bun install --frozen-lockfile` then `bun run build`, with the `nitro` framework preset emitting Build Output API v3. `vercel.json` adds security headers and a strict CSP with no `'unsafe-*'` to every response (#238); `vite.config.ts` adds `cache-control: private, no-store` on `/api/**`.
+
+| Environment | Deploys from                                  | Database                       | Protection                      |
+| ----------- | --------------------------------------------- | ------------------------------ | ------------------------------- |
+| Production  | `main` → `https://mtgmatchtracking.net`       | Neon default branch, real data | Public on the production domain |
+| Staging     | Custom environment `staging`, every `main`    | Neon `dev`, synthetic (#147)   | Vercel Authentication           |
+| Preview     | Every other branch, one deployment per commit | Neon `dev`, shared (#44)       | Vercel Authentication           |
+| Development | Local `bun run dev`                           | Local / embedded Postgres (#4) | n/a                             |
+
+Staging exists for OAuth: it has its own Google and Discord clients and the only fixed callback URL outside production. Previews have no OAuth clients and no `BETTER_AUTH_URL`, so nobody can sign in on a preview. Variable names and scopes, URLs, and why: [runbook → Environments](../ops/RUNBOOK.md#environments).
+
+**Differs from §10.** §10 asks for isolated preview databases or branches. Previews and staging share one synthetic `dev` branch instead, and none of them branches from production (#44). That keeps production data out of every non-production environment, which is the point of §10, without a branch per PR.
+
+### Database and backups
+
+Neon comes from the Vercel Marketplace store, on the paid, usage-billed **Launch** plan since December 2026 (#324). The integration is connected to Production only. Ops set the staging and Preview `DATABASE_URL`s to the pooled `dev` connection string, piped from the Neon CLI and never shown (#44, #147). The app reads only `DATABASE_URL` (`server/db/client.ts`). Migrations get their own direct connection inside the workflow (below). Wiring and TLS: [runbook → Database wiring](../ops/RUNBOOK.md#database-wiring).
+
+- **Restore window:** 7 days of point-in-time history, approved by the owner on #233. A restore is a new branch from a timestamp. Restoring production needs the owner. [Runbook → Backups and restore](../ops/RUNBOOK.md#backups-and-restore).
+- **Rehearsed** on `dev` on 2026-12-05 and 2026-12-08 (#233). It proved the branch is created inside the window and refused outside it, with no schema difference.
+- **Synthetic data:** every `dev` migration run ends by applying the idempotent seed (#103).
+- **Stray branches:** `scripts/ops/prune-preview-branches.sh` deletes leftover `preview/*` branches whose Git branch is gone, and never touches `main`.
+- **Rollback** of the app never restores data. Migrations stay additive so the previous build works on the newer schema: [runbook → Rollback](../ops/RUNBOOK.md#rollback).
+
+### Workflows
+
+Every file in `.github/workflows/` (owner-only files) and every schedule in `vercel.json`. The four database workflows share `concurrency: db-migrations`, so only one runs at a time. Each resolves its connection string from the Neon API inside the job and masks it.
+
+| Workflow                                 | Trigger                                                                     | Purpose                                                                                                                                                                                        |
+| ---------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/checks.yml`           | Every push and pull request                                                 | `bun install --frozen-lockfile`, `bun run check`, `bun run test:unit`                                                                                                                          |
+| `.github/workflows/rules.yml`            | Pull request events (including labels), push to `main`                      | Team rules: lane paths, one `status:*` label, required PR sections (`scripts/agents/pr-rules.sh`)                                                                                              |
+| `.github/workflows/webkit.yml`           | Pull requests touching UI paths; manual                                     | Safari (WebKit) e2e and mockup screenshots                                                                                                                                                     |
+| `.github/workflows/qa-ready-relay.yml`   | Pull request `labeled` / `ready_for_review`                                 | Passes when a ready PR has `status:in-review`; no secrets                                                                                                                                      |
+| `.github/workflows/qa-dispatch.yml`      | `workflow_run` of QA ready relay                                            | Starts the QA routine once through its API trigger (`routines` environment)                                                                                                                    |
+| `.github/workflows/migrate.yml`          | Push to `main` changing `db/migrations/**` (→ `dev`); manual (`dev`/`main`) | `drizzle-kit migrate` over the direct connection, evidence summary, seed on `dev` only. `main` needs `migrate production` typed and the `production` environment (#101, #103)                  |
+| `.github/workflows/neon-integration.yml` | Manual, `main` only                                                         | Migrations and integration tests on a throwaway branch of `dev`, which it always deletes (#132)                                                                                                |
+| `.github/workflows/bootstrap-admin.yml`  | Manual (`dev`/`main`)                                                       | First admin. `main` needs `bootstrap production` typed and the `production` environment (#398)                                                                                                 |
+| `.github/workflows/set-flag.yml`         | Manual                                                                      | Turn a feature flag on or off, or prune retired flags, on `dev` only (#285)                                                                                                                    |
+| `.github/workflows/erase-member.yml`     | Manual (`rehearsal`/`production`)                                           | Owner-run account deletion with a typed confirmation and before/after counts; rehearsal uses a throwaway seeded branch (#327)                                                                  |
+| `vercel.json` schedule `purge-expired`   | Daily 10:17 UTC (Vercel Schedules)                                          | `GET /api/v1/cron/purge-expired` with `CRON_SECRET`: deletes expired retry records, sessions, sign-ins, and invites (#266). State per environment: [runbook](../ops/RUNBOOK.md#scheduled-jobs) |
+
+Release step for migrations, and how to read a run: [runbook → Migration release step](../ops/RUNBOOK.md#migration-release-step). First admin: [runbook → First admin bootstrap](../ops/RUNBOOK.md#first-admin-bootstrap).
+
+### Firewall and rate limits
+
+Rate limits are three Vercel Firewall custom rules, counted per client IP in a fixed 60-second window, answering `429` (#233, #305):
+
+- `RL auth`: `POST /api/auth/*`, 20 per window.
+- `RL invite and join`: `POST /api/v1/invites/preview` and `POST /api/v1/join`, 20 per window.
+- `RL writes`: `POST`/`PATCH`/`DELETE` on `/api/v1/*`, 300 per window.
+
+They match only path and method, so they apply in every environment, and the `429` was proven on production at go-live. The rules live in the Vercel project, not in the repository. [Runbook → Rate limits](../ops/RUNBOOK.md#rate-limits).
+
+**Differs from §10.** §10 allows "a separate rate-limit store only if the selected deployment controls need it". None was needed: the limits are the Firewall's, with no app-level counter (top-level proposal 8 below).
+
+### Observability
+
+The app logs one JSON line per API request that fails (5xx) or takes at least 1000 ms. Each line has the request ID, method, path, status, duration, and the error and Postgres codes, and never bodies, headers, query strings, or messages (#244). Every `/api/**` response carries `x-request-id`. Ops reads errors and slow routes through the Vercel connector. Runtime logs are kept for 1 day (Pro plan, no Observability Plus), the minimum the privacy page promises. Web Analytics, Speed Insights, and log drains are all off (#91, #265). [Runbook → Observability](../ops/RUNBOOK.md#observability).
+
+**Differs from §10.** §10 lists "route timings" and "save/report failure rates". Only slow (≥ 1000 ms) and failed requests are logged, so fast successful requests leave no line. Per-route latency comes from the Vercel dashboard, and failure rates from grouped runtime errors, not from app metrics (#244, #250).
+
+### Known limits
+
+- **`shortcut:` / `ponytail:` comments:** none. `git grep -nE 'shortcut:|ponytail:' -- vercel.json .vercelignore docs/ops scripts/ops` returns nothing on `main`, and `.vercelignore` doesn't exist.
+- **The production `purge-expired` schedule is inactive.** It was disabled before go-live with owner approval (#233), and re-enabling it was missed in the go-live steps. Waiting on the owner: #406.
+- **Firewall limits can't fire on staging or previews.** Vercel Authentication answers before the Firewall, so only requests that already passed it are counted (#305).
+- **Restore proven for schema only.** The rehearsals compared schemas with `neon diff`. Agent sandboxes can't reach Neon's database hosts, so restored rows haven't been compared.
+- **`.github/workflows/set-flag.yml` targets `dev` only.** A production flag change first needs an owner edit to the workflow (#381).
+- **Unused variables:** `DATABASE_URL_UNPOOLED` everywhere (#402), and the integration-owned `VITE_NEON_AUTH_URL`, which no code reads and which the integration recreates on each sync.
+- **Settings outside the repository:** the ignored build step for `claude/security-audit-runs` is a project setting (#237). Deployment protection, Firewall rules, and schedule state per environment also live only in Vercel and are recorded in the runbook.
+- **Runbook drift:** the runbook still describes the production purge schedule and the production first-admin step in future tense (Ops to fix after #406).
+
+### Proposed updates to the design docs (platform)
+
+For the owner to decide, numbered after the list below. The overall packaging and the Firewall-only rate limiting are already items 1 and 8 there.
+
+9. **§10 preview databases.** Say previews and staging share one synthetic `dev` branch, with no branch per PR and none from production (#44), instead of "isolated databases/branches".
+10. **§10 staging.** Record staging as a Vercel custom environment on `magictracking-staging.vercel.app`, with its own OAuth clients and the `dev` database (#147).
+11. **§10 migrations.** Name the release step: the `Migrate database` GitHub workflow, automatic on `dev`, manual on production with a typed confirmation and the `production` environment, serialized with every other database workflow (#101).
+12. **§10 recovery.** Record the Neon Launch plan with a 7-day restore window and rehearsals on `dev` (#233, #324).
+13. **§10 observability.** Say failed and slow requests are logged, with 1-day retention and no analytics or drains (#244, #265), instead of route timings and failure-rate metrics.
+14. **§10 scheduled work and headers.** Add the daily `purge-expired` schedule (#266) and the `vercel.json` security headers and CSP (#238), which §10 doesn't mention.
 
 ## Server
 
