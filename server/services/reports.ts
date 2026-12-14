@@ -6,6 +6,7 @@ import type {
   MatchupsResponse,
   PlayersQuery,
   PlayersResponse,
+  RecordSummary,
   ReportFilters,
   SummaryResponse,
 } from '../../shared/contracts/reports'
@@ -121,7 +122,7 @@ export async function readPlayers(
   return {
     rows: rows
       .map(({ membershipId, displayName, status, ...c }) => {
-        const summary = summarizeRecord(c) as SummaryResponse
+        const summary = summarizeRecord(c) as RecordSummary
         const player = { membershipId, displayName, formerMember: status === 'removed' }
         return { player, summary, label: displayName, id: membershipId, total: summary.total }
       })

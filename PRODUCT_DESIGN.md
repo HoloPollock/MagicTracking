@@ -204,6 +204,8 @@ This is a descriptive binomial interval. Its applicability to team testing is li
 
 Each teammate may independently log the same match from their own perspective. P0 has no linking, reconciliation, or deduplication. Team totals and player comparisons use player-reported entries. An internal match logged by both players contributes two entries.
 
+P0.5 (#411): the logger's optional section has an "Opponent was a teammate" choice that names the teammate from the team's members. It stays optional, so a routine entry keeps the same steps. Team-view reports (the team summary, matchups, and per-player table) leave out matches with a teammate opponent by default, with a visible "Include games between teammates" switch and a count of the matches left out. Personal (My) reports are unchanged and always count every own match. Both teammates' entries now name each other, but linking or merging them stays P1.
+
 Make that reporting basis visible. Do not label the report count as a count of unique real-world matches or imply that all reports are statistically independent.
 
 Always show sample sizes alongside percentages. Results reflect the team's recorded testing, including player experience, opponent strength, and matchup selection; they are not an unbiased estimate of the wider metagame.
