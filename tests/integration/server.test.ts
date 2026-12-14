@@ -1216,9 +1216,11 @@ describe('built server', () => {
           expect(res.status).toBe(200)
           return res.json()
         }
-        const flag = ['', '&includeTeammateGames=false', '&includeTeammateGames=true']
+        const flag = ['', 'includeTeammateGames=false', 'includeTeammateGames=true']
         const summaries = await Promise.all(
-          flag.map(async (f) => summaryResponseSchema.parse(await report(`summary?view=team${f}`))),
+          flag.map(async (f) =>
+            summaryResponseSchema.parse(await report(`summary?view=team&${f}`)),
+          ),
         )
         expect(summaries.map((s) => [s.wins, s.losses, s.draws, s.excludedTeammateGames])).toEqual([
           [1, 1, 0, 3],
@@ -1228,7 +1230,7 @@ describe('built server', () => {
         const matchups = await Promise.all(
           flag.map(async (f) => {
             const r = matchupsResponseSchema.parse(
-              await report(`matchups?groupBy=ownArchetype&view=team${f}`),
+              await report(`matchups?groupBy=ownArchetype&view=team&${f}`),
             )
             const rows = r.rows.map((g) => [
               g.group.kind === 'archetype' ? g.group.displayName : g.group.kind,
@@ -1258,7 +1260,7 @@ describe('built server', () => {
         ])
         const players = await Promise.all(
           flag.map(async (f) => {
-            const r = playersResponseSchema.parse(await report(`players?${f.slice(1)}`))
+            const r = playersResponseSchema.parse(await report(`players?${f}`))
             const rows = r.rows.map((p) => [
               p.player.displayName,
               `${p.summary.wins}-${p.summary.losses}-${p.summary.draws}`,
