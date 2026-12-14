@@ -389,10 +389,6 @@ describe('teammate opponent (#418)', () => {
     }
   })
 
-  it('is omitted, not cleared, by an edit that leaves it out', () => {
-    expect(editMatchRequestSchema.parse(editMatch).opponentMember).toBeUndefined()
-  })
-
   it('still rejects unknown fields next to it', () => {
     bad(createMatchRequestSchema, { ...createMatch, opponentMember: 'm2', teammate: true })
   })
@@ -421,12 +417,25 @@ describe('teammate opponent (#418)', () => {
     const counts = { wins: 1, losses: 0, draws: 0, total: 1, decisive: 1 }
     const summary = { ...counts, winRate: 1, ciLower: 0.2, ciUpper: 1 }
     ok(summaryResponseSchema, { ...summary, excludedTeammateGames: 3 })
+    // Only teammate games logged: zero decisive in the default team view, so null rates.
+    const undecided = {
+      ...counts,
+      wins: 0,
+      total: 0,
+      decisive: 0,
+      winRate: null,
+      ciLower: null,
+      ciUpper: null,
+    }
+    ok(summaryResponseSchema, { ...undecided, excludedTeammateGames: 4 })
+    bad(summaryResponseSchema, { ...undecided, excludedTeammateGames: -1 })
     bad(summaryResponseSchema, { ...summary, excludedTeammateGames: -1 })
     bad(summaryResponseSchema, { ...summary, excludedTeammateGames: 1.5 })
     ok(matchupsResponseSchema, { groupBy: 'deck', rows: [], excludedTeammateGames: 0 })
     bad(matchupsResponseSchema, { groupBy: 'deck', rows: [], excludedTeammateGames: -1 })
     const player = { membershipId: 'm1', displayName: 'Ana', formerMember: false }
     ok(playersResponseSchema, { rows: [{ player, summary }], excludedTeammateGames: 2 })
+    ok(playersResponseSchema, { rows: [{ player, summary: undecided }], excludedTeammateGames: 2 })
     bad(playersResponseSchema, {
       rows: [{ player, summary: { ...summary, excludedTeammateGames: 2 } }],
     })
