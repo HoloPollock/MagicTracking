@@ -38,6 +38,8 @@ export const match = pgTable(
     entryMode: text('entry_mode').notNull(),
     outcome: text('outcome').notNull(),
     note: text('note'),
+    /** The teammate this match was against (#411, #419); null when the opponent wasn't a teammate. */
+    opponentMembershipId: uuid('opponent_member_id'),
     /** Database time at the original save; preserved on edits. */
     loggedAt: timestamp('logged_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -64,6 +66,12 @@ export const match = pgTable(
       name: 'match_opponent_archetype_fk',
       columns: [t.opponentArchetypeId, t.teamId, t.format],
       foreignColumns: [archetype.id, archetype.teamId, archetype.format],
+    }).onDelete('restrict'),
+    // MATCH SIMPLE: null skips it; otherwise the teammate is a membership of the match's team.
+    foreignKey({
+      name: 'match_opponent_member_fk',
+      columns: [t.opponentMembershipId, t.teamId],
+      foreignColumns: [membership.id, membership.teamId],
     }).onDelete('restrict'),
     check('match_opponent_status_ck', sql`${t.opponentStatus} in ('known', 'unknown')`),
     // Known ⇔ an opponent archetype; a missing selection is never stored as Unknown.

@@ -9,8 +9,13 @@ import type {
   Match,
 } from '../../shared/contracts/matches'
 import { validateMatchResult } from '../../shared/domain/match-result'
+import {
+  OPPONENT_MEMBER_INVALID,
+  validateOpponentMember,
+} from '../../shared/domain/teammate-opponent'
 import { archetype, deck } from '../db/schema/catalog'
 import { game, idempotencyRecord, match } from '../db/schema/matches'
+import { membership } from '../db/schema/team'
 import type { Db } from '../db/types'
 import { resolveMembership, type ResolvedMembership } from '../policies/membership'
 import { canManageOwn } from '../policies/permissions'
@@ -81,6 +86,46 @@ async function resolveOpponent(
 }
 
 /**
+ * The teammate opponent (#411, #419): an active member of the viewer's team other than themself, or, on
+ * an edit, the teammate already stored even if since removed. Another team's id gets the same 422.
+ * FOR SHARE: a concurrent removal waits, so a member can't be named as they are removed.
+ */
+async function resolveOpponentMember(
+  tx: Db,
+  viewer: ResolvedMembership,
+  id: string | undefined,
+  stored: string | null = null,
+): Promise<Match['reporter'] | null> {
+  if (id === undefined) return null
+  const [m] = isPathId(id)
+    ? await tx
+        .select({
+          membershipId: membership.id,
+          displayName: membership.displayName,
+          status: membership.status,
+        })
+        .from(membership)
+        .where(and(eq(membership.id, id), eq(membership.teamId, viewer.teamId)))
+        .for('share')
+    : []
+  // Compare the id the DB resolved: Postgres matches uuids in any letter case.
+  const self = m && validateOpponentMember(viewer.membershipId, m.membershipId)
+  if (self) {
+    throw new AppError('validation_failed', 'Choose a teammate other than yourself.', {
+      fieldErrors: self,
+    })
+  }
+  if (!m || (m.status !== 'active' && m.membershipId !== stored)) {
+    throw fieldError(
+      'opponentMember',
+      OPPONENT_MEMBER_INVALID,
+      'Choose a current member of your team.',
+    )
+  }
+  return { membershipId: m.membershipId, displayName: m.displayName }
+}
+
+/**
  * `POST /matches` (BACKEND_ARCHITECTURE §7). Player, team, format, own archetype, and logged-at
  * time come from the server. Everything, the idempotency record included, commits in one
  * transaction; a per-member, per-key advisory lock makes concurrent retries wait and then replay.
@@ -119,14 +164,24 @@ export async function createMatch(
           'This submission ID was already used for a different match.',
         )
       }
-      // The note is not kept in the idempotency record; read it from the match itself.
-      const replay = previous.response as Omit<Match, 'note'>
+      // Note and teammate are read from the match: notes live only there, and an erased
+      // teammate must show as a former member on a replay too.
+      const replay = previous.response as Omit<Match, 'note' | 'opponentMember'>
       const [saved] = await tx
-        .select({ note: match.note })
+        .select({
+          note: match.note,
+          mateId: membership.id,
+          mateName: membership.displayName,
+        })
         .from(match)
+        .leftJoin(membership, eq(membership.id, match.opponentMembershipId))
         .where(eq(match.id, replay.id))
       if (!saved) throw new AppError('not_found', 'That match no longer exists.')
-      return { ...replay, note: saved.note }
+      const opponentMember =
+        saved.mateId !== null && saved.mateName !== null
+          ? { membershipId: saved.mateId, displayName: saved.mateName }
+          : null
+      return { ...replay, note: saved.note, opponentMember }
     }
 
     // FOR SHARE: a concurrent edit or archive waits, so the snapshot matches the checked deck.
@@ -153,6 +208,7 @@ export async function createMatch(
     if (d.archivedAt) throw fieldError('deckId', 'deck_archived', 'This deck is archived.')
 
     const opponent = await resolveOpponent(tx, viewer.teamId, d.format, request.opponent)
+    const opponentMember = await resolveOpponentMember(tx, viewer, request.opponentMember)
 
     const games = request.result.mode === 'games' ? request.result.games : []
     const [row] = await tx
@@ -168,6 +224,7 @@ export async function createMatch(
         entryMode: request.result.mode,
         outcome: checked.outcome,
         note: request.note ?? null,
+        opponentMembershipId: opponentMember?.membershipId ?? null,
       })
       .returning({
         id: match.id,
@@ -193,13 +250,15 @@ export async function createMatch(
       games: [...games],
       outcome: checked.outcome,
       note: request.note ?? null,
+      opponentMember,
       loggedAt: row.loggedAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       version: row.version,
     }
-    // Stored without the note, so match notes live only on the match row.
+    // Stored without the note and teammate, which a replay reads from the match row.
     const stored: Partial<Match> = { ...response }
     delete stored.note
+    delete stored.opponentMember
     await tx.insert(idempotencyRecord).values({
       actorMembershipId: viewer.membershipId,
       operation: OPERATION,
@@ -219,6 +278,7 @@ async function lockOwnMatch(tx: Db, viewer: ResolvedMembership, id: string) {
           reporter: match.reporterMembershipId,
           format: match.format,
           version: match.version,
+          opponentMember: match.opponentMembershipId,
         })
         .from(match)
         .where(and(eq(match.id, id), eq(match.teamId, viewer.teamId)))
@@ -247,7 +307,7 @@ export async function deleteMatch(
 }
 
 /**
- * `PATCH /matches/:id`: the reporter replaces opponent, result, and note at the stored version
+ * `PATCH /matches/:id`: the reporter replaces opponent, result, note, and teammate at the stored version
  * (BACKEND_ARCHITECTURE §7). Deck, format, own archetype, and logged-at time never change; the
  * opponent is checked against the match's recorded format. Game rows are replaced in the same
  * transaction, and the row lock makes a concurrent edit at the same version get `stale_edit`.
@@ -265,6 +325,12 @@ export async function editMatch(
     }
     const checked = checkResult(toDomainResult(input.result))
     const opponent = await resolveOpponent(tx, viewer.teamId, row.format, input.opponent)
+    const opponentMember = await resolveOpponentMember(
+      tx,
+      viewer,
+      input.opponentMember,
+      row.opponentMember,
+    )
 
     await tx
       .update(match)
@@ -274,6 +340,7 @@ export async function editMatch(
         entryMode: input.result.mode,
         outcome: checked.outcome,
         note: input.note ?? null,
+        opponentMembershipId: opponentMember?.membershipId ?? null,
         version: sql`${match.version} + 1`,
         updatedAt: sql`now()`,
       })

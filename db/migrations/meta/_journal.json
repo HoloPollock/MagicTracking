@@ -50,6 +50,13 @@
       "when": 1796545026148,
       "tag": "0006_feature_flag",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797265110455,
+      "tag": "0007_match_opponent_member",
+      "breakpoints": true
     }
   ]
 }

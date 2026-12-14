@@ -49,6 +49,7 @@ function decodeCursor(raw: string): Cursor {
 const BAD_DATETIME = new Set(['22007', '22008'])
 
 const opponentArchetype = alias(archetype, 'listed_opponent')
+const opponentMembership = alias(membership, 'listed_opponent_member')
 
 export async function listMatches(
   db: NodePgDatabase,
@@ -114,6 +115,8 @@ async function loadMatches(
       mode: match.entryMode,
       outcome: match.outcome,
       note: match.note,
+      opponentMemberId: opponentMembership.id,
+      opponentMemberName: opponentMembership.displayName,
       loggedAt: match.loggedAt,
       updatedAt: match.updatedAt,
       version: match.version,
@@ -123,6 +126,7 @@ async function loadMatches(
     .innerJoin(deck, eq(deck.id, match.deckId))
     .innerJoin(archetype, eq(archetype.id, match.ownArchetypeId))
     .leftJoin(opponentArchetype, eq(opponentArchetype.id, match.opponentArchetypeId))
+    .leftJoin(opponentMembership, eq(opponentMembership.id, match.opponentMembershipId))
     .where(and(eq(match.teamId, viewer.teamId), inArray(match.id, wanted)))
   const gameRows = await db
     .select({ matchId: game.matchId, result: game.result })
@@ -155,6 +159,10 @@ async function loadMatches(
         games: gamesOf.get(id) ?? [],
         outcome: r.outcome as ListedMatch['outcome'],
         note: r.note,
+        opponentMember:
+          r.opponentMemberId !== null && r.opponentMemberName !== null
+            ? { membershipId: r.opponentMemberId, displayName: r.opponentMemberName }
+            : null,
         loggedAt: r.loggedAt.toISOString(),
         updatedAt: r.updatedAt.toISOString(),
         version: r.version,

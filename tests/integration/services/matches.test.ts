@@ -5,17 +5,25 @@ import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import type { FieldErrors } from '../../../shared/contracts/errors'
 import {
+  createMatchRequestSchema,
   editMatchRequestSchema,
   matchResponseSchema,
   matchSchema,
+  matchListPageSchema,
   type CreateMatchRequest,
   type EditMatchRequest,
 } from '../../../shared/contracts/matches'
 import { reportFiltersSchema } from '../../../shared/contracts/reports'
+import {
+  OPPONENT_MEMBER_INVALID,
+  OPPONENT_MEMBER_SELF,
+} from '../../../shared/domain/teammate-opponent'
 import { user } from '../../../server/db/schema/auth'
 import { archetype, deck } from '../../../server/db/schema/catalog'
 import { membership, team } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
+import { eraseMember, FORMER_MEMBER } from '../../../server/cli/erase-member'
+import { getMatch, listMatches } from '../../../server/services/match-list'
 import { createMatch, editMatch } from '../../../server/services/matches'
 import { readSummary } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
@@ -26,7 +34,7 @@ const run = Math.random().toString(36).slice(2, 8)
 const u = (k: string) => ({ id: `mt-${k}-${run}` })
 const id = () => randomUUID()
 const teams = { a: id(), b: id() }
-const m = { me: id(), mate: id(), gone: id(), other: id() }
+const m = { me: id(), mate: id(), gone: id(), other: id(), leaving: id(), erased: id() }
 const a = { burn: id(), murktide: id(), rakdos: id(), otherBurn: id() }
 const d = { burn: id(), archived: id(), mate: id(), other: id(), failing: id(), edit: id() }
 
@@ -62,7 +70,7 @@ const count = async (table: string, where: ReturnType<typeof sql>) =>
   )
 
 beforeAll(async () => {
-  for (const k of ['me', 'mate', 'gone', 'other']) {
+  for (const k of ['me', 'mate', 'gone', 'other', 'leaving', 'erased']) {
     await db
       .insert(user)
       .values({ id: u(k).id, name: 'Player', email: `google-${u(k).id}@users.invalid` })
@@ -83,6 +91,8 @@ beforeAll(async () => {
       removedAt: new Date(),
     },
     { id: m.other, teamId: teams.b, userId: u('other').id, displayName: 'Test Other' },
+    { id: m.leaving, teamId: teams.a, userId: u('leaving').id, displayName: 'Test Leaving' },
+    { id: m.erased, teamId: teams.a, userId: u('erased').id, displayName: 'Test Erased' },
   ])
   const arch = (aid: string, teamId: string, format: string, name: string) => ({
     id: aid,
@@ -499,6 +509,140 @@ describe('editMatch (#174)', () => {
       wins: before.wins - 1,
       losses: before.losses + 1,
       total: before.total,
+    })
+  })
+})
+
+describe('teammate opponent (#419)', () => {
+  const me = { membershipId: m.me, teamId: teams.a, role: 'member' as const, displayName: 'Me' }
+  const log = (opponentMember?: string) =>
+    createMatch(db, u('me'), request({ deckId: d.edit, opponentMember }))
+  const edit = (version: number, opponentMember?: string): EditMatchRequest => ({
+    opponent: { kind: 'unknown' },
+    result: { mode: 'match_only', outcome: 'L' },
+    version,
+    opponentMember,
+  })
+  const storedTeammate = async (matchId: string) =>
+    (
+      await db.execute<{ id: string | null }>(
+        sql`SELECT opponent_member_id AS id FROM match WHERE id = ${matchId}`,
+      )
+    ).rows[0]?.id
+  const invalid = {
+    code: 'validation_failed',
+    fieldErrors: { opponentMember: [expect.anything()] },
+  }
+
+  it('stores and returns an active teammate on create, get, and list; none is null', async () => {
+    const saved = await log(m.mate)
+    expect(matchSchema.parse(saved).opponentMember).toEqual({
+      membershipId: m.mate,
+      displayName: 'Test Mate',
+    })
+    expect(await storedTeammate(saved.id)).toBe(m.mate)
+    expect((await getMatch(db, me, saved.id)).opponentMember).toEqual(saved.opponentMember)
+    const listed = await listMatches(
+      db,
+      me,
+      reportFiltersSchema.parse({ view: 'my', deck: d.edit }),
+      matchListPageSchema.parse({ limit: 50 }),
+    )
+    expect(listed.items.find((i) => i.id === saved.id)?.opponentMember).toEqual(
+      saved.opponentMember,
+    )
+    const plain = await log()
+    expect(plain.opponentMember).toBeNull()
+    expect((await getMatch(db, me, plain.id)).opponentMember).toBeNull()
+  })
+
+  it('rejects self, a removed member, another team, and unknown ids with 422 on opponentMember', async () => {
+    const self = await fail(log(m.me))
+    expect(self).toEqual({
+      code: 'validation_failed',
+      fieldErrors: { opponentMember: [expect.objectContaining({ code: OPPONENT_MEMBER_SELF })] },
+    })
+    // An uppercase copy of your own id is still you (Postgres compares uuids case-insensitively).
+    expect(await fail(log(m.me.toUpperCase()))).toEqual(self)
+    for (const bad of [m.gone, m.other, id(), 'not-a-uuid']) {
+      const res = await fail(log(bad))
+      expect(res).toMatchObject(invalid)
+      expect(res.fieldErrors?.opponentMember?.[0]?.code).toBe(OPPONENT_MEMBER_INVALID)
+    }
+    // The same message for another team's member as for a missing one: no existence leak.
+    const [other, missing] = await Promise.all([caught(log(m.other)), caught(log(id()))])
+    expect(other?.message).toBe(missing?.message)
+    expect(await count('match', sql`deck_id = ${d.edit} AND opponent_member_id = ${m.other}`)).toBe(
+      0,
+    )
+  })
+
+  it('a retry replays the original response, teammate included', async () => {
+    const body = request({ deckId: d.edit, opponentMember: m.mate })
+    const first = await createMatch(db, u('me'), body)
+    const again = await createMatch(db, u('me'), body)
+    expect(again).toEqual(first)
+    expect(again.opponentMember?.membershipId).toBe(m.mate)
+    // The contract lowercases the teammate id, so another letter case is the same request.
+    const upper = createMatchRequestSchema.parse({ ...body, opponentMember: m.mate.toUpperCase() })
+    expect(await createMatch(db, u('me'), upper)).toEqual(first)
+    expect(await fail(createMatch(db, u('me'), { ...body, opponentMember: undefined }))).toEqual({
+      code: 'idempotency_conflict',
+      fieldErrors: undefined,
+    })
+  })
+
+  it('edit sets, keeps a since-removed teammate, rejects newly choosing one, and clears when omitted', async () => {
+    const saved = await log()
+    const set = await editMatch(db, me, saved.id, edit(1, m.leaving))
+    expect(set.opponentMember).toEqual({ membershipId: m.leaving, displayName: 'Test Leaving' })
+
+    await db.execute(
+      sql`UPDATE membership SET status = 'removed', removed_at = now() WHERE id = ${m.leaving}`,
+    )
+    const kept = await editMatch(db, me, saved.id, edit(2, m.leaving))
+    expect(kept.opponentMember?.membershipId).toBe(m.leaving)
+
+    const other = await log()
+    expect(await fail(editMatch(db, me, other.id, edit(1, m.leaving)))).toMatchObject(invalid)
+    expect(await fail(editMatch(db, me, saved.id, edit(3, m.me)))).toEqual({
+      code: 'validation_failed',
+      fieldErrors: { opponentMember: [expect.objectContaining({ code: OPPONENT_MEMBER_SELF })] },
+    })
+    // Re-pointing from the stored removed teammate to a different removed member is refused.
+    const repoint = await fail(editMatch(db, me, saved.id, edit(3, m.gone)))
+    expect(repoint.fieldErrors?.opponentMember?.[0]?.code).toBe(OPPONENT_MEMBER_INVALID)
+    expect(await storedTeammate(saved.id)).toBe(m.leaving)
+
+    const cleared = await editMatch(db, me, saved.id, edit(3))
+    expect(cleared.opponentMember).toBeNull()
+    expect(await storedTeammate(saved.id)).toBeNull()
+  })
+
+  it('erasing a member keeps matches that name them, shown as Former member', async () => {
+    const saved = await log(m.erased)
+    expect(await eraseMember(db, m.erased)).toMatchObject({ status: 'erased' })
+    const former = { membershipId: m.erased, displayName: FORMER_MEMBER }
+    expect((await getMatch(db, me, saved.id)).opponentMember).toEqual(former)
+    expect(await storedTeammate(saved.id)).toBe(m.erased)
+  })
+
+  it('a replay shows the teammate as stored now: erased is Former member, and no name is kept in the record', async () => {
+    const leaving = id()
+    await db
+      .insert(user)
+      .values({ id: `mt-rp-${run}`, name: 'P', email: `rp-${run}@users.invalid` })
+    await db
+      .insert(membership)
+      .values({ id: leaving, teamId: teams.a, userId: `mt-rp-${run}`, displayName: 'Test Replay' })
+    const body = request({ deckId: d.edit, opponentMember: leaving })
+    const first = await createMatch(db, u('me'), body)
+    expect(first.opponentMember?.displayName).toBe('Test Replay')
+    expect(await count('idempotency_record', sql`response::text LIKE ${'%Test Replay%'}`)).toBe(0)
+    await eraseMember(db, leaving)
+    expect((await createMatch(db, u('me'), body)).opponentMember).toEqual({
+      membershipId: leaving,
+      displayName: FORMER_MEMBER,
     })
   })
 })
