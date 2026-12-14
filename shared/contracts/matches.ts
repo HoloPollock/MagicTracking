@@ -45,6 +45,8 @@ export const createMatchRequestSchema = z.strictObject({
   opponent: opponentInputSchema,
   result: matchResultInputSchema,
   note: noteSchema.optional(),
+  /** The teammate this match was against, if any (a membership id); omitted means not a teammate. */
+  opponentMember: idSchema.optional(),
   /** The logger's submission ID; an identical retry returns the original response. */
   idempotencyKey: z.uuid(),
 })
@@ -52,12 +54,13 @@ export type CreateMatchRequest = z.infer<typeof createMatchRequestSchema>
 
 /**
  * `PATCH /matches/:id`: the complete replacement state plus the version it was based on.
- * Like every other field, an omitted `note` is part of that state: it clears the note.
+ * Like every other field, an omitted `note` or `opponentMember` is part of that state: it clears it.
  */
 export const editMatchRequestSchema = z.strictObject({
   opponent: opponentInputSchema,
   result: matchResultInputSchema,
   note: noteSchema.optional(),
+  opponentMember: idSchema.optional(),
   version: versionSchema,
 })
 export type EditMatchRequest = z.infer<typeof editMatchRequestSchema>
@@ -78,6 +81,11 @@ export const matchSchema = z.strictObject({
   games: z.array(resultSchema),
   outcome: resultSchema,
   note: z.string().nullable(),
+  /**
+   * The teammate opponent, or null; former members are shown the same way as `reporter`.
+   * shortcut: optional until the frontend fixtures and e2e stubs send it (#418), then required.
+   */
+  opponentMember: memberRefSchema.nullable().optional(),
   loggedAt: timestampSchema,
   updatedAt: timestampSchema,
   version: versionSchema,
