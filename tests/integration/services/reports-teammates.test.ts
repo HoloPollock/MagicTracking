@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import {
+  type MatchupGroup,
   matchupsResponseSchema,
   playersQuerySchema,
   playersResponseSchema,
@@ -159,20 +160,22 @@ describe('team summary and the teammate rule', () => {
 })
 
 describe('matchups and players with the teammate rule', () => {
-  const matchups = async (filters: Record<string, string>, include = false) => {
+  const matchups = async (
+    filters: Record<string, string>,
+    include = false,
+    groupBy: MatchupGroup = 'opponentArchetype',
+  ) => {
     const r = matchupsResponseSchema.parse(
-      await readMatchups(
-        db,
-        viewer(x),
-        reportFiltersSchema.parse(filters),
-        'opponentArchetype',
-        include,
-      ),
+      await readMatchups(db, viewer(x), reportFiltersSchema.parse(filters), groupBy, include),
     )
     return {
       excluded: r.excludedTeammateGames,
       rows: r.rows.map((g) => [
-        g.group.kind === 'archetype' ? g.group.displayName : g.group.kind,
+        g.group.kind === 'archetype'
+          ? g.group.displayName
+          : g.group.kind === 'deck'
+            ? g.group.name
+            : g.group.kind,
         `${g.wins}-${g.losses}-${g.draws}`,
       ]),
     }
@@ -202,6 +205,41 @@ describe('matchups and players with the teammate rule', () => {
       rows: [
         ['Murktide', '2-0-0'],
         ['unknown', '0-1-0'],
+      ],
+    })
+  })
+
+  it('the deck and own-archetype groupings apply the same rule', async () => {
+    expect(await matchups({ view: 'team' }, false, 'deck')).toEqual({
+      excluded: 2,
+      rows: [
+        ['X Burn', '1-1-0'],
+        ['Y Murk', '0-0-1'],
+        ['Y Rakdos', '1-0-0'],
+      ],
+    })
+    expect(await matchups({ view: 'team' }, true, 'deck')).toEqual({
+      excluded: 0,
+      rows: [
+        ['X Burn', '2-1-0'],
+        ['Y Murk', '0-1-1'],
+        ['Y Rakdos', '1-0-0'],
+      ],
+    })
+    expect(await matchups({ view: 'team' }, false, 'ownArchetype')).toEqual({
+      excluded: 2,
+      rows: [
+        ['Burn', '1-1-0'],
+        ['Murktide', '0-0-1'],
+        ['Rakdos', '1-0-0'],
+      ],
+    })
+    expect(await matchups({ view: 'team' }, true, 'ownArchetype')).toEqual({
+      excluded: 0,
+      rows: [
+        ['Burn', '2-1-0'],
+        ['Murktide', '0-1-1'],
+        ['Rakdos', '1-0-0'],
       ],
     })
   })
