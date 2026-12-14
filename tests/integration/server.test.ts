@@ -1138,11 +1138,17 @@ describe('built server', () => {
         const matchups = await report('matchups?groupBy=opponentArchetype&view=team')
         expect(matchups.status).toBe(200)
         expect(matchupsResponseSchema.parse(await matchups.json()).rows).toEqual([])
+        // includeTeammateGames is read on every report and validated as true|false (#420).
+        expect((await get('?view=team&includeTeammateGames=true')).status).toBe(200)
+        expect((await report('players?includeTeammateGames=yes')).status).toBe(422)
         expect((await report('matchups?groupBy=player')).status).toBe(422)
         const players = await report('players')
         expect(players.status).toBe(200)
         expect(players.headers.get('cache-control')).toBe('private, no-store')
-        expect(playersResponseSchema.parse(await players.json())).toEqual({ rows: [] })
+        expect(playersResponseSchema.parse(await players.json())).toEqual({
+          rows: [],
+          excludedTeammateGames: 0,
+        })
         expect((await get(`?deck=${randomUUID()}`)).status).toBe(404)
       } finally {
         await pool.query('DELETE FROM membership WHERE team_id = $1', [teamId])
