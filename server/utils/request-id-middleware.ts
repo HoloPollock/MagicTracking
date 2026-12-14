@@ -46,7 +46,7 @@ function logRequest(
   failed: boolean,
   failure: unknown,
 ) {
-  let error: { errorName: string; errorCode: string; dbCode?: string } | undefined
+  let error: { errorName: string; errorCode: string; dbCode?: string; cause: string } | undefined
   if (failed) {
     // The same unwrapping and status as the error handler, so the log matches the response.
     const cause = HTTPError.isError(failure) ? (failure.cause ?? failure) : failure
@@ -57,6 +57,7 @@ function logRequest(
       errorName: cause instanceof Error ? cause.constructor.name || cause.name : typeof cause,
       errorCode: response.body.error.code,
       ...sqlState(cause),
+      cause: describeCause(cause),
     }
   }
   if (status < 500 && durationMs < SLOW_REQUEST_MS) return
@@ -71,6 +72,33 @@ function logRequest(
   })
   if (status >= 500) console.error(line)
   else console.warn(line)
+}
+
+/** pg's connection failures carry no `code`; these fixed messages map to one (#412). */
+const PG_FAILURES = new Map([
+  ['timeout exceeded when trying to connect', 'POOL_TIMEOUT'],
+  ['Connection terminated due to connection timeout', 'CONNECT_TIMEOUT'],
+  ['Connection terminated unexpectedly', 'CONNECTION_TERMINATED'],
+])
+
+/**
+ * Why a request failed, without personal data (#412): the class and code of the error and each
+ * cause under it, for example `APIError:FAILED_TO_GET_SESSION < Error:CONNECT_TIMEOUT < Error:ETIMEDOUT`.
+ * A code is an errno, a SQLSTATE, or a library's constant, never a message.
+ */
+function describeCause(error: unknown): string {
+  const links: string[] = []
+  for (let e = error, depth = 0; depth < 6; e = (e as Error).cause, depth++) {
+    if (!(e instanceof Error)) {
+      if (e !== undefined) links.push(typeof e)
+      break
+    }
+    const raw = (e as { code?: unknown }).code ?? (e as { body?: { code?: unknown } }).body?.code
+    const code =
+      typeof raw === 'string' && /^[A-Z0-9_]{2,64}$/.test(raw) ? raw : PG_FAILURES.get(e.message)
+    links.push(`${e.constructor.name || e.name}${code ? `:${code}` : ''}`)
+  }
+  return links.join(' < ')
 }
 
 /** The Postgres SQLSTATE (for example `23505`) of a database error or its cause, never its message. */
