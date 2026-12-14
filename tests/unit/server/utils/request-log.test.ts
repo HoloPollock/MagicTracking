@@ -33,9 +33,10 @@ function app() {
       })
       .get('/api/v1/ok', () => ({ ok: true }))
       // Like Better Auth's session lookup when the database can't be reached (#412).
-      .get('/api/v1/db-down', async () => {
+      .get('/api/v1/db-down', async (event) => {
+        const port = event.url.searchParams.has('refused') ? closedPort : silentPort
         const pool = new pg.Pool({
-          connectionString: `postgres://u:pw-secret@127.0.0.1:${silentPort}/db`,
+          connectionString: `postgres://u:pw-secret@127.0.0.1:${port}/db`,
           connectionTimeoutMillis: 50,
         })
         try {
@@ -69,11 +70,17 @@ function app() {
 // A server that accepts connections and never answers: a database that is still waking up.
 let silent: Server
 let silentPort = 0
+// A port nobody listens on: the database host refuses the connection.
+let closedPort = 0
 const sockets: Socket[] = []
 beforeAll(async () => {
   silent = createServer((socket) => sockets.push(socket))
   await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve))
   silentPort = (silent.address() as { port: number }).port
+  const closed = createServer()
+  await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve))
+  closedPort = (closed.address() as { port: number }).port
+  await new Promise((resolve) => closed.close(resolve))
 })
 afterAll(() => {
   for (const socket of sockets) socket.destroy()
@@ -163,6 +170,14 @@ describe('request logging (#244)', () => {
     for (const value of ['pw-secret', 'Connection terminated', 'Failed to get session']) {
       expect(all).not.toContain(value)
     }
+  })
+
+  it('logs the errno of a refused database connection (#412)', async () => {
+    const res = await app().fetch(new Request('http://localhost/api/v1/db-down?refused'))
+    expect(res.status).toBe(500)
+    expect(entries()).toEqual([
+      expect.objectContaining({ cause: 'APIError:FAILED_TO_GET_SESSION < Error:ECONNREFUSED' }),
+    ])
   })
 
   it('logs a slow request whatever its status', async () => {

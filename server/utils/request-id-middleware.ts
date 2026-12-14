@@ -88,7 +88,7 @@ const PG_FAILURES: Record<string, string> = {
  */
 function describeCause(error: unknown): string {
   const links: string[] = []
-  for (let e = error, depth = 0; depth < 4; e = (e as Error).cause, depth++) {
+  for (let e = error, depth = 0; depth < 6; e = (e as Error).cause, depth++) {
     if (!(e instanceof Error)) {
       if (e !== undefined) links.push(typeof e)
       break
