@@ -85,7 +85,8 @@ async function matchConditions(
 
 /**
  * The filtered matches as a subquery `fm`: one row per stored match with its reporter, deck,
- * outcome, and both canonical archetype groups (`opponentGroup` is null for Unknown).
+ * outcome, both canonical archetype groups (`opponentGroup` is null for Unknown), and whether the
+ * opponent was a teammate (#411).
  * Validates every referenced id against the viewer's team first.
  */
 export async function filteredMatches(db: Db, viewer: ResolvedMembership, filters: ReportFilters) {
@@ -99,6 +100,7 @@ export async function filteredMatches(db: Db, viewer: ResolvedMembership, filter
       loggedAt: match.loggedAt,
       ownGroup: sql<string>`${ownArchetype.canonicalId}`.as('own_group'),
       opponentGroup: sql<string | null>`${opponentArchetype.canonicalId}`.as('opponent_group'),
+      teammate: sql<boolean>`${match.opponentMembershipId} is not null`.as('teammate'),
     })
     .from(match)
     .innerJoin(ownArchetype, eq(ownArchetype.id, match.ownArchetypeId))

@@ -48,6 +48,8 @@ const counts = async (key: string, filters: Record<string, string>) => {
   const { wins, losses, draws, total } = await summary(key, filters)
   return { wins, losses, draws, total }
 }
+// The seed has no teammate matches, so the teammate rule leaves nothing out of it.
+const team0 = { ...expected.team, excludedTeammateGames: 0 }
 const code = (p: Promise<unknown>) =>
   p.then(
     () => 'resolved',
@@ -114,20 +116,24 @@ describe('readSummary on the seed', () => {
     '%s, own view, matches the expected-results fixture',
     async (name, key) => {
       const own = summaryResponseSchema.parse(await summary(key))
-      expect(own).toEqual(expected.players[name as keyof typeof expected.players])
+      expect(own).toEqual({
+        ...expected.players[name as keyof typeof expected.players],
+        excludedTeammateGames: 0,
+      })
     },
   )
 
   it('team view matches the fixture; a former member’s player filter still counts', async () => {
-    expect(await summary('A', { view: 'team' })).toEqual(expected.team)
-    expect(await summary('A', { view: 'team', player: player('E').membershipId })).toEqual(
-      expected.players['Test Player E'],
-    )
+    expect(await summary('A', { view: 'team' })).toEqual(team0)
+    expect(await summary('A', { view: 'team', player: player('E').membershipId })).toEqual({
+      ...expected.players['Test Player E'],
+      excludedTeammateGames: 0,
+    })
   })
 
   it('never counts another team’s matches, with or without other filters', async () => {
     // The other team has three modern Unknown-opponent wins; the seed team's totals are unchanged.
-    expect(await summary('A', { view: 'team' })).toEqual(expected.team)
+    expect(await summary('A', { view: 'team' })).toEqual(team0)
     expect(await counts('A', { view: 'team', format: 'modern' })).toEqual({
       wins: 6,
       losses: 1,
