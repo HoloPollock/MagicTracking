@@ -243,26 +243,28 @@ QA repeats steps 1–3 on the built screen. Developers should also smoke-test th
 
 ### Words we use
 
-| Use                        | Means                                               | Don’t use                                   |
-| -------------------------- | --------------------------------------------------- | ------------------------------------------- |
-| match                      | One logged match against one opponent               | result, entry, record (for the match)       |
-| game                       | One game inside a match                             | round                                       |
-| Win, Loss, Draw            | The result of a game or a match                     | W/L/D on its own, outside the record column |
-| match only                 | Logging just the match result, without games        | match result mode                           |
-| log a match, Log (the tab) | Saving a new match                                  | the logger, record a match                  |
-| deck                       | A deck you saved: name, format, archetype           | list, decklist                              |
-| archetype                  | The shared deck type, per format                    | deck type                                   |
-| Unknown archetype          | The opponent’s archetype wasn’t known               | Unknown (alone), Unknown opponent           |
-| decisive matches           | Wins plus losses; draws left out                    | Decisive (alone), games played              |
-| reports                    | Team totals: each member’s report of a match        | matches (in team totals), mirrored reports  |
-| team                       | The group that shares results                       | group, club                                 |
-| member                     | Anyone on the team                                  | user, player (outside results)              |
-| teammate                   | Another member, from your side                      | other members                               |
-| player                     | A row or filter in results only                     | member (in results tables)                  |
-| admin, team sharer, member | The three roles                                     | owner (for a role)                          |
-| invite link                | The link that lets someone join                     | invitation, invite (as a noun)              |
-| your changes / your entry  | What was kept after a failed save (edit / new item) | your edits                                  |
-| Sign in, Sign out          | Starting and ending a session                       | Log in, Log out, Login                      |
+| Use                        | Means                                                    | Don’t use                                   |
+| -------------------------- | -------------------------------------------------------- | ------------------------------------------- |
+| match                      | One logged match against one opponent                    | result, entry, record (for the match)       |
+| game                       | One game inside a match                                  | round                                       |
+| Win, Loss, Draw            | The result of a game or a match                          | W/L/D on its own, outside the record column |
+| match only                 | Logging just the match result, without games             | match result mode                           |
+| log a match, Log (the tab) | Saving a new match                                       | the logger, record a match                  |
+| deck                       | A deck you saved: name, format, archetype                | list, decklist                              |
+| archetype                  | The shared deck type, per format                         | deck type                                   |
+| Unknown archetype          | The opponent’s archetype wasn’t known                    | Unknown (alone), Unknown opponent           |
+| decisive matches           | Wins plus losses; draws left out                         | Decisive (alone), games played              |
+| reports                    | Team totals: each member’s report of a match             | matches (in team totals), mirrored reports  |
+| team                       | The group that shares results                            | group, club                                 |
+| member                     | Anyone on the team                                       | user, player (outside results)              |
+| teammate                   | Another member, from your side                           | other members                               |
+| teammate opponent          | The member you played, when you mark it on a match       | internal match, teammate match              |
+| games between teammates    | Team results switch for matches with a teammate opponent | internal games, mirrored reports            |
+| player                     | A row or filter in results only                          | member (in results tables)                  |
+| admin, team sharer, member | The three roles                                          | owner (for a role)                          |
+| invite link                | The link that lets someone join                          | invitation, invite (as a noun)              |
+| your changes / your entry  | What was kept after a failed save (edit / new item)      | your edits                                  |
+| Sign in, Sign out          | Starting and ending a session                            | Log in, Log out, Login                      |
 
 ### Fixed error text
 
