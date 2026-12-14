@@ -1,6 +1,9 @@
+import { createServer, type Server, type Socket } from 'node:net'
+import { APIError } from 'better-auth/api'
 import { H3, type HTTPEvent, type HTTPError } from 'nitro/h3'
+import pg from 'pg'
 import { DrizzleQueryError } from 'drizzle-orm/errors'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import errorHandler from '../../../../server/utils/error-handler'
 import { AppError } from '../../../../server/utils/errors'
 import middleware, { SLOW_REQUEST_MS } from '../../../../server/utils/request-id-middleware'
@@ -29,6 +32,24 @@ function app() {
         throw new AppError('validation_failed', 'Check the highlighted fields.')
       })
       .get('/api/v1/ok', () => ({ ok: true }))
+      // Like Better Auth's session lookup when the database can't be reached (#412).
+      .get('/api/v1/db-down', async () => {
+        const pool = new pg.Pool({
+          connectionString: `postgres://u:pw-secret@127.0.0.1:${silentPort}/db`,
+          connectionTimeoutMillis: 50,
+        })
+        try {
+          await pool.query('select 1')
+        } catch (cause) {
+          throw APIError.from(
+            'INTERNAL_SERVER_ERROR',
+            { code: 'FAILED_TO_GET_SESSION', message: 'Failed to get session' },
+            { cause },
+          )
+        } finally {
+          await pool.end()
+        }
+      })
       .get('/api/v1/unavailable', () => {
         throw new AppError('unavailable', 'db down')
       })
@@ -44,6 +65,20 @@ function app() {
       })
   )
 }
+
+// A server that accepts connections and never answers: a database that is still waking up.
+let silent: Server
+let silentPort = 0
+const sockets: Socket[] = []
+beforeAll(async () => {
+  silent = createServer((socket) => sockets.push(socket))
+  await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve))
+  silentPort = (silent.address() as { port: number }).port
+})
+afterAll(() => {
+  for (const socket of sockets) socket.destroy()
+  silent.close()
+})
 
 let clock = 0
 // Every console line written during a test, whatever the level.
@@ -100,6 +135,7 @@ describe('request logging (#244)', () => {
         errorName: 'DrizzleQueryError',
         errorCode: 'internal',
         dbCode: '22001',
+        cause: 'DrizzleQueryError < Error:22001',
       },
     ])
     const all = logged.join('\n')
@@ -109,6 +145,24 @@ describe('request logging (#244)', () => {
     // Not even the raw database error, which h3 would print for an unhandled throw.
     expect(all).not.toContain('too long')
     expect(all).not.toContain('Failed query')
+  })
+
+  it('logs why a database connection failed, without its message (#412)', async () => {
+    const res = await app().fetch(new Request('http://localhost/api/v1/db-down'))
+    expect(res.status).toBe(500)
+    expect(entries()).toEqual([
+      expect.objectContaining({
+        msg: 'api request failed',
+        errorName: 'APIError',
+        errorCode: 'internal',
+        cause:
+          'APIError:FAILED_TO_GET_SESSION < Error:CONNECT_TIMEOUT < Error:CONNECTION_TERMINATED',
+      }),
+    ])
+    const all = logged.join('\n')
+    for (const value of ['pw-secret', 'Connection terminated', 'Failed to get session']) {
+      expect(all).not.toContain(value)
+    }
   })
 
   it('logs a slow request whatever its status', async () => {
@@ -127,8 +181,12 @@ describe('request logging (#244)', () => {
   })
 
   it.each([
-    ['/api/v1/unavailable', 503, { errorName: 'AppError', errorCode: 'unavailable' }],
-    ['/api/v1/returned-error', 500, { errorName: 'Error', errorCode: 'internal' }],
+    [
+      '/api/v1/unavailable',
+      503,
+      { errorName: 'AppError', errorCode: 'unavailable', cause: 'AppError' },
+    ],
+    ['/api/v1/returned-error', 500, { errorName: 'Error', errorCode: 'internal', cause: 'Error' }],
     ['/api/v1/response-502', 502, {}],
     ['/api/v1/status-503', 503, {}],
   ])('logs every other kind of 5xx once: %s', async (path, status, error) => {

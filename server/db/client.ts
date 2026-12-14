@@ -8,5 +8,6 @@ if (!url) throw new Error('DATABASE_URL is not set')
 const connectionString = withVerifiedTls(url)
 
 // A bounded wait for a free or new connection, so a stuck database fails requests instead of hanging them.
-export const pool = new pg.Pool({ connectionString, max: 5, connectionTimeoutMillis: 5000 })
+// 10 s leaves room for a scaled-to-zero Neon compute to wake (#412), well under the function timeout.
+export const pool = new pg.Pool({ connectionString, max: 5, connectionTimeoutMillis: 10_000 })
 export const db = drizzle(pool)
