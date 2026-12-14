@@ -5,9 +5,11 @@ import { FORMATS } from '../../../shared/contracts/common'
 import type { ListedMatch } from '../../../shared/contracts/matches'
 import { useMatchDraft } from '../../composables/useMatchDraft'
 import { useDraftErrors, useOpponentCatalog } from '../../composables/useMatchForm'
+import { useTeammates } from '../../composables/useTeam'
 import GameEditor from '../logger/GameEditor.vue'
 import NoteField from '../logger/NoteField.vue'
 import OpponentPicker from '../logger/OpponentPicker.vue'
+import TeammatePicker from '../logger/TeammatePicker.vue'
 
 /**
  * The reporter's edit mode for one match (mockup 71): the logger's controls, prefilled from the
@@ -25,7 +27,11 @@ const emit = defineEmits<{
 const draft = useMatchDraft(props.match)
 const opponents = useOpponentCatalog(() => props.match.format, draft)
 const { catalog, problem: opponentProblem, creating } = opponents
-const { opponentError, resultError, noteError, summary, focusFirstInvalid } = useDraftErrors(draft)
+const { opponentError, resultError, noteError, teammateError, summary, focusFirstInvalid } =
+  useDraftErrors(draft)
+const roster = useTeammates()
+// A stored teammate needs the roster at once, to show whether they have left.
+if (props.match.opponentMember) void roster.load()
 
 const root = ref<HTMLFormElement | null>(null)
 const heading = ref<HTMLElement | null>(null)
@@ -50,7 +56,8 @@ async function onSubmit() {
   if (noteError.value) noteOpen.value = true
   await nextTick()
   if (conflict.value) focus('[data-reload]')
-  else if (summary.value) focusFirstInvalid(root.value, () => opponentPicker.value?.focus())
+  else if (summary.value || teammateError.value)
+    focusFirstInvalid(root.value, () => opponentPicker.value?.focus())
   else if (draft.failed.value) focus('button[type="submit"]') // focus fell out of the inert fields
 }
 
@@ -118,7 +125,14 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
       </svg>
       <div class="mt-alert__body">
         <span class="mt-alert__title">Couldn't save your changes</span>
-        <span>Your changes are still here. Check your connection and try again.</span>
+        <span
+          >Your changes are still here.
+          {{
+            teammateError
+              ? 'Check the teammate opponent, then save again.'
+              : 'Check your connection and try again.'
+          }}</span
+        >
       </div>
     </div>
 
@@ -151,6 +165,17 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
         @create="opponents.create"
       />
       <GameEditor :draft="draft" :save-attempted="saveAttempted" :error="resultError" />
+      <TeammatePicker
+        :value="draft.teammate.value"
+        :teammates="roster.teammates.value"
+        :status="roster.status.value"
+        :stored="match.opponentMember"
+        :is-former="roster.isFormer"
+        :error="teammateError"
+        @open="roster.load"
+        @select="draft.selectTeammate"
+        @clear="draft.clearTeammate"
+      />
       <NoteField v-model:open="noteOpen" :draft="draft" :error="noteError" />
     </div>
 

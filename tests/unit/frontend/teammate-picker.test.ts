@@ -1,0 +1,124 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import TeammatePicker from '../../../src/components/logger/TeammatePicker.vue'
+
+const priya = { membershipId: 'p2', displayName: 'Priya Nair' }
+const sam = { membershipId: 'p4', displayName: 'Sam Okafor' }
+const jordan = { membershipId: 'p3', displayName: 'Jordan Lee' }
+
+type Props = InstanceType<typeof TeammatePicker>['$props']
+function picker(props: Partial<Props> = {}) {
+  return mount(TeammatePicker, {
+    props: {
+      value: null,
+      teammates: [priya, sam],
+      status: 'ready',
+      isFormer: (id: string) => id === jordan.membershipId,
+      ...props,
+    },
+    attachTo: document.body,
+  })
+}
+const options = () => [...document.querySelectorAll('[role="option"]')]
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+  }
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('teammate picker (#421)', () => {
+  it('is one closed button by default that opens the “Teammates” list and asks for the roster', async () => {
+    const w = picker()
+    const add = w.get('button[aria-haspopup="dialog"]')
+    expect(add.text()).toBe('Opponent was a teammate (optional)')
+    expect(w.find('[role="group"]').exists()).toBe(false)
+    expect(w.get('dialog').attributes('open')).toBeUndefined()
+
+    await add.trigger('click')
+    expect(w.emitted('open')).toHaveLength(1)
+    expect(w.get('dialog').attributes('open')).toBeDefined()
+    expect(w.get('#teammate-sheet-title').text()).toBe('Which teammate did you play?')
+    expect(w.get('[role="listbox"]').attributes('aria-label')).toBe('Teammates')
+    expect(options().map((o) => o.textContent?.trim())).toEqual(['Priya Nair', 'Sam Okafor'])
+    expect(document.activeElement).toBe(options()[0])
+  })
+
+  it('chooses with Enter, closes the sheet, and emits the teammate', async () => {
+    const w = picker()
+    await w.get('button').trigger('click')
+    await w.findAll('[role="option"]')[1]!.trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('select')).toEqual([[sam]])
+    expect(w.get('dialog').attributes('open')).toBeUndefined()
+  })
+
+  it('shows the chip with a Clear button, Change, and the help line once chosen', async () => {
+    // Like the page: the draft clears the value as soon as Clear is emitted.
+    const w = picker({ value: sam, onClear: () => void w.setProps({ value: null }) })
+    expect(w.get('#teammate-label').text()).toBe('Teammate opponent (optional)')
+    expect(w.get('.mt-selection__text').text()).toBe('Sam Okafor')
+    expect(w.text()).toContain('Change teammate')
+    expect(w.text()).toContain('Your own results still count it.')
+    await w.get('[aria-label="Clear teammate opponent"]').trigger('click')
+    expect(w.emitted('clear')).toHaveLength(1)
+    await w.vm.$nextTick()
+    expect(document.activeElement?.textContent?.trim()).toBe('Opponent was a teammate (optional)')
+  })
+
+  it('marks the current choice selected when Change reopens the list', async () => {
+    const w = picker({ value: sam })
+    await w.get('.mt-unknown-link').trigger('click')
+    const selected = document.querySelector('[aria-selected="true"]')!
+    expect(selected.textContent?.trim()).toBe('Sam Okafor')
+    expect(document.activeElement).toBe(selected)
+  })
+
+  it('keeps a stored former member, marked, as the current choice and lists no other', async () => {
+    const w = picker({ value: jordan, stored: jordan })
+    expect(w.get('.mt-selection__text').text()).toBe('Jordan Lee Former member')
+    await w.get('.mt-unknown-link').trigger('click')
+    expect(options().map((o) => o.textContent?.trim())).toEqual([
+      'Jordan LeeFormer member · current choice',
+      'Priya Nair',
+      'Sam Okafor',
+    ])
+    expect(options()[0]!.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it.each([
+    ['ready', 'No teammates yet. They appear here once they join the team.'],
+    ['loading', 'Loading teammates…'],
+    ['failed', "Couldn't load your teammates. Close this and try again."],
+  ] as const)('with no teammates (%s) says so', async (status, text) => {
+    const w = picker({ teammates: [], status })
+    await w.get('button').trigger('click')
+    expect(w.find('[role="listbox"]').exists()).toBe(false)
+    expect(w.get('.mt-listbox__empty').text()).toBe(text)
+  })
+
+  it('shows a field error on the chip, described from the chip and its Clear button', () => {
+    const w = picker({ value: sam, error: "Sam Okafor isn't on the team any more." })
+    expect(w.get('.mt-selection').classes()).toContain('mt-input--invalid')
+    expect(w.get('.mt-selection').attributes('aria-describedby')).toBe('teammate-error')
+    expect(w.get('[aria-label="Clear teammate opponent"]').attributes('aria-describedby')).toBe(
+      'teammate-error',
+    )
+    expect(w.get('#teammate-error').text()).toContain("Sam Okafor isn't on the team any more.")
+  })
+
+  it('closes on Esc and returns focus to the button that opened it', async () => {
+    const w = picker({ value: sam })
+    const change = w.get('.mt-unknown-link')
+    await change.trigger('click')
+    await w.get('dialog').trigger('cancel')
+    expect(w.get('dialog').attributes('open')).toBeUndefined()
+    expect(document.activeElement).toBe(change.element)
+  })
+})

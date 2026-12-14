@@ -8,11 +8,13 @@ import GameEditor from '../components/logger/GameEditor.vue'
 import DeckPicker from '../components/logger/DeckPicker.vue'
 import NoteField from '../components/logger/NoteField.vue'
 import OpponentPicker from '../components/logger/OpponentPicker.vue'
+import TeammatePicker from '../components/logger/TeammatePicker.vue'
 import { useMatchDraft } from '../composables/useMatchDraft'
 import { useDraftErrors, useOpponentCatalog } from '../composables/useMatchForm'
 import { seedCatalog } from '../composables/useArchetypes'
 import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
 import { useSession } from '../composables/useSession'
+import { useTeammates } from '../composables/useTeam'
 import { welcomeTeam } from '../composables/useWelcome'
 import { RESULT_WORDS, scoreGames } from '../lib/results'
 import { retryText } from '../lib/errorText'
@@ -46,8 +48,16 @@ function chooseDeck(deck: Deck) {
   if (bootstrap.value) rememberDeck(bootstrap.value, deck.id)
 }
 
-const { deckError, opponentError, resultError, noteError, summary, focusFirstInvalid } =
-  useDraftErrors(draft)
+const {
+  deckError,
+  opponentError,
+  resultError,
+  noteError,
+  teammateError,
+  summary,
+  focusFirstInvalid,
+} = useDraftErrors(draft)
+const roster = useTeammates()
 
 const saveAttempted = ref(false)
 const noteOpen = ref(false)
@@ -86,7 +96,7 @@ async function onSubmit() {
     noteOpen.value = false
     await nextTick()
     opponentPicker.value?.focus() // the next entry starts at the opponent (mockup 31)
-  } else if (summary.value) {
+  } else if (summary.value || teammateError.value) {
     if (noteError.value) noteOpen.value = true
     await nextTick()
     focusFirstInvalid(root.value, () => opponentPicker.value?.focus())
@@ -146,8 +156,13 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
           <div class="mt-alert__body">
             <span class="mt-alert__title">{{ savedTitle(saved.match) }}</span>
             <span
-              >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format] }} ·
-              <RouterLink :to="`/matches/${saved.match.id}`">View match</RouterLink></span
+              >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format]
+              }}{{
+                saved.match.opponentMember
+                  ? ` · against teammate ${saved.match.opponentMember.displayName}`
+                  : ''
+              }}
+              · <RouterLink :to="`/matches/${saved.match.id}`">View match</RouterLink></span
             >
           </div>
         </div>
@@ -169,7 +184,14 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
         </svg>
         <div class="mt-alert__body">
           <span class="mt-alert__title">Couldn't save the match</span>
-          <span>Your entry is still here. {{ retryText(draft.failed.value) }}</span>
+          <span
+            >Your entry is still here.
+            {{
+              teammateError
+                ? 'Check the teammate opponent, then save again.'
+                : retryText(draft.failed.value)
+            }}</span
+          >
         </div>
       </div>
 
@@ -194,6 +216,16 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
           @create="opponents.create"
         />
         <GameEditor :draft="draft" :save-attempted="saveAttempted" :error="resultError" />
+        <TeammatePicker
+          :value="draft.teammate.value"
+          :teammates="roster.teammates.value"
+          :status="roster.status.value"
+          :is-former="roster.isFormer"
+          :error="teammateError"
+          @open="roster.load"
+          @select="draft.selectTeammate"
+          @clear="draft.clearTeammate"
+        />
         <NoteField v-model:open="noteOpen" :draft="draft" :error="noteError" />
       </div>
 

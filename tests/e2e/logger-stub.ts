@@ -9,6 +9,7 @@ import {
   type Role,
 } from '../../shared/contracts/bootstrap'
 import { createMatchRequestSchema, matchSchema } from '../../shared/contracts/matches'
+import { memberListResponseSchema } from '../../shared/contracts/team'
 import type { FlagKey } from '../../shared/flags'
 
 // A signed-in member's logger with the API stubbed: previews have no real sign-in
@@ -34,6 +35,33 @@ const deck = (n: number, name: string, own: (typeof CATALOG)[Format][number]) =>
   archivedAt: null,
   hasMatches: false,
   version: 1,
+})
+/** The roster: the viewer, two active teammates, and one who has left. */
+export const TEAMMATE = {
+  membershipId: '22222222-2222-4222-8222-222222222222',
+  displayName: 'Priya',
+}
+const ROSTER = memberListResponseSchema.parse({
+  members: [
+    { ...ME, role: 'member', status: 'active', removedAt: null, isSelf: true },
+    { ...TEAMMATE, role: 'member', status: 'active', removedAt: null, isSelf: false },
+    {
+      membershipId: '33333333-3333-4333-8333-333333333333',
+      displayName: 'Alex',
+      role: 'member',
+      status: 'active',
+      removedAt: null,
+      isSelf: false,
+    },
+    {
+      membershipId: '44444444-4444-4444-8444-444444444444',
+      displayName: 'Jordan',
+      role: 'member',
+      status: 'removed',
+      removedAt: '2026-12-01T00:00:00.000Z',
+      isSelf: false,
+    },
+  ],
 })
 export const ENERGY = deck(1, 'My Energy', CATALOG.modern[0]!)
 export const PHOENIX = deck(2, 'Phoenix', CATALOG.pioneer[1]!)
@@ -93,6 +121,7 @@ export async function signedInLogger(
         json: createArchetypeResponseSchema.parse({ archetype: created, created: true }),
       })
     }
+    if (path === '/members') return route.fulfill({ json: ROSTER })
     if (path === '/me/preferences') {
       sent.preferences.push(preferencesRequestSchema.parse(body))
       return route.fulfill({ status: 204 })
@@ -111,6 +140,7 @@ export async function signedInLogger(
         })
       }
       const played = [ENERGY, PHOENIX].find((d) => d.id === body.deckId)!
+      const teammate = ROSTER.members.find((m) => m.membershipId === body.opponentMember)
       const opponent = body.opponent as { kind: 'known'; archetypeId: string } | { kind: 'unknown' }
       const result = body.result as
         | { mode: 'games'; games: ('W' | 'L' | 'D')[] }
@@ -136,6 +166,9 @@ export async function signedInLogger(
           outcome:
             result.mode === 'match_only' ? result.outcome : wins > 0 ? 'W' : wins < 0 ? 'L' : 'D',
           note: (body.note as string | undefined) ?? null,
+          opponentMember: teammate
+            ? { membershipId: teammate.membershipId, displayName: teammate.displayName }
+            : null,
           loggedAt: '2026-12-05T20:00:00.000Z',
           updatedAt: '2026-12-05T20:00:00.000Z',
           version: 1,

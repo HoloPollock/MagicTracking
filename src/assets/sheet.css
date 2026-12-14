@@ -42,3 +42,61 @@ dialog.mt-sheet::backdrop {
     border-radius: var(--mt-radius-lg);
   }
 }
+
+/* A listbox of options inside a sheet: the deck, opponent and teammate pickers. */
+.mt-listbox {
+  list-style: none;
+  margin: 0;
+  padding: var(--mt-space-1) 0;
+}
+.mt-option {
+  display: flex;
+  align-items: center;
+  gap: var(--mt-space-3);
+  min-height: var(--mt-control-height);
+  padding: var(--mt-space-2) var(--mt-space-4);
+  cursor: pointer;
+}
+.mt-option__text {
+  flex: 1;
+  min-width: 0;
+}
+.mt-option__sub {
+  display: block;
+  font-size: var(--mt-text-sm);
+  color: var(--mt-color-text-muted);
+}
+.mt-option[aria-selected='true'] {
+  font-weight: var(--mt-weight-semibold);
+}
+.mt-option--active {
+  background: var(--mt-color-accent-soft);
+  box-shadow: inset 3px 0 0 var(--mt-color-accent);
+}
+.mt-option__check {
+  color: var(--mt-color-accent-text);
+}
+.mt-listbox__empty {
+  padding: var(--mt-space-3) var(--mt-space-4) var(--mt-space-1);
+  font-size: var(--mt-text-sm);
+  color: var(--mt-color-text-muted);
+}
+
+/* The logger's pickers: a shorter sheet, anchored over the logger's fields on desktop. */
+.mt-sheet--logger .mt-sheet__header {
+  min-height: 0;
+}
+dialog.mt-sheet--logger {
+  max-height: 80vh;
+}
+@media (min-width: 960px) {
+  dialog.mt-sheet--logger {
+    inset: 192px auto auto
+      calc(
+        var(--mt-sidebar-width) + (100% - var(--mt-sidebar-width) - var(--mt-content-narrow)) / 2 +
+          var(--mt-space-4)
+      );
+    width: calc(var(--mt-content-narrow) - 2 * var(--mt-space-4));
+    transform: none;
+  }
+}

@@ -285,47 +285,10 @@ defineExpose({
   flex-direction: column;
   gap: var(--mt-space-2);
 }
-.mt-listbox {
-  list-style: none;
-  margin: 0;
-  padding: var(--mt-space-1) 0;
-}
-.mt-option {
-  display: flex;
-  align-items: center;
-  gap: var(--mt-space-3);
-  min-height: var(--mt-control-height);
-  padding: var(--mt-space-2) var(--mt-space-4);
-  cursor: pointer;
-}
-.mt-option__text {
-  flex: 1;
-  min-width: 0;
-}
-.mt-option__sub {
-  display: block;
-  font-size: var(--mt-text-sm);
-  color: var(--mt-color-text-muted);
-}
-.mt-option[aria-selected='true'] {
-  font-weight: var(--mt-weight-semibold);
-}
-.mt-option--active {
-  background: var(--mt-color-accent-soft);
-  box-shadow: inset 3px 0 0 var(--mt-color-accent);
-}
-.mt-option__check {
-  color: var(--mt-color-accent-text);
-}
 .mt-option--create {
   color: var(--mt-color-accent-text);
   font-weight: var(--mt-weight-semibold);
   border-top: var(--mt-border-width) solid var(--mt-color-border);
-}
-.mt-listbox__empty {
-  padding: var(--mt-space-3) var(--mt-space-4) var(--mt-space-1);
-  font-size: var(--mt-text-sm);
-  color: var(--mt-color-text-muted);
 }
 mark {
   background: none;
@@ -336,10 +299,6 @@ mark {
 }
 .mt-unknown-link {
   align-self: flex-start;
-}
-.mt-input--invalid {
-  border-color: var(--mt-color-danger) !important;
-  border-width: var(--mt-border-width-strong) !important;
 }
 .mt-listbox {
   max-height: 40vh;

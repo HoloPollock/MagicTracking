@@ -19,6 +19,8 @@ import { ApiError, apiRequest } from '../lib/api'
 /** A stalled save must not hold the pending lock forever; a timeout ends as a retryable failure. */
 export const SAVE_TIMEOUT_MS = 15_000
 
+export type MemberRef = Match['reporter']
+
 export interface DraftDeck {
   id: string
   format: Format
@@ -55,6 +57,8 @@ export function useMatchDraft(editing?: ListedMatch) {
   // A saved tie was confirmed as a draw when it was logged.
   const drawConfirmed = ref(editing?.mode === 'games' && editing.outcome === 'D')
   const note = ref(editing?.note ?? '')
+  /** The teammate this match was against, if any (#421); independent of deck and opponent. */
+  const teammate = ref<MemberRef | null>(editing?.opponentMember ?? null)
 
   const pending = ref(false)
   const failed = ref<ApiError | null>(null)
@@ -73,7 +77,12 @@ export function useMatchDraft(editing?: ListedMatch) {
     () => !preview.value.ok && 'drawConfirmed' in preview.value.fieldErrors,
   )
   const isEmpty = computed(
-    () => !opponent.value && games.value.length === 0 && !outcome.value && !note.value.trim(),
+    () =>
+      !opponent.value &&
+      games.value.length === 0 &&
+      !outcome.value &&
+      !note.value.trim() &&
+      !teammate.value,
   )
   /** Edit mode: whether anything differs from the saved match the draft started from. */
   const snapshot = () =>
@@ -84,6 +93,7 @@ export function useMatchDraft(editing?: ListedMatch) {
       outcome.value,
       drawConfirmed.value,
       note.value.trim(),
+      teammate.value?.membershipId,
     ])
   const initial = snapshot()
   const isDirty = computed(() => snapshot() !== initial)
@@ -128,6 +138,9 @@ export function useMatchDraft(editing?: ListedMatch) {
   const confirmDraw = (confirmed = true) =>
     edit(RESULT_FIELDS, () => (drawConfirmed.value = confirmed))
   const setNote = (next: string) => edit(['note'], () => (note.value = next))
+  const selectTeammate = (next: MemberRef) =>
+    edit(['opponentMember'], () => (teammate.value = next))
+  const clearTeammate = () => edit(['opponentMember'], () => (teammate.value = null))
 
   /** The request without its submission id, or null with field errors set. */
   function validate(): Omit<CreateMatchRequest, 'idempotencyKey'> | null {
@@ -151,6 +164,7 @@ export function useMatchDraft(editing?: ListedMatch) {
           ? { mode: 'games', games: [...games.value], drawConfirmed: drawConfirmed.value }
           : { mode: 'match_only', outcome: preview.value.outcome },
       ...(trimmedNote && { note: trimmedNote }),
+      ...(teammate.value && { opponentMember: teammate.value.membershipId }),
     }
   }
 
@@ -194,6 +208,7 @@ export function useMatchDraft(editing?: ListedMatch) {
       outcome.value = null
       drawConfirmed.value = false
       note.value = ''
+      teammate.value = null
       submission = null
       return match
     })
@@ -203,12 +218,12 @@ export function useMatchDraft(editing?: ListedMatch) {
    * server fails with `stale_edit` and nothing is overwritten. The draft is kept either way.
    */
   const saveEdit = (): Promise<ListedMatch | null> =>
-    submit(({ opponent, result, note }) => {
+    submit(({ opponent, result, note, opponentMember }) => {
       if (!editing) throw new Error('saveEdit needs a match to edit')
       return apiRequest(`/matches/${encodeURIComponent(editing.id)}`, {
         method: 'PATCH',
-        // The deck can't change; a missing note clears it (editMatchRequestSchema).
-        body: { opponent, result, note, version: editing.version },
+        // The deck can't change; a missing note or teammate clears it (editMatchRequestSchema).
+        body: { opponent, result, note, opponentMember, version: editing.version },
         schema: matchResponseSchema,
         timeoutMs: SAVE_TIMEOUT_MS,
       })
@@ -223,6 +238,7 @@ export function useMatchDraft(editing?: ListedMatch) {
     outcome: readonly(outcome),
     drawConfirmed: readonly(drawConfirmed),
     note: readonly(note),
+    teammate: readonly(teammate),
     pending: readonly(pending),
     failed: readonly(failed),
     fieldErrors: readonly(fieldErrors),
@@ -240,6 +256,8 @@ export function useMatchDraft(editing?: ListedMatch) {
     setOutcome,
     confirmDraw,
     setNote,
+    selectTeammate,
+    clearTeammate,
     save,
     saveEdit,
   }
