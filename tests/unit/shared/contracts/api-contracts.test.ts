@@ -30,7 +30,12 @@ import {
   matchResponseSchema,
   matchSchema,
 } from '../../../../shared/contracts/matches'
-import { summaryResponseSchema } from '../../../../shared/contracts/reports'
+import {
+  matchupsResponseSchema,
+  playersResponseSchema,
+  summaryResponseSchema,
+  teammateGamesQuerySchema,
+} from '../../../../shared/contracts/reports'
 
 const ts = '2026-12-02T20:00:00.000Z'
 const archetype = { id: 'a1', format: 'modern', displayName: 'Burn', canonicalId: 'a1' } as const
@@ -368,5 +373,71 @@ describe('formats and boundaries', () => {
         expect(spec === 'zod' || insideShared, `${file.pathname} imports ${spec}`).toBe(true)
       }
     }
+  })
+})
+
+describe('teammate opponent (#418)', () => {
+  const sam = { membershipId: 'm2', displayName: 'Sam' }
+
+  it('is optional on create and edit, and must be a valid id', () => {
+    ok(createMatchRequestSchema, createMatch)
+    ok(createMatchRequestSchema, { ...createMatch, opponentMember: 'm2' })
+    ok(editMatchRequestSchema, { ...editMatch, opponentMember: 'm2' })
+    for (const opponentMember of ['', 'x'.repeat(65), null, 7, { membershipId: 'm2' }]) {
+      bad(createMatchRequestSchema, { ...createMatch, opponentMember })
+      bad(editMatchRequestSchema, { ...editMatch, opponentMember })
+    }
+  })
+
+  it('still rejects unknown fields next to it', () => {
+    bad(createMatchRequestSchema, { ...createMatch, opponentMember: 'm2', teammate: true })
+  })
+
+  it('appears on a match as a member reference or null', () => {
+    ok(matchSchema, { ...match, opponentMember: null })
+    ok(matchSchema, { ...match, opponentMember: sam })
+    bad(matchSchema, { ...match, opponentMember: 'm2' })
+    bad(matchSchema, { ...match, opponentMember: { ...sam, userId: 'u1' } })
+  })
+
+  it('includeTeammateGames defaults to false and accepts only true or false', () => {
+    expect(teammateGamesQuerySchema.parse({})).toEqual({ includeTeammateGames: false })
+    expect(teammateGamesQuerySchema.parse({ includeTeammateGames: 'true' })).toEqual({
+      includeTeammateGames: true,
+    })
+    expect(teammateGamesQuerySchema.parse({ includeTeammateGames: 'false' })).toEqual({
+      includeTeammateGames: false,
+    })
+    for (const includeTeammateGames of ['yes', '1', '', 'TRUE', true]) {
+      bad(teammateGamesQuerySchema, { includeTeammateGames })
+    }
+  })
+
+  it('reports carry a non-negative excluded count, at the top level only', () => {
+    const counts = { wins: 1, losses: 0, draws: 0, total: 1, decisive: 1 }
+    const summary = { ...counts, winRate: 1, ciLower: 0.2, ciUpper: 1 }
+    ok(summaryResponseSchema, { ...summary, excludedTeammateGames: 3 })
+    // Only teammate games logged: zero decisive in the default team view, so null rates.
+    const undecided = {
+      ...counts,
+      wins: 0,
+      total: 0,
+      decisive: 0,
+      winRate: null,
+      ciLower: null,
+      ciUpper: null,
+    }
+    ok(summaryResponseSchema, { ...undecided, excludedTeammateGames: 4 })
+    bad(summaryResponseSchema, { ...undecided, excludedTeammateGames: -1 })
+    bad(summaryResponseSchema, { ...summary, excludedTeammateGames: -1 })
+    bad(summaryResponseSchema, { ...summary, excludedTeammateGames: 1.5 })
+    ok(matchupsResponseSchema, { groupBy: 'deck', rows: [], excludedTeammateGames: 0 })
+    bad(matchupsResponseSchema, { groupBy: 'deck', rows: [], excludedTeammateGames: -1 })
+    const player = { membershipId: 'm1', displayName: 'Ana', formerMember: false }
+    ok(playersResponseSchema, { rows: [{ player, summary }], excludedTeammateGames: 2 })
+    ok(playersResponseSchema, { rows: [{ player, summary: undecided }], excludedTeammateGames: 2 })
+    bad(playersResponseSchema, {
+      rows: [{ player, summary: { ...summary, excludedTeammateGames: 2 } }],
+    })
   })
 })

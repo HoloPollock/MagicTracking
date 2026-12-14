@@ -6,13 +6,28 @@ const rate = z.number().min(0).max(1)
 const counts = { wins: count, losses: count, draws: count, total: count, decisive: count }
 
 /**
- * `GET /reports/summary`: the output of `summarizeRecord` (#29). Rate and both bounds are all
- * numbers in [0, 1], or all null when there are no decisive matches (never 0%).
+ * Team-view reports leave out matches against a teammate unless `includeTeammateGames` is on
+ * (#411). This is how many were left out: 0 with the switch on and in the My view.
+ * shortcut: optional until the frontend fixtures and e2e stubs send it (#418), then required.
  */
-export const summaryResponseSchema = z.union([
-  z.strictObject({ ...counts, winRate: rate, ciLower: rate, ciUpper: rate }),
-  z.strictObject({ ...counts, winRate: z.null(), ciLower: z.null(), ciUpper: z.null() }),
-])
+const excluded = { excludedTeammateGames: count.optional() }
+
+/**
+ * The output of `summarizeRecord` (#29). Rate and both bounds are all numbers in [0, 1], or all
+ * null when there are no decisive matches (never 0%).
+ */
+const decided = z.strictObject({ ...counts, winRate: rate, ciLower: rate, ciUpper: rate })
+const undecided = z.strictObject({
+  ...counts,
+  winRate: z.null(),
+  ciLower: z.null(),
+  ciUpper: z.null(),
+})
+export const recordSummarySchema = z.union([decided, undecided])
+export type RecordSummary = z.infer<typeof recordSummarySchema>
+
+/** `GET /reports/summary`: one record summary plus the excluded teammate-game count. */
+export const summaryResponseSchema = z.union([decided.extend(excluded), undecided.extend(excluded)])
 export type SummaryResponse = z.infer<typeof summaryResponseSchema>
 
 /**
@@ -35,6 +50,20 @@ export const reportFiltersSchema = reportFilterFields.refine(
   { path: ['player'], message: 'A player filter needs the team view.' },
 )
 export type ReportFilters = z.infer<typeof reportFiltersSchema>
+
+/**
+ * `includeTeammateGames=true|false` (default false) on `/reports/summary`, `/reports/matchups`, and
+ * `/reports/players`. It only changes the team view: My reports always count every own match, and
+ * the match list is never filtered by it. Kept out of `reportFiltersSchema` because it is a
+ * boolean, not a filter on which matches the list shows.
+ */
+export const teammateGamesQuerySchema = z.object({
+  includeTeammateGames: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .default(false),
+})
+export type TeammateGamesQuery = z.infer<typeof teammateGamesQuerySchema>
 
 /** `GET /reports/matchups?groupBy=`: the allowlisted groupings (422 for anything else). */
 export const MATCHUP_GROUPS = ['deck', 'ownArchetype', 'opponentArchetype'] as const
@@ -71,6 +100,7 @@ export type MatchupRow = z.infer<typeof matchupRowSchema>
 export const matchupsResponseSchema = z.strictObject({
   groupBy: z.enum(MATCHUP_GROUPS),
   rows: z.array(matchupRowSchema),
+  ...excluded,
 })
 export type MatchupsResponse = z.infer<typeof matchupsResponseSchema>
 
@@ -90,8 +120,9 @@ export const playersResponseSchema = z.strictObject({
         displayName: z.string(),
         formerMember: z.boolean(),
       }),
-      summary: summaryResponseSchema,
+      summary: recordSummarySchema,
     }),
   ),
+  ...excluded,
 })
 export type PlayersResponse = z.infer<typeof playersResponseSchema>
