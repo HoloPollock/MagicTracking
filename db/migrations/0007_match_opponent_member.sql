@@ -1,0 +1,2 @@
+ALTER TABLE "match" ADD COLUMN "opponent_member_id" uuid;--> statement-breakpoint
+ALTER TABLE "match" ADD CONSTRAINT "match_opponent_member_fk" FOREIGN KEY ("opponent_member_id","team_id") REFERENCES "public"."membership"("id","team_id") ON DELETE restrict ON UPDATE no action;
