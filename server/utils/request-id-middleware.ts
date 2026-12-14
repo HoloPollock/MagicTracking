@@ -75,11 +75,11 @@ function logRequest(
 }
 
 /** pg's connection failures carry no `code`; these fixed messages map to one (#412). */
-const PG_FAILURES: Record<string, string> = {
-  'timeout exceeded when trying to connect': 'POOL_TIMEOUT',
-  'Connection terminated due to connection timeout': 'CONNECT_TIMEOUT',
-  'Connection terminated unexpectedly': 'CONNECTION_TERMINATED',
-}
+const PG_FAILURES = new Map([
+  ['timeout exceeded when trying to connect', 'POOL_TIMEOUT'],
+  ['Connection terminated due to connection timeout', 'CONNECT_TIMEOUT'],
+  ['Connection terminated unexpectedly', 'CONNECTION_TERMINATED'],
+])
 
 /**
  * Why a request failed, without personal data (#412): the class and code of the error and each
@@ -95,7 +95,7 @@ function describeCause(error: unknown): string {
     }
     const raw = (e as { code?: unknown }).code ?? (e as { body?: { code?: unknown } }).body?.code
     const code =
-      typeof raw === 'string' && /^[A-Z0-9_]{2,64}$/.test(raw) ? raw : PG_FAILURES[e.message]
+      typeof raw === 'string' && /^[A-Z0-9_]{2,64}$/.test(raw) ? raw : PG_FAILURES.get(e.message)
     links.push(`${e.constructor.name || e.name}${code ? `:${code}` : ''}`)
   }
   return links.join(' < ')
