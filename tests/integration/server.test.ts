@@ -1157,6 +1157,144 @@ describe('built server', () => {
         await pool.end()
       }
     })
+
+    it('every team report leaves out teammate games unless includeTeammateGames=true (#420)', async () => {
+      const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+      const teamId = randomUUID()
+      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const { userId } = (await signIn.json()) as { userId: string }
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      const [x, y, z] = [randomUUID(), randomUUID(), randomUUID()]
+      const others = [`tm-${y}`, `tm-${z}`]
+      const [burn, murk, elves] = [randomUUID(), randomUUID(), randomUUID()]
+      const [dx, dy, dz] = [randomUUID(), randomUUID(), randomUUID()]
+      try {
+        await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Teammate e2e'])
+        await pool.query(
+          `INSERT INTO "user" (id, name, email) VALUES ($1, 'P', $1 || '@users.invalid'),
+             ($2, 'P', $2 || '@users.invalid')`,
+          others,
+        )
+        await pool.query(
+          `INSERT INTO membership (id, team_id, user_id, display_name) VALUES
+             ($1, $4, $5, 'X'), ($2, $4, $6, 'Y'), ($3, $4, $7, 'Z')`,
+          [x, y, z, teamId, userId, ...others],
+        )
+        await pool.query(
+          `INSERT INTO archetype (id, team_id, format, display_name, normalized_name, canonical_id)
+           VALUES ($1, $4, 'modern', 'Burn', 'burn', $1), ($2, $4, 'modern', 'Murktide', 'murktide', $2),
+             ($3, $4, 'modern', 'Elves', 'elves', $3)`,
+          [burn, murk, elves, teamId],
+        )
+        await pool.query(
+          `INSERT INTO deck (id, team_id, owner_membership_id, name, format, archetype_id) VALUES
+             ($1, $4, $5, 'X Burn', 'modern', $8), ($2, $4, $6, 'Y Murk', 'modern', $9),
+             ($3, $4, $7, 'Z Elves', 'modern', $10)`,
+          [dx, dy, dz, teamId, x, y, z, burn, murk, elves],
+        )
+        // [reporter, deck, own archetype, outcome, opponent archetype, opponent teammate]
+        const rows = [
+          [x, dx, burn, 'W', murk, y], // X beat Y, logged from both sides
+          [y, dy, murk, 'L', burn, x],
+          [z, dz, elves, 'D', burn, x], // a teammate draw; Z played only teammates
+          [x, dx, burn, 'W', murk, null],
+          [y, dy, murk, 'L', null, null],
+        ]
+        for (const [reporter, deckId, own, outcome, opp, oppMember] of rows) {
+          await pool.query(
+            `INSERT INTO match (team_id, reporter_membership_id, deck_id, format, own_archetype_id,
+               opponent_status, opponent_archetype_id, opponent_member_id, entry_mode, outcome)
+             VALUES ($1, $2, $3, 'modern', $4, $5, $6, $7, 'match_only', $8)`,
+            [teamId, reporter, deckId, own, opp ? 'known' : 'unknown', opp, oppMember, outcome],
+          )
+        }
+        const report = async (path: string) => {
+          const res = await fetch(`${base}/api/v1/reports/${path}`, { headers: { cookie } })
+          expect(res.status).toBe(200)
+          return res.json()
+        }
+        const flag = ['', '&includeTeammateGames=false', '&includeTeammateGames=true']
+        const summaries = await Promise.all(
+          flag.map(async (f) => summaryResponseSchema.parse(await report(`summary?view=team${f}`))),
+        )
+        expect(summaries.map((s) => [s.wins, s.losses, s.draws, s.excludedTeammateGames])).toEqual([
+          [1, 1, 0, 3],
+          [1, 1, 0, 3],
+          [2, 2, 1, 0],
+        ])
+        const matchups = await Promise.all(
+          flag.map(async (f) => {
+            const r = matchupsResponseSchema.parse(
+              await report(`matchups?groupBy=ownArchetype&view=team${f}`),
+            )
+            const rows = r.rows.map((g) => [
+              g.group.kind === 'archetype' ? g.group.displayName : g.group.kind,
+              `${g.wins}-${g.losses}-${g.draws}`,
+            ])
+            return { excluded: r.excludedTeammateGames, rows }
+          }),
+        )
+        const leftOut = {
+          excluded: 3,
+          rows: [
+            ['Burn', '1-0-0'],
+            ['Murktide', '0-1-0'],
+          ],
+        }
+        expect(matchups).toEqual([
+          leftOut,
+          leftOut,
+          {
+            excluded: 0,
+            rows: [
+              ['Burn', '2-0-0'],
+              ['Murktide', '0-2-0'],
+              ['Elves', '0-0-1'],
+            ],
+          },
+        ])
+        const players = await Promise.all(
+          flag.map(async (f) => {
+            const r = playersResponseSchema.parse(await report(`players?${f.slice(1)}`))
+            const rows = r.rows.map((p) => [
+              p.player.displayName,
+              `${p.summary.wins}-${p.summary.losses}-${p.summary.draws}`,
+            ])
+            return { excluded: r.excludedTeammateGames, rows }
+          }),
+        )
+        const playersLeftOut = {
+          excluded: 3,
+          rows: [
+            ['X', '1-0-0'],
+            ['Y', '0-1-0'],
+          ],
+        }
+        expect(players).toEqual([
+          playersLeftOut,
+          playersLeftOut,
+          {
+            excluded: 0,
+            rows: [
+              ['X', '2-0-0'],
+              ['Y', '0-2-0'],
+              ['Z', '0-0-1'],
+            ],
+          },
+        ])
+      } finally {
+        await pool.query('DELETE FROM match WHERE team_id = $1', [teamId])
+        await pool.query('DELETE FROM deck WHERE team_id = $1', [teamId])
+        await pool.query('DELETE FROM archetype WHERE team_id = $1', [teamId])
+        await pool.query('DELETE FROM membership WHERE team_id = $1', [teamId])
+        await pool.query('DELETE FROM team WHERE id = $1', [teamId])
+        await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [[userId, ...others]])
+        await pool.end()
+      }
+    })
   })
 
   describe('pre-access routes (#109)', () => {
