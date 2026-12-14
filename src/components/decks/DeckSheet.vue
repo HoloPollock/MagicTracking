@@ -596,10 +596,6 @@ const deckName = props.deck?.name ?? ''
   flex-direction: column;
   gap: var(--mt-space-2);
 }
-.mt-input--invalid {
-  border-color: var(--mt-color-danger) !important;
-  border-width: var(--mt-border-width-strong) !important;
-}
 .dk-input {
   padding-left: var(--mt-space-3);
 }

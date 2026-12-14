@@ -147,7 +147,12 @@ export function useTeammates() {
   const controller = new AbortController()
   let pending: Promise<void> | null = null
   onScopeDispose(() => controller.abort())
-  onScopeDispose(onClearPrivateState(() => (roster.value = null)))
+  onScopeDispose(
+    onClearPrivateState(() => {
+      roster.value = null
+      pending = null
+    }),
+  )
 
   function load() {
     pending ??= apiRequest('/members', {
@@ -161,9 +166,9 @@ export function useTeammates() {
       },
       (error: unknown) => {
         if (controller.signal.aborted) return
-        if (!(error instanceof ApiError)) throw error
         failed.value = true
-        pending = null
+        pending = null // the next open retries
+        if (!(error instanceof ApiError)) throw error
       },
     )
     return pending

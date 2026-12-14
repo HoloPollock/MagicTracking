@@ -3,7 +3,7 @@ import type { Archetype } from '../../shared/contracts/archetypes'
 import type { Format } from '../../shared/contracts/common'
 import { MATCH_FIELD_CODES as C } from '../../shared/domain/match-result'
 import { OPPONENT_MEMBER_INVALID } from '../../shared/domain/teammate-opponent'
-import { FIELD_TEXT, fieldErrorText } from '../lib/errorText'
+import { fieldErrorText } from '../lib/errorText'
 import { createArchetype, loadCatalog } from './useArchetypes'
 import type { DraftOpponent, useMatchDraft } from './useMatchDraft'
 
@@ -53,7 +53,7 @@ export function useDraftErrors(draft: Draft) {
     const name = draft.teammate.value?.displayName
     return problem.code === OPPONENT_MEMBER_INVALID && name
       ? `${name} isn't on the team any more. Clear this, or choose another teammate.`
-      : FIELD_TEXT
+      : fieldErrorText(problem)
   })
 
   /** The summary names what actually failed (mockup copy for the usual opponent + result case). */

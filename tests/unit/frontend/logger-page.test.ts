@@ -539,4 +539,33 @@ describe('logger page: teammate opponent (#421)', () => {
     // The entry is kept, teammate included.
     expect(wrapper.get('.mt-selection.mt-input--invalid').text()).toContain('Sam Okafor')
   })
+
+  it.each([
+    ['opponent_member_self', 'Choose a teammate other than yourself.'],
+    ['invalid_type', 'Check this field and try again.'],
+  ])('shows other teammate errors (%s) in fixed or server-written text', async (code, text) => {
+    const { wrapper, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      () =>
+        json(422, {
+          error: {
+            code: 'validation_failed',
+            message: 'x',
+            requestId: 'r',
+            fieldErrors: {
+              opponentMember: [{ code, message: 'Choose a teammate other than yourself.' }],
+            },
+          },
+        }),
+      members,
+    )
+    await button('Opponent was a teammate').trigger('click')
+    await flushPromises()
+    await wrapper.get('[aria-label="Teammates"] [role="option"]').trigger('click')
+    await button("Don't know?").trigger('click')
+    for (const r of ['Win', 'Win']) await button(r).trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('#teammate-error').text()).toBe(text)
+  })
 })

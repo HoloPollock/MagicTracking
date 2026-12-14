@@ -82,11 +82,7 @@ defineExpose({ focus: () => (clearButton.value ?? addButton.value)?.focus() })
     <span id="teammate-label" class="mt-label"
       >Teammate opponent <span class="mt-help">(optional)</span></span
     >
-    <div
-      class="mt-selection"
-      :class="{ 'mt-input--invalid': error }"
-      :aria-describedby="error ? 'teammate-error' : undefined"
-    >
+    <div class="mt-selection" :class="{ 'mt-input--invalid': error }">
       <span class="mt-selection__text"
         >{{ value.displayName }}
         <span v-if="isFormer(value.membershipId)" class="mt-badge">Former member</span></span

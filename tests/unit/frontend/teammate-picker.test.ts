@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { effectScope } from 'vue'
 import TeammatePicker from '../../../src/components/logger/TeammatePicker.vue'
+import { useTeammates } from '../../../src/composables/useTeam'
 
 const priya = { membershipId: 'p2', displayName: 'Priya Nair' }
 const sam = { membershipId: 'p4', displayName: 'Sam Okafor' }
@@ -103,10 +105,9 @@ describe('teammate picker (#421)', () => {
     expect(w.get('.mt-listbox__empty').text()).toBe(text)
   })
 
-  it('shows a field error on the chip, described from the chip and its Clear button', () => {
+  it('shows a field error on the chip, described from its Clear button', () => {
     const w = picker({ value: sam, error: "Sam Okafor isn't on the team any more." })
     expect(w.get('.mt-selection').classes()).toContain('mt-input--invalid')
-    expect(w.get('.mt-selection').attributes('aria-describedby')).toBe('teammate-error')
     expect(w.get('[aria-label="Clear teammate opponent"]').attributes('aria-describedby')).toBe(
       'teammate-error',
     )
@@ -120,5 +121,50 @@ describe('teammate picker (#421)', () => {
     await w.get('dialog').trigger('cancel')
     expect(w.get('dialog').attributes('open')).toBeUndefined()
     expect(document.activeElement).toBe(change.element)
+  })
+})
+
+describe('useTeammates (#421)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('retries after a failed load, then lists active teammates A–Z and knows who has left', async () => {
+    const member = (membershipId: string, displayName: string, over = {}) => ({
+      membershipId,
+      displayName,
+      role: 'member',
+      status: 'active',
+      removedAt: null,
+      isSelf: false,
+      ...over,
+    })
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(
+        Response.json({
+          members: [
+            member('p4', 'Sam Okafor'),
+            member('p1', 'Taylor', { isSelf: true }),
+            member('p3', 'Jordan Lee', { status: 'removed', removedAt: '2026-12-01T00:00:00Z' }),
+            member('p2', 'Priya Nair'),
+          ],
+        }),
+      )
+    vi.stubGlobal('fetch', fetch)
+    const scope = effectScope()
+    const roster = scope.run(() => useTeammates())!
+    expect(roster.status.value).toBe('loading')
+    await roster.load()
+    expect(roster.status.value).toBe('failed')
+    expect(roster.isFormer('p3')).toBe(false) // unknown until loaded: no badge
+    await roster.load()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(roster.status.value).toBe('ready')
+    expect(roster.teammates.value.map((m) => m.displayName)).toEqual(['Priya Nair', 'Sam Okafor'])
+    expect(roster.isFormer('p3')).toBe(true)
+    expect(roster.isFormer('p2')).toBe(false)
+    await roster.load() // loaded once per page
+    expect(fetch).toHaveBeenCalledTimes(2)
+    scope.stop()
   })
 })

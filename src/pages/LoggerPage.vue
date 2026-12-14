@@ -155,14 +155,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
           </svg>
           <div class="mt-alert__body">
             <span class="mt-alert__title">{{ savedTitle(saved.match) }}</span>
-            <span
-              >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format]
-              }}{{
-                saved.match.opponentMember
-                  ? ` · against teammate ${saved.match.opponentMember.displayName}`
-                  : ''
-              }}
-              · <RouterLink :to="`/matches/${saved.match.id}`">View match</RouterLink></span
+            <span v-if="saved.match.opponentMember"
+              >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format] }} · against teammate
+              {{ saved.match.opponentMember.displayName }}</span
+            ><span v-if="saved.match.opponentMember"
+              ><RouterLink :to="`/matches/${saved.match.id}`">View match</RouterLink></span
+            >
+            <span v-else
+              >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format] }} ·
+              <RouterLink :to="`/matches/${saved.match.id}`">View match</RouterLink></span
             >
           </div>
         </div>
