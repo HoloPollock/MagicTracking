@@ -5,6 +5,7 @@ import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import type { FieldErrors } from '../../../shared/contracts/errors'
 import {
+  createMatchRequestSchema,
   editMatchRequestSchema,
   matchResponseSchema,
   matchSchema,
@@ -561,6 +562,8 @@ describe('teammate opponent (#419)', () => {
       code: 'validation_failed',
       fieldErrors: { opponentMember: [expect.objectContaining({ code: OPPONENT_MEMBER_SELF })] },
     })
+    // An uppercase copy of your own id is still you (Postgres compares uuids case-insensitively).
+    expect(await fail(log(m.me.toUpperCase()))).toEqual(self)
     for (const bad of [m.gone, m.other, id(), 'not-a-uuid']) {
       const res = await fail(log(bad))
       expect(res).toMatchObject(invalid)
@@ -580,6 +583,9 @@ describe('teammate opponent (#419)', () => {
     const again = await createMatch(db, u('me'), body)
     expect(again).toEqual(first)
     expect(again.opponentMember?.membershipId).toBe(m.mate)
+    // The contract lowercases the teammate id, so another letter case is the same request.
+    const upper = createMatchRequestSchema.parse({ ...body, opponentMember: m.mate.toUpperCase() })
+    expect(await createMatch(db, u('me'), upper)).toEqual(first)
     expect(await fail(createMatch(db, u('me'), { ...body, opponentMember: undefined }))).toEqual({
       code: 'idempotency_conflict',
       fieldErrors: undefined,
@@ -599,9 +605,13 @@ describe('teammate opponent (#419)', () => {
 
     const other = await log()
     expect(await fail(editMatch(db, me, other.id, edit(1, m.leaving)))).toMatchObject(invalid)
-    expect(await fail(editMatch(db, me, saved.id, edit(3, m.me)))).toMatchObject({
+    expect(await fail(editMatch(db, me, saved.id, edit(3, m.me)))).toEqual({
       code: 'validation_failed',
+      fieldErrors: { opponentMember: [expect.objectContaining({ code: OPPONENT_MEMBER_SELF })] },
     })
+    // Re-pointing from the stored removed teammate to a different removed member is refused.
+    const repoint = await fail(editMatch(db, me, saved.id, edit(3, m.gone)))
+    expect(repoint.fieldErrors?.opponentMember?.[0]?.code).toBe(OPPONENT_MEMBER_INVALID)
     expect(await storedTeammate(saved.id)).toBe(m.leaving)
 
     const cleared = await editMatch(db, me, saved.id, edit(3))

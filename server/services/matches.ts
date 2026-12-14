@@ -97,12 +97,6 @@ async function resolveOpponentMember(
   stored: string | null = null,
 ): Promise<Match['reporter'] | null> {
   if (id === undefined) return null
-  const self = validateOpponentMember(viewer.membershipId, id)
-  if (self) {
-    throw new AppError('validation_failed', 'Choose a teammate other than yourself.', {
-      fieldErrors: self,
-    })
-  }
   const [m] = isPathId(id)
     ? await tx
         .select({
@@ -114,6 +108,13 @@ async function resolveOpponentMember(
         .where(and(eq(membership.id, id), eq(membership.teamId, viewer.teamId)))
         .for('share')
     : []
+  // Compare the id the DB resolved: Postgres matches uuids in any letter case.
+  const self = m && validateOpponentMember(viewer.membershipId, m.membershipId)
+  if (self) {
+    throw new AppError('validation_failed', 'Choose a teammate other than yourself.', {
+      fieldErrors: self,
+    })
+  }
   if (!m || (m.status !== 'active' && m.membershipId !== stored)) {
     throw fieldError(
       'opponentMember',

@@ -45,8 +45,11 @@ export const createMatchRequestSchema = z.strictObject({
   opponent: opponentInputSchema,
   result: matchResultInputSchema,
   note: noteSchema.optional(),
-  /** The teammate this match was against, if any (a membership id); omitted means not a teammate. */
-  opponentMember: idSchema.optional(),
+  /**
+   * The teammate this match was against, if any (a membership id); omitted means not a teammate.
+   * Lowercased so a retry in another letter case hashes the same as the original (#428).
+   */
+  opponentMember: idSchema.toLowerCase().optional(),
   /** The logger's submission ID; an identical retry returns the original response. */
   idempotencyKey: z.uuid(),
 })
@@ -60,7 +63,7 @@ export const editMatchRequestSchema = z.strictObject({
   opponent: opponentInputSchema,
   result: matchResultInputSchema,
   note: noteSchema.optional(),
-  opponentMember: idSchema.optional(),
+  opponentMember: idSchema.toLowerCase().optional(),
   version: versionSchema,
 })
 export type EditMatchRequest = z.infer<typeof editMatchRequestSchema>
