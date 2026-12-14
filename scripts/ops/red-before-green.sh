@@ -37,8 +37,11 @@ names() {
   [ ${#present[@]} -gt 0 ] || return 0 # never run vitest with no filters (that runs the whole suite)
   (cd "$wt" && ./node_modules/.bin/vitest run "${present[@]}" --reporter=json --outputFile="$wt/.r.json" >/dev/null 2>&1) || true
   [ -f "$wt/.r.json" ] || return 0
+  # A file that can't load on base (it imports a module the head adds) has no assertions: count it as one red.
   jq -r '.testResults[]? | (.name | sub(".*/(?<p>tests/.*)"; "\(.p)")) as $f
-    | .assertionResults[] | [$f, .fullName, .status] | @tsv' "$wt/.r.json"
+    | if (.assertionResults | length) == 0 and .status == "failed"
+      then [$f, "(whole file fails on base: \(.message // "" | split("\n")[0]))", "failed"]
+      else .assertionResults[] | [$f, .fullName, .status] end | @tsv' "$wt/.r.json"
   rm -f "$wt/.r.json"
 }
 
