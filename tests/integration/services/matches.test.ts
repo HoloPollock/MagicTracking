@@ -612,8 +612,26 @@ describe('teammate opponent (#419)', () => {
   it('erasing a member keeps matches that name them, shown as Former member', async () => {
     const saved = await log(m.erased)
     expect(await eraseMember(db, m.erased)).toMatchObject({ status: 'erased' })
-    expect((await getMatch(db, me, saved.id)).opponentMember).toEqual({
-      membershipId: m.erased,
+    const former = { membershipId: m.erased, displayName: FORMER_MEMBER }
+    expect((await getMatch(db, me, saved.id)).opponentMember).toEqual(former)
+    expect(await storedTeammate(saved.id)).toBe(m.erased)
+  })
+
+  it('a replay shows the teammate as stored now: erased is Former member, and no name is kept in the record', async () => {
+    const leaving = id()
+    await db
+      .insert(user)
+      .values({ id: `mt-rp-${run}`, name: 'P', email: `rp-${run}@users.invalid` })
+    await db
+      .insert(membership)
+      .values({ id: leaving, teamId: teams.a, userId: `mt-rp-${run}`, displayName: 'Test Replay' })
+    const body = request({ deckId: d.edit, opponentMember: leaving })
+    const first = await createMatch(db, u('me'), body)
+    expect(first.opponentMember?.displayName).toBe('Test Replay')
+    expect(await count('idempotency_record', sql`response::text LIKE ${'%Test Replay%'}`)).toBe(0)
+    await eraseMember(db, leaving)
+    expect((await createMatch(db, u('me'), body)).opponentMember).toEqual({
+      membershipId: leaving,
       displayName: FORMER_MEMBER,
     })
   })

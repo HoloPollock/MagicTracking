@@ -38,7 +38,7 @@ export const match = pgTable(
     entryMode: text('entry_mode').notNull(),
     outcome: text('outcome').notNull(),
     note: text('note'),
-    /** The teammate this match was against (#411); null when the opponent wasn't a teammate. */
+    /** The teammate this match was against (#411, #419); null when the opponent wasn't a teammate. */
     opponentMembershipId: uuid('opponent_member_id'),
     /** Database time at the original save; preserved on edits. */
     loggedAt: timestamp('logged_at', { withTimezone: true }).notNull().defaultNow(),

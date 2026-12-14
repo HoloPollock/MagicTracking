@@ -86,7 +86,7 @@ async function resolveOpponent(
 }
 
 /**
- * The teammate opponent (#411): an active member of the viewer's team other than themself, or, on
+ * The teammate opponent (#411, #419): an active member of the viewer's team other than themself, or, on
  * an edit, the teammate already stored even if since removed. Another team's id gets the same 422.
  * FOR SHARE: a concurrent removal waits, so a member can't be named as they are removed.
  */
@@ -163,15 +163,24 @@ export async function createMatch(
           'This submission ID was already used for a different match.',
         )
       }
-      // The note is not kept in the idempotency record; read it from the match itself.
-      const replay = previous.response as Omit<Match, 'note'>
+      // Note and teammate are read from the match: notes live only there, and an erased
+      // teammate must show as a former member on a replay too.
+      const replay = previous.response as Omit<Match, 'note' | 'opponentMember'>
       const [saved] = await tx
-        .select({ note: match.note })
+        .select({
+          note: match.note,
+          mateId: membership.id,
+          mateName: membership.displayName,
+        })
         .from(match)
+        .leftJoin(membership, eq(membership.id, match.opponentMembershipId))
         .where(eq(match.id, replay.id))
       if (!saved) throw new AppError('not_found', 'That match no longer exists.')
-      // Records saved before #419 have no teammate field; none was possible then.
-      return { ...replay, note: saved.note, opponentMember: replay.opponentMember ?? null }
+      const opponentMember =
+        saved.mateId !== null && saved.mateName !== null
+          ? { membershipId: saved.mateId, displayName: saved.mateName }
+          : null
+      return { ...replay, note: saved.note, opponentMember }
     }
 
     // FOR SHARE: a concurrent edit or archive waits, so the snapshot matches the checked deck.
@@ -245,9 +254,10 @@ export async function createMatch(
       updatedAt: row.updatedAt.toISOString(),
       version: row.version,
     }
-    // Stored without the note, so match notes live only on the match row.
+    // Stored without the note and teammate, which a replay reads from the match row.
     const stored: Partial<Match> = { ...response }
     delete stored.note
+    delete stored.opponentMember
     await tx.insert(idempotencyRecord).values({
       actorMembershipId: viewer.membershipId,
       operation: OPERATION,
