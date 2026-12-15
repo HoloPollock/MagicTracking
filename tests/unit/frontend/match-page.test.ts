@@ -647,3 +647,107 @@ describe('match details: edit', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear opponent')
   })
 })
+
+describe('match details: teammate opponent (#421)', () => {
+  const jordan = { membershipId: 'p3', displayName: 'Jordan Lee' }
+  const roster = {
+    members: [
+      {
+        ...jordan,
+        role: 'member',
+        status: 'removed',
+        removedAt: '2026-12-01T00:00:00Z',
+        isSelf: false,
+      },
+      {
+        membershipId: 'p2',
+        displayName: 'Priya Nair',
+        role: 'member',
+        status: 'active',
+        removedAt: null,
+        isSelf: false,
+      },
+    ],
+  }
+  const catalog = {
+    archetypes: [{ id: 'a2', format: 'pioneer', displayName: 'Izzet Phoenix', canonicalId: 'a2' }],
+  }
+  const answer =
+    (m: ListedMatch, patched: unknown[] = []): Answer =>
+    (method, url) => {
+      if (url === '/api/v1/members') return json(200, roster)
+      if (url.startsWith('/api/v1/archetypes?')) return json(200, catalog)
+      if (url !== '/api/v1/matches/x1') return undefined
+      if (method === 'PATCH') patched.push(true)
+      return json(200, m)
+    }
+
+  it('shows no teammate row, and loads no roster, for a match without one', async () => {
+    const w = await mountAt('/matches/x1', answer(match()))
+    expect(w.findAll('dt').map((d) => d.text())).not.toContain('Teammate opponent')
+    expect(w.fetch.mock.calls.some(([u]) => u === '/api/v1/members')).toBe(false)
+  })
+
+  it('shows the teammate after Opponent, marked Former member once they have left', async () => {
+    const w = await mountAt('/matches/x1', answer(match({ opponentMember: jordan })))
+    const terms = w.findAll('dt').map((d) => d.text())
+    expect(terms.indexOf('Teammate opponent')).toBe(terms.indexOf('Opponent') + 1)
+    expect(w.findAll('dd')[terms.indexOf('Teammate opponent')]!.text()).toBe(
+      'Jordan Lee Former member (left out of team results by default)',
+    )
+  })
+
+  it('pre-fills the edit with the stored teammate and clears it by omitting opponentMember', async () => {
+    const w = await mountAt('/matches/x1', answer(match({ opponentMember: jordan })))
+    const bodies: Record<string, unknown>[] = []
+    const base = w.fetch.getMockImplementation()!
+    w.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') bodies.push(JSON.parse(String(init.body)))
+      return base(url, init)
+    })
+    byText('Edit match')!.click()
+    await flushPromises()
+    expect(w.get('[aria-labelledby="teammate-label"] .mt-selection__text').text()).toBe(
+      'Jordan Lee Former member',
+    )
+    await w.get('[aria-label="Clear teammate opponent"]').trigger('click')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]).not.toHaveProperty('opponentMember')
+    expect(bodies[0]).toMatchObject({ version: 1 })
+    // The details and the edit share one roster request.
+    expect(w.fetch.mock.calls.filter(([u]) => u === '/api/v1/members')).toHaveLength(1)
+  })
+
+  it('shows a server teammate error on the chip, with the edit alert, focused on Clear', async () => {
+    const priya = { membershipId: 'p2', displayName: 'Priya Nair' }
+    const w = await mountAt('/matches/x1', (method, url) =>
+      method === 'PATCH'
+        ? json(422, {
+            error: {
+              code: 'validation_failed',
+              message: 'x',
+              requestId: 'r',
+              fieldErrors: { opponentMember: [{ code: 'opponent_member_invalid', message: 'x' }] },
+            },
+          })
+        : answer(match({ opponentMember: priya }))(method, url),
+    )
+    byText('Edit match')!.click()
+    await flushPromises()
+    const note = document.querySelector('textarea')!
+    note.value = 'Edited note'
+    note.dispatchEvent(new Event('input'))
+    byText('Save changes')!.click()
+    await flushPromises()
+    expect(w.get('[role="alert"]').text()).toContain(
+      'Check the teammate opponent, then save again.',
+    )
+    expect(w.get('#teammate-error').text()).toBe(
+      "Priya Nair isn't on the team any more. Clear this, or choose another teammate.",
+    )
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear teammate opponent')
+    expect(w.get('.mt-selection.mt-input--invalid').text()).toContain('Priya Nair')
+  })
+})

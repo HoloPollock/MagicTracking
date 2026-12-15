@@ -436,3 +436,136 @@ describe('logger page', () => {
     expect(router.currentRoute.value.path).toBe('/')
   })
 })
+
+describe('logger page: teammate opponent (#421)', () => {
+  const member = (membershipId: string, displayName: string, over = {}) => ({
+    membershipId,
+    displayName,
+    role: 'member',
+    status: 'active',
+    removedAt: null,
+    isSelf: false,
+    ...over,
+  })
+  const roster = {
+    members: [
+      member('p4', 'Sam Okafor'),
+      member(bootstrapFixture.viewer.membershipId, 'Sam', { isSelf: true }),
+      member('p3', 'Jordan Lee', { status: 'removed', removedAt: '2026-12-01T00:00:00Z' }),
+      member('p2', 'Priya Nair'),
+    ],
+  }
+  const members = (url: string) =>
+    url.endsWith('/members') ? json(200, roster) : new Response(null, { status: 204 })
+  const sentMatches = (fetch: { mock: { calls: [string, (RequestInit | undefined)?][] } }) =>
+    fetch.mock.calls
+      .filter(([u]) => u.endsWith('/matches'))
+      .map(([, init]) => JSON.parse(String(init!.body)) as Record<string, unknown>)
+
+  it('keeps a routine log as before: no roster request and no opponentMember', async () => {
+    const { wrapper, button, fetch } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    expect(button('Opponent was a teammate').text()).toBe('Opponent was a teammate (optional)')
+    await button("Don't know?").trigger('click')
+    for (const r of ['Win', 'Win']) await button(r).trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(fetch.mock.calls.some(([u]) => u.endsWith('/members'))).toBe(false)
+    expect(sentMatches(fetch)[0]).not.toHaveProperty('opponentMember')
+  })
+
+  it('lists active teammates A–Z without you, sends the choice, names it when saved, then clears it', async () => {
+    const priya = { membershipId: 'p2', displayName: 'Priya Nair' }
+    const { wrapper, button, fetch } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      () => json(201, { ...savedMatch, opponentMember: priya }),
+      members,
+    )
+    await button('Opponent was a teammate').trigger('click')
+    await flushPromises()
+    const names = wrapper.findAll('[aria-label="Teammates"] [role="option"]')
+    expect(names.map((o) => o.text())).toEqual(['Priya Nair', 'Sam Okafor'])
+    await names[0]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="group"][aria-labelledby="teammate-label"]').text()).toContain(
+      'Priya Nair',
+    )
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear teammate opponent')
+
+    await button("Don't know?").trigger('click')
+    for (const r of ['Win', 'Win']) await button(r).trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(sentMatches(fetch)[0]!.opponentMember).toBe('p2')
+    expect(wrapper.get('form > [role="status"]').text()).toContain(
+      'Rakdos Midrange · Pioneer · against teammate Priya Nair',
+    )
+    expect(wrapper.find('#teammate-label').exists()).toBe(false)
+    expect(button('Opponent was a teammate').exists()).toBe(true)
+  })
+
+  it('shows a server teammate error on the chip, with the mockup alert, focused on Clear', async () => {
+    const { wrapper, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      () =>
+        json(422, {
+          error: {
+            code: 'validation_failed',
+            message: 'x',
+            requestId: 'r',
+            fieldErrors: { opponentMember: [{ code: 'opponent_member_invalid', message: 'x' }] },
+          },
+        }),
+      members,
+    )
+    await button('Opponent was a teammate').trigger('click')
+    await flushPromises()
+    await wrapper
+      .findAll('[role="option"]')
+      .find((o) => o.text() === 'Sam Okafor')!
+      .trigger('click')
+    await button("Don't know?").trigger('click')
+    for (const r of ['Win', 'Win']) await button(r).trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      "Couldn't save the matchYour entry is still here. Check the teammate opponent, then save again.",
+    )
+    expect(wrapper.get('#teammate-error').text()).toBe(
+      "Sam Okafor isn't on the team any more. Clear this, or choose another teammate.",
+    )
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear teammate opponent')
+    // The entry is kept, teammate included.
+    expect(wrapper.get('.mt-selection.mt-input--invalid').text()).toContain('Sam Okafor')
+  })
+
+  it.each([
+    ['opponent_member_self', 'Choose a teammate other than yourself.'],
+    ['invalid_type', 'Check this field and try again.'],
+  ])('shows other teammate errors (%s) in fixed or server-written text', async (code, text) => {
+    const { wrapper, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      () =>
+        json(422, {
+          error: {
+            code: 'validation_failed',
+            message: 'x',
+            requestId: 'r',
+            fieldErrors: {
+              opponentMember: [{ code, message: 'Choose a teammate other than yourself.' }],
+            },
+          },
+        }),
+      members,
+    )
+    await button('Opponent was a teammate').trigger('click')
+    await flushPromises()
+    await wrapper.get('[aria-label="Teammates"] [role="option"]').trigger('click')
+    await button("Don't know?").trigger('click')
+    for (const r of ['Win', 'Win']) await button(r).trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('#teammate-error').text()).toBe(text)
+  })
+})

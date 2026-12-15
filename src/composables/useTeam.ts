@@ -1,4 +1,4 @@
-import { onScopeDispose, ref, shallowRef } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 import { z } from 'zod'
 import {
   createInviteResponseSchema,
@@ -136,3 +136,64 @@ export function useTeam(canInvite: () => boolean) {
 
   return { members, invites, status, load, createInvite, revokeInvite, updateMember }
 }
+
+/**
+ * The teammate picker's roster (#421): loaded on first use, once per page, so a routine log makes
+ * no extra request. A failed load can be retried by calling `load` again. Page-scoped.
+ */
+export function useTeammates() {
+  const roster = shallowRef<Member[] | null>(null)
+  const failed = ref(false)
+  const controller = new AbortController()
+  let pending: Promise<void> | null = null
+  /** Bumped on private-state clear, so a load started before it can't write the old roster back. */
+  let generation = 0
+  onScopeDispose(() => controller.abort())
+  onScopeDispose(
+    onClearPrivateState(() => {
+      generation++
+      roster.value = null
+      failed.value = false
+      pending = null
+    }),
+  )
+
+  function load() {
+    const started = generation
+    pending ??= apiRequest('/members', {
+      schema: memberListResponseSchema,
+      signal: controller.signal,
+      timeoutMs: LOAD_TIMEOUT_MS,
+    }).then(
+      ({ members }) => {
+        if (started !== generation) return
+        roster.value = members
+        failed.value = false
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted || started !== generation) return
+        failed.value = true
+        pending = null // the next open retries
+        if (!(error instanceof ApiError)) throw error
+      },
+    )
+    return pending
+  }
+
+  /** Active members other than the viewer, A–Z by display name (mockup #417). */
+  const teammates = computed(() =>
+    (roster.value ?? [])
+      .filter((m) => m.status === 'active' && !m.isSelf)
+      .sort((a, b) => a.displayName.localeCompare(b.displayName)),
+  )
+  /** Left or erased: not an active member. Unknown (false) until the roster has loaded. */
+  const isFormer = (membershipId: string) =>
+    !!roster.value &&
+    !roster.value.some((m) => m.membershipId === membershipId && m.status === 'active')
+
+  const status = computed(() => (roster.value ? 'ready' : failed.value ? 'failed' : 'loading'))
+
+  return { status, teammates, isFormer, load }
+}
+
+export type Teammates = ReturnType<typeof useTeammates>

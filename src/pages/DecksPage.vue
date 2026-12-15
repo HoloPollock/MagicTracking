@@ -454,21 +454,6 @@ async function retry() {
   font-weight: var(--mt-weight-semibold);
   color: var(--mt-color-accent-text);
 }
-.mt-disclosure {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--mt-space-2);
-  min-height: var(--mt-touch-min);
-  padding: 0 var(--mt-space-1);
-  border: 0;
-  background: transparent;
-  color: var(--mt-color-accent-text);
-  font-weight: var(--mt-weight-semibold);
-  cursor: pointer;
-}
-.mt-disclosure .mt-help {
-  font-weight: var(--mt-weight-regular);
-}
 .dk-page {
   max-width: var(--mt-content-wide);
   margin: 0 auto;

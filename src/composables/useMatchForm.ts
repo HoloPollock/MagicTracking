@@ -2,6 +2,7 @@ import { computed, ref, watch } from 'vue'
 import type { Archetype } from '../../shared/contracts/archetypes'
 import type { Format } from '../../shared/contracts/common'
 import { MATCH_FIELD_CODES as C } from '../../shared/domain/match-result'
+import { OPPONENT_MEMBER_INVALID } from '../../shared/domain/teammate-opponent'
 import { fieldErrorText } from '../lib/errorText'
 import { createArchetype, loadCatalog } from './useArchetypes'
 import type { DraftOpponent, useMatchDraft } from './useMatchDraft'
@@ -42,6 +43,18 @@ export function useDraftErrors(draft: Draft) {
   const resultError = computed(() => errorFor('games', 'outcome'))
   const drawError = computed(() => errorFor('drawConfirmed'))
   const noteError = computed(() => errorFor('note'))
+  /**
+   * Mockup #417: shown on the chip, and the save alert points to it rather than the summary, since
+   * the usual cause (the teammate left before saving) only the server can find.
+   */
+  const teammateError = computed(() => {
+    const problem = draft.fieldErrors.value.opponentMember?.[0]
+    if (!problem) return undefined
+    const name = draft.teammate.value?.displayName
+    return problem.code === OPPONENT_MEMBER_INVALID && name
+      ? `${name} isn't on the team any more. Clear this, or choose another teammate.`
+      : fieldErrorText(problem)
+  })
 
   /** The summary names what actually failed (mockup copy for the usual opponent + result case). */
   const summary = computed(() => {
@@ -63,10 +76,20 @@ export function useDraftErrors(draft: Draft) {
     if (opponentError.value) return focusOpponent()
     if (resultError.value) return focus('.mt-results button:not([disabled])')
     if (drawError.value) return focus('.mt-check input')
+    if (teammateError.value) return focus('[aria-label="Clear teammate opponent"]')
     if (noteError.value) return focus('textarea')
   }
 
-  return { deckError, opponentError, resultError, drawError, noteError, summary, focusFirstInvalid }
+  return {
+    deckError,
+    opponentError,
+    resultError,
+    drawError,
+    noteError,
+    teammateError,
+    summary,
+    focusFirstInvalid,
+  }
 }
 
 /**
