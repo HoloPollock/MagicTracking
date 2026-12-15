@@ -15,10 +15,11 @@ export { expect, type Locator, type Page, type Request } from '@playwright/test'
 export const test = base.extend<{ apiGuard: boolean; unstubbedApi: void }>({
   apiGuard: [!process.env.PW_BASE_URL, { option: true }],
   unstubbedApi: [
-    async ({ page, apiGuard }, use) => {
+    async ({ context, apiGuard }, use) => {
       const missed: string[] = []
       if (apiGuard) {
-        await page.route('**/api/v1/**', (route) => {
+        // On the context, so every page is guarded; a page's own routes still run first.
+        await context.route('**/api/v1/**', (route) => {
           const request = route.request()
           const call = `${request.method()} ${new URL(request.url()).pathname}`
           missed.push(call)
