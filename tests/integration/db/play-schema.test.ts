@@ -182,7 +182,7 @@ describe('decks', () => {
     const deckId = await newDeck({ name: 'Unused' })
     await db
       .insert(memberPreference)
-      .values({ membershipId: ids.member, lastDeckId: deckId })
+      .values({ membershipId: ids.member, teamId: ids.team, lastDeckId: deckId })
       .onConflictDoUpdate({ target: memberPreference.membershipId, set: { lastDeckId: deckId } })
     await db.delete(deck).where(eq(deck.id, deckId))
     const [pref] = await db

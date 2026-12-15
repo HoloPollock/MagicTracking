@@ -129,6 +129,7 @@ describe('eraseMember', () => {
     expect(result).toEqual({
       status: 'erased',
       membershipIds: [player.membershipId, elsewhere.membershipId].sort(),
+      emptiedTeamIds: [],
       accounts: 1,
       sessions: 1,
     })
@@ -188,25 +189,61 @@ describe('eraseMember', () => {
     expect(await one(row)).toEqual(before)
   })
 
-  it('refuses, changing nothing, when it would leave a team with no active admin', async () => {
+  it('refuses, changing nothing, when other active members would be left with no admin', async () => {
     const t = await newTeam()
     const t2 = await newTeam()
     const userId = await newUser()
     const admin = await join(t, userId, 'admin', 'Only admin')
+    await join(t, await newUser(), 'member', 'Teammate')
     const member = await join(t2, userId, 'member', 'Member elsewhere')
     await join(t2, await newUser(), 'admin', 'Admin elsewhere')
     await expect(eraseMember(db, member.membershipId)).rejects.toThrow(
-      `Refusing: membership ${admin.membershipId} is the last active admin of team ${t}.`,
+      `Refusing: membership ${admin.membershipId} is the last active admin of team ${t}, which has other active members. Make one of them admin first.`,
     )
     expect(await count(sql`SELECT count(*)::int AS n FROM "user" WHERE id = ${userId}`)).toBe(1)
     expect(
       await count(sql`SELECT count(*)::int AS n FROM membership
         WHERE user_id = ${userId} AND status = 'active' AND display_name <> ${FORMER_MEMBER}`),
     ).toBe(2)
+    expect(
+      await count(sql`SELECT count(*)::int AS n FROM team
+        WHERE id IN (${t}, ${t2}) AND emptied_at IS NOT NULL`),
+    ).toBe(0)
 
-    // With a second active admin it goes ahead.
+    // With a second active admin it goes ahead, and the team isn't emptied.
     await join(t, await newUser(), 'admin', 'Second admin')
-    expect((await eraseMember(db, admin.membershipId)).status).toBe('erased')
+    expect(await eraseMember(db, admin.membershipId)).toMatchObject({
+      status: 'erased',
+      emptiedTeamIds: [],
+    })
+  })
+
+  it('marks a team emptied when the user was its only active member, and keeps the team they created', async () => {
+    const userId = await newUser()
+    const solo = await newTeam()
+    const shared = await newTeam()
+    await db.execute(
+      sql`UPDATE team SET created_by_user_id = ${userId} WHERE id IN (${solo}, ${shared})`,
+    )
+    const own = await join(solo, userId, 'admin', 'Solo admin')
+    // A removed former member doesn't count as active.
+    const gone = await join(solo, await newUser(), 'member', 'Gone')
+    await db.execute(sql`UPDATE membership SET status = 'removed', removed_at = now()
+      WHERE id = ${gone.membershipId}`)
+    const there = await join(shared, userId, 'member', 'Member')
+    await join(shared, await newUser(), 'admin', 'Admin')
+
+    expect(await eraseMember(db, own.membershipId)).toMatchObject({
+      status: 'erased',
+      membershipIds: [own.membershipId, there.membershipId].sort(),
+      emptiedTeamIds: [solo],
+    })
+    const teamRow = (id: string) =>
+      one(
+        sql`SELECT created_by_user_id, emptied_at IS NOT NULL AS emptied FROM team WHERE id = ${id}`,
+      )
+    expect(await teamRow(solo)).toEqual({ created_by_user_id: null, emptied: true })
+    expect(await teamRow(shared)).toEqual({ created_by_user_id: null, emptied: false })
   })
 
   it('erases an already-removed admin even if no active admin is left', async () => {

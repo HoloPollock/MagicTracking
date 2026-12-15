@@ -15,7 +15,11 @@ try {
     console.log(
       `Erased the sign-in for membership ${membershipId}: ${result.accounts} account(s) and ` +
         `${result.sessions} session(s) deleted; membership(s) ${result.membershipIds.join(', ')} ` +
-        `are now removed former members. Matches and decks are unchanged.`,
+        `are now removed former members. Matches and decks are unchanged.` +
+        (result.emptiedTeamIds.length > 0
+          ? ` Team(s) ${result.emptiedTeamIds.join(', ')} had no other active member and are ` +
+            `now marked empty; the daily purge deletes them in 30 days.`
+          : ''),
     )
   }
 } catch (e) {

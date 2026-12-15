@@ -23,11 +23,11 @@ const forMember = (enabled: boolean, membershipId = 'm1'): FlagRow => ({
 
 describe('resolveFlags', () => {
   it('is off for every declared flag when no row exists', () => {
-    expect(resolveFlags([], viewer)).toEqual({ example: false })
+    expect(resolveFlags([], viewer)).toEqual({ example: false, multiTeam: false })
   })
 
   it('uses the global row when nothing narrower exists', () => {
-    expect(resolveFlags([global(true)], viewer)).toEqual({ example: true })
+    expect(resolveFlags([global(true)], viewer)).toEqual({ example: true, multiTeam: false })
   })
 
   it('a team row beats the global row', () => {
@@ -50,6 +50,6 @@ describe('resolveFlags', () => {
 
   it('ignores rows for keys that are not declared', () => {
     const stale = { ...global(true), key: 'retired' }
-    expect(resolveFlags([stale], viewer)).toEqual({ example: false })
+    expect(resolveFlags([stale], viewer)).toEqual({ example: false, multiTeam: false })
   })
 })

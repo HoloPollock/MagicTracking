@@ -236,7 +236,7 @@ export async function setLastDeck(
     }
     await tx
       .insert(memberPreference)
-      .values({ membershipId: viewer.membershipId, lastDeckId })
+      .values({ membershipId: viewer.membershipId, teamId: viewer.teamId, lastDeckId })
       .onConflictDoUpdate({
         target: memberPreference.membershipId,
         set: { lastDeckId, updatedAt: sql`now()` },

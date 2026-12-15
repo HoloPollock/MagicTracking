@@ -18,8 +18,16 @@ export const team = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     name: text('name').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Who made the team with `POST /teams`; null for the first team and once that user is erased. */
+    createdByUserId: text('created_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    /** Set when the last active member goes; the daily purge deletes the team 30 days later (#444 5a). */
+    emptiedAt: timestamp('emptied_at', { withTimezone: true }),
   },
   (t) => [
+    index('team_created_by_user_id_idx').on(t.createdByUserId),
+    index('team_emptied_at_idx')
+      .on(t.emptiedAt)
+      .where(sql`${t.emptiedAt} is not null`),
     check(
       'team_name_length_ck',
       sql`char_length(${t.name}) between 1 and ${sql.raw(String(TEAM_NAME_MAX))}`,
