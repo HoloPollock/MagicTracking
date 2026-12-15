@@ -117,6 +117,8 @@ export async function updateMember(
       }
       // Stop their links. Sign them out only if no other team still has them (MULTI_TEAM §7);
       // either way every request resolves the path team, so this team's access ends now.
+      // Unlocked read: two teams removing the same user at once may both keep the sessions, which
+      // then reach nothing, since every request resolves membership again.
       if (target.userId) {
         const [other] = await tx
           .select({ id: membership.id })

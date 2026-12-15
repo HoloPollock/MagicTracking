@@ -111,6 +111,13 @@ describe('resolveMembership with the path team (MULTI_TEAM §2)', () => {
       expect(await codeOf(resolveMembership(db, null, ids.team))).toBe('unauthenticated')
       // An old unprefixed route never picks one of several teams.
       expect(await codeOf(resolveMembership(db, { id: ids.active }, null))).toBe('team_required')
+      // With exactly one active membership it still serves that team, even if removed elsewhere.
+      await db
+        .insert(membership)
+        .values({ teamId: other, userId: ids.removed, displayName: 'Active elsewhere' })
+      expect(await resolveMembership(db, { id: ids.removed }, null)).toMatchObject({
+        teamId: other,
+      })
     } finally {
       await db.execute(sql`DELETE FROM membership WHERE team_id = ${other}`)
       await db.execute(sql`DELETE FROM team WHERE id = ${other}`)
