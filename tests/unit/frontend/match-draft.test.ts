@@ -17,6 +17,7 @@ const savedMatch = {
   games: ['W', 'W'],
   outcome: 'W',
   note: null,
+  opponentMember: null,
   loggedAt: '2026-12-03T06:00:00Z',
   updatedAt: '2026-12-03T06:00:00Z',
   version: 0,
