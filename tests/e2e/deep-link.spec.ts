@@ -15,7 +15,7 @@ const bootstrap = {
   decks: [],
   rememberedDeckId: null,
   archetypes: [],
-  flags: { example: false },
+  flags: { example: false, multiTeam: false },
 }
 
 const match = matchResponseSchema.parse({

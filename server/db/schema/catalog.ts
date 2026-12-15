@@ -74,6 +74,7 @@ export const deck = pgTable(
   },
   (t) => [
     unique('deck_id_team_format_uq').on(t.id, t.teamId, t.format),
+    unique('deck_id_team_uq').on(t.id, t.teamId),
     foreignKey({
       name: 'deck_owner_fk',
       columns: [t.ownerMembershipId, t.teamId],
@@ -89,11 +90,30 @@ export const deck = pgTable(
   ],
 )
 
-export const memberPreference = pgTable('member_preference', {
-  membershipId: uuid('membership_id')
-    .primaryKey()
-    .references(() => membership.id, { onDelete: 'restrict' }),
-  /** Cleared rather than blocking when an unused deck is deleted. */
-  lastDeckId: uuid('last_deck_id').references(() => deck.id, { onDelete: 'set null' }),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+/**
+ * `team_id` is copied from the membership by a trigger (migration 0008), so the deck reference
+ * stays inside the member's team. The deck FK clears only `last_deck_id` (`SET NULL (col)` is
+ * hand-written in that migration; Drizzle can't express the column list).
+ */
+export const memberPreference = pgTable(
+  'member_preference',
+  {
+    membershipId: uuid('membership_id').primaryKey(),
+    teamId: uuid('team_id').notNull(),
+    /** Cleared rather than blocking when an unused deck is deleted. */
+    lastDeckId: uuid('last_deck_id'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'member_preference_membership_fk',
+      columns: [t.membershipId, t.teamId],
+      foreignColumns: [membership.id, membership.teamId],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'member_preference_deck_fk',
+      columns: [t.lastDeckId, t.teamId],
+      foreignColumns: [deck.id, deck.teamId],
+    }).onDelete('set null'),
+  ],
+)

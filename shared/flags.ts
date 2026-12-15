@@ -4,6 +4,10 @@
  */
 export const FLAGS = {
   example: { description: 'Used only by tests; never guards a real feature.', ticket: '#282' },
+  multiTeam: {
+    description: 'Several teams per user: create, switch, leave, and join a second team.',
+    ticket: '#447',
+  },
 } as const satisfies Record<string, { description: string; ticket: string }>
 
 export type FlagKey = keyof typeof FLAGS
