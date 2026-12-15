@@ -31,7 +31,10 @@ Spike [#440](https://github.com/HoloPollock/MagicTracking/issues/440) for the ow
 - A team ID the caller has no membership in returns `not_found` (404), identical to a team that doesn't exist, so the API is no team-existence oracle. The caller's own removed membership in that team returns `access_removed` (403), as today.
 - Reason: a stored selection is shared by every tab and device. A user with two tabs on two teams who switches in one would log the other tab's next match into the wrong team without noticing. A path makes every request explicit, makes deep links and shared links unambiguous, and shows up in logs (`teamId` is an ID, not personal data).
 - Team IDs are the existing UUIDs, not slugs, so renaming a team can't break links and no slug uniqueness rule is needed.
-- **Landing:** `/` and the old unprefixed SPA paths (`/log`, `/results`, …) redirect to the last team used on this device (`localStorage` `mt:last-team`, cleared with the rest of private state on sign-out), else the user's oldest active team. This is only a convenience: the server never reads it.
+- **Landing:** `/` and the old unprefixed SPA paths (`/log`, `/results`, …) redirect to the last team used on this device (`localStorage` `mt:last-team`, cleared with the rest of private state on sign-out) **only if that team is in the `GET /teams` active list**, else the user's oldest active team. A stale value (the user was since removed from that team) is ignored, so it never lands someone on an access-removed page while they still belong to another team. This is only a convenience: the server never reads it. After a create or join, the SPA sets `mt:last-team` to the new team.
+- **Team URLs that fail are not dead ends.** Both pages need only `GET /teams`, nothing new on the backend:
+  - `/t/<id not mine>/…` (404): one message for "doesn't exist" and "not yours", so the page leaks nothing ("We can't find that team. Check the address, or go to one of your teams."), then a link to each of the caller's active teams.
+  - `/t/<removed team>/…` (403): today's access-removed message, plus links to the caller's other active teams when they have any.
 - **Zero teams:** a signed-in user with no active membership sees a "no team yet" page with **Create a team** and "Have an invite? Open the link you were sent" instead of today's access-required page. If the user was removed from a team, the page also says so (today's `access_removed` message), without naming other teams' members. Design is #441.
 
 ### 3. Invites
@@ -100,9 +103,12 @@ Security notes for the build tickets:
 The SPA has no query library; caches are module-level refs and Maps registered with `onClearPrivateState`.
 
 - **Team-scoped state:** the bootstrap, archetype catalogs (`useArchetypes`, keyed by format today), decks, results and filters, match list and match detail, team roster and invites, archetype admin, and the logger draft. All of it belongs to the current team.
-- **On a switch** (any change of `:teamId`): run a team-state clear like `clearPrivateState` but keeping the signed-in session: bump the generation so late responses from the old team are dropped, reset every registered team cache, discard the logger draft, reset report filters, then load the new team's bootstrap. The remembered deck is already keyed by membership ID, so it needs no change.
+- **Before a switch** (any change of `:teamId`: the switcher, back/forward, an edited URL), two guards keep the user's entry (DESIGN_SYSTEM §8, "Failures say what was kept"):
+  - **Started match:** if the logger draft has any input, the route guard first asks "Discard this match? You started logging a match for {Team A}." with **Keep logging** / **Discard and switch**. An empty draft switches straight away.
+  - **Write in flight:** while any write is pending (a match save, a deck edit), the switcher is disabled and a route change to another team waits for that write to settle, so the user always sees whether it saved. Only reads are ever dropped by the generation bump below.
+- **On a switch:** run a team-state clear like `clearPrivateState` but keeping the signed-in session: bump the generation so late **read** responses from the old team are dropped, reset every registered team cache, discard the logger draft (already confirmed above), reset report filters, then load the new team's bootstrap. The remembered deck is already keyed by membership ID, so it needs no change.
 - **API client:** builds team-scoped URLs from the route's `:teamId`, never from module state, so a request can't go to a different team than the page it came from.
-- **Tests:** a unit test that switching teams clears every registered team cache and drops an in-flight response from the old team; an e2e that team A data never renders under `/t/<team B>/`.
+- **Tests:** a unit test that switching teams clears every registered team cache and drops an in-flight read from the old team; a unit test that a switch with a started draft asks first and one with a pending write waits for it; an e2e that team A data never renders under `/t/<team B>/`.
 
 ### 9. Ticket split (build order)
 
@@ -112,7 +118,7 @@ All new behaviour ships dark behind a global feature flag `multiTeam` until the 
 2. **BE (M): team context** — `/api/v1/teams/:teamId/…` routes for every team-scoped route; membership resolved from the path; route-matrix test (404 other team, 403 removed); removal deletes sessions only when no other active membership remains. The old unprefixed routes stay until the frontend moves (step 7), but refuse with `team_required` when the caller has several active memberships (no `LIMIT 1` pick anywhere).
 3. **BE (S): list and create teams** — `GET/POST /api/v1/teams` with the cap of 3 (`POST` behind `multiTeam`; `GET` returns the resolved global flags); contract in `shared/contracts`.
 4. **BE (S): join a second team** — `POST /join` returns `teamId`; a second team can only exist once `POST /teams` is on, so this stays dark with `multiTeam`; tests for joining a second team, already-member, and removed in one team while active in another.
-5. **FE (M): team in the URL** — `/t/:teamId/…` routes, landing redirect, API client prefix, team-switch clearing with its unit test. Needs 2.
+5. **FE (M): team in the URL** — `/t/:teamId/…` routes, landing redirect (checked against `GET /teams`), the two failed-team-URL pages, API client prefix, team-switch guards and clearing with their unit tests. Needs 2 and 3.
 6. **Design (#441) → FE (M): create team, switcher, no-team page** — behind `multiTeam`. Needs 3, 4, 5, #441.
 7. **BE (S): remove the unprefixed routes and `/access`** — after 5 merges; asserts no unscoped team route remains.
 8. **QA (S): two-team regression** — e2e: no data, invite, or admin action crosses teams; switching tabs between teams logs to the right team.
