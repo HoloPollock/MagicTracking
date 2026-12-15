@@ -610,6 +610,13 @@ describe('teammate opponent (#419)', () => {
       outcome: 'L',
       games: [],
     })
+    // Edited again with a teammate: the replay shows the current teammate and version.
+    await editMatch(db, me, first.id, edit(first.version + 1, m.mate))
+    expect(await createMatch(db, u('me'), body)).toMatchObject({
+      version: first.version + 2,
+      note: null,
+      opponentMember: { membershipId: m.mate },
+    })
   })
 
   it('edit sets, keeps a since-removed teammate, rejects newly choosing one, and clears when omitted', async () => {
