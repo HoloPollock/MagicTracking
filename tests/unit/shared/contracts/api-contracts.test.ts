@@ -461,6 +461,7 @@ describe('teammate opponent (#418)', () => {
     }
     const player = { membershipId: 'm1', displayName: 'Ana', formerMember: false }
     bad(summaryResponseSchema, summary)
+    bad(summaryResponseSchema, { ...summary, excludedTeammateGames: null })
     bad(matchupsResponseSchema, { groupBy: 'deck', rows: [] })
     bad(playersResponseSchema, { rows: [{ player, summary }] })
   })
