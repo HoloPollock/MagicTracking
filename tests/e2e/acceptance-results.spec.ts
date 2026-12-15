@@ -63,7 +63,11 @@ async function results(page: Page, summary: ReturnType<typeof record>, view: 'my
     const path = pathname.replace('/api/v1', '')
     if (path === '/reports/summary') {
       summaryViews.push(searchParams.get('view') ?? 'my')
-      return route.fulfill({ json: summaryResponseSchema.parse(summary) })
+      // Team view leaves out two teammate reports unless the switch is on (#422).
+      const left = searchParams.get('view') === 'team' && !searchParams.has('includeTeammateGames')
+      return route.fulfill({
+        json: summaryResponseSchema.parse({ ...summary, excludedTeammateGames: left ? 2 : 0 }),
+      })
     }
     if (path === '/reports/matchups') {
       const groupBy = searchParams.get('groupBy')
@@ -154,17 +158,42 @@ test('deck and matchup rows show no interval; the team player comparison does', 
   await expect(sam.getByText('Former member')).toHaveCount(0)
 })
 
-test('Team results says totals are player reports and a teammate match can count twice', async ({
+test('Team results leave out games between teammates until the switch includes them', async ({
   page,
 }) => {
   const { stat } = await results(page, SIX_THREE_ONE, 'team')
   await expect(stat.getByText('10 reports')).toBeVisible()
+  await expect(stat.getByText('10 matches')).toHaveCount(0)
+  const toggle = page.getByRole('switch', { name: 'Include games between teammates' })
+  await expect(toggle).not.toBeChecked()
+  await expect(toggle).toHaveAccessibleDescription(
+    'Leaving out 2 reports of games between teammates.',
+  )
+  await expect(
+    stat.getByText(
+      'Counts player reports, not unique matches. Matches marked as against a teammate are left out; a match only one side marked still counts once.',
+    ),
+  ).toBeVisible()
+
+  await toggle.focus()
+  await page.keyboard.press('Space')
+  await expect(page).toHaveURL(/includeTeammateGames=true/)
+  await expect(toggle).toBeChecked()
+  await expect(toggle).toHaveAccessibleDescription(
+    'Including games between teammates. Each one can count twice, once from each side.',
+  )
   await expect(
     stat.getByText(
       'Counts player reports, not unique matches. A match between two teammates can appear twice, once from each side.',
     ),
   ).toBeVisible()
-  await expect(stat.getByText('10 matches')).toHaveCount(0)
+  // No horizontal scroll at phone width.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+  await page.reload()
+  await expect(toggle).toBeChecked()
+  await page.goBack()
+  await expect(toggle).not.toBeChecked()
 })
 
 test('an archived deck and a removed member keep their historical results', async ({ page }) => {

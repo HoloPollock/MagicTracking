@@ -7,7 +7,9 @@ import {
   matchupsResponseSchema,
   playersResponseSchema,
   summaryResponseSchema,
+  teammateGamesQuerySchema,
   type MatchupsResponse,
+  type PlayersResponse,
   type ReportFilters,
 } from '../../shared/contracts/reports'
 import AlertBox from '../components/AlertBox.vue'
@@ -37,6 +39,16 @@ const viewer = () => bootstrap.value?.viewer.membershipId ?? ''
 /** Filters live in the URL (FRONTEND_ARCHITECTURE §6); invalid values are dropped with a notice. */
 const parsed = computed(() => parseFilters(route.query))
 const filters = computed(() => parsed.value.filters)
+/** Team view only: games between teammates are left out unless this is on (#411, mockup #417). */
+const includeTeammates = computed(
+  () =>
+    filters.value.view === 'team' &&
+    (teammateGamesQuerySchema.safeParse(route.query).data?.includeTeammateGames ?? false),
+)
+const toQuery = (f: ReportFilters, include: boolean) => ({
+  ...filtersToQuery(f),
+  ...(include && f.view === 'team' && { includeTeammateGames: 'true' }),
+})
 const droppedNotice = ref(false)
 watch(
   parsed,
@@ -44,14 +56,14 @@ watch(
     if (dropped.length === 0) return
     droppedNotice.value = true
     // The results page owns this query; only report filters belong in it.
-    void router.replace({ query: filtersToQuery(filters) })
+    void router.replace({ query: toQuery(filters, includeTeammates.value) })
   },
   { immediate: true },
 )
 
-function show(next: ReportFilters) {
+function show(next: ReportFilters, include = includeTeammates.value) {
   droppedNotice.value = false
-  void router.push({ query: filtersToQuery(next) })
+  void router.push({ query: toQuery(next, include) })
 }
 function setView(view: ReportFilters['view']) {
   if (view === filters.value.view) return
@@ -70,7 +82,7 @@ const hasFilters = computed(() =>
 )
 const viewGroup = ref<HTMLElement | null>(null)
 async function clearFilters() {
-  show({ view: filters.value.view })
+  show({ view: filters.value.view }, false)
   // The Clear button unmounts with the filters; keep keyboard focus on the page.
   await nextTick()
   viewGroup.value?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
@@ -93,7 +105,26 @@ async function closeFilters(next?: ReportFilters) {
 
 const key = () => ({ viewer: viewer(), filters: filters.value })
 const team = computed(() => filters.value.view === 'team')
-const { data: summary, status, reload } = useReport('/reports/summary', summaryResponseSchema, key)
+/** Adds the switch to a report's params; the match list never follows it. */
+const withTeammates =
+  (extra: () => Record<string, string> | null) => (): Record<string, string> | null => {
+    const params = extra()
+    return params && includeTeammates.value ? { ...params, includeTeammateGames: 'true' } : params
+  }
+const {
+  data: summary,
+  status,
+  reload,
+} = useReport(
+  '/reports/summary',
+  summaryResponseSchema,
+  key,
+  withTeammates(() => ({})),
+)
+/** The count line under the switch; hidden while results load (mockup #417). */
+const excluded = computed(() =>
+  status.value === 'ready' ? summary.value?.excludedTeammateGames : undefined,
+)
 
 // Names for the "Showing …" line: decks from the team list, archetypes from the format catalog.
 const decks = useDecks(viewer)
@@ -123,8 +154,11 @@ const archetypeName = (id: string) =>
 const filterNames = computed(() => {
   const f = filters.value
   const names: string[] = []
-  // shortcut: no player names until the player comparison loads them (#160 part 2).
-  if (f.player) names.push('One player')
+  if (f.player)
+    names.push(
+      knownPlayers.value.find((r) => r.player.membershipId === f.player)?.player.displayName ??
+        'Selected player',
+    )
   if (f.format) names.push(FORMATS[f.format])
   if (f.deck) names.push(decks.decks.value.find((d) => d.id === f.deck)?.name ?? 'Selected deck')
   if (f.ownArchetype) names.push(archetypeName(f.ownArchetype))
@@ -149,12 +183,21 @@ const onGroupKey = (event: KeyboardEvent) =>
 const own = useReport('/reports/matchups', matchupsResponseSchema, key, () =>
   team.value || filters.value.deck ? null : { groupBy: groupBy.value },
 )
-const opponents = useReport('/reports/matchups', matchupsResponseSchema, key, () => ({
-  groupBy: 'opponentArchetype',
-}))
-const players = useReport('/reports/players', playersResponseSchema, key, () =>
-  team.value ? {} : null,
+const opponents = useReport(
+  '/reports/matchups',
+  matchupsResponseSchema,
+  key,
+  withTeammates(() => ({ groupBy: 'opponentArchetype' })),
 )
+const players = useReport(
+  '/reports/players',
+  playersResponseSchema,
+  key,
+  withTeammates(() => (team.value ? {} : null)),
+)
+// The last loaded rows name the player filter, so the name doesn't flicker while a report reloads.
+const knownPlayers = shallowRef<PlayersResponse['rows']>([])
+watch(players.data, (data) => data && (knownPlayers.value = data.rows))
 const recent = useRecentMatches(key)
 const tables = [own, opponents, players, recent]
 const tablesFailed = computed(() => tables.some((r) => r.status.value === 'failed'))
@@ -280,6 +323,33 @@ const summaryLabel = computed(
       </button>
     </div>
 
+    <div v-if="team" class="rs-switch">
+      <label class="mt-check"
+        ><input
+          type="checkbox"
+          role="switch"
+          :checked="includeTeammates"
+          aria-describedby="rs-teammate-count"
+          @change="show(filters, ($event.target as HTMLInputElement).checked)"
+        />
+        Include games between teammates</label
+      >
+      <p id="rs-teammate-count" class="mt-help" role="status">
+        <template v-if="status !== 'ready'" />
+        <template v-else-if="includeTeammates"
+          >Including games between teammates. Each one can count twice, once from each
+          side.</template
+        >
+        <template v-else-if="excluded === 0">No games between teammates to leave out.</template>
+        <template v-else-if="excluded === 1"
+          >Leaving out <strong>1</strong> report of a game between teammates.</template
+        >
+        <template v-else-if="excluded !== undefined"
+          >Leaving out <strong>{{ excluded }}</strong> reports of games between teammates.</template
+        >
+      </p>
+    </div>
+
     <div
       v-if="status === 'loading'"
       class="rs-loading"
@@ -325,7 +395,12 @@ const summaryLabel = computed(
         </div>
       </div>
       <template v-else>
-        <ResultsSummary :summary="summary" :team="team" :label="summaryLabel" />
+        <ResultsSummary
+          :summary="summary"
+          :team="team"
+          :include-teammates="includeTeammates"
+          :label="summaryLabel"
+        />
         <div
           v-if="!team && !filters.deck"
           class="mt-segmented rs-group"
@@ -427,6 +502,14 @@ const summaryLabel = computed(
   gap: var(--mt-space-2);
 }
 .rs-filterbar .mt-help {
+  margin: 0;
+}
+.rs-switch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-1);
+}
+.rs-switch .mt-help {
   margin: 0;
 }
 .rs-loading {
