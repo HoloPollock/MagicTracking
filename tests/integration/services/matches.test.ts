@@ -592,6 +592,33 @@ describe('teammate opponent (#419)', () => {
     })
   })
 
+  it('a replay after an edit returns the current match, not a mix of original and current (#434)', async () => {
+    const body = request({ deckId: d.edit, opponentMember: m.mate, note: 'before' })
+    const first = await createMatch(db, u('me'), body)
+    expect(await createMatch(db, u('me'), body)).toEqual(first)
+
+    await editMatch(db, me, first.id, { ...edit(first.version), note: 'after' })
+    const { isOwn, ...current } = await getMatch(db, me, first.id)
+    expect(isOwn).toBe(true)
+    const replay = matchSchema.parse(await createMatch(db, u('me'), body))
+    expect(replay).toEqual(current)
+    expect(replay).toMatchObject({
+      version: first.version + 1,
+      note: 'after',
+      opponentMember: null,
+      mode: 'match_only',
+      outcome: 'L',
+      games: [],
+    })
+    // Edited again with a teammate: the replay shows the current teammate and version.
+    await editMatch(db, me, first.id, edit(first.version + 1, m.mate))
+    expect(await createMatch(db, u('me'), body)).toMatchObject({
+      version: first.version + 2,
+      note: null,
+      opponentMember: { membershipId: m.mate },
+    })
+  })
+
   it('edit sets, keeps a since-removed teammate, rejects newly choosing one, and clears when omitted', async () => {
     const saved = await log()
     const set = await editMatch(db, me, saved.id, edit(1, m.leaving))

@@ -164,11 +164,12 @@ export async function createMatch(
           'This submission ID was already used for a different match.',
         )
       }
-      // Note and teammate are read from the match: notes live only there, and an erased
-      // teammate must show as a former member on a replay too.
+      // Unedited: the original response, with note and teammate read from the match (notes live
+      // only there; an erased teammate shows as a former member). Edited since: the current match.
       const replay = previous.response as Omit<Match, 'note' | 'opponentMember'>
       const [saved] = await tx
         .select({
+          version: match.version,
           note: match.note,
           mateId: membership.id,
           mateName: membership.displayName,
@@ -177,6 +178,12 @@ export async function createMatch(
         .leftJoin(membership, eq(membership.id, match.opponentMembershipId))
         .where(eq(match.id, replay.id))
       if (!saved) throw new AppError('not_found', 'That match no longer exists.')
+      if (saved.version !== replay.version) {
+        // Same shape as the create response: without the list's `isOwn`.
+        const { isOwn, ...current } = await getMatch(tx, viewer, replay.id)
+        void isOwn
+        return current
+      }
       const opponentMember =
         saved.mateId !== null && saved.mateName !== null
           ? { membershipId: saved.mateId, displayName: saved.mateName }
