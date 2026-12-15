@@ -1,6 +1,6 @@
 -- Multi-team groundwork (#447, docs/teams/MULTI_TEAM.md §6). Additive: the running app keeps
 -- working, and no team row is rewritten. Hand-edited after drizzle-kit generate: the
--- member_preference backfill and trigger, and the deck FK's SET NULL column list.
+-- member_preference backfill and trigger, and the deck FK's SET NULL column list (needs PostgreSQL 15+).
 ALTER TABLE "team" ADD COLUMN "created_by_user_id" text;--> statement-breakpoint
 ALTER TABLE "team" ADD COLUMN "emptied_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "team" ADD CONSTRAINT "team_created_by_user_id_user_id_fk" FOREIGN KEY ("created_by_user_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
