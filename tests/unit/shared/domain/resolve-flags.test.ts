@@ -48,6 +48,11 @@ describe('resolveFlags', () => {
     expect(resolveFlags([forTeam(true, 't2'), forMember(true, 'm2')], viewer).example).toBe(false)
   })
 
+  it('a null viewer reads only the global row', () => {
+    expect(resolveFlags([forTeam(true), forMember(true)], null).example).toBe(false)
+    expect(resolveFlags([global(true), forTeam(false), forMember(false)], null).example).toBe(true)
+  })
+
   it('ignores rows for keys that are not declared', () => {
     const stale = { ...global(true), key: 'retired' }
     expect(resolveFlags([stale], viewer)).toEqual({ example: false, multiTeam: false })
