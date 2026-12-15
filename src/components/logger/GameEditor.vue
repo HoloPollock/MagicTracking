@@ -334,21 +334,6 @@ function onOutcomeKey(event: KeyboardEvent) {
   cursor: not-allowed;
   transform: none;
 }
-.mt-check {
-  display: flex;
-  align-items: center;
-  gap: var(--mt-space-3);
-  min-height: var(--mt-touch-min);
-  font-weight: var(--mt-weight-semibold);
-  color: var(--mt-color-text);
-  cursor: pointer;
-}
-.mt-check input {
-  width: 24px;
-  height: 24px;
-  margin: 0;
-  accent-color: var(--mt-color-accent);
-}
 @media (forced-colors: active) {
   .mt-result[aria-checked='true'],
   .mt-segmented__option[aria-checked='true'],

@@ -3,7 +3,13 @@ import { computed, ref, useId } from 'vue'
 import type { SummaryResponse } from '../../../shared/contracts/reports'
 import { percent } from '../../lib/results'
 
-const props = defineProps<{ summary: SummaryResponse; team: boolean; label: string }>()
+const props = defineProps<{
+  summary: SummaryResponse
+  team: boolean
+  /** The team switch (#422): whether games between teammates are counted. */
+  includeTeammates: boolean
+  label: string
+}>()
 const helpOpen = ref(false)
 const helpId = useId()
 
@@ -61,9 +67,13 @@ const countLabel = computed(() => {
         <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
       </svg>
       <div class="mt-alert__body">
-        <span
+        <span v-if="includeTeammates"
           >Counts player reports, not unique matches. A match between two teammates can appear
           twice, once from each side.</span
+        >
+        <span v-else
+          >Counts player reports, not unique matches. Matches marked as against a teammate are left
+          out; a match only one side marked still counts once.</span
         >
       </div>
     </div>
@@ -94,9 +104,13 @@ const countLabel = computed(() => {
           sample. It does not allow for repeat opponents, deck or player differences, or teammates'
           reports of the same match, so it can't prove one deck or player is better.
         </li>
-        <li>
+        <li v-if="!team || includeTeammates">
           <strong>Team totals</strong> are player reports. A match between two teammates is logged
           by each of them, so it can count twice.
+        </li>
+        <li v-else>
+          <strong>Team totals</strong> are player reports. Matches marked as against a teammate are
+          left out unless you include them; a match only one side marked still counts once.
         </li>
         <li>Results reflect what the team chose to test, not the wider metagame.</li>
       </ul>

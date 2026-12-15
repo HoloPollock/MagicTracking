@@ -156,3 +156,20 @@
   border-color: var(--mt-color-danger) !important;
   border-width: var(--mt-border-width-strong) !important;
 }
+
+/* Checkbox row: the logger's draw confirmation and the Results teammate switch. */
+.mt-check {
+  display: flex;
+  align-items: center;
+  gap: var(--mt-space-3);
+  min-height: var(--mt-touch-min);
+  font-weight: var(--mt-weight-semibold);
+  color: var(--mt-color-text);
+  cursor: pointer;
+}
+.mt-check input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--mt-color-accent);
+}

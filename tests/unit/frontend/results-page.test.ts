@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
 import { createAppRouter } from '../../../src/router'
+import { refreshSession } from '../../../src/composables/useSession'
 import { bootstrapFixture, readySession } from './session-fixture'
 
 const decisive = {
@@ -126,10 +127,19 @@ describe('results page', () => {
   })
 
   it('switches view through the URL and drops the player filter for My results', async () => {
-    const w = await mountAt('/results?view=team&player=m-sam&format=modern', () =>
-      json(200, decisive),
+    const sam = { membershipId: 'm-sam', displayName: 'Sam Okafor', formerMember: false }
+    const w = await mountAt(
+      '/results?view=team&player=m-sam&format=modern',
+      () => json(200, decisive),
+      false,
+      [
+        [
+          '/api/v1/reports/players',
+          () => json(200, { rows: [{ player: sam, summary: decisive }] }),
+        ],
+      ],
     )
-    expect(w.text()).toContain('Showing One player · Modern')
+    expect(w.text()).toContain('Showing Sam Okafor · Modern')
     await w.get('[data-value="my"]').trigger('click')
     await flushPromises()
     expect(w.router.currentRoute.value.query).toEqual({ format: 'modern' })
@@ -408,6 +418,195 @@ describe('results page', () => {
   })
 })
 
+describe('results: include games between teammates (#422)', () => {
+  const urls = (w: { fetch: { mock: { calls: [string][] } } }, prefix: string) =>
+    w.fetch.mock.calls.map(([u]) => u).filter((u) => u.startsWith(prefix))
+  const toggle = (w: { find: (s: string) => { exists: () => boolean } }) =>
+    w.find('input[role="switch"]')
+  const line = () => document.getElementById('rs-teammate-count')!.textContent!.trim()
+
+  it('is off by default in the team view, says how many were left out, and sends nothing', async () => {
+    const w = await mountAt(
+      '/results?view=team',
+      () => json(200, { ...decisive, excludedTeammateGames: 12 }),
+      true,
+    )
+    const input = w.get<HTMLInputElement>('input[role="switch"]')
+    expect(input.element.checked).toBe(false)
+    expect(input.element.closest('label')!.textContent!.trim()).toBe(
+      'Include games between teammates',
+    )
+    expect(input.attributes('aria-describedby')).toBe('rs-teammate-count')
+    expect(line()).toBe('Leaving out 12 reports of games between teammates.')
+    expect(w.get('.rs-stat .mt-alert').text()).toBe(
+      'Counts player reports, not unique matches. Matches marked as against a teammate are left out; a match only one side marked still counts once.',
+    )
+    for (const u of w.fetch.mock.calls.map(([u]) => u)) {
+      expect(u).not.toContain('includeTeammateGames')
+    }
+    w.unmount()
+  })
+
+  it.each([
+    [0, 'No games between teammates to leave out.'],
+    [1, 'Leaving out 1 report of a game between teammates.'],
+  ])('says so for %i left out', async (n, text) => {
+    const w = await mountAt(
+      '/results?view=team',
+      () => json(200, { ...decisive, excludedTeammateGames: n }),
+      true,
+    )
+    expect(line()).toBe(text)
+    w.unmount()
+  })
+
+  it('turning it on puts it in the URL and sends it to summary, matchups and players only', async () => {
+    const w = await mountAt('/results?view=team&format=modern', () => json(200, decisive), true)
+    const matchCalls = urls(w, '/api/v1/matches').length
+    await w.get('input[role="switch"]').setValue(true)
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({
+      view: 'team',
+      format: 'modern',
+      includeTeammateGames: 'true',
+    })
+    for (const prefix of ['/reports/summary', '/reports/matchups', '/reports/players']) {
+      expect(urls(w, `/api/v1${prefix}`).at(-1)).toContain('includeTeammateGames=true')
+    }
+    // The match list is never filtered by the switch, so it isn't even reloaded.
+    expect(urls(w, '/api/v1/matches')).toHaveLength(matchCalls)
+    expect(w.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(true)
+    expect(line()).toBe(
+      'Including games between teammates. Each one can count twice, once from each side.',
+    )
+    expect(w.get('.rs-stat .mt-alert').text()).toContain('can appear twice, once from each side.')
+    // Back turns it off again.
+    w.router.back()
+    await flushPromises()
+    expect(w.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(false)
+    expect(urls(w, '/api/v1/reports/summary').at(-1)).not.toContain('includeTeammateGames')
+    w.unmount()
+  })
+
+  it('reads it from the URL on load, and Clear filters turns it off', async () => {
+    const w = await mountAt(
+      '/results?view=team&format=modern&includeTeammateGames=true',
+      () => json(200, decisive),
+      true,
+    )
+    expect(w.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(true)
+    expect(urls(w, '/api/v1/reports/summary')[0]).toContain('includeTeammateGames=true')
+    expect(w.text()).toContain('Showing Modern')
+    const clear = w.findAll('button').find((b) => b.text() === 'Clear filters')!
+    await clear.trigger('click')
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ view: 'team' })
+    expect(w.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(false)
+    w.unmount()
+  })
+
+  it('hides the count line while results load', async () => {
+    const w = await mountAt('/results?view=team', () => new Promise<Response>(() => {}), true)
+    expect(toggle(w).exists()).toBe(true)
+    expect(line()).toBe('')
+    w.unmount()
+  })
+
+  it('hides the "on" line while results load and after the summary fails', async () => {
+    const pending = await mountAt(
+      '/results?view=team&includeTeammateGames=true',
+      () => new Promise<Response>(() => {}),
+      true,
+    )
+    expect(pending.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(true)
+    expect(line()).toBe('')
+    pending.unmount()
+    const failed = await mountAt(
+      '/results?view=team&includeTeammateGames=true',
+      () => json(500, { error: { code: 'internal' } }),
+      true,
+    )
+    expect(failed.text()).toContain('Try again')
+    expect(line()).toBe('')
+    failed.unmount()
+  })
+
+  it('explains Team totals in the help for each switch state', async () => {
+    const bullet = (w: {
+      get: (s: string) => { findAll: (s: string) => { text: () => string }[] }
+    }) =>
+      w
+        .get('.rs-help')
+        .findAll('li')
+        .map((li) => li.text())
+        .find((t) => t.startsWith('Team totals'))
+    const off = await mountAt('/results?view=team', () => json(200, decisive))
+    expect(bullet(off)).toBe(
+      'Team totals are player reports. Matches marked as against a teammate are left out unless you include them; a match only one side marked still counts once.',
+    )
+    off.unmount()
+    const on = await mountAt('/results?view=team&includeTeammateGames=true', () =>
+      json(200, decisive),
+    )
+    expect(bullet(on)).toBe(
+      'Team totals are player reports. A match between two teammates is logged by each of them, so it can count twice.',
+    )
+    on.unmount()
+  })
+
+  it('leaves the switch out of the My results URL, so Team starts off again', async () => {
+    const w = await mountAt(
+      '/results?view=team&format=modern&includeTeammateGames=true',
+      () => json(200, decisive),
+      true,
+    )
+    await w.get('[data-value="my"]').trigger('click')
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ format: 'modern' })
+    await w.get('[data-value="team"]').trigger('click')
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ view: 'team', format: 'modern' })
+    expect(w.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(false)
+    w.unmount()
+  })
+
+  it("forgets the previous viewer's player names when the account changes", async () => {
+    const sam = { membershipId: 'm-sam', displayName: 'Sam Okafor', formerMember: false }
+    let hold = false
+    const other = {
+      ...bootstrapFixture,
+      viewer: { ...bootstrapFixture.viewer, membershipId: '22222222-2222-4222-8222-222222222222' },
+    }
+    const w = await mountAt('/results?view=team&player=m-sam', () => json(200, decisive), true, [
+      ['/api/v1/bootstrap', () => json(200, other)],
+      [
+        '/api/v1/reports/players',
+        () =>
+          hold
+            ? new Promise<Response>(() => {})
+            : json(200, { rows: [{ player: sam, summary: decisive }] }),
+      ],
+    ])
+    expect(w.text()).toContain('Showing Sam Okafor')
+    hold = true
+    await refreshSession()
+    await flushPromises()
+    expect(w.text()).not.toContain('Sam Okafor')
+    expect(w.text()).toContain('Showing Selected player')
+    w.unmount()
+  })
+
+  it('has no switch in My results and never sends it there', async () => {
+    const w = await mountAt('/results?includeTeammateGames=true', () => json(200, decisive))
+    expect(toggle(w).exists()).toBe(false)
+    expect(w.find('#rs-teammate-count').exists()).toBe(false)
+    expect(w.get('.rs-help').text()).not.toContain('left out unless you include them')
+    for (const u of w.fetch.mock.calls.map(([u]) => u)) {
+      expect(u).not.toContain('includeTeammateGames')
+    }
+  })
+})
+
 describe('results filters sheet', () => {
   beforeAll(() => {
     // happy-dom lacks the modal dialog methods; the browser provides them.
@@ -545,6 +744,26 @@ describe('results filters sheet', () => {
     expect(w.text()).toContain(
       'Showing Pioneer · Rakdos Midrange · Rakdos Midrange · vs Izzet Phoenix',
     )
+    w.unmount()
+  })
+
+  it('keeps the teammates switch on when filters are applied from the sheet (#422)', async () => {
+    const w = await open('/results?view=team&includeTeammateGames=true')
+    radio('Modern').click()
+    await flushPromises()
+    sheet()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({
+      view: 'team',
+      format: 'modern',
+      includeTeammateGames: 'true',
+    })
+    expect(w.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(true)
+    const summaries = w.fetch.mock.calls
+      .map(([u]) => u)
+      .filter((u) => u.startsWith('/api/v1/reports/summary'))
+    expect(summaries.at(-1)).toContain('format=modern')
+    expect(summaries.at(-1)).toContain('includeTeammateGames=true')
     w.unmount()
   })
 
