@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { signedInLogger } from './logger-stub'
 
 // No element sits behind `example` (#284 ships no flagged UI), so this asserts through the fixture:
