@@ -97,7 +97,7 @@ The person who creates a team is its first admin. New invitees join as regular m
 
 ### Teams
 
-Any signed-in user can create a team and becomes its admin; each user can create at most three teams. A person can belong to several teams, with a separate role and display name in each, and switches between them. Each team's matches, decks, archetypes, results, invites, and admin powers stay inside that team: an admin of one team has no rights in another. Someone signed in without any team sees a page to create one or open an invite link. Decisions and the build plan: [docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md) ([#431](https://github.com/HoloPollock/MagicTracking/issues/431), [#440](https://github.com/HoloPollock/MagicTracking/issues/440)).
+Any signed-in user can create a team and becomes its admin; each user can have at most three teams they created and still belong to (leaving one frees a slot). A person can belong to several teams, with a separate role and display name in each, and switches between them. Each team's matches, decks, archetypes, results, invites, and admin powers stay inside that team: an admin of one team has no rights in another. Someone signed in without any team sees a page to create one or open an invite link. Decisions and the build plan: [docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md) ([#431](https://github.com/HoloPollock/MagicTracking/issues/431), [#440](https://github.com/HoloPollock/MagicTracking/issues/440)).
 
 ### Sign-in
 

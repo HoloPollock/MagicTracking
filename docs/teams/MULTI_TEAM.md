@@ -18,8 +18,8 @@ Spike [#440](https://github.com/HoloPollock/MagicTracking/issues/440) for the ow
 **Any signed-in user can create a team; each user can create at most 3.** (#431 recommendation, unchanged.)
 
 - `POST /api/v1/teams` with `{ name, displayName }`: team name 1–40 trimmed characters, display name per the existing rule (1–40, #222).
-- One transaction: lock the caller's `user` row (`SELECT … FOR UPDATE`), count teams with `created_by_user_id = caller`, refuse with `team_limit_reached` (409) at 3, insert the team, insert the caller's `admin` membership.
-- The count includes teams the caller has since left or been removed from. Teams are never deleted (team deletion is out of scope), so the cap is a lifetime cap. That keeps it simple and makes it hard to spam teams.
+- One transaction: lock the caller's `user` row (`SELECT … FOR UPDATE`), count teams with `created_by_user_id = caller` **in which the caller still has an `active` membership**, refuse with `team_limit_reached` (409) at 3, insert the team, insert the caller's `admin` membership.
+- Teams the caller created but has since left or been removed from (membership `removed`) don't count, so leaving one frees a slot (owner, #444 12:00Z). It is not a lifetime cap. If an admin later restores the caller's access to such a team, the caller may hold more than 3 created teams; the cap only applies when creating a team.
 - Team names are not unique. The switcher shows the team name, and the creator picks it, so two teams called "Testing" only confuse their own members.
 - Reason: the cap is the only abuse control needed at this size; an approval queue would need an operator for every friend's team.
 
@@ -60,7 +60,7 @@ Spike [#440](https://github.com/HoloPollock/MagicTracking/issues/440) for the ow
 
 Today's team, memberships, decks, archetypes, invites, and matches stay exactly as they are; no row is rewritten.
 
-- `team.created_by_user_id uuid NULL REFERENCES "user"(id) ON DELETE SET NULL`, plus an index on it (it serves the cap count and the `SET NULL` scan when a user is erased). NULL for the existing team (it was created by `first-admin`, and the cap doesn't apply to it).
+- `team.created_by_user_id uuid NULL REFERENCES "user"(id) ON DELETE SET NULL`, plus an index on it (it serves the cap count, which joins the caller's membership in each of those teams, and the `SET NULL` scan when a user is erased). NULL for the existing team (it was created by `first-admin`, and the cap doesn't apply to it).
 - No new tables. `idempotency_record` is keyed by `actor_membership_id`, which is already per team.
 - `member_preference.last_deck_id` becomes a composite foreign key through the membership's team, like the other references. Today it is a plain foreign key that only the service validates; with several teams that is one service bug from a cross-team reference, so it is part of the migration, not optional.
 
@@ -96,7 +96,7 @@ Security notes for the build tickets:
 - The route-matrix test iterates the route list, so a new route without it fails review (QA gate).
 - **Removal and sessions:** removing a member today also deletes all of that user's sessions. With several teams that would sign them out of their other teams. Removal therefore deletes the user's sessions only when no other active membership remains; access to the removed team is cut off immediately anyway, because every request resolves membership from the path.
 - **Old routes during the move:** until step 7 removes them, the unprefixed routes refuse with `team_required` (409) when the caller has more than one active membership, instead of picking one with `LIMIT 1`.
-- **Abuse ceiling:** the cap is per account, and Google or Discord accounts are free, so it limits casual spam, not a determined abuser with many accounts. Invites, members, and matches per team are not capped today (as for the single team). This is accepted for a small, invite-driven app; per-team caps or a creation allowlist are the next step if Ops sees abuse.
+- **Abuse ceiling:** the cap counts only the teams the caller still belongs to, so one account can create more than 3 teams over time by leaving one and creating another; the owner accepted this (#444, 12:00Z). The cap is per account, and Google or Discord accounts are free, so it limits casual spam, not a determined abuser with many accounts. Invites, members, and matches per team are not capped today (as for the single team). This is accepted for a small, invite-driven app; per-team caps or a creation allowlist are the next step if Ops sees abuse.
 
 ### 8. Frontend
 
@@ -116,7 +116,7 @@ All new behaviour ships dark behind a global feature flag `multiTeam` until the 
 
 1. **BE (S): migration** — `team.created_by_user_id` + index; composite foreign key for `member_preference.last_deck_id`; schema test; `erase-member` sole-member rule with tests for a user in two teams.
 2. **BE (M): team context** — `/api/v1/teams/:teamId/…` routes for every team-scoped route; membership resolved from the path; route-matrix test (404 other team, 403 removed); removal deletes sessions only when no other active membership remains. The old unprefixed routes stay until the frontend moves (step 7), but refuse with `team_required` when the caller has several active memberships (no `LIMIT 1` pick anywhere).
-3. **BE (S): list and create teams** — `GET/POST /api/v1/teams` with the cap of 3 (`POST` behind `multiTeam`; `GET` returns the resolved global flags); contract in `shared/contracts`.
+3. **BE (S): list and create teams** — `GET/POST /api/v1/teams` with the cap of 3 (`POST` behind `multiTeam`; `GET` returns the resolved global flags); contract in `shared/contracts`. Tests: the 4th create is refused, and leaving or being removed from a created team frees a slot.
 4. **BE (S): join a second team** — `POST /join` returns `teamId`; a second team can only exist once `POST /teams` is on, so this stays dark with `multiTeam`; tests for joining a second team, already-member, and removed in one team while active in another.
 5. **FE (M): team in the URL** — `/t/:teamId/…` routes, landing redirect (checked against `GET /teams`), the two failed-team-URL pages, API client prefix, team-switch guards and clearing with their unit tests. Needs 2 and 3.
 6. **Design (#441) → FE (M): create team, switcher, no-team page** — behind `multiTeam`. Needs 3, 4, 5, #441.

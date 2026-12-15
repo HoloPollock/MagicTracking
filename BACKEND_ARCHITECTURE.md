@@ -67,7 +67,7 @@ Use stable IDs, server-owned UTC timestamps, foreign keys, and explicit constrai
 | Record | Important data and purpose |
 | --- | --- |
 | Auth user/account/session records | Library-managed OAuth identity and database-backed sessions; unique provider + provider subject. Holds minimal login data only (§6): no password, provider tokens, readable email, provider name, avatar, IP address, or user agent |
-| Team | Team identity: name, creating user (nullable, `ON DELETE SET NULL`; at most three per user), created-at |
+| Team | Team identity: name, creating user (nullable, `ON DELETE SET NULL`; at most three per user among teams they still belong to), created-at |
 | Membership | Team + user, display name, role, active/removed status, removal timestamp; retained for historical attribution |
 | Format | Stable keys for Modern, Standard, Pioneer |
 | Archetype | Team, format, display name, normalized lookup name, canonical reporting archetype ID |
