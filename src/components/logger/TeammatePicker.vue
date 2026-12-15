@@ -47,11 +47,14 @@ function focusOption() {
   const first = dialog.value?.querySelector<HTMLElement>('[role="option"]')
   ;(current ?? first ?? dialog.value?.querySelector<HTMLElement>('button'))?.focus()
 }
-// On the first open the roster is still loading: once options appear, focus moves onto them.
+// On the first open the roster is still loading: once options appear, focus moves onto them,
+// unless the user has already moved it away from the Close fallback.
 watch(
   () => options.value.length > 0,
   (listed) => {
-    if (listed && dialog.value?.open) focusOption()
+    const el = document.activeElement
+    const untouched = el === dialog.value || el === dialog.value?.querySelector('button')
+    if (listed && dialog.value?.open && untouched) focusOption()
   },
   { flush: 'post' },
 )

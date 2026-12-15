@@ -186,6 +186,22 @@ describe('useTeammates (#421)', () => {
     scope.stop()
   })
 
+  it('ignores a failure that arrives after private state was cleared', async () => {
+    let answer!: (res: Response) => void
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    )
+    const scope = effectScope()
+    const r = scope.run(() => useTeammates())!
+    const loading = r.load()
+    clearPrivateState('unauthenticated')
+    answer(new Response(null, { status: 503 }))
+    await loading
+    expect(r.status.value).toBe('loading')
+    scope.stop()
+  })
+
   it('retries after a failed load, then lists active teammates A–Z and knows who has left', async () => {
     const member = (membershipId: string, displayName: string, over = {}) => ({
       membershipId,
