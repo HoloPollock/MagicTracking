@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { inArray } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
@@ -136,6 +136,12 @@ describe('POST /teams (createTeam)', () => {
       .where(inArray(membership.teamId, [made[0]!.teamId]))
     expect(await codeOf(createTeam(db, u('capper'), input()))).toBe('ok')
     expect(await codeOf(createTeam(db, u('capper'), input()))).toBe('team_limit_reached')
+  })
+
+  it('a user erased since sign-in is unauthenticated, and nothing is created', async () => {
+    const name = `Erased ${run}`
+    expect(await codeOf(createTeam(db, u('erased'), input(name)))).toBe('unauthenticated')
+    expect(await db.$count(team, eq(team.name, name))).toBe(0)
   })
 
   it('concurrent creates by one user stop at 3', async () => {
