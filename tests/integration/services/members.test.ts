@@ -143,7 +143,7 @@ describe('updateMember', () => {
       `validation_failed:${LAST_ADMIN}`,
     )
     // The demoted admin has lost authority at once.
-    const b = await resolveMembership(db, { id: v.b!.userId })
+    const b = await resolveMembership(db, { id: v.b!.userId }, null)
     expect(await code(updateMember(db, b, v.a!.membershipId, { status: 'removed' }))).toBe(
       'forbidden',
     )
@@ -209,7 +209,7 @@ describe('updateMember', () => {
     expect(removed.removedAt).not.toBeNull()
     expect(await sessions(s.userId)).toBe(0)
     expect(await sessions(v.admin!.userId)).toBe(1)
-    expect(await code(resolveMembership(db, { id: s.userId }))).toBe('access_removed')
+    expect(await code(resolveMembership(db, { id: s.userId }, null))).toBe('access_removed')
     expect(await isRevoked(link)).toBe(true)
 
     const matches = await listMatches(
@@ -230,6 +230,21 @@ describe('updateMember', () => {
     expect(again.removedAt).toBe(removed.removedAt)
   })
 
+  it('removal keeps the sessions of a user still active in another team (MULTI_TEAM §7)', async () => {
+    const a = await setup({ admin: 'admin', s: 'member' })
+    const b = await setup({ admin: 'admin' })
+    const userId = a.s!.userId
+    await db.execute(sql`INSERT INTO membership (team_id, user_id, display_name)
+      VALUES (${b.admin!.teamId}, ${userId}, 'Elsewhere')`)
+    await updateMember(db, a.admin!, a.s!.membershipId, { status: 'removed' })
+    expect(await sessions(userId)).toBe(1)
+    // Access to the team they were removed from still ends at once; the other team still works.
+    expect(await code(resolveMembership(db, { id: userId }, a.admin!.teamId))).toBe(
+      'access_removed',
+    )
+    expect(await code(resolveMembership(db, { id: userId }, b.admin!.teamId))).toBe('resolved')
+  })
+
   it('demotion to member stops their links; a sharer → admin change keeps them', async () => {
     const v = await setup({ admin: 'admin', s1: 'team_sharer', s2: 'team_sharer' })
     const l1 = await makeInvite(v.s1!)
@@ -245,7 +260,7 @@ describe('updateMember', () => {
     await db.execute(sql`UPDATE membership SET role = 'admin' WHERE id = ${v.gone!.membershipId}`)
     const restored = await updateMember(db, v.admin!, v.gone!.membershipId, { status: 'active' })
     expect(restored).toMatchObject({ status: 'active', role: 'member', removedAt: null })
-    expect((await resolveMembership(db, { id: v.gone!.userId })).role).toBe('member')
+    expect((await resolveMembership(db, { id: v.gone!.userId }, null)).role).toBe('member')
     const same = await updateMember(db, v.admin!, v.member!.membershipId, { status: 'active' })
     expect(same).toMatchObject({ status: 'active', role: 'member', removedAt: null })
   })

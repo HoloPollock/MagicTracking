@@ -115,8 +115,16 @@ export async function updateMember(
           .set({ status: 'removed', removedAt: sql`now()`, updatedAt: sql`now()` })
           .where(eq(membership.id, id))
       }
-      // Sign them out everywhere and stop their links (BACKEND_ARCHITECTURE §6).
-      if (target.userId) await tx.delete(session).where(eq(session.userId, target.userId))
+      // Stop their links. Sign them out only if no other team still has them (MULTI_TEAM §7);
+      // either way every request resolves the path team, so this team's access ends now.
+      if (target.userId) {
+        const [other] = await tx
+          .select({ id: membership.id })
+          .from(membership)
+          .where(and(eq(membership.userId, target.userId), eq(membership.status, 'active')))
+          .limit(1)
+        if (!other) await tx.delete(session).where(eq(session.userId, target.userId))
+      }
       await revokeInvitesBy(tx, id)
     } else if (!isActive) {
       // An erased member has no sign-in left to restore; they need a new invite (#261).

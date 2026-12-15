@@ -133,6 +133,7 @@ async function resolveOpponentMember(
 export async function createMatch(
   db: NodePgDatabase,
   user: { id: string } | null,
+  teamId: string | null,
   input: CreateMatchRequest,
 ): Promise<Match> {
   const { idempotencyKey, ...request } = input
@@ -142,7 +143,7 @@ export async function createMatch(
     .digest('hex')
 
   return db.transaction(async (tx) => {
-    const viewer = await resolveMembership(tx, user)
+    const viewer = await resolveMembership(tx, user, teamId)
     const checked = checkResult(domainInput)
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${viewer.membershipId}:${OPERATION}:${idempotencyKey}`}, 0))`,
