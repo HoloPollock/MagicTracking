@@ -73,6 +73,7 @@ const match = {
   games: [],
   outcome: 'D',
   note: null,
+  opponentMember: null,
   loggedAt: ts,
   updatedAt: ts,
   version: 1,
@@ -144,10 +145,12 @@ describe('valid examples of every request and response parse', () => {
     ok(summaryResponseSchema, {
       ...{ wins: 6, losses: 3, draws: 1, total: 10, decisive: 9 },
       ...{ winRate: 2 / 3, ciLower: 0.3542, ciUpper: 0.8794 },
+      excludedTeammateGames: 0,
     })
     ok(summaryResponseSchema, {
       ...{ wins: 0, losses: 0, draws: 4, total: 4, decisive: 0 },
       ...{ winRate: null, ciLower: null, ciUpper: null },
+      excludedTeammateGames: 0,
     })
   })
 })
@@ -341,7 +344,7 @@ describe('notes', () => {
 
 describe('summary response', () => {
   it('accepts all-null or all-number rate and bounds, nothing in between', () => {
-    const counts = { wins: 0, losses: 0, draws: 2, total: 2, decisive: 0 }
+    const counts = { wins: 0, losses: 0, draws: 2, total: 2, decisive: 0, excludedTeammateGames: 0 }
     ok(summaryResponseSchema, { ...counts, winRate: null, ciLower: null, ciUpper: null })
     bad(summaryResponseSchema, { ...counts, winRate: 0.5, ciLower: null, ciUpper: null })
     bad(summaryResponseSchema, { ...counts, winRate: null, ciLower: 0.2, ciUpper: 0.8 })
@@ -398,6 +401,9 @@ describe('teammate opponent (#418)', () => {
     ok(matchSchema, { ...match, opponentMember: sam })
     bad(matchSchema, { ...match, opponentMember: 'm2' })
     bad(matchSchema, { ...match, opponentMember: { ...sam, userId: 'u1' } })
+    const { opponentMember, ...withoutOpponentMember } = match
+    void opponentMember
+    bad(matchSchema, withoutOpponentMember)
   })
 
   it('includeTeammateGames defaults to false and accepts only true or false', () => {
@@ -438,6 +444,25 @@ describe('teammate opponent (#418)', () => {
     ok(playersResponseSchema, { rows: [{ player, summary: undecided }], excludedTeammateGames: 2 })
     bad(playersResponseSchema, {
       rows: [{ player, summary: { ...summary, excludedTeammateGames: 2 } }],
+      excludedTeammateGames: 2,
     })
+  })
+
+  it('reports without the excluded count fail to parse (#436)', () => {
+    const summary = {
+      wins: 1,
+      losses: 0,
+      draws: 0,
+      total: 1,
+      decisive: 1,
+      winRate: 1,
+      ciLower: 0.2,
+      ciUpper: 1,
+    }
+    const player = { membershipId: 'm1', displayName: 'Ana', formerMember: false }
+    bad(summaryResponseSchema, summary)
+    bad(summaryResponseSchema, { ...summary, excludedTeammateGames: null })
+    bad(matchupsResponseSchema, { groupBy: 'deck', rows: [] })
+    bad(playersResponseSchema, { rows: [{ player, summary }] })
   })
 })
