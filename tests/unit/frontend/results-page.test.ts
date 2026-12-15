@@ -515,6 +515,7 @@ describe('results: include games between teammates (#422)', () => {
     const w = await mountAt('/results?includeTeammateGames=true', () => json(200, decisive))
     expect(toggle(w).exists()).toBe(false)
     expect(w.find('#rs-teammate-count').exists()).toBe(false)
+    expect(w.get('.rs-help').text()).not.toContain('left out unless you include them')
     for (const u of w.fetch.mock.calls.map(([u]) => u)) {
       expect(u).not.toContain('includeTeammateGames')
     }

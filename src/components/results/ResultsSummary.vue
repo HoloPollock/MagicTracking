@@ -104,7 +104,7 @@ const countLabel = computed(() => {
           sample. It does not allow for repeat opponents, deck or player differences, or teammates'
           reports of the same match, so it can't prove one deck or player is better.
         </li>
-        <li v-if="includeTeammates">
+        <li v-if="!team || includeTeammates">
           <strong>Team totals</strong> are player reports. A match between two teammates is logged
           by each of them, so it can count twice.
         </li>

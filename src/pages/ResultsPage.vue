@@ -198,6 +198,7 @@ const players = useReport(
 // The last loaded rows name the player filter, so the name doesn't flicker while a report reloads.
 const knownPlayers = shallowRef<PlayersResponse['rows']>([])
 watch(players.data, (data) => data && (knownPlayers.value = data.rows))
+watch(viewer, () => (knownPlayers.value = []))
 const recent = useRecentMatches(key)
 const tables = [own, opponents, players, recent]
 const tablesFailed = computed(() => tables.some((r) => r.status.value === 'failed'))
@@ -335,8 +336,7 @@ const summaryLabel = computed(
         Include games between teammates</label
       >
       <p id="rs-teammate-count" class="mt-help" role="status">
-        <template v-if="status !== 'ready'" />
-        <template v-else-if="includeTeammates"
+        <template v-if="status === 'ready' && includeTeammates"
           >Including games between teammates. Each one can count twice, once from each
           side.</template
         >
