@@ -34,8 +34,6 @@ const rows = computed(() =>
     // The mockup shows first names in the team list.
     player: m.reporter.displayName.split(' ')[0],
     opponent: m.opponent.kind === 'known' ? m.opponent.archetype.displayName : 'Unknown archetype',
-    // Former members keep their stored name, as the Player column does for a former reporter.
-    teammate: m.opponentMember?.displayName,
   })),
 )
 
@@ -86,7 +84,10 @@ async function onLoadMore() {
           <td>{{ row.m.deck.name }}</td>
           <td>
             {{ row.opponent }}
-            <span v-if="row.teammate" class="rs-sub">Teammate: {{ row.teammate }}</span>
+            <!-- A former member keeps their stored name, as the Player column does for a reporter. -->
+            <span v-if="row.m.opponentMember" class="rs-sub"
+              >Teammate: {{ row.m.opponentMember.displayName }}</span
+            >
           </td>
           <td>
             <span class="rs-outcome" :class="`rs-outcome--${RESULT_TONES[row.m.outcome]}`">{{

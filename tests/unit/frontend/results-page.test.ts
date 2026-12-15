@@ -624,14 +624,12 @@ describe('results: teammate line in Recent matches (#432)', () => {
     mountAt(path, () => json(200, decisive), true, [
       ['/api/v1/matches', () => json(200, { items, nextCursor: null })],
     ])
-  const opponentCells = (w: Awaited<ReturnType<typeof mountList>>, view: string) =>
-    w
-      .get(`[aria-label="Recent matches (${view})"]`)
-      .findAll('tbody tr')
-      .map((r) => {
-        const cells = r.findAll('td')
-        return cells[cells.length - 3]!
-      })
+  const opponentCells = (w: Awaited<ReturnType<typeof mountList>>, view: string) => {
+    const table = w.get(`[aria-label="Recent matches (${view})"]`)
+    const col = table.findAll('thead th').findIndex((th) => th.text() === 'Opponent')
+    // The row header (Logged) is a th, so the Opponent column is td number col - 1.
+    return table.findAll('tbody tr').map((r) => r.findAll('td')[col - 1]!)
+  }
 
   it.each(['my', 'team'])(
     'shows "Teammate: {name}" only when set, in the %s view',
