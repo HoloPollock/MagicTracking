@@ -1415,10 +1415,15 @@ describe('built server', () => {
       )
     })
     afterAll(async () => {
-      await pool.query('DELETE FROM membership WHERE team_id = ANY($1)', [
-        [teamA, teamB, teamC, teamD],
-      ])
-      await pool.query('DELETE FROM team WHERE id = ANY($1)', [[teamA, teamB, teamC, teamD]])
+      const teams = [teamA, teamB, teamC, teamD]
+      await pool.query(
+        'DELETE FROM idempotency_record WHERE actor_membership_id IN (SELECT id FROM membership WHERE team_id = ANY($1))',
+        [teams],
+      )
+      for (const table of ['match', 'deck', 'archetype', 'membership']) {
+        await pool.query(`DELETE FROM ${table} WHERE team_id = ANY($1)`, [teams])
+      }
+      await pool.query('DELETE FROM team WHERE id = ANY($1)', [teams])
       await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
       await pool.end()
     })
@@ -1465,6 +1470,42 @@ describe('built server', () => {
       }
       expect(await errorOf(await call('GET /bootstrap', null))).toBe('409 team_required')
       expect(await errorOf(await call('GET /decks', null))).toBe('409 team_required')
+    })
+
+    it("POST /teams/:teamId/matches saves to the path team, not the user's other team", async () => {
+      const archetypeId = randomUUID()
+      const deckId = randomUUID()
+      await pool.query(
+        `INSERT INTO archetype (id, team_id, format, display_name, normalized_name, canonical_id)
+         VALUES ($1, $2, 'pioneer', 'Rakdos', 'rakdos', $1)`,
+        [archetypeId, teamB],
+      )
+      await pool.query(
+        `INSERT INTO deck (id, team_id, owner_membership_id, name, format, archetype_id)
+         SELECT $1, $2, id, 'Bravo deck', 'pioneer', $3 FROM membership
+         WHERE team_id = $2 AND user_id = $4`,
+        [deckId, teamB, archetypeId, userIds[0]],
+      )
+      const send = (method: string, path: string, body?: unknown) =>
+        fetch(`${base}/api/v1${path}`, {
+          method,
+          headers: { 'content-type': 'application/json', origin: base, cookie },
+          body: body === undefined ? null : JSON.stringify(body),
+        })
+      const input = {
+        deckId,
+        opponent: { kind: 'unknown' },
+        result: { mode: 'games', games: ['W', 'W'] },
+        idempotencyKey: randomUUID(),
+      }
+      expect(await errorOf(await send('POST', '/matches', input))).toBe('409 team_required')
+      const created = await send('POST', `/teams/${teamB}/matches`, input)
+      expect(created.status).toBe(201)
+      const { id } = matchSchema.parse(await created.json())
+      expect((await send('GET', `/teams/${teamB}/matches/${id}`)).status).toBe(200)
+      expect((await send('GET', `/teams/${teamA}/matches/${id}`)).status).toBe(404)
+      const { rows } = await pool.query('SELECT team_id FROM match WHERE id = $1', [id])
+      expect(rows).toEqual([{ team_id: teamB }])
     })
   })
 
