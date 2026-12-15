@@ -197,6 +197,9 @@ describe('eraseMember', () => {
     await join(t, await newUser(), 'member', 'Teammate')
     const member = await join(t2, userId, 'member', 'Member elsewhere')
     await join(t2, await newUser(), 'admin', 'Admin elsewhere')
+    // A team where the user is the only member stays unmarked when the erase is refused.
+    const solo = await newTeam()
+    await join(solo, userId, 'admin', 'Solo admin')
     await expect(eraseMember(db, member.membershipId)).rejects.toThrow(
       `Refusing: membership ${admin.membershipId} is the last active admin of team ${t}, which has other active members. Make one of them admin first.`,
     )
@@ -204,17 +207,17 @@ describe('eraseMember', () => {
     expect(
       await count(sql`SELECT count(*)::int AS n FROM membership
         WHERE user_id = ${userId} AND status = 'active' AND display_name <> ${FORMER_MEMBER}`),
-    ).toBe(2)
+    ).toBe(3)
     expect(
       await count(sql`SELECT count(*)::int AS n FROM team
-        WHERE id IN (${t}, ${t2}) AND emptied_at IS NOT NULL`),
+        WHERE id IN (${t}, ${t2}, ${solo}) AND emptied_at IS NOT NULL`),
     ).toBe(0)
 
     // With a second active admin it goes ahead, and the team isn't emptied.
     await join(t, await newUser(), 'admin', 'Second admin')
     expect(await eraseMember(db, admin.membershipId)).toMatchObject({
       status: 'erased',
-      emptiedTeamIds: [],
+      emptiedTeamIds: [solo],
     })
   })
 

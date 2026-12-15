@@ -58,14 +58,27 @@ describe('team groundwork migration', () => {
       const a = await seedTeam(db)
       await db.execute(sql`INSERT INTO member_preference (membership_id, last_deck_id)
         VALUES (${a.memberId}, ${a.deckId})`)
+      // Allowed before 0008: a preference pointing at another team's deck. The migration clears it.
+      const c = await seedTeam(db)
+      await db.execute(sql`INSERT INTO member_preference (membership_id, last_deck_id)
+        VALUES (${c.memberId}, ${a.deckId})`)
 
       await migrate(db, { migrationsFolder: 'db/migrations' })
       expect((await db.execute(sql`SELECT created_by_user_id, emptied_at FROM team`)).rows).toEqual(
-        [{ created_by_user_id: null, emptied_at: null }],
+        [
+          { created_by_user_id: null, emptied_at: null },
+          { created_by_user_id: null, emptied_at: null },
+        ],
       )
-      expect(
-        (await db.execute(sql`SELECT team_id, last_deck_id FROM member_preference`)).rows,
-      ).toEqual([{ team_id: a.teamId, last_deck_id: a.deckId }])
+      const prefs = await db.execute(sql`SELECT membership_id, team_id, last_deck_id
+        FROM member_preference`)
+      expect(prefs.rows).toHaveLength(2)
+      expect(prefs.rows).toEqual(
+        expect.arrayContaining([
+          { membership_id: a.memberId, team_id: a.teamId, last_deck_id: a.deckId },
+          { membership_id: c.memberId, team_id: c.teamId, last_deck_id: null },
+        ]),
+      )
       // The previous app version's insert (no team_id) still works: the trigger fills it.
       const b = await seedTeam(db)
       await db.execute(sql`INSERT INTO member_preference (membership_id, last_deck_id)
