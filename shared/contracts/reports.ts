@@ -8,9 +8,8 @@ const counts = { wins: count, losses: count, draws: count, total: count, decisiv
 /**
  * Team-view reports leave out matches against a teammate unless `includeTeammateGames` is on
  * (#411). This is how many were left out: 0 with the switch on and in the My view.
- * shortcut: optional until the frontend fixtures and e2e stubs send it (#418), then required.
  */
-const excluded = { excludedTeammateGames: count.optional() }
+const excluded = { excludedTeammateGames: count }
 
 /**
  * The output of `summarizeRecord` (#29). Rate and both bounds are all numbers in [0, 1], or all

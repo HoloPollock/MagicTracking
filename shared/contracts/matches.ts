@@ -86,9 +86,8 @@ export const matchSchema = z.strictObject({
   note: z.string().nullable(),
   /**
    * The teammate opponent, or null; former members are shown the same way as `reporter`.
-   * shortcut: optional until the frontend fixtures and e2e stubs send it (#418), then required.
    */
-  opponentMember: memberRefSchema.nullable().optional(),
+  opponentMember: memberRefSchema.nullable(),
   loggedAt: timestampSchema,
   updatedAt: timestampSchema,
   version: versionSchema,

@@ -65,10 +65,16 @@ describe('matchups and players contracts', () => {
   it('player rows carry the summary and a former-member flag, nothing else', () => {
     const summary = { ...counts, winRate: 0.5, ciLower: 0.1, ciUpper: 0.9 }
     const player = { membershipId: 'm1', displayName: 'Sam', formerMember: true }
-    expect(playersResponseSchema.safeParse({ rows: [{ player, summary }] }).success).toBe(true)
+    const excludedTeammateGames = 0
     expect(
-      playersResponseSchema.safeParse({ rows: [{ player: { ...player, userId: 'u1' }, summary }] })
+      playersResponseSchema.safeParse({ rows: [{ player, summary }], excludedTeammateGames })
         .success,
+    ).toBe(true)
+    expect(
+      playersResponseSchema.safeParse({
+        rows: [{ player: { ...player, userId: 'u1' }, summary }],
+        excludedTeammateGames,
+      }).success,
     ).toBe(false)
   })
 })
