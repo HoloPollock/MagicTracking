@@ -61,10 +61,10 @@ async function results(page: Page, summary: ReturnType<typeof record>, view: 'my
     const request = route.request()
     const { pathname, searchParams } = new URL(request.url())
     const path = pathname.replace('/api/v1', '')
+    // Team view leaves out two teammate reports unless the switch is on (#422).
+    const left = searchParams.get('view') === 'team' && !searchParams.has('includeTeammateGames')
     if (path === '/reports/summary') {
       summaryViews.push(searchParams.get('view') ?? 'my')
-      // Team view leaves out two teammate reports unless the switch is on (#422).
-      const left = searchParams.get('view') === 'team' && !searchParams.has('includeTeammateGames')
       return route.fulfill({
         json: summaryResponseSchema.parse({ ...summary, excludedTeammateGames: left ? 2 : 0 }),
       })
@@ -73,7 +73,9 @@ async function results(page: Page, summary: ReturnType<typeof record>, view: 'my
       const groupBy = searchParams.get('groupBy')
       const rows =
         groupBy === 'deck' ? deckRows : groupBy === 'opponentArchetype' ? opponentRows : []
-      return route.fulfill({ json: matchupsResponseSchema.parse({ groupBy, rows }) })
+      return route.fulfill({
+        json: matchupsResponseSchema.parse({ groupBy, rows, excludedTeammateGames: left ? 2 : 0 }),
+      })
     }
     if (path === '/reports/players') {
       return route.fulfill({
@@ -82,6 +84,7 @@ async function results(page: Page, summary: ReturnType<typeof record>, view: 'my
             { player: players[0], summary },
             { player: players[1], summary: record(1, 2, 0) },
           ],
+          excludedTeammateGames: left ? 2 : 0,
         }),
       })
     }

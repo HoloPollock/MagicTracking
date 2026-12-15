@@ -23,6 +23,7 @@ const match = (over: Partial<ListedMatch> = {}): ListedMatch => ({
   games: ['W', 'L', 'W'],
   outcome: 'W',
   note: 'Boarded in 2 Duress.',
+  opponentMember: null,
   loggedAt: '2026-12-02T20:10:00.000Z',
   updatedAt: '2026-12-02T20:10:00.000Z',
   version: 1,
@@ -58,10 +59,15 @@ async function mountAt(path: string, answer: Answer, admin = false, web = false,
         winRate: null,
         ciLower: null,
         ciUpper: null,
+        excludedTeammateGames: 0,
       })
-    if (url.startsWith('/api/v1/reports/matchups'))
-      return json(200, { groupBy: new URL(url, 'http://x').searchParams.get('groupBy'), rows: [] })
-    if (url.startsWith('/api/v1/reports/players')) return json(200, { rows: [] })
+    if (url.startsWith('/api/v1/reports/matchups')) {
+      const groupBy = new URL(url, 'http://x').searchParams.get('groupBy')
+      return json(200, { groupBy, rows: [], excludedTeammateGames: 0 })
+    }
+    if (url.startsWith('/api/v1/reports/players')) {
+      return json(200, { rows: [], excludedTeammateGames: 0 })
+    }
     return json(200, { decks: [] })
   })
   vi.stubGlobal('fetch', fetch)

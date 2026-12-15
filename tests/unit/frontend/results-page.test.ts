@@ -17,6 +17,8 @@ const decisive = {
   ciLower: 0.354,
   ciUpper: 0.879,
 }
+/** A summary response: the record plus the teammate-games count the server always sends. */
+const decisiveSummary = { ...decisive, excludedTeammateGames: 0 }
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -34,9 +36,15 @@ async function mountAt(
     const extra = routes.find(([prefix]) => url.startsWith(prefix))
     if (extra) return extra[1](url)
     if (url.startsWith('/api/v1/reports/matchups')) {
-      return json(200, { groupBy: new URL(url, 'http://x').searchParams.get('groupBy'), rows: [] })
+      return json(200, {
+        groupBy: new URL(url, 'http://x').searchParams.get('groupBy'),
+        rows: [],
+        excludedTeammateGames: 0,
+      })
     }
-    if (url.startsWith('/api/v1/reports/players')) return json(200, { rows: [] })
+    if (url.startsWith('/api/v1/reports/players')) {
+      return json(200, { rows: [], excludedTeammateGames: 0 })
+    }
     if (url.startsWith('/api/v1/matches')) return json(200, { items: [], nextCursor: null })
     return json(200, { decks: [] })
   })
@@ -68,6 +76,7 @@ const match = (id: string, isOwn: boolean) => ({
   games: ['W', 'L', 'W'],
   outcome: 'W',
   note: null,
+  opponentMember: null,
   loggedAt: '2026-12-02T20:10:00Z',
   updatedAt: '2026-12-02T20:10:00Z',
   version: 1,
@@ -76,7 +85,7 @@ const match = (id: string, isOwn: boolean) => ({
 
 describe('results page', () => {
   it('shows a 6–3–1 record as 66.7%, 10 matches, and 9 decisive, with the interval', async () => {
-    const w = await mountAt('/results', () => json(200, decisive))
+    const w = await mountAt('/results', () => json(200, decisiveSummary))
     const text = w.get('.rs-stat').text()
     expect(w.get('.rs-stat__value').text()).toBe('66.7%')
     expect(text).toContain('35.4% – 87.9%')
@@ -97,6 +106,7 @@ describe('results page', () => {
         winRate: null,
         ciLower: null,
         ciUpper: null,
+        excludedTeammateGames: 0,
       }),
     )
     const text = w.get('.rs-stat').text()
@@ -109,7 +119,7 @@ describe('results page', () => {
   })
 
   it('counts reports and explains mirrored entries in the team view', async () => {
-    const w = await mountAt('/results?view=team', () => json(200, decisive))
+    const w = await mountAt('/results?view=team', () => json(200, decisiveSummary))
     const text = w.get('.rs-stat').text()
     expect(text).toContain('Team win rate')
     expect(text).toContain('10 reports')
@@ -117,7 +127,9 @@ describe('results page', () => {
   })
 
   it('drops an invalid filter from the URL with a notice and sends only valid ones', async () => {
-    const w = await mountAt('/results?format=vintage&player=m-sam', () => json(200, decisive))
+    const w = await mountAt('/results?format=vintage&player=m-sam', () =>
+      json(200, decisiveSummary),
+    )
     expect(w.router.currentRoute.value.query).toEqual({})
     expect(w.text()).toContain('Some filters were removed')
     const urls = w.fetch.mock.calls.map(([url]) => url)
@@ -130,12 +142,12 @@ describe('results page', () => {
     const sam = { membershipId: 'm-sam', displayName: 'Sam Okafor', formerMember: false }
     const w = await mountAt(
       '/results?view=team&player=m-sam&format=modern',
-      () => json(200, decisive),
+      () => json(200, decisiveSummary),
       false,
       [
         [
           '/api/v1/reports/players',
-          () => json(200, { rows: [{ player: sam, summary: decisive }] }),
+          () => json(200, { rows: [{ player: sam, summary: decisive }], excludedTeammateGames: 0 }),
         ],
       ],
     )
@@ -151,7 +163,7 @@ describe('results page', () => {
 
   it('shows the empty states and clears filters', async () => {
     const none = { ...decisive, wins: 0, losses: 0, draws: 0, total: 0, decisive: 0 }
-    const empty = { ...none, winRate: null, ciLower: null, ciUpper: null }
+    const empty = { ...none, winRate: null, ciLower: null, ciUpper: null, excludedTeammateGames: 0 }
     const w = await mountAt('/results?format=modern', () => json(200, empty), true)
     expect(w.text()).toContain('No matches for these filters')
     await w.get('.rs-empty button').trigger('click')
@@ -168,7 +180,7 @@ describe('results page', () => {
     const w = await mountAt('/results', () =>
       fail
         ? json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } })
-        : json(200, decisive),
+        : json(200, decisiveSummary),
     )
     expect(w.get('[role="alert"]').text()).toContain("Couldn't load results")
     fail = false
@@ -181,7 +193,7 @@ describe('results page', () => {
     let release: () => void = () => {}
     const w = await mountAt('/results', async () => {
       await new Promise<void>((resolve) => (release = resolve))
-      return json(200, decisive)
+      return json(200, decisiveSummary)
     })
     const loading = w.get('[role="status"][aria-busy="true"]')
     expect(loading.attributes('aria-label')).toBe('Loading results')
@@ -192,7 +204,7 @@ describe('results page', () => {
   })
 
   it('expands the help text from the disclosure', async () => {
-    const w = await mountAt('/results', () => json(200, decisive))
+    const w = await mountAt('/results', () => json(200, decisiveSummary))
     const button = w.get('.rs-disclosure')
     const help = w.get(`#${button.attributes('aria-controls')}`)
     expect(help.attributes('hidden')).toBeDefined()
@@ -212,7 +224,7 @@ describe('results page', () => {
       decisive: wins + losses,
       winRate: wins + losses ? wins / (wins + losses) : null,
     })
-    const w = await mountAt('/results', () => json(200, decisive), false, [
+    const w = await mountAt('/results', () => json(200, decisiveSummary), false, [
       [
         '/api/v1/reports/matchups?groupBy=opponentArchetype',
         () =>
@@ -227,6 +239,7 @@ describe('results page', () => {
               ),
               row({ kind: 'unknown' }, 0, 0, 1),
             ],
+            excludedTeammateGames: 0,
           }),
       ],
     ])
@@ -252,13 +265,14 @@ describe('results page', () => {
       decisive: wins + losses,
       winRate: wins + losses ? wins / (wins + losses) : null,
     })
-    const w = await mountAt('/results', () => json(200, decisive), false, [
+    const w = await mountAt('/results', () => json(200, decisiveSummary), false, [
       [
         '/api/v1/reports/matchups?groupBy=opponentArchetype',
         () =>
           json(200, {
             groupBy: 'opponentArchetype',
             rows: [row('a', 'Alpha', 3, 2), row('n', 'None', 0, 0), row('b', 'Beta', 10, 10)],
+            excludedTeammateGames: 0,
           }),
       ],
     ])
@@ -304,7 +318,7 @@ describe('results page', () => {
   })
 
   it('compares players in the team view, with intervals and former members marked', async () => {
-    const w = await mountAt('/results?view=team', () => json(200, decisive), false, [
+    const w = await mountAt('/results?view=team', () => json(200, decisiveSummary), false, [
       [
         '/api/v1/reports/players',
         () =>
@@ -315,6 +329,7 @@ describe('results page', () => {
                 summary: decisive,
               },
             ],
+            excludedTeammateGames: 0,
           }),
       ],
     ])
@@ -326,7 +341,7 @@ describe('results page', () => {
   })
 
   it('links recent matches, offers Edit only on own entries, and loads more', async () => {
-    const w = await mountAt('/results?view=team', () => json(200, decisive), true, [
+    const w = await mountAt('/results?view=team', () => json(200, decisiveSummary), true, [
       [
         '/api/v1/matches',
         (url) =>
@@ -356,7 +371,7 @@ describe('results page', () => {
 
   it('announces a second Load more page even when it has the same number of rows', async () => {
     let release: () => void = () => {}
-    const w = await mountAt('/results', () => json(200, decisive), false, [
+    const w = await mountAt('/results', () => json(200, decisiveSummary), false, [
       [
         '/api/v1/matches',
         async (url) => {
@@ -389,7 +404,7 @@ describe('results page', () => {
 
   it('keeps the loaded rows and offers Try again when Load more fails', async () => {
     let failNext = true
-    const w = await mountAt('/results', () => json(200, decisive), false, [
+    const w = await mountAt('/results', () => json(200, decisiveSummary), false, [
       [
         '/api/v1/matches',
         (url) => {
@@ -428,7 +443,7 @@ describe('results: include games between teammates (#422)', () => {
   it('is off by default in the team view, says how many were left out, and sends nothing', async () => {
     const w = await mountAt(
       '/results?view=team',
-      () => json(200, { ...decisive, excludedTeammateGames: 12 }),
+      () => json(200, { ...decisiveSummary, excludedTeammateGames: 12 }),
       true,
     )
     const input = w.get<HTMLInputElement>('input[role="switch"]')
@@ -453,7 +468,7 @@ describe('results: include games between teammates (#422)', () => {
   ])('says so for %i left out', async (n, text) => {
     const w = await mountAt(
       '/results?view=team',
-      () => json(200, { ...decisive, excludedTeammateGames: n }),
+      () => json(200, { ...decisiveSummary, excludedTeammateGames: n }),
       true,
     )
     expect(line()).toBe(text)
@@ -461,7 +476,11 @@ describe('results: include games between teammates (#422)', () => {
   })
 
   it('turning it on puts it in the URL and sends it to summary, matchups and players only', async () => {
-    const w = await mountAt('/results?view=team&format=modern', () => json(200, decisive), true)
+    const w = await mountAt(
+      '/results?view=team&format=modern',
+      () => json(200, decisiveSummary),
+      true,
+    )
     const matchCalls = urls(w, '/api/v1/matches').length
     await w.get('input[role="switch"]').setValue(true)
     await flushPromises()
@@ -491,7 +510,7 @@ describe('results: include games between teammates (#422)', () => {
   it('reads it from the URL on load, and Clear filters turns it off', async () => {
     const w = await mountAt(
       '/results?view=team&format=modern&includeTeammateGames=true',
-      () => json(200, decisive),
+      () => json(200, decisiveSummary),
       true,
     )
     expect(w.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(true)
@@ -540,13 +559,13 @@ describe('results: include games between teammates (#422)', () => {
         .findAll('li')
         .map((li) => li.text())
         .find((t) => t.startsWith('Team totals'))
-    const off = await mountAt('/results?view=team', () => json(200, decisive))
+    const off = await mountAt('/results?view=team', () => json(200, decisiveSummary))
     expect(bullet(off)).toBe(
       'Team totals are player reports. Matches marked as against a teammate are left out unless you include them; a match only one side marked still counts once.',
     )
     off.unmount()
     const on = await mountAt('/results?view=team&includeTeammateGames=true', () =>
-      json(200, decisive),
+      json(200, decisiveSummary),
     )
     expect(bullet(on)).toBe(
       'Team totals are player reports. A match between two teammates is logged by each of them, so it can count twice.',
@@ -557,7 +576,7 @@ describe('results: include games between teammates (#422)', () => {
   it('leaves the switch out of the My results URL, so Team starts off again', async () => {
     const w = await mountAt(
       '/results?view=team&format=modern&includeTeammateGames=true',
-      () => json(200, decisive),
+      () => json(200, decisiveSummary),
       true,
     )
     await w.get('[data-value="my"]').trigger('click')
@@ -577,16 +596,21 @@ describe('results: include games between teammates (#422)', () => {
       ...bootstrapFixture,
       viewer: { ...bootstrapFixture.viewer, membershipId: '22222222-2222-4222-8222-222222222222' },
     }
-    const w = await mountAt('/results?view=team&player=m-sam', () => json(200, decisive), true, [
-      ['/api/v1/bootstrap', () => json(200, other)],
+    const w = await mountAt(
+      '/results?view=team&player=m-sam',
+      () => json(200, decisiveSummary),
+      true,
       [
-        '/api/v1/reports/players',
-        () =>
-          hold
-            ? new Promise<Response>(() => {})
-            : json(200, { rows: [{ player: sam, summary: decisive }] }),
+        ['/api/v1/bootstrap', () => json(200, other)],
+        [
+          '/api/v1/reports/players',
+          () =>
+            hold
+              ? new Promise<Response>(() => {})
+              : json(200, { rows: [{ player: sam, summary: decisive }], excludedTeammateGames: 0 }),
+        ],
       ],
-    ])
+    )
     expect(w.text()).toContain('Showing Sam Okafor')
     hold = true
     await refreshSession()
@@ -597,7 +621,7 @@ describe('results: include games between teammates (#422)', () => {
   })
 
   it('has no switch in My results and never sends it there', async () => {
-    const w = await mountAt('/results?includeTeammateGames=true', () => json(200, decisive))
+    const w = await mountAt('/results?includeTeammateGames=true', () => json(200, decisiveSummary))
     expect(toggle(w).exists()).toBe(false)
     expect(w.find('#rs-teammate-count').exists()).toBe(false)
     expect(w.get('.rs-help').text()).not.toContain('left out unless you include them')
@@ -616,12 +640,12 @@ describe('results: teammate line in Recent matches (#432)', () => {
   const items = [
     vsTeammate('t1', true, 'm2', 'Alex Rivera'),
     { ...match('t2', false), opponentMember: null },
-    match('t3', true), // older payload without the field
+    { ...match('t3', true), opponentMember: null },
     // m9 is a former member: shown by stored name, like a former reporter in the Player column.
     vsTeammate('t4', false, 'm9', 'Jordan Former'),
   ]
   const mountList = (path: string) =>
-    mountAt(path, () => json(200, decisive), true, [
+    mountAt(path, () => json(200, decisiveSummary), true, [
       ['/api/v1/matches', () => json(200, { items, nextCursor: null })],
     ])
   const opponentCells = (w: Awaited<ReturnType<typeof mountList>>, view: string) => {
@@ -742,6 +766,7 @@ describe('results filters sheet', () => {
               summary: { ...decisive, winRate: 6 / 9 },
             },
           ],
+          excludedTeammateGames: 0,
         }),
     ],
   ]
@@ -750,7 +775,7 @@ describe('results filters sheet', () => {
   const filtersButton = (w: { find: (s: string) => { element: Element } }) =>
     w.find('.rs-filterbar button[aria-haspopup="dialog"]').element as HTMLButtonElement
   async function open(path: string) {
-    const w = await mountAt(path, () => json(200, decisive), true, routes)
+    const w = await mountAt(path, () => json(200, decisiveSummary), true, routes)
     filtersButton(w).click()
     await flushPromises()
     return w
@@ -929,7 +954,7 @@ describe('results filters sheet', () => {
   it('names an archetype filter chosen without a format', async () => {
     const w = await mountAt(
       `/results?opponentArchetype=${ids.murktide}`,
-      () => json(200, decisive),
+      () => json(200, decisiveSummary),
       false,
       routes,
     )
@@ -940,7 +965,7 @@ describe('results filters sheet', () => {
   it('names the Unknown opponent filter', async () => {
     const w = await mountAt(
       '/results?opponentArchetype=unknown',
-      () => json(200, decisive),
+      () => json(200, decisiveSummary),
       false,
       routes,
     )
@@ -955,7 +980,12 @@ describe('results filters sheet', () => {
       ['/api/v1/archetypes', (url) => (down ? json(500, {}) : archetypes(url))],
       ...routes,
     ]
-    const w = await mountAt('/results?format=pioneer', () => json(200, decisive), true, flaky)
+    const w = await mountAt(
+      '/results?format=pioneer',
+      () => json(200, decisiveSummary),
+      true,
+      flaky,
+    )
     filtersButton(w).click()
     await flushPromises()
     const alert = () => sheet()!.querySelector('[role="alert"]')
@@ -972,7 +1002,7 @@ describe('results filters sheet', () => {
     const noDecks: Route[] = [['/api/v1/decks', () => json(500, {})], ...routes]
     const w = await mountAt(
       `/results?deck=${ids.pioDeck}`,
-      () => json(200, decisive),
+      () => json(200, decisiveSummary),
       true,
       noDecks,
     )
@@ -1003,7 +1033,7 @@ describe('results filters sheet', () => {
     ]
     const w = await mountAt(
       `/results?deck=${ids.modDeck}`,
-      () => json(200, decisive),
+      () => json(200, decisiveSummary),
       true,
       slowDecks,
     )
@@ -1034,7 +1064,7 @@ describe('results filters sheet', () => {
     ]
     const w = await mountAt(
       `/results?format=modern&opponentArchetype=${ids.murktide}`,
-      () => json(200, decisive),
+      () => json(200, decisiveSummary),
       true,
       slow,
     )
@@ -1066,7 +1096,7 @@ describe('results filters sheet', () => {
     // No format: the sheet loads every catalog, and Modern's answers only after Pioneer is chosen.
     const w = await mountAt(
       `/results?ownArchetype=${ids.murktide}&opponentArchetype=unknown`,
-      () => json(200, decisive),
+      () => json(200, decisiveSummary),
       true,
       slow,
     )
@@ -1091,7 +1121,7 @@ describe('results filters sheet', () => {
       ['/api/v1/reports/players', (url) => (down ? json(500, {}) : players(url))],
       ...routes,
     ]
-    const w = await mountAt('/results?view=team', () => json(200, decisive), true, flaky)
+    const w = await mountAt('/results?view=team', () => json(200, decisiveSummary), true, flaky)
     filtersButton(w).click()
     await flushPromises()
     const alert = () => sheet()!.querySelector('[role="alert"]')
@@ -1132,7 +1162,7 @@ describe('results filters sheet', () => {
     ]
     const w = await mountAt(
       `/results?view=team&player=${ids.alex}`,
-      () => json(200, decisive),
+      () => json(200, decisiveSummary),
       true,
       slowPlayers,
     )

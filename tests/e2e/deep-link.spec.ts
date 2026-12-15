@@ -29,6 +29,7 @@ const match = matchResponseSchema.parse({
   games: ['W', 'W'],
   outcome: 'W',
   note: null,
+  opponentMember: null,
   loggedAt: '2026-12-05T20:00:00.000Z',
   updatedAt: '2026-12-05T20:00:00.000Z',
   version: 1,

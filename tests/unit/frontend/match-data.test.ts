@@ -16,6 +16,7 @@ const match = (id: string): ListedMatch => ({
   games: [],
   outcome: 'W',
   note: null,
+  opponentMember: null,
   loggedAt: '2026-12-02T20:10:00.000Z',
   updatedAt: '2026-12-02T20:10:00.000Z',
   version: 1,

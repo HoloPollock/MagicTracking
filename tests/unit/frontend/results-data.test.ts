@@ -9,6 +9,7 @@ import {
   useReport,
 } from '../../../src/composables/useResults'
 
+/** A summary response, with the teammate-games count the server always sends. */
 const summary = (wins: number, losses: number, draws: number) => ({
   wins,
   losses,
@@ -18,6 +19,7 @@ const summary = (wins: number, losses: number, draws: number) => ({
   winRate: wins / (wins + losses),
   ciLower: 0.1,
   ciUpper: 0.9,
+  excludedTeammateGames: 0,
 })
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -112,6 +114,7 @@ describe('recent matches', () => {
     games: [],
     outcome: 'W',
     note: null,
+    opponentMember: null,
     loggedAt: '2026-12-01T10:00:00Z',
     updatedAt: '2026-12-01T10:00:00Z',
     version: 1,
