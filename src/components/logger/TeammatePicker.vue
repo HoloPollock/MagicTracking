@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { MemberRef } from '../../composables/useMatchDraft'
 import { onOptionKey } from '../../lib/listbox'
 import FieldError from '../FieldError.vue'
@@ -39,10 +39,22 @@ async function open(event: MouseEvent) {
   emit('open')
   dialog.value?.showModal()
   await nextTick()
+  focusOption()
+}
+/** Focus the current choice, else the first option, else (nothing listed yet) Close. */
+function focusOption() {
   const current = dialog.value?.querySelector<HTMLElement>('[aria-selected="true"]')
   const first = dialog.value?.querySelector<HTMLElement>('[role="option"]')
   ;(current ?? first ?? dialog.value?.querySelector<HTMLElement>('button'))?.focus()
 }
+// On the first open the roster is still loading: once options appear, focus moves onto them.
+watch(
+  () => options.value.length > 0,
+  (listed) => {
+    if (listed && dialog.value?.open) focusOption()
+  },
+  { flush: 'post' },
+)
 function close() {
   dialog.value?.close()
   opener?.focus()

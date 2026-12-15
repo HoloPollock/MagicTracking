@@ -146,26 +146,32 @@ export function useTeammates() {
   const failed = ref(false)
   const controller = new AbortController()
   let pending: Promise<void> | null = null
+  /** Bumped on private-state clear, so a load started before it can't write the old roster back. */
+  let generation = 0
   onScopeDispose(() => controller.abort())
   onScopeDispose(
     onClearPrivateState(() => {
+      generation++
       roster.value = null
+      failed.value = false
       pending = null
     }),
   )
 
   function load() {
+    const started = generation
     pending ??= apiRequest('/members', {
       schema: memberListResponseSchema,
       signal: controller.signal,
       timeoutMs: LOAD_TIMEOUT_MS,
     }).then(
       ({ members }) => {
+        if (started !== generation) return
         roster.value = members
         failed.value = false
       },
       (error: unknown) => {
-        if (controller.signal.aborted) return
+        if (controller.signal.aborted || started !== generation) return
         failed.value = true
         pending = null // the next open retries
         if (!(error instanceof ApiError)) throw error
@@ -189,3 +195,5 @@ export function useTeammates() {
 
   return { status, teammates, isFormer, load }
 }
+
+export type Teammates = ReturnType<typeof useTeammates>

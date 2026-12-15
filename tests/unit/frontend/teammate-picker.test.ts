@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
 import TeammatePicker from '../../../src/components/logger/TeammatePicker.vue'
 import { useTeammates } from '../../../src/composables/useTeam'
+import { clearPrivateState, resetSessionForTests } from '../../../src/composables/useSession'
 
 const priya = { membershipId: 'p2', displayName: 'Priya Nair' }
 const sam = { membershipId: 'p4', displayName: 'Sam Okafor' }
@@ -114,6 +115,14 @@ describe('teammate picker (#421)', () => {
     expect(w.get('#teammate-error').text()).toContain("Sam Okafor isn't on the team any more.")
   })
 
+  it('moves focus onto the first option once a roster still loading at first open arrives', async () => {
+    const w = picker({ teammates: [], status: 'loading' })
+    await w.get('button').trigger('click')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Close')
+    await w.setProps({ teammates: [priya, sam], status: 'ready' })
+    expect(document.activeElement).toBe(options()[0])
+  })
+
   it('closes on Esc and returns focus to the button that opened it', async () => {
     const w = picker({ value: sam })
     const change = w.get('.mt-unknown-link')
@@ -125,7 +134,57 @@ describe('teammate picker (#421)', () => {
 })
 
 describe('useTeammates (#421)', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    resetSessionForTests()
+  })
+  const roster = (...names: string[]) =>
+    Response.json({
+      members: names.map((displayName, i) => ({
+        membershipId: `m${i}`,
+        displayName,
+        role: 'member',
+        status: 'active',
+        removedAt: null,
+        isSelf: false,
+      })),
+    })
+
+  it('forgets the roster on private-state clear and refetches on the next load', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(roster('Priya Nair'))
+      .mockResolvedValueOnce(roster('Sam Okafor'))
+    vi.stubGlobal('fetch', fetch)
+    const scope = effectScope()
+    const r = scope.run(() => useTeammates())!
+    await r.load()
+    expect(r.teammates.value.map((m) => m.displayName)).toEqual(['Priya Nair'])
+    clearPrivateState('unauthenticated')
+    expect(r.status.value).toBe('loading')
+    expect(r.teammates.value).toEqual([])
+    await r.load()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(r.teammates.value.map((m) => m.displayName)).toEqual(['Sam Okafor'])
+    scope.stop()
+  })
+
+  it('ignores a roster that arrives after private state was cleared', async () => {
+    let answer!: (res: Response) => void
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    )
+    const scope = effectScope()
+    const r = scope.run(() => useTeammates())!
+    const loading = r.load()
+    clearPrivateState('unauthenticated')
+    answer(roster('Priya Nair'))
+    await loading
+    expect(r.status.value).toBe('loading')
+    expect(r.teammates.value).toEqual([])
+    scope.stop()
+  })
 
   it('retries after a failed load, then lists active teammates A–Z and knows who has left', async () => {
     const member = (membershipId: string, displayName: string, over = {}) => ({

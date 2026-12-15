@@ -716,5 +716,38 @@ describe('match details: teammate opponent (#421)', () => {
     expect(bodies).toHaveLength(1)
     expect(bodies[0]).not.toHaveProperty('opponentMember')
     expect(bodies[0]).toMatchObject({ version: 1 })
+    // The details and the edit share one roster request.
+    expect(w.fetch.mock.calls.filter(([u]) => u === '/api/v1/members')).toHaveLength(1)
+  })
+
+  it('shows a server teammate error on the chip, with the edit alert, focused on Clear', async () => {
+    const priya = { membershipId: 'p2', displayName: 'Priya Nair' }
+    const w = await mountAt('/matches/x1', (method, url) =>
+      method === 'PATCH'
+        ? json(422, {
+            error: {
+              code: 'validation_failed',
+              message: 'x',
+              requestId: 'r',
+              fieldErrors: { opponentMember: [{ code: 'opponent_member_invalid', message: 'x' }] },
+            },
+          })
+        : answer(match({ opponentMember: priya }))(method, url),
+    )
+    byText('Edit match')!.click()
+    await flushPromises()
+    const note = document.querySelector('textarea')!
+    note.value = 'Edited note'
+    note.dispatchEvent(new Event('input'))
+    byText('Save changes')!.click()
+    await flushPromises()
+    expect(w.get('[role="alert"]').text()).toContain(
+      'Check the teammate opponent, then save again.',
+    )
+    expect(w.get('#teammate-error').text()).toBe(
+      "Priya Nair isn't on the team any more. Clear this, or choose another teammate.",
+    )
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear teammate opponent')
+    expect(w.get('.mt-selection.mt-input--invalid').text()).toContain('Priya Nair')
   })
 })

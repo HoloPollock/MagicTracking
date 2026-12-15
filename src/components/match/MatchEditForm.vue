@@ -5,7 +5,7 @@ import { FORMATS } from '../../../shared/contracts/common'
 import type { ListedMatch } from '../../../shared/contracts/matches'
 import { useMatchDraft } from '../../composables/useMatchDraft'
 import { useDraftErrors, useOpponentCatalog } from '../../composables/useMatchForm'
-import { useTeammates } from '../../composables/useTeam'
+import type { Teammates } from '../../composables/useTeam'
 import GameEditor from '../logger/GameEditor.vue'
 import NoteField from '../logger/NoteField.vue'
 import OpponentPicker from '../logger/OpponentPicker.vue'
@@ -15,7 +15,12 @@ import TeammatePicker from '../logger/TeammatePicker.vue'
  * The reporter's edit mode for one match (mockup 71): the logger's controls, prefilled from the
  * saved record. The deck, format and logged-at time stay as logged.
  */
-const props = defineProps<{ match: ListedMatch; logged: string }>()
+const props = defineProps<{
+  match: ListedMatch
+  logged: string
+  /** The details page's roster, shared so the edit makes no second `/members` request. */
+  roster: Teammates
+}>()
 const emit = defineEmits<{
   saved: [match: ListedMatch]
   /** Leave edit mode without saving. */
@@ -29,9 +34,6 @@ const opponents = useOpponentCatalog(() => props.match.format, draft)
 const { catalog, problem: opponentProblem, creating } = opponents
 const { opponentError, resultError, noteError, teammateError, summary, focusFirstInvalid } =
   useDraftErrors(draft)
-const roster = useTeammates()
-// A stored teammate needs the roster at once, to show whether they have left.
-if (props.match.opponentMember) void roster.load()
 
 const root = ref<HTMLFormElement | null>(null)
 const heading = ref<HTMLElement | null>(null)

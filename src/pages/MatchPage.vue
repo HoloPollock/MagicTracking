@@ -137,6 +137,7 @@ async function confirmDelete() {
     <MatchEditForm
       :match="view.m"
       :logged="view.logged"
+      :roster="roster"
       @saved="onSaved"
       @close="endEdit"
       @reload="reloadLatest"
