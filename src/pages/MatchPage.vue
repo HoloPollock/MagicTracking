@@ -5,12 +5,19 @@ import { FORMATS } from '../../shared/contracts/common'
 import type { ListedMatch } from '../../shared/contracts/matches'
 import MatchEditForm from '../components/match/MatchEditForm.vue'
 import { useMatch } from '../composables/useMatch'
+import { useTeammates } from '../composables/useTeam'
 import { RESULT_ICONS, RESULT_TONES, RESULT_WORDS, scoreGames } from '../lib/results'
 import { errorText } from '../lib/errorText'
 
 const route = useRoute()
 const router = useRouter()
 const { match, status, reload, remove } = useMatch(() => String(route.params.id))
+// Only a match against a teammate needs the roster: it says whether they have left the team.
+const roster = useTeammates()
+watch(
+  () => match.value?.opponentMember,
+  (teammate) => teammate && void roster.load(),
+)
 
 /** Back goes to the results page the user came from, filters included, or plain /results. */
 const back = router.options.history.state.back
@@ -130,6 +137,7 @@ async function confirmDelete() {
     <MatchEditForm
       :match="view.m"
       :logged="view.logged"
+      :roster="roster"
       @saved="onSaved"
       @close="endEdit"
       @reload="reloadLatest"
@@ -219,6 +227,15 @@ async function confirmDelete() {
             }}</template>
             <template v-else><span class="mt-badge">Unknown</span> Unknown archetype</template>
           </dd>
+          <template v-if="view.m.opponentMember">
+            <dt>Teammate opponent</dt>
+            <dd>
+              {{ view.m.opponentMember.displayName }}
+              <span v-if="roster.isFormer(view.m.opponentMember.membershipId)" class="mt-badge"
+                >Former member</span
+              >{{ ' ' }}<span class="mt-help">(left out of team results by default)</span>
+            </dd>
+          </template>
           <template v-if="view.m.mode === 'games'">
             <dt>Games</dt>
             <dd>

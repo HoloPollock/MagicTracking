@@ -267,6 +267,64 @@ describe('match draft', () => {
   })
 })
 
+describe('match draft: teammate opponent (#421)', () => {
+  const priya = { membershipId: 'p2', displayName: 'Priya Nair' }
+
+  it('sends the teammate, keeps it across a deck change and a failed save, and clears it on success', async () => {
+    const { fetch } = stubSaves(
+      () => json(503, { error: { code: 'unavailable', message: 'x', requestId: 'r' } }),
+      () => json(201, { ...savedMatch, opponentMember: priya }),
+    )
+    const draft = readyDraft()
+    draft.selectTeammate(priya)
+    draft.selectDeck(modern) // another format clears the opponent, never the teammate
+    expect(draft.teammate.value).toEqual(priya)
+    draft.selectOpponent(boros)
+
+    expect(await draft.save()).toBeNull()
+    expect(draft.teammate.value).toEqual(priya)
+    expect(await draft.save()).toMatchObject({ opponentMember: priya })
+    const sent = JSON.parse(String(fetch.mock.calls[1]![1].body))
+    expect(sent.opponentMember).toBe('p2')
+    expect(draft.teammate.value).toBeNull()
+    expect(draft.isEmpty.value).toBe(true)
+  })
+
+  it('omits opponentMember when no teammate is chosen, and counts a teammate as draft content', async () => {
+    const { fetch } = stubSaves(() => json(201, savedMatch))
+    const draft = useMatchDraft()
+    draft.selectTeammate(priya)
+    expect(draft.isEmpty.value).toBe(false)
+    draft.clearTeammate()
+    expect(draft.isEmpty.value).toBe(true)
+    draft.selectDeck(pioneer)
+    draft.selectOpponent(boros)
+    draft.addGame('W')
+    draft.addGame('W')
+    await draft.save()
+    expect(JSON.parse(String(fetch.mock.calls[0]![1].body))).not.toHaveProperty('opponentMember')
+  })
+
+  it('clears a teammate field error once the teammate changes', async () => {
+    stubSaves(() =>
+      json(422, {
+        error: {
+          code: 'validation_failed',
+          message: 'x',
+          requestId: 'r',
+          fieldErrors: { opponentMember: [{ code: 'opponent_member_invalid', message: 'x' }] },
+        },
+      }),
+    )
+    const draft = readyDraft()
+    draft.selectTeammate(priya)
+    await draft.save()
+    expect(draft.fieldErrors.value).toHaveProperty('opponentMember')
+    draft.clearTeammate()
+    expect(draft.fieldErrors.value).not.toHaveProperty('opponentMember')
+  })
+})
+
 describe('useMatchDraft: edit mode', () => {
   const editing = listedMatchSchema.parse({ ...savedMatch, note: 'Kept', version: 4, isOwn: true })
 
@@ -295,5 +353,24 @@ describe('useMatchDraft: edit mode', () => {
       result: { mode: 'games', games: ['W', 'W'], drawConfirmed: false },
       version: 4,
     })
+  })
+
+  it('starts from the stored teammate, is dirty once it changes, and sends a replacement or a clear', async () => {
+    const jordan = { membershipId: 'p3', displayName: 'Jordan Lee' }
+    const withTeammate = listedMatchSchema.parse({ ...editing, opponentMember: jordan })
+    const { fetch } = stubSaves(
+      () => json(200, { ...withTeammate, version: 5 }),
+      () => json(200, { ...withTeammate, version: 5 }),
+    )
+    const draft = useMatchDraft(withTeammate)
+    expect(draft.teammate.value).toEqual(jordan)
+    expect(draft.isDirty.value).toBe(false)
+    draft.selectTeammate({ membershipId: 'p2', displayName: 'Priya Nair' })
+    expect(draft.isDirty.value).toBe(true)
+    await draft.saveEdit()
+    expect(JSON.parse(String(fetch.mock.calls[0]![1].body)).opponentMember).toBe('p2')
+    draft.clearTeammate()
+    await draft.saveEdit()
+    expect(JSON.parse(String(fetch.mock.calls[1]![1].body))).not.toHaveProperty('opponentMember')
   })
 })

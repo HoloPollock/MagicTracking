@@ -701,20 +701,7 @@ const confirmation = computed(
   }
 }
 .mt-disclosure {
-  display: inline-flex;
   align-self: flex-start;
-  align-items: center;
-  gap: var(--mt-space-2);
-  min-height: var(--mt-touch-min);
-  padding: 0 var(--mt-space-1);
-  border: 0;
-  background: transparent;
-  color: var(--mt-color-accent-text);
-  font-weight: var(--mt-weight-semibold);
-  cursor: pointer;
-}
-.mt-disclosure .mt-help {
-  font-weight: var(--mt-weight-regular);
 }
 .mt-field {
   display: flex;
@@ -731,38 +718,6 @@ const confirmation = computed(
   font-family: var(--mt-font-mono);
   font-size: var(--mt-text-sm);
   padding-left: var(--mt-space-3);
-}
-.mt-listbox {
-  list-style: none;
-  margin: 0;
-  padding: var(--mt-space-1) 0;
-}
-.mt-option {
-  display: flex;
-  align-items: center;
-  gap: var(--mt-space-3);
-  min-height: var(--mt-control-height);
-  padding: var(--mt-space-2) var(--mt-space-4);
-  cursor: pointer;
-}
-.mt-option__text {
-  flex: 1;
-  min-width: 0;
-}
-.mt-option__sub {
-  display: block;
-  font-size: var(--mt-text-sm);
-  color: var(--mt-color-text-muted);
-}
-.mt-option[aria-selected='true'] {
-  font-weight: var(--mt-weight-semibold);
-}
-.mt-option--active {
-  background: var(--mt-color-accent-soft);
-  box-shadow: inset 3px 0 0 var(--mt-color-accent);
-}
-.mt-option__check {
-  color: var(--mt-color-accent-text);
 }
 /* The shared sheet (src/assets/sheet.css), centred in the content column beside the sidebar. */
 @media (min-width: 960px) {

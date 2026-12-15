@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { FORMATS } from '../../../shared/contracts/common'
 import type { Deck } from '../../../shared/contracts/decks'
+import { onOptionKey } from '../../lib/listbox'
 import FieldError from '../FieldError.vue'
 
 const props = defineProps<{
@@ -42,23 +43,6 @@ function close() {
 function choose(deck: Deck) {
   emit('select', deck)
   close()
-}
-/** Up and down move between options (listbox pattern); Enter or Space chooses. */
-function onOptionKey(event: KeyboardEvent, deck: Deck) {
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault()
-    choose(deck)
-  } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-    event.preventDefault()
-    const el = event.currentTarget as HTMLElement
-    const target = {
-      ArrowDown: el.nextElementSibling,
-      ArrowUp: el.previousElementSibling,
-      Home: el.parentElement?.firstElementChild,
-      End: el.parentElement?.lastElementChild,
-    }[event.key]
-    ;(target as HTMLElement | null | undefined)?.focus()
-  }
 }
 /** From the search box, ArrowDown enters the list. */
 function onSearchKey(event: KeyboardEvent) {
@@ -109,7 +93,7 @@ function onDialogClick(event: MouseEvent) {
 
     <dialog
       ref="dialog"
-      class="mt-sheet"
+      class="mt-sheet mt-sheet--logger"
       aria-labelledby="deck-sheet-title"
       @cancel.prevent="close"
       @click="onDialogClick"
@@ -142,7 +126,7 @@ function onDialogClick(event: MouseEvent) {
           tabindex="-1"
           :aria-selected="deck.id === selected?.id"
           @click="choose(deck)"
-          @keydown="onOptionKey($event, deck)"
+          @keydown="onOptionKey($event, () => choose(deck))"
         >
           <span class="mt-option__text">
             {{ deck.name }}
@@ -235,60 +219,5 @@ function onDialogClick(event: MouseEvent) {
 .mt-sheet__footer {
   padding: var(--mt-space-1) var(--mt-space-2);
   border-top: var(--mt-border-width) solid var(--mt-color-border);
-}
-.mt-listbox {
-  list-style: none;
-  margin: 0;
-  padding: var(--mt-space-1) 0;
-}
-.mt-option {
-  display: flex;
-  align-items: center;
-  gap: var(--mt-space-3);
-  min-height: var(--mt-control-height);
-  padding: var(--mt-space-2) var(--mt-space-4);
-  cursor: pointer;
-}
-.mt-option__text {
-  flex: 1;
-  min-width: 0;
-}
-.mt-option__sub {
-  display: block;
-  font-size: var(--mt-text-sm);
-  color: var(--mt-color-text-muted);
-}
-.mt-option[aria-selected='true'] {
-  font-weight: var(--mt-weight-semibold);
-}
-.mt-option--active {
-  background: var(--mt-color-accent-soft);
-  box-shadow: inset 3px 0 0 var(--mt-color-accent);
-}
-.mt-option__check {
-  color: var(--mt-color-accent-text);
-}
-.mt-listbox__empty {
-  padding: var(--mt-space-3) var(--mt-space-4) var(--mt-space-1);
-  font-size: var(--mt-text-sm);
-  color: var(--mt-color-text-muted);
-}
-/* The shared sheet (src/assets/sheet.css), anchored over the logger's deck field on desktop. */
-.mt-sheet__header {
-  min-height: 0;
-}
-dialog.mt-sheet {
-  max-height: 80vh;
-}
-@media (min-width: 960px) {
-  dialog.mt-sheet {
-    inset: 192px auto auto
-      calc(
-        var(--mt-sidebar-width) + (100% - var(--mt-sidebar-width) - var(--mt-content-narrow)) / 2 +
-          var(--mt-space-4)
-      );
-    width: calc(var(--mt-content-narrow) - 2 * var(--mt-space-4));
-    transform: none;
-  }
 }
 </style>

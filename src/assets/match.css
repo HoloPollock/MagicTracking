@@ -134,6 +134,29 @@
   border-color: var(--mt-color-border-strong);
 }
 
+/* An optional section's toggle: the note and the teammate opponent (mockups 31 and #417). */
+.mt-disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mt-space-2);
+  min-height: var(--mt-touch-min);
+  padding: 0 var(--mt-space-1);
+  border: 0;
+  background: transparent;
+  color: var(--mt-color-accent-text);
+  font-weight: var(--mt-weight-semibold);
+  cursor: pointer;
+}
+.mt-disclosure .mt-help {
+  font-weight: var(--mt-weight-regular);
+}
+
+/* An invalid chip or input: the 2px danger border. */
+.mt-input--invalid {
+  border-color: var(--mt-color-danger) !important;
+  border-width: var(--mt-border-width-strong) !important;
+}
+
 /* Checkbox row: the logger's draw confirmation and the Results teammate switch. */
 .mt-check {
   display: flex;
