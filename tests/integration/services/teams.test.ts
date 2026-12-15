@@ -7,12 +7,13 @@ import { setFlag } from '../../../server/cli/set-flag'
 import { user } from '../../../server/db/schema/auth'
 import { membership, team } from '../../../server/db/schema/team'
 import { createTeam, listTeams } from '../../../server/services/teams'
+import { createTeamResponseSchema } from '../../../shared/contracts/teams'
 
 const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 6 })
 const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const u = (k: string) => `teams-${k}-${run}`
-const users = ['lister', 'capper', 'racer', 'none'].map(u)
+const users = ['lister', 'capper', 'racer', 'none', 'alone'].map(u)
 const firstTeam = randomUUID()
 const removedTeam = randomUUID()
 const input = (name = 'Testing') => ({ name, displayName: 'Me' })
@@ -75,10 +76,6 @@ afterAll(async () => {
 
 describe('GET /teams (listTeams)', () => {
   it('a user with no active membership gets an empty list and the flags', async () => {
-    await db
-      .insert(user)
-      .values({ id: u('alone'), name: 'P', email: `${u('alone')}@users.invalid` })
-    users.push(u('alone'))
     expect(await listTeams(db, u('alone'))).toEqual({
       teams: [],
       flags: { example: false, multiTeam: false },
@@ -113,7 +110,7 @@ describe('POST /teams (createTeam)', () => {
   it('makes the caller admin of a new team named by them; names need not be unique', async () => {
     const a = await createTeam(db, u('none'), input())
     const b = await createTeam(db, u('none'), input())
-    expect(a).toEqual({
+    expect(createTeamResponseSchema.parse(a)).toEqual({
       teamId: expect.any(String),
       name: 'Testing',
       role: 'admin',
