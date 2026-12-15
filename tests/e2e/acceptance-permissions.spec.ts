@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { adminArchetypeCatalogResponseSchema } from '../../shared/contracts/archetypes'
 import type { Role } from '../../shared/contracts/bootstrap'
 import { listDecksResponseSchema } from '../../shared/contracts/decks'

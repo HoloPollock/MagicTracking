@@ -1,5 +1,9 @@
 import { readFileSync } from 'node:fs'
-import { expect, test, type Page } from '@playwright/test'
+import { listDecksResponseSchema } from '../../shared/contracts/decks'
+import { matchListResponseSchema } from '../../shared/contracts/matches'
+import { matchupsResponseSchema, summaryResponseSchema } from '../../shared/contracts/reports'
+import { summarizeRecord } from '../../shared/domain/record-summary'
+import { expect, test, type Page } from './fixtures'
 
 // The production CSP from vercel.json, so this test follows any change to it (#238, #240).
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as {
@@ -65,7 +69,35 @@ test('signed-in pages, including lazy-loaded ones, run under the production CSP 
   page,
 }) => {
   await withCsp(page)
-  await page.route('**/api/v1/bootstrap', (route) => route.fulfill({ json: bootstrap }))
+  // Empty but contract-valid answers for every page this test visits.
+  await page.route('**/api/v1/**', (route) => {
+    const { pathname, searchParams } = new URL(route.request().url())
+    const path = pathname.replace('/api/v1', '')
+    if (path === '/bootstrap') return route.fulfill({ json: bootstrap })
+    if (path === '/reports/summary') {
+      return route.fulfill({
+        json: summaryResponseSchema.parse({
+          ...summarizeRecord({ wins: 0, losses: 0, draws: 0 }),
+          excludedTeammateGames: 0,
+        }),
+      })
+    }
+    if (path === '/reports/matchups') {
+      return route.fulfill({
+        json: matchupsResponseSchema.parse({
+          groupBy: searchParams.get('groupBy'),
+          rows: [],
+          excludedTeammateGames: 0,
+        }),
+      })
+    }
+    if (path === '/matches') {
+      return route.fulfill({ json: matchListResponseSchema.parse({ items: [], nextCursor: null }) })
+    }
+    if (path === '/decks')
+      return route.fulfill({ json: listDecksResponseSchema.parse({ decks: [] }) })
+    return route.fallback()
+  })
   await page.goto('/')
   await expect(page.getByRole('navigation', { name: 'Main' }).first()).toBeAttached()
   // Client-side navigation loads the lazy route chunks (and their schemas) in this same page.

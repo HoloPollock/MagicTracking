@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 /** Records every `/api/` request the page makes. */
 function apiRequests(page: Page) {
