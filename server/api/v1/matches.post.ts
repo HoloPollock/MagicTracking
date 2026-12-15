@@ -4,6 +4,7 @@ import { getCurrentUser } from '../../auth'
 import { createMatch } from '../../services/matches'
 import { AppError } from '../../utils/errors'
 import { readJsonBody } from '../../utils/validate'
+import { pathTeamId } from '../../utils/viewer'
 
 /**
  * POST /api/v1/matches: 201 with the saved match. An identical retry with the same
@@ -14,7 +15,7 @@ export default defineHandler(async (event) => {
   if (!user) throw new AppError('unauthenticated', 'Sign in to continue.')
   const input = await readJsonBody(event, createMatchRequestSchema)
   const { db } = await import('../../db/client')
-  const saved = await createMatch(db, user, input)
+  const saved = await createMatch(db, user, pathTeamId(event), input)
   event.res.status = 201
   return saved
 })
