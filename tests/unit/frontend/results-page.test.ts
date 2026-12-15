@@ -607,6 +607,70 @@ describe('results: include games between teammates (#422)', () => {
   })
 })
 
+describe('results: teammate line in Recent matches (#432)', () => {
+  const vsTeammate = (id: string, isOwn: boolean, membershipId: string, displayName: string) => ({
+    ...match(id, isOwn),
+    opponent: { kind: 'known', archetype: { id: 'a2', displayName: 'Izzet Phoenix' } },
+    opponentMember: { membershipId, displayName },
+  })
+  const items = [
+    vsTeammate('t1', true, 'm2', 'Alex Rivera'),
+    { ...match('t2', false), opponentMember: null },
+    match('t3', true), // older payload without the field
+    // m9 is a former member: shown by stored name, like a former reporter in the Player column.
+    vsTeammate('t4', false, 'm9', 'Jordan Former'),
+  ]
+  const mountList = (path: string) =>
+    mountAt(path, () => json(200, decisive), true, [
+      ['/api/v1/matches', () => json(200, { items, nextCursor: null })],
+    ])
+  const opponentCells = (w: Awaited<ReturnType<typeof mountList>>, view: string) =>
+    w
+      .get(`[aria-label="Recent matches (${view})"]`)
+      .findAll('tbody tr')
+      .map((r) => {
+        const cells = r.findAll('td')
+        return cells[cells.length - 3]!
+      })
+
+  it.each(['my', 'team'])(
+    'shows "Teammate: {name}" only when set, in the %s view',
+    async (view) => {
+      const w = await mountList(`/results?view=${view}`)
+      const cells = opponentCells(w, view)
+      expect(cells.map((c) => c.text().replace(/\s+/g, ' '))).toEqual([
+        'Izzet Phoenix Teammate: Alex Rivera',
+        'Unknown archetype',
+        'Unknown archetype',
+        'Izzet Phoenix Teammate: Jordan Former',
+      ])
+      const sub = cells[0]!.get('.rs-sub')
+      expect(sub.text()).toBe('Teammate: Alex Rivera')
+      // Part of the cell's text for screen readers.
+      expect(sub.attributes('aria-hidden')).toBeUndefined()
+      expect(cells[1]!.find('.rs-sub').exists()).toBe(false)
+      expect(cells[2]!.find('.rs-sub').exists()).toBe(false)
+      w.unmount()
+    },
+  )
+
+  it.each([
+    ['off', '/results?view=team'],
+    ['on', '/results?view=team&includeTeammateGames=true'],
+  ])('keeps teammate matches listed with the switch %s', async (_state, path) => {
+    const w = await mountList(path)
+    expect(opponentCells(w, 'team')).toHaveLength(4)
+    expect(w.findAll('.rs-sub').map((s) => s.text())).toEqual([
+      'Teammate: Alex Rivera',
+      'Teammate: Jordan Former',
+    ])
+    for (const [u] of w.fetch.mock.calls as [string][]) {
+      if (u.startsWith('/api/v1/matches')) expect(u).not.toContain('includeTeammateGames')
+    }
+    w.unmount()
+  })
+})
+
 describe('results filters sheet', () => {
   beforeAll(() => {
     // happy-dom lacks the modal dialog methods; the browser provides them.
