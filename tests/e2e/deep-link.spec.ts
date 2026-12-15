@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { matchResponseSchema } from '../../shared/contracts/matches'
 import { ENERGY, ME } from './logger-stub'
 
@@ -15,7 +15,7 @@ const bootstrap = {
   decks: [],
   rememberedDeckId: null,
   archetypes: [],
-  flags: { example: false },
+  flags: { example: false, multiTeam: false },
 }
 
 const match = matchResponseSchema.parse({
@@ -36,17 +36,13 @@ const match = matchResponseSchema.parse({
   isOwn: true,
 })
 
-// Stubs every API call, so the test never reaches a real server: a deployment would answer 401
-// and a local server 500 (#371).
+// The page's API calls; the guard in fixtures.ts fails the test on any other (#371).
 const signedIn = (page: Page) =>
   page.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/v1/bootstrap') return route.fulfill({ json: bootstrap })
     if (path === `/api/v1/matches/${match.id}`) return route.fulfill({ json: match })
-    return route.fulfill({
-      status: 404,
-      json: { error: { code: 'not_found', message: 'x', requestId: 'r' } },
-    })
+    return route.fallback()
   })
 
 test('a nested route loads directly and survives a reload', async ({ page }) => {
@@ -87,12 +83,17 @@ test('a failed bootstrap offers Try again instead of the page', async ({ page })
   await expect(page.getByRole('navigation')).toHaveCount(0)
 })
 
-test('a missing API route returns a JSON 404, not the app shell', async ({ page }) => {
-  // A browser navigation sends `Accept: text/html`, the case an SPA fallback would answer.
-  const res = await page.goto('/api/v1/does-not-exist')
+test.describe('the real server', () => {
+  // This test asks the server itself, so the unstubbed-API guard is off.
+  test.use({ apiGuard: false })
 
-  expect(res?.status()).toBe(404)
-  expect(res?.headers()['content-type']).toContain('application/json')
-  expect(await res?.json()).toMatchObject({ error: { code: 'not_found' } })
-  await expect(page.locator('#app')).toHaveCount(0)
+  test('a missing API route returns a JSON 404, not the app shell', async ({ page }) => {
+    // A browser navigation sends `Accept: text/html`, the case an SPA fallback would answer.
+    const res = await page.goto('/api/v1/does-not-exist')
+
+    expect(res?.status()).toBe(404)
+    expect(res?.headers()['content-type']).toContain('application/json')
+    expect(await res?.json()).toMatchObject({ error: { code: 'not_found' } })
+    await expect(page.locator('#app')).toHaveCount(0)
+  })
 })

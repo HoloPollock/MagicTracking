@@ -1,4 +1,4 @@
-import { expect, test, type Request } from '@playwright/test'
+import { expect, test, type Request } from './fixtures'
 
 // A synthetic invite token: it rides in the URL fragment, which browsers never send (#159, #202).
 const TOKEN = 'e2e-synthetic-invite-token-6f1c2a9b'
@@ -59,7 +59,7 @@ test('a signed-in non-member names themselves, joins, and can rename from "Your 
             decks: [],
             rememberedDeckId: null,
             archetypes: [],
-            flags: { example: false },
+            flags: { example: false, multiTeam: false },
           },
         })
       : route.fulfill({

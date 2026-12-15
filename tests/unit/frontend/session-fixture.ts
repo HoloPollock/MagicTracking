@@ -14,7 +14,7 @@ export const bootstrapFixture: BootstrapResponse = {
   decks: [],
   rememberedDeckId: null,
   archetypes: [],
-  flags: { example: false },
+  flags: { example: false, multiTeam: false },
 }
 
 /** Puts the app's session in the signed-in member state, as after a successful bootstrap. */

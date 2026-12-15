@@ -110,7 +110,7 @@ beforeAll(async () => {
 const remember = async (lastDeckId: string | null) => {
   await db
     .insert(memberPreference)
-    .values({ membershipId: m.viewer, lastDeckId })
+    .values({ membershipId: m.viewer, teamId: teamA, lastDeckId })
     .onConflictDoUpdate({ target: memberPreference.membershipId, set: { lastDeckId } })
 }
 
@@ -159,7 +159,7 @@ describe('readBootstrap', () => {
     // Modern, team A, canonical only: no pioneer, no merged alias, no other team.
     expect(body.archetypes.map((x) => x.id)).toEqual([a.burn, a.murktide])
     expect(JSON.stringify(body)).not.toMatch(/@|users\.invalid|Other/)
-    expect(body.flags).toEqual({ example: false }) // every declared flag, all off (#282)
+    expect(body.flags).toEqual({ example: false, multiTeam: false }) // every declared flag, all off (#282)
   })
 
   it('limits the catalog to the remembered deck’s format', async () => {
@@ -174,7 +174,7 @@ describe('readBootstrap', () => {
   it.each([
     ['archived', () => d.archived],
     ['a teammate’s', () => d.mate],
-    ['another team’s', () => d.other],
+    // Another team's deck can't be stored at all since migration 0008 (team-groundwork.test.ts).
     ['no', () => null],
   ])('a remembered deck that is %s → null and an empty catalog', async (_, deckId) => {
     await remember(deckId())

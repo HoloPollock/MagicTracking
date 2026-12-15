@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page } from './fixtures'
 import {
   createArchetypeRequestSchema,
   createArchetypeResponseSchema,
@@ -104,7 +104,7 @@ export async function signedInLogger(
           decks: [PHOENIX, ENERGY], // the remembered deck is not the first one
           rememberedDeckId: ENERGY.id,
           archetypes: catalog.modern,
-          flags: { example: false, ...flags },
+          flags: { example: false, multiTeam: false, ...flags },
         }),
       })
     }
@@ -175,10 +175,8 @@ export async function signedInLogger(
         }),
       })
     }
-    return route.fulfill({
-      status: 404,
-      json: { error: { code: 'not_found', message: 'x', requestId: 'r' } },
-    })
+    // Anything else goes to the unstubbed-API guard (fixtures.ts), which fails the test.
+    return route.fallback()
   })
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: 'Log a match' })).toBeVisible()

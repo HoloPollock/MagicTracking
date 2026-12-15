@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { isPathId } from '../../shared/contracts/common'
 import { account, session, user } from '../db/schema/auth'
-import { membership } from '../db/schema/team'
+import { membership, team } from '../db/schema/team'
 import { canChangeAdmin, type Role } from '../policies/permissions'
 import { revokeInvitesBy } from '../services/members'
 
@@ -22,10 +22,20 @@ export const FORMER_MEMBER = 'Former member'
 export class EraseRefused extends Error {}
 
 export type EraseResult =
-  | { status: 'erased'; membershipIds: string[]; accounts: number; sessions: number }
+  | {
+      status: 'erased'
+      membershipIds: string[]
+      /** Teams the user was the only active member of; now marked for the purge (#444 5a). */
+      emptiedTeamIds: string[]
+      accounts: number
+      sessions: number
+    }
   | { status: 'already_erased' }
 
-/** One transaction; refuses, changing nothing, if it would leave a team with no active admin. */
+/**
+ * One transaction. Refuses, changing nothing, if it would leave a team that still has active
+ * members with no active admin. A team the user was the only active member of is marked emptied.
+ */
 export async function eraseMember(db: NodePgDatabase, membershipId: string): Promise<EraseResult> {
   if (!isPathId(membershipId)) throw new EraseRefused('That is not a membership id.')
   return db.transaction(async (tx) => {
@@ -40,12 +50,18 @@ export async function eraseMember(db: NodePgDatabase, membershipId: string): Pro
     // row, so it waits and then fails, instead of adding an active membership we'd miss below.
     await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for('update')
 
-    // Lock the user's memberships and their teams' active admins in one id order, like
-    // updateMember, so a concurrent demotion can't slip past the last-admin check.
+    // Lock the user's teams first, then the memberships, in id order (#444 5a), like leaving a
+    // team does, so the two can't deadlock and no concurrent change slips past the checks below.
     const teamsOfUser = tx
       .select({ teamId: membership.teamId })
       .from(membership)
       .where(eq(membership.userId, userId))
+    await tx
+      .select({ id: team.id })
+      .from(team)
+      .where(inArray(team.id, teamsOfUser))
+      .orderBy(asc(team.id))
+      .for('update')
     const rows = await tx
       .select({
         id: membership.id,
@@ -58,11 +74,7 @@ export async function eraseMember(db: NodePgDatabase, membershipId: string): Pro
       .where(
         or(
           eq(membership.userId, userId),
-          and(
-            inArray(membership.teamId, teamsOfUser),
-            eq(membership.role, 'admin'),
-            eq(membership.status, 'active'),
-          ),
+          and(inArray(membership.teamId, teamsOfUser), eq(membership.status, 'active')),
         ),
       )
       .orderBy(asc(membership.id))
@@ -70,18 +82,30 @@ export async function eraseMember(db: NodePgDatabase, membershipId: string): Pro
     const own = rows.filter((r) => r.userId === userId)
     // A concurrent erasure got there first.
     if (own.length === 0) return { status: 'already_erased' }
-    for (const m of own) {
+    const emptiedTeamIds: string[] = []
+    for (const m of own.filter((r) => r.status === 'active')) {
+      const others = rows.filter(
+        (r) => r.teamId === m.teamId && r.userId !== userId && r.status === 'active',
+      )
+      if (others.length === 0) {
+        emptiedTeamIds.push(m.teamId)
+        continue
+      }
       const admins = rows
         .filter((r) => r.teamId === m.teamId && r.role === 'admin' && r.status === 'active')
         .map((r) => r.id)
-      if (
-        m.status === 'active' &&
-        !canChangeAdmin({ membershipId: m.id, role: m.role as Role }, 'remove', admins)
-      ) {
+      if (!canChangeAdmin({ membershipId: m.id, role: m.role as Role }, 'remove', admins)) {
         throw new EraseRefused(
-          `Refusing: membership ${m.id} is the last active admin of team ${m.teamId}. Make another member admin first.`,
+          `Refusing: membership ${m.id} is the last active admin of team ${m.teamId}, which has ` +
+            `other active members. Make one of them admin first.`,
         )
       }
+    }
+    if (emptiedTeamIds.length > 0) {
+      await tx
+        .update(team)
+        .set({ emptiedAt: sql`now()` })
+        .where(inArray(team.id, emptiedTeamIds))
     }
 
     // Removed exactly as PATCH /members does (status, time, links), then renamed.
@@ -109,6 +133,7 @@ export async function eraseMember(db: NodePgDatabase, membershipId: string): Pro
     return {
       status: 'erased',
       membershipIds: own.map((m) => m.id),
+      emptiedTeamIds,
       accounts: accounts.length,
       sessions: sessions.length,
     }

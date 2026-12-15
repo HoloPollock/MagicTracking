@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { signedInLogger } from './logger-stub'
 
 // No element sits behind `example` (#284 ships no flagged UI), so this asserts through the fixture:
@@ -9,6 +9,6 @@ for (const example of [true, false]) {
   }) => {
     const bootstrap = page.waitForResponse('**/api/v1/bootstrap')
     await signedInLogger(page, 'member', { example })
-    expect((await (await bootstrap).json()).flags).toEqual({ example })
+    expect((await (await bootstrap).json()).flags).toEqual({ example, multiTeam: false })
   })
 }

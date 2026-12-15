@@ -12,7 +12,7 @@ export default defineHandler(async (event) => {
   if (!isTestModeEnabled(process.env)) throw noSuchRoute()
   const user = await getCurrentUser(event.req)
   const { db } = await import('../../db/client')
-  const viewer = await resolveMembership(db, user)
+  const viewer = await resolveMembership(db, user, null)
   await requireFlag(db, viewer, 'example')
   return { ok: true }
 })

@@ -1354,6 +1354,161 @@ describe('built server', () => {
     })
   })
 
+  describe('team-scoped routes under /api/v1/teams/:teamId (#448)', () => {
+    /**
+     * Every team-scoped route (MULTI_TEAM §7). The single list the matrix iterates: a new
+     * team-scoped route must be added here, or it fails review (QA gate). `:id` gets a random UUID.
+     */
+    const TEAM_ROUTES = [
+      'GET /bootstrap',
+      'PATCH /me/name',
+      'PATCH /me/preferences',
+      'GET /decks',
+      'POST /decks',
+      'PATCH /decks/:id',
+      'DELETE /decks/:id',
+      'GET /archetypes',
+      'POST /archetypes',
+      'PATCH /archetypes/:id',
+      'POST /archetypes/:id/merge',
+      'GET /matches',
+      'POST /matches',
+      'GET /matches/:id',
+      'PATCH /matches/:id',
+      'DELETE /matches/:id',
+      'GET /reports/summary',
+      'GET /reports/matchups',
+      'GET /reports/players',
+      'GET /invites',
+      'POST /invites',
+      'DELETE /invites/:id',
+      'GET /members',
+      'PATCH /members/:id',
+    ]
+    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    // D exists, but the caller has no membership in it.
+    const [teamA, teamB, teamC, teamD] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
+    const userIds: string[] = []
+    let cookie = ''
+    beforeAll(async () => {
+      const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const { userId } = (await res.json()) as { userId: string }
+      userIds.push(userId)
+      cookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      for (const [id, name] of [
+        [teamA, 'Team Alpha'],
+        [teamB, 'Team Bravo'],
+        [teamC, 'Team Charlie'],
+        [teamD, 'Team Delta'],
+      ]) {
+        await pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [id, name])
+      }
+      // Active in A and B, removed from C.
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name, role, status, removed_at) VALUES
+         ($1, $4, 'In Alpha', 'admin', 'active', NULL), ($2, $4, 'In Bravo', 'member', 'active', NULL),
+         ($3, $4, 'Gone', 'member', 'removed', now())`,
+        [teamA, teamB, teamC, userId],
+      )
+    })
+    afterAll(async () => {
+      const teams = [teamA, teamB, teamC, teamD]
+      await pool.query(
+        'DELETE FROM idempotency_record WHERE actor_membership_id IN (SELECT id FROM membership WHERE team_id = ANY($1))',
+        [teams],
+      )
+      for (const table of ['match', 'deck', 'archetype', 'membership']) {
+        await pool.query(`DELETE FROM ${table} WHERE team_id = ANY($1)`, [teams])
+      }
+      await pool.query('DELETE FROM team WHERE id = ANY($1)', [teams])
+      await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
+      await pool.end()
+    })
+    const call = (route: string, teamId: string | null, cookieHeader = cookie) => {
+      const [method, path] = route.split(' ') as [string, string]
+      const prefix = teamId === null ? '' : `/teams/${teamId}`
+      return fetch(`${base}/api/v1${prefix}${path.replace(':id', randomUUID())}`, {
+        method,
+        headers: { 'content-type': 'application/json', origin: base, cookie: cookieHeader },
+        body: method === 'GET' || method === 'DELETE' ? null : '{}',
+      })
+    }
+    const errorOf = async (res: Response) =>
+      [res.status, ((await res.json()) as { error: { code: string } }).error.code].join(' ')
+
+    it.each(TEAM_ROUTES)(
+      '%s: 401 signed out, 404 not mine or no such team, 403 removed',
+      async (route) => {
+        expect(await errorOf(await call(route, teamA, ''))).toBe('401 unauthenticated')
+        const notMine = await call(route, randomUUID())
+        const notMineBody = (await notMine.json()) as { error: { message: string } }
+        expect(notMine.status).toBe(404)
+        for (const teamId of [teamD, 'not-a-team']) {
+          const res = await call(route, teamId)
+          expect(res.status).toBe(404)
+          expect(((await res.json()) as typeof notMineBody).error.message).toBe(
+            notMineBody.error.message,
+          )
+        }
+        expect(await errorOf(await call(route, teamC))).toBe('403 access_removed')
+      },
+    )
+
+    it('bootstrap returns only the path team; the old route refuses with team_required', async () => {
+      for (const [teamId, team, name] of [
+        [teamA, 'Team Alpha', 'In Alpha'],
+        [teamB, 'Team Bravo', 'In Bravo'],
+      ] as const) {
+        const res = await call('GET /bootstrap', teamId)
+        expect(res.status).toBe(200)
+        const body = bootstrapResponseSchema.parse(await res.json())
+        expect(body.team.name).toBe(team)
+        expect(body.viewer.displayName).toBe(name)
+      }
+      expect(await errorOf(await call('GET /bootstrap', null))).toBe('409 team_required')
+      expect(await errorOf(await call('GET /decks', null))).toBe('409 team_required')
+    })
+
+    it("POST /teams/:teamId/matches saves to the path team, not the user's other team", async () => {
+      const archetypeId = randomUUID()
+      const deckId = randomUUID()
+      await pool.query(
+        `INSERT INTO archetype (id, team_id, format, display_name, normalized_name, canonical_id)
+         VALUES ($1, $2, 'pioneer', 'Rakdos', 'rakdos', $1)`,
+        [archetypeId, teamB],
+      )
+      await pool.query(
+        `INSERT INTO deck (id, team_id, owner_membership_id, name, format, archetype_id)
+         SELECT $1, $2, id, 'Bravo deck', 'pioneer', $3 FROM membership
+         WHERE team_id = $2 AND user_id = $4`,
+        [deckId, teamB, archetypeId, userIds[0]],
+      )
+      const send = (method: string, path: string, body?: unknown) =>
+        fetch(`${base}/api/v1${path}`, {
+          method,
+          headers: { 'content-type': 'application/json', origin: base, cookie },
+          body: body === undefined ? null : JSON.stringify(body),
+        })
+      const input = {
+        deckId,
+        opponent: { kind: 'unknown' },
+        result: { mode: 'games', games: ['W', 'W'] },
+        idempotencyKey: randomUUID(),
+      }
+      expect(await errorOf(await send('POST', '/matches', input))).toBe('409 team_required')
+      const created = await send('POST', `/teams/${teamB}/matches`, input)
+      expect(created.status).toBe(201)
+      const { id } = matchSchema.parse(await created.json())
+      expect((await send('GET', `/teams/${teamB}/matches/${id}`)).status).toBe(200)
+      expect((await send('GET', `/teams/${teamA}/matches/${id}`)).status).toBe(404)
+      const { rows } = await pool.query('SELECT team_id FROM match WHERE id = $1', [id])
+      expect(rows).toEqual([{ team_id: teamB }])
+    })
+  })
+
   it('refreshing a nested SPA route returns the app shell', async () => {
     const res = await fetch(`${base}/matches/abc`, { headers: { accept: 'text/html' } })
     expect(res.status).toBe(200)

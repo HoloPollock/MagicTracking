@@ -53,7 +53,7 @@ afterAll(async () => {
 
 describe('resolveMembership', () => {
   it('resolves an active member from the database', async () => {
-    expect(await resolveMembership(db, { id: ids.active })).toMatchObject({
+    expect(await resolveMembership(db, { id: ids.active }, null)).toMatchObject({
       teamId: ids.team,
       role: 'team_sharer',
       displayName: 'Active',
@@ -61,19 +61,67 @@ describe('resolveMembership', () => {
   })
 
   it('rejects no user (unauthenticated), a removed member, and a user with no membership', async () => {
-    expect(await codeOf(resolveMembership(db, null))).toBe('unauthenticated')
-    expect(await codeOf(resolveMembership(db, { id: ids.removed }))).toBe('access_removed')
-    expect(await codeOf(resolveMembership(db, { id: ids.none }))).toBe('access_removed')
+    expect(await codeOf(resolveMembership(db, null, null))).toBe('unauthenticated')
+    expect(await codeOf(resolveMembership(db, { id: ids.removed }, null))).toBe('access_removed')
+    expect(await codeOf(resolveMembership(db, { id: ids.none }, null))).toBe('access_removed')
   })
 
   it('applies a removal on the very next call (nothing cached)', async () => {
     await db.execute(
       sql`UPDATE membership SET status = 'removed', removed_at = now() WHERE user_id = ${ids.active}`,
     )
-    expect(await codeOf(resolveMembership(db, { id: ids.active }))).toBe('access_removed')
+    expect(await codeOf(resolveMembership(db, { id: ids.active }, null))).toBe('access_removed')
     await db.execute(
       sql`UPDATE membership SET status = 'active', removed_at = NULL WHERE user_id = ${ids.active}`,
     )
+  })
+})
+
+describe('resolveMembership with the path team (MULTI_TEAM §2)', () => {
+  it('resolves only the path team; another or unknown team is the same 404; removed is 403', async () => {
+    const [t2] = await db
+      .insert(team)
+      .values({ name: `Policies two ${run}` })
+      .returning({ id: team.id })
+    const other = t2?.id ?? ''
+    try {
+      // `active` is in both teams; `removed` is removed in the first and absent from the second.
+      await db
+        .insert(membership)
+        .values({ teamId: other, userId: ids.active, displayName: 'Second', role: 'admin' })
+      expect(await resolveMembership(db, { id: ids.active }, other)).toMatchObject({
+        teamId: other,
+        role: 'admin',
+        displayName: 'Second',
+      })
+      expect(await resolveMembership(db, { id: ids.active }, ids.team)).toMatchObject({
+        teamId: ids.team,
+        displayName: 'Active',
+      })
+      const notFound = [other, randomUUID(), 'not-a-uuid'].map((t) =>
+        resolveMembership(db, { id: ids.removed }, t).catch((e: AppError) => [e.code, e.message]),
+      )
+      const [a, b, c] = await Promise.all(notFound)
+      expect(a).toEqual(['not_found', 'We can’t find that team.'])
+      expect(b).toEqual(a)
+      expect(c).toEqual(a)
+      expect(await codeOf(resolveMembership(db, { id: ids.removed }, ids.team))).toBe(
+        'access_removed',
+      )
+      expect(await codeOf(resolveMembership(db, null, ids.team))).toBe('unauthenticated')
+      // An old unprefixed route never picks one of several teams.
+      expect(await codeOf(resolveMembership(db, { id: ids.active }, null))).toBe('team_required')
+      // With exactly one active membership it still serves that team, even if removed elsewhere.
+      await db
+        .insert(membership)
+        .values({ teamId: other, userId: ids.removed, displayName: 'Active elsewhere' })
+      expect(await resolveMembership(db, { id: ids.removed }, null)).toMatchObject({
+        teamId: other,
+      })
+    } finally {
+      await db.execute(sql`DELETE FROM membership WHERE team_id = ${other}`)
+      await db.execute(sql`DELETE FROM team WHERE id = ${other}`)
+    }
   })
 })
 
