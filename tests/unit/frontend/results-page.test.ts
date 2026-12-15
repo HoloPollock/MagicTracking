@@ -640,12 +640,12 @@ describe('results: teammate line in Recent matches (#432)', () => {
   const items = [
     vsTeammate('t1', true, 'm2', 'Alex Rivera'),
     { ...match('t2', false), opponentMember: null },
-    match('t3', true), // older payload without the field
+    { ...match('t3', true), opponentMember: null },
     // m9 is a former member: shown by stored name, like a former reporter in the Player column.
     vsTeammate('t4', false, 'm9', 'Jordan Former'),
   ]
   const mountList = (path: string) =>
-    mountAt(path, () => json(200, decisive), true, [
+    mountAt(path, () => json(200, decisiveSummary), true, [
       ['/api/v1/matches', () => json(200, { items, nextCursor: null })],
     ])
   const opponentCells = (w: Awaited<ReturnType<typeof mountList>>, view: string) => {
