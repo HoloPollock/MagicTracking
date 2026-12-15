@@ -62,7 +62,7 @@ The database region, function region, plan, and pool limit remain deployment cho
 
 ## 5. Initial data model
 
-Use stable IDs, server-owned UTC timestamps, foreign keys, and explicit constraints. Include a `team_id` on team-owned records. A deployment hosts several teams ([#431](https://github.com/HoloPollock/MagicTracking/issues/431)); each team-scoped request names its team in the path and resolves the caller's membership in that team, never an implicit or stored team ([docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md)).
+Use stable IDs, server-owned UTC timestamps, foreign keys, and explicit constraints. Include a `team_id` on team-owned records. Multiple teams per deployment are approved and being built behind the `multiTeam` flag ([#431](https://github.com/HoloPollock/MagicTracking/issues/431)); once it ships, each team-scoped request names its team in the path and resolves the caller's membership in that team, never an implicit or stored team ([docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md)).
 
 | Record | Important data and purpose |
 | --- | --- |
@@ -122,7 +122,7 @@ Sign-in is OAuth only, and the auth records hold as little personal data as poss
 - **Profile:** the auth user's name is a neutral placeholder and its image is `NULL`. The player's name lives only on the membership display name.
 - **Sessions:** IP address and user agent are not recorded (`NULL`).
 
-Authentication establishes identity; active membership grants team access. Every protected request resolves current membership from the database, so a role change or removal is not delayed by a long-lived role claim inside a cookie. Revoke affected sessions on removal as well. A successful OAuth callback alone cannot create active team membership: membership comes only from an invite, from creating a new team (as its admin), or from the operator bootstrap.
+Authentication establishes identity; active membership grants team access. Every protected request resolves current membership from the database, so a role change or removal is not delayed by a long-lived role claim inside a cookie. Revoke the user's sessions on removal when they have no other active membership; with other teams left, removal cuts access to that team only, because every request resolves membership for the team it names. A successful OAuth callback alone cannot create active team membership: membership comes only from an invite, from creating a new team (as its admin), or from the operator bootstrap.
 
 On-request erasure (#232 2A) is the operator CLI `server/cli/erase-member.ts`: one transaction deletes the auth user (accounts, sessions, and hashed email cascade), sets `membership.user_id` to null (`ON DELETE SET NULL`), and renames every membership of that user to a removed "Former member"; matches and decks stay, and it refuses to remove a team's last active admin.
 
