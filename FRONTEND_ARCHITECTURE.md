@@ -44,7 +44,7 @@ The present app is private and has no search-indexing requirement. SSR could sti
 | Moxfield links/imports | Submit a server-side import request and display its result/progress; polling can be added if a future import becomes asynchronous | SSR does not avoid external-service integration, limits, or a possible future job mechanism |
 | Linking/reconciling teammate reports | Add review/confirmation UI and refresh affected results | Identity, permissions, and atomic reconciliation remain backend concerns |
 | Richer analytics and game breakdowns | Server aggregation/pagination, filters, and route-local chart modules; keep large datasets out of the logger | Initial report HTML may appear sooner, but queries and interactive chart costs remain |
-| Multiple independent teams | Team-aware navigation, URLs/query keys, and clearing/refetching scoped state on team switch | Equivalent context and permission work; Nuxt request state must also be scoped correctly |
+| Multiple independent teams (planned: [docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md) §8) | `/t/:teamId/…` routes, team-scoped API URLs, and clearing/refetching scoped state on team switch | Equivalent context and permission work; Nuxt request state must also be scoped correctly |
 
 No listed feature implies a frontend framework rewrite. They still represent real feature/schema work; using a SPA does not implement them automatically. The existing API boundary allows the TypeScript backend to evolve independently of frontend rendering.
 

@@ -62,12 +62,12 @@ The database region, function region, plan, and pool limit remain deployment cho
 
 ## 5. Initial data model
 
-Use stable IDs, server-owned UTC timestamps, foreign keys, and explicit constraints. Include a `team_id` on team-owned records even though there is only one team in the deployment. Resolve that team from server configuration/membership; this is preparation for later scoping, not a multi-team product in P0.
+Use stable IDs, server-owned UTC timestamps, foreign keys, and explicit constraints. Include a `team_id` on team-owned records. A deployment hosts several teams ([#431](https://github.com/HoloPollock/MagicTracking/issues/431)); each team-scoped request names its team in the path and resolves the caller's membership in that team, never an implicit or stored team ([docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md)).
 
 | Record | Important data and purpose |
 | --- | --- |
 | Auth user/account/session records | Library-managed OAuth identity and database-backed sessions; unique provider + provider subject. Holds minimal login data only (§6): no password, provider tokens, readable email, provider name, avatar, IP address, or user agent |
-| Team | Singleton team identity for this deployment |
+| Team | Team identity: name, creating user (nullable, `ON DELETE SET NULL`; at most three per user), created-at |
 | Membership | Team + user, display name, role, active/removed status, removal timestamp; retained for historical attribution |
 | Format | Stable keys for Modern, Standard, Pioneer |
 | Archetype | Team, format, display name, normalized lookup name, canonical reporting archetype ID |
@@ -122,7 +122,7 @@ Sign-in is OAuth only, and the auth records hold as little personal data as poss
 - **Profile:** the auth user's name is a neutral placeholder and its image is `NULL`. The player's name lives only on the membership display name.
 - **Sessions:** IP address and user agent are not recorded (`NULL`).
 
-Authentication establishes identity; active membership grants team access. Every protected request resolves current membership from the database, so a role change or removal is not delayed by a long-lived role claim inside a cookie. Revoke affected sessions on removal as well. A successful OAuth callback alone cannot create active team membership.
+Authentication establishes identity; active membership grants team access. Every protected request resolves current membership from the database, so a role change or removal is not delayed by a long-lived role claim inside a cookie. Revoke affected sessions on removal as well. A successful OAuth callback alone cannot create active team membership: membership comes only from an invite, from creating a new team (as its admin), or from the operator bootstrap.
 
 On-request erasure (#232 2A) is the operator CLI `server/cli/erase-member.ts`: one transaction deletes the auth user (accounts, sessions, and hashed email cascade), sets `membership.user_id` to null (`ON DELETE SET NULL`), and renames every membership of that user to a removed "Former member"; matches and decks stay, and it refuses to remove a team's last active admin.
 
@@ -181,7 +181,7 @@ This is a resource outline, not a frozen endpoint specification. Keep authentica
 | `POST /join` | Server-validated invite redemption after authentication, with the new member's name |
 | `GET /members`, `PATCH /members/:id` | Roster; admin role/status management |
 
-Each listed path is relative to `/api/v1`. All reads and filters are scoped to the active team, and referenced IDs are validated within it. An invite list returns metadata, not stored raw tokens. Use cursor pagination for match lists and allowlisted sort/grouping options for reports.
+Each listed path is relative to `/api/v1`. Once multi-team ships, team-scoped paths are under `/api/v1/teams/:teamId`, and `GET/POST /teams` lists the caller's teams and creates one ([docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md) §7). All reads and filters are scoped to the path's team, and referenced IDs are validated within it. An invite list returns metadata, not stored raw tokens. Use cursor pagination for match lists and allowlisted sort/grouping options for reports.
 
 Return stable error codes, field errors where relevant, and a request ID. Distinguish unauthenticated, access removed, forbidden ownership, invalid result, stale edit, and idempotency conflict without exposing database messages or other teams' records.
 
@@ -226,7 +226,7 @@ Provisioning services, creating provider credentials, and deploying are later im
 - **Seasons:** add a team/format date-range table later and filter the existing logged-at timestamp. Set explicit timezone/boundary rules then. No `season_id` is required on P0 match/deck records.
 - **Revisions:** add revision records and an optional historical match reference later. Legacy matches remain revision-unspecified; never assign the current list retrospectively.
 - **Platform/context/play-draw:** add nullable fields later, preserving unspecified legacy values.
-- **Multi-team:** stable membership and team-scoped records provide a foundation; team switching, isolation review, and independent administration still require a real future feature.
+- **Multi-team:** approved and planned in [docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md): team in the path, per-team roles, creation capped at three per user, shipped behind a feature flag.
 - **Reconciliation:** add explicit links between reports later. Idempotency keys and coincident timestamps must not be used to infer duplicate teammate reports.
 
 **Feature flags** are the only way to ship a feature dark (spike #260). Each flag is declared once in `shared/flags.ts`; values live in the `feature_flag` table as global, team, or membership rows, and the most specific row wins. A flag with no row is off. The server is authoritative: `/bootstrap` returns every flag resolved for the viewer so the SPA can hide UI, while a flagged route calls `requireFlag` and answers the same 404 as an unknown API route when the flag is off. Operators flip flags with `server/cli/set-flag.run.ts`, which takes effect on the next `/bootstrap`; `--prune` deletes rows for flags that are no longer declared.

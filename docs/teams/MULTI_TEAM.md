@@ -1,0 +1,118 @@
+# Multiple teams: decision record
+
+Spike [#440](https://github.com/HoloPollock/MagicTracking/issues/440) for the owner-approved scope in [#431](https://github.com/HoloPollock/MagicTracking/issues/431#issuecomment-7723891290): any signed-in user can create a team and become its admin, a person can belong to several teams and switch between them, and each team's data, invites, and admin powers stay inside that team.
+
+## What already holds today
+
+- Every team-owned table carries `team_id`, and the composite foreign keys (`match_deck_fk`, `match_reporter_fk`, `deck_owner_fk`, `deck_archetype_fk`, `invite_creator_fk`, `match_opponent_member_fk`, `archetype_canonical_fk`) make the database itself reject a cross-team reference (SQLSTATE 23503).
+- Membership is unique per `(team_id, user_id)` only. Nothing in the schema limits a user to one team.
+- Archetypes are per team (`archetype_team_format_name_uq`), and feature flags already have global, team, and membership scopes.
+- Every service filters by `viewer.teamId` and validates referenced IDs against it; another team's ID gets the same 404 as a missing one (see the table below).
+
+**The gap:** `resolveMembership` (`server/policies/membership.ts`) picks the user's _oldest_ active membership with `LIMIT 1`. With two memberships, the server silently chooses a team for the caller. `redeemInvite` would also create that second active membership today if a second team existed. It can't in production yet, because `first-admin` refuses once any membership exists.
+
+## Decisions
+
+### 1. Team creation
+
+**Any signed-in user can create a team; each user can create at most 3.** (#431 recommendation, unchanged.)
+
+- `POST /api/v1/teams` with `{ name, displayName }`: team name 1–40 trimmed characters, display name per the existing rule (1–40, #222).
+- One transaction: lock the caller's `user` row (`SELECT … FOR UPDATE`), count teams with `created_by_user_id = caller`, refuse with `team_limit_reached` (409) at 3, insert the team, insert the caller's `admin` membership.
+- The count includes teams the caller has since left or been removed from. Teams are never deleted (team deletion is out of scope), so the cap is a lifetime cap. That keeps it simple and makes it hard to spam teams.
+- Team names are not unique. The switcher shows the team name, and the creator picks it, so two teams called "Testing" only confuse their own members.
+- Reason: the cap is the only abuse control needed at this size; an approval queue would need an operator for every friend's team.
+
+### 2. Current team
+
+**The team is in the URL: SPA routes are `/t/:teamId/…` and team-scoped API routes are `/api/v1/teams/:teamId/…`. There is no stored "current team" on the server.**
+
+- Every team-scoped request resolves membership by `(user_id, team_id from the path, status = 'active')`. No code path picks a team implicitly; the `LIMIT 1` lookup is deleted.
+- A team ID the caller has no membership in returns `not_found` (404), identical to a team that doesn't exist, so the API is no team-existence oracle. The caller's own removed membership in that team returns `access_removed` (403), as today.
+- Reason: a stored selection is shared by every tab and device. A user with two tabs on two teams who switches in one would log the other tab's next match into the wrong team without noticing. A path makes every request explicit, makes deep links and shared links unambiguous, and shows up in logs (`teamId` is an ID, not personal data).
+- Team IDs are the existing UUIDs, not slugs, so renaming a team can't break links and no slug uniqueness rule is needed.
+- **Landing:** `/` and the old unprefixed SPA paths (`/log`, `/results`, …) redirect to the last team used on this device (`localStorage` `mt:last-team`, cleared with the rest of private state on sign-out), else the user's oldest active team. This is only a convenience: the server never reads it.
+- **Zero teams:** a signed-in user with no active membership sees a "no team yet" page with **Create a team** and "Have an invite? Open the link you were sent" instead of today's access-required page. If the user was removed from a team, the page also says so (today's `access_removed` message), without naming other teams' members. Design is #441.
+
+### 3. Invites
+
+- Links stay scoped to one team: the invite row's `team_id` decides the team, never the URL or the caller's other memberships.
+- Redeeming a link for a second team is the normal join flow: the preview shows that team's name, the user gives a display name **for that team**, and `POST /join` creates a `member` membership in it. The response adds `teamId` so the SPA navigates to `/t/:teamId/`.
+- Already an active member of that team: `already_member` with its `teamId` (no role change, as today). Removed from that team: `access_removed` (as today; an admin restores access).
+- Display names stay on the membership, so a person can be "Sam" in one team and "Samuel" in another. `PATCH /teams/:teamId/me/name` renames only that membership.
+
+### 4. Roles
+
+- Member, team sharer, and admin stay per membership, so per team. Being admin of team A grants nothing in team B, because authorization only ever sees the membership resolved from the path.
+- The creator is the new team's first admin. The last-active-admin protection stays per team.
+- Operators (CLI holders) are not a team role and are unchanged.
+
+### 5. Operator CLIs
+
+- **`first-admin`:** unchanged. It still only bootstraps an empty database (it refuses once any membership exists). Production already has its team; every later team comes from `POST /teams`.
+- **`erase-member`:** already handles several memberships: it renames and removes every membership of the user and refuses if they are the last active admin of _any_ of their teams. The one change: the new `team.created_by_user_id` is `ON DELETE SET NULL`, so erasing the user keeps their teams. A test covers a user in two teams.
+- **`set-flag`:** unchanged; `--team <id>` already exists. The multi-team rollout uses a global flag (see the ticket split), flipped once by Ops.
+
+### 6. Migration
+
+Today's team, memberships, decks, archetypes, invites, and matches stay exactly as they are; no row is rewritten.
+
+- `team.created_by_user_id uuid NULL REFERENCES "user"(id) ON DELETE SET NULL`, plus an index on it. NULL for the existing team (it was created by `first-admin`, and the cap doesn't apply to it).
+- No new tables. `idempotency_record` is keyed by `actor_membership_id`, which is already per team.
+- Optional hardening, its own ticket: `member_preference.last_deck_id` is a plain foreign key, not a composite one. The service validates it, but a composite key through the membership's team would let the database enforce it like the other references.
+
+### 7. Cross-team boundaries
+
+Every route below moves under `/api/v1/teams/:teamId` and resolves membership from the path (decision 2). "Path test" is the new route-matrix integration test in the team-context ticket: a member of team A calling the route with team B's ID gets 404, and calling it with their own removed membership gets 403. "ID test" is the existing test that team B's resource IDs are rejected under team A.
+
+| Route (`/api/v1/teams/:teamId` + …)                              | Scoped by                                                               | ID test today                                                                                                                         |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /bootstrap`                                                 | decks, archetypes, flags filtered by path team                          | `services/bootstrap.test.ts` (team B decks and archetypes excluded)                                                                   |
+| `PATCH /me/name`, `PATCH /me/preferences`                        | the path team's membership only                                         | `services/members.test.ts`; preference deck validated against team (add a team B deck case)                                           |
+| `GET /decks`, `POST /decks`, `PATCH/DELETE /decks/:id`           | `deck.team_id`; archetype checked against team and format               | `services/decks.test.ts` (team B archetype, team B deck → 404)                                                                        |
+| `GET /archetypes`, `POST /archetypes`                            | `archetype.team_id`                                                     | `services/bootstrap.test.ts`                                                                                                          |
+| `PATCH /archetypes/:id`, `POST /archetypes/:id/merge`            | id and team                                                             | `services/archetype-admin.test.ts` (team B archetype as source or target → 404)                                                       |
+| `GET /matches`, `POST /matches`, `GET/PATCH/DELETE /matches/:id` | `match.team_id`; deck, archetypes, opponent member checked against team | `services/matches.test.ts` (team B deck, archetype, match id, opponent member), `services/match-list.test.ts` (team B match id → 404) |
+| `GET /reports/summary`, `/matchups`, `/players`                  | `match.team_id`; filter IDs validated against team                      | `services/reports.test.ts` (never counts team B; team B filter IDs rejected)                                                          |
+| `GET /invites`, `POST /invites`, `DELETE /invites/:id`           | `invite.team_id`                                                        | add: team B invite id → 404 on revoke                                                                                                 |
+| `GET /members`, `PATCH /members/:id`                             | `membership.team_id`                                                    | `services/members.test.ts` (team B membership id → 404; roster has no team B ids)                                                     |
+
+Routes that stay outside a team, and why:
+
+| Route                                               | Scope                                                                                                             |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/teams` (new)                           | the caller's own active memberships: team id, team name, own role, own display name. Nothing about other members. |
+| `POST /api/v1/teams` (new)                          | creates a team (decision 1)                                                                                       |
+| `POST /api/v1/invites/preview`, `POST /api/v1/join` | the invite's own `team_id` (decision 3)                                                                           |
+| `GET /api/v1/access`                                | replaced by `GET /teams`; removed once the frontend moves                                                         |
+| health, cron, sign-in-error, `/api/auth/**`         | no team data                                                                                                      |
+
+Security notes for the build tickets:
+
+- `resolveMembership` takes the path team and is the only way a handler gets a `viewer`. `POST /matches` resolves inside its transaction today; it must take the path team too. A test asserts no unprefixed team-scoped route remains.
+- The route-matrix test iterates the route list, so a new route without it fails review (QA gate).
+- Team creation is capped (decision 1) and needs no new rate limiter.
+
+### 8. Frontend
+
+The SPA has no query library; caches are module-level refs and Maps registered with `onClearPrivateState`.
+
+- **Team-scoped state:** the bootstrap, archetype catalogs (`useArchetypes`, keyed by format today), decks, results and filters, match list and match detail, team roster and invites, archetype admin, and the logger draft. All of it belongs to the current team.
+- **On a switch** (any change of `:teamId`): run a team-state clear like `clearPrivateState` but keeping the signed-in session: bump the generation so late responses from the old team are dropped, reset every registered team cache, discard the logger draft, reset report filters, then load the new team's bootstrap. The remembered deck is already keyed by membership ID, so it needs no change.
+- **API client:** builds team-scoped URLs from the route's `:teamId`, never from module state, so a request can't go to a different team than the page it came from.
+- **Tests:** a unit test that switching teams clears every registered team cache and drops an in-flight response from the old team; an e2e that team A data never renders under `/t/<team B>/`.
+
+### 9. Ticket split (build order)
+
+All new behaviour ships dark behind a global feature flag `multiTeam` until the QA regression passes, so `main` stays deployable between tickets.
+
+1. **BE (S): migration** — `team.created_by_user_id` + index; schema test; `erase-member` test with a user in two teams.
+2. **BE (M): team context** — `/api/v1/teams/:teamId/…` routes for every team-scoped route; membership resolved from the path; `LIMIT 1` resolution removed from the new routes; route-matrix test (404 other team, 403 removed). The old unprefixed routes stay until the frontend moves (step 7).
+3. **BE (S): list and create teams** — `GET/POST /api/v1/teams` with the cap of 3, behind `multiTeam`; contract in `shared/contracts`.
+4. **BE (S): join a second team** — `POST /join` returns `teamId`; tests for joining a second team, already-member, and removed in one team while active in another.
+5. **FE (M): team in the URL** — `/t/:teamId/…` routes, landing redirect, API client prefix, team-switch clearing with its unit test. Needs 2.
+6. **Design (#441) → FE (M): create team, switcher, no-team page** — behind `multiTeam`. Needs 3, 4, 5, #441.
+7. **BE (S): remove the unprefixed routes and `/access`** — after 5 merges; asserts no unscoped team route remains.
+8. **QA (S): two-team regression** — e2e: no data, invite, or admin action crosses teams; switching tabs between teams logs to the right team.
+9. **Ops (S): turn on `multiTeam` in production** — after 8 passes.
+10. **BE (S, optional): composite foreign key for `member_preference.last_deck_id`.**

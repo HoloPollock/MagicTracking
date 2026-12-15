@@ -17,7 +17,7 @@ Routine logging in under 15 seconds is a proposed design target, not a validated
 ### P0
 
 - A mobile-friendly website that also works on desktop.
-- One deployment serves one team.
+- One deployment serves several independent teams; anyone signed in can create one ([#431](https://github.com/HoloPollock/MagicTracking/issues/431), see §4 Teams).
 - Launch formats: Modern, Standard, and Pioneer.
 - Google and Discord sign-in; each player uses one provider.
 - Member, team sharer, and admin roles, with invite-link onboarding.
@@ -46,7 +46,6 @@ These additions must remain optional. Older records remain unspecified for infor
 - Deck revisions, revision comparisons, and Moxfield links/imports.
 - Exploring internet-sourced archetypes and automatic duplicate detection/merging.
 - Game-result breakdowns and richer analytics; release priority is not yet assigned.
-- Multiple independent teams.
 - Backdating matches, account-provider linking, permanent member-data erasure, and historical imports; release priorities are not yet assigned.
 
 ## 3. Navigation and primary logging experience
@@ -94,7 +93,11 @@ All active members can view the team's matches, saved decks, and results. Each p
 | Rename or merge archetypes | No | No | Yes |
 | Manage seasons when released | No | No | Yes |
 
-The person setting up the team is its first admin. New invitees join as regular members; an admin can promote them afterward. The team sharer's only additional area of permission is inviting members, including managing their own invite links.
+The person who creates a team is its first admin. New invitees join as regular members; an admin can promote them afterward. The team sharer's only additional area of permission is inviting members, including managing their own invite links.
+
+### Teams
+
+Any signed-in user can create a team and becomes its admin; each user can create at most three teams. A person can belong to several teams, with a separate role and display name in each, and switches between them. Each team's matches, decks, archetypes, results, invites, and admin powers stay inside that team: an admin of one team has no rights in another. Someone signed in without any team sees a page to create one or open an invite link. Decisions and the build plan: [docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md) ([#431](https://github.com/HoloPollock/MagicTracking/issues/431), [#440](https://github.com/HoloPollock/MagicTracking/issues/440)).
 
 ### Sign-in
 
@@ -107,7 +110,8 @@ Offer Google and Discord sign-in. A player chooses one provider for P0. Linking 
 - Expire after seven days by default.
 - A non-expiring option is available.
 - Revoked or expired links cannot grant access.
-- New members give their own name (1–40 characters) when they join, and can change it later; nobody renames another member ([#222](https://github.com/HoloPollock/MagicTracking/issues/222)).
+- Each link joins one team. Joining a second team works the same way as the first.
+- New members give their own name (1–40 characters) for that team when they join, and can change it later; nobody renames another member ([#222](https://github.com/HoloPollock/MagicTracking/issues/222)).
 
 ### Removing members
 
