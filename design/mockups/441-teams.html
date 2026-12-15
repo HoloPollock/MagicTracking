@@ -1,0 +1,3232 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Teams · MagicTracking design</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <!--
+      Mockup for #441: creating a team, switching teams, a new team's first visit, the no-team page,
+      failed team URLs, the two switch guards, and leaving a team. Decisions come from
+      docs/teams/MULTI_TEAM.md (#440, #444). Everything here ships behind the multiTeam flag.
+      Primitives come from ../components.css; the page CSS below is the design system's
+      non-primitive component CSS (copied from 228-your-name.html), the pre-access layout (from
+      329-sign-in-wordmark.html), and a small "#441" block of page layout. Only existing tokens and
+      components are used.
+    -->
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--mt-color-bg);
+        color: var(--mt-color-text);
+        font-family: var(--mt-font-sans);
+        font-size: var(--mt-text-md);
+        line-height: var(--mt-leading-normal);
+      }
+      h1,
+      h2,
+      h3,
+      h4,
+      p {
+        margin: 0;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      html {
+        /* Keep focused elements clear of the fixed mobile tab bar (WCAG 2.4.11). */
+        scroll-padding-bottom: calc(var(--mt-nav-height) + var(--mt-space-4));
+      }
+
+      /* ================= Page scaffolding (ds-) ================= */
+      .ds-header {
+        padding: var(--mt-space-6) var(--mt-space-4) var(--mt-space-4);
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-4);
+        align-items: end;
+        justify-content: space-between;
+      }
+      .ds-header h1 {
+        font-size: var(--mt-text-xl);
+        line-height: var(--mt-leading-tight);
+      }
+      .ds-header p {
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-sm);
+        margin-top: var(--mt-space-1);
+        max-width: 60ch;
+      }
+      .ds-main {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: 0 var(--mt-space-4) var(--mt-space-12);
+      }
+      .ds-section-title {
+        font-size: var(--mt-text-lg);
+        margin: var(--mt-space-8) 0 var(--mt-space-3);
+        padding-bottom: var(--mt-space-2);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .ds-grid {
+        display: grid;
+        gap: var(--mt-space-4);
+        grid-template-columns: 1fr;
+      }
+      @media (min-width: 960px) {
+        .ds-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .ds-grid--3 {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .ds-span-2 {
+          grid-column: span 2;
+        }
+      }
+      .ds-card {
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        padding: var(--mt-space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+        min-width: 0;
+      }
+      .ds-state {
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-notes {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+        background: var(--mt-color-surface-sunken);
+        border-radius: var(--mt-radius-md);
+        padding: var(--mt-space-3) var(--mt-space-4);
+      }
+      .ds-notes strong {
+        color: var(--mt-color-text);
+      }
+      .ds-notes ul {
+        margin: var(--mt-space-1) 0 0;
+        padding-left: var(--mt-space-5);
+      }
+      .ds-swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: var(--mt-space-2);
+      }
+      .ds-swatch {
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+        overflow: hidden;
+        font-size: var(--mt-text-xs);
+      }
+      .ds-swatch span {
+        display: block;
+        height: 40px;
+      }
+      .ds-swatch code {
+        display: block;
+        padding: var(--mt-space-1) var(--mt-space-2);
+        font-family: var(--mt-font-mono);
+        color: var(--mt-color-text-muted);
+        overflow-wrap: anywhere;
+      }
+      .ds-type-row {
+        display: flex;
+        gap: var(--mt-space-3);
+        align-items: baseline;
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+        padding-bottom: var(--mt-space-2);
+      }
+      .ds-type-row code {
+        width: 96px;
+        flex: none;
+        font-family: var(--mt-font-mono);
+        font-size: var(--mt-text-xs);
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-frame {
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+        overflow: hidden;
+        background: var(--mt-color-bg);
+      }
+      .ds-stack {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-4);
+      }
+      .ds-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-2);
+        align-items: center;
+      }
+
+      /* ================= Components (mt-) ================= */
+
+      /* Field */
+      .mt-field {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+
+      /* Deck picker */
+      .mt-deck-picker {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        width: 100%;
+        min-height: 60px;
+        padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        border-radius: var(--mt-radius-md);
+        text-align: left;
+        cursor: pointer;
+      }
+      .mt-deck-picker__body {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-deck-picker__name {
+        display: block;
+        font-weight: var(--mt-weight-semibold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mt-deck-picker__meta {
+        display: flex;
+        gap: var(--mt-space-2);
+        align-items: center;
+        margin-top: var(--mt-space-1);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-deck-picker__action {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-accent-text);
+      }
+      .mt-deck-picker--empty {
+        border-style: dashed;
+        border-width: var(--mt-border-width-strong);
+      }
+      .mt-deck-picker--invalid,
+      .mt-input--invalid {
+        border-color: var(--mt-color-danger) !important;
+        border-width: var(--mt-border-width-strong) !important;
+      }
+
+      /* Sheet / popover with an option list */
+      .mt-sheet {
+        background: var(--mt-color-surface-raised);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        box-shadow: var(--mt-shadow-raised);
+        overflow: hidden;
+      }
+      .mt-sheet__header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--mt-space-2) var(--mt-space-2) var(--mt-space-2) var(--mt-space-4);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sheet__title {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-sheet__search {
+        padding: var(--mt-space-3) var(--mt-space-4);
+      }
+      .mt-sheet__footer {
+        padding: var(--mt-space-1) var(--mt-space-2);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-listbox {
+        list-style: none;
+        margin: 0;
+        padding: var(--mt-space-1) 0;
+      }
+      .mt-option {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-2) var(--mt-space-4);
+        cursor: pointer;
+      }
+      .mt-option__text {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-option__sub {
+        display: block;
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-option[aria-selected='true'] {
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-option--active {
+        background: var(--mt-color-accent-soft);
+        box-shadow: inset 3px 0 0 var(--mt-color-accent);
+      }
+      .mt-option__check {
+        color: var(--mt-color-accent-text);
+      }
+      .mt-option--create {
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-semibold);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-listbox__empty {
+        padding: var(--mt-space-3) var(--mt-space-4) var(--mt-space-1);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      mark {
+        background: none;
+        color: inherit;
+        font-weight: var(--mt-weight-bold);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      /* Selected opponent chip */
+      .mt-selection {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-1) var(--mt-space-1) var(--mt-space-1) var(--mt-space-4);
+        background: var(--mt-color-accent-soft);
+        border: var(--mt-border-width) solid var(--mt-color-accent);
+        border-radius: var(--mt-radius-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-selection__text {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-selection--unknown {
+        background: var(--mt-color-surface-sunken);
+        border-style: dashed;
+        border-color: var(--mt-color-border-strong);
+      }
+      .mt-unknown-link {
+        align-self: flex-start;
+      }
+
+      /* Game sequence */
+      .mt-sequence {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-2);
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .mt-game {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 56px;
+        height: 56px;
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        font-weight: var(--mt-weight-bold);
+        line-height: 1;
+      }
+      .mt-game small {
+        font-size: 11px;
+        font-weight: var(--mt-weight-semibold);
+        margin-bottom: 4px;
+      }
+      .mt-game__value {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        font-size: var(--mt-text-lg);
+      }
+      .mt-game__value .mt-icon {
+        width: 16px;
+        height: 16px;
+        stroke-width: 3;
+      }
+      .mt-game--win {
+        background: var(--mt-color-win-soft);
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-game--loss {
+        background: var(--mt-color-loss-soft);
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-game--draw {
+        background: var(--mt-color-draw-soft);
+        color: var(--mt-color-draw-text);
+        border-color: var(--mt-color-draw);
+        border-style: dashed;
+      }
+      .mt-game--next {
+        background: transparent;
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border-strong);
+        border-style: dashed;
+      }
+      .mt-score {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--mt-space-3);
+      }
+      .mt-score__value {
+        font-size: var(--mt-text-2xl);
+        font-weight: var(--mt-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-score__outcome {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-outcome--win {
+        color: var(--mt-color-win-text);
+      }
+      .mt-outcome--loss {
+        color: var(--mt-color-loss-text);
+      }
+      .mt-outcome--draw {
+        color: var(--mt-color-draw-text);
+      }
+      .mt-outcome--pending {
+        color: var(--mt-color-text-muted);
+        font-weight: var(--mt-weight-regular);
+      }
+
+      /* Win / Loss / Draw buttons */
+      .mt-results {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--mt-space-2);
+      }
+      .mt-result {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: var(--mt-result-height);
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        background: var(--mt-color-surface);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        cursor: pointer;
+        position: relative;
+        transition:
+          background-color var(--mt-duration-fast) var(--mt-easing),
+          transform var(--mt-duration-fast) var(--mt-easing);
+      }
+      .mt-result:active {
+        transform: scale(0.97);
+      }
+      .mt-result .mt-icon {
+        stroke-width: 3;
+      }
+      .mt-result--win {
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-result--loss {
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-result--draw {
+        color: var(--mt-color-draw-text);
+        border-color: var(--mt-color-draw);
+        border-style: dashed;
+      }
+      .mt-result--win[aria-checked='true'] {
+        background: var(--mt-color-win);
+        color: var(--mt-color-on-win);
+      }
+      .mt-result--loss[aria-checked='true'] {
+        background: var(--mt-color-loss);
+        color: var(--mt-color-on-loss);
+      }
+      .mt-result--draw[aria-checked='true'] {
+        background: var(--mt-color-draw);
+        color: var(--mt-color-on-draw);
+        border-style: solid;
+      }
+      .mt-result[aria-checked='true']::after {
+        content: '';
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .mt-result[disabled] {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border);
+        border-style: solid;
+        cursor: not-allowed;
+        transform: none;
+      }
+      .mt-check {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text);
+        cursor: pointer;
+      }
+      .mt-check input {
+        width: 24px;
+        height: 24px;
+        margin: 0;
+        accent-color: var(--mt-color-accent);
+      }
+
+      /* Note disclosure */
+      .mt-disclosure {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-1);
+        border: 0;
+        background: transparent;
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-semibold);
+        cursor: pointer;
+      }
+      .mt-disclosure .mt-help {
+        font-weight: var(--mt-weight-regular);
+      }
+
+      /* Logger layout */
+      .mt-logger {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+        max-width: var(--mt-content-narrow);
+        margin: 0 auto;
+        padding: var(--mt-space-4);
+      }
+      /* Pending save: the fields wrapper gets the `inert` attribute (no focus, no clicks, hidden
+         from assistive tech as interactive) plus this dimming. Disabled content is exempt from
+         contrast rules, but the Save button and status stay at full contrast. */
+      .mt-logger__fields[inert] {
+        opacity: 0.6;
+      }
+      .mt-logger__fields {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+
+      /* Summary stat */
+      .mt-stat {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+        padding: var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+      }
+      .mt-stat__label {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-stat__value {
+        font-size: var(--mt-text-3xl);
+        font-weight: var(--mt-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+      }
+      .mt-stat__value--none {
+        font-size: var(--mt-text-xl);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-stat__ci {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-stat__ci strong {
+        color: var(--mt-color-text);
+      }
+      .mt-ci-bar {
+        position: relative;
+        height: 12px;
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-surface-sunken);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-ci-bar__range {
+        position: absolute;
+        top: 1px;
+        bottom: 1px;
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-accent-soft);
+        border: var(--mt-border-width) solid var(--mt-color-accent);
+      }
+      .mt-ci-bar__point {
+        position: absolute;
+        top: -4px;
+        width: 4px;
+        height: 18px;
+        margin-left: -2px;
+        border-radius: 2px;
+        background: var(--mt-color-accent);
+      }
+      .mt-ci-bar__mid {
+        position: absolute;
+        left: 50%;
+        top: -3px;
+        bottom: -3px;
+        width: 1px;
+        background: var(--mt-color-border-strong);
+      }
+      .mt-ci-scale {
+        display: flex;
+        justify-content: space-between;
+        font-size: var(--mt-text-xs);
+        color: var(--mt-color-text-subtle);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-record {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-1) var(--mt-space-4);
+        font-variant-numeric: tabular-nums;
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-record strong {
+        color: var(--mt-color-text);
+        font-size: var(--mt-text-md);
+      }
+
+      /* Data table */
+      .mt-table-wrap {
+        overflow-x: auto;
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        background: var(--mt-color-surface);
+      }
+      .mt-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--mt-text-sm);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-table caption {
+        text-align: left;
+        padding: var(--mt-space-3) var(--mt-space-4);
+        font-weight: var(--mt-weight-semibold);
+        font-size: var(--mt-text-md);
+      }
+      .mt-table caption span {
+        display: block;
+        font-weight: var(--mt-weight-regular);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-table th,
+      .mt-table td {
+        padding: var(--mt-space-3);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        text-align: right;
+        white-space: nowrap;
+      }
+      .mt-table th:first-child,
+      .mt-table td:first-child {
+        text-align: left;
+        white-space: normal;
+        padding-left: var(--mt-space-4);
+        min-width: 128px;
+      }
+      .mt-table thead th {
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+        background: var(--mt-color-surface-sunken);
+      }
+      .mt-sort {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        min-height: var(--mt-touch-min);
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font-weight: inherit;
+        cursor: pointer;
+      }
+      .mt-sort .mt-icon {
+        width: 14px;
+        height: 14px;
+      }
+      .mt-table tbody tr:hover {
+        background: var(--mt-color-surface-sunken);
+      }
+      .mt-table td:first-child {
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-table .mt-muted {
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-table__empty {
+        padding: var(--mt-space-8) var(--mt-space-4);
+        text-align: center;
+        color: var(--mt-color-text-muted);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--mt-space-2);
+      }
+
+      /* Navigation */
+      .mt-tabbar {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        height: var(--mt-nav-height);
+        background: var(--mt-color-surface);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-tabbar a {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        position: relative;
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-tabbar a[aria-current='page'] {
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-bold);
+      }
+      .mt-tabbar a[aria-current='page']::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 25%;
+        right: 25%;
+        height: 3px;
+        border-radius: 0 0 3px 3px;
+        background: var(--mt-color-accent);
+      }
+      .mt-sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-1);
+        width: var(--mt-sidebar-width);
+        padding: var(--mt-space-4) var(--mt-space-3);
+        background: var(--mt-color-surface);
+        border-right: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sidebar__brand {
+        padding: 0 var(--mt-space-3) var(--mt-space-4);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-sidebar__brand span {
+        display: block;
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-regular);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-sidebar a {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-3);
+        border-radius: var(--mt-radius-md);
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-sidebar a[aria-current='page'] {
+        background: var(--mt-color-accent-soft);
+        color: var(--mt-color-accent-text);
+        box-shadow: inset 3px 0 0 var(--mt-color-accent);
+      }
+      .mt-sidebar__group {
+        margin: var(--mt-space-4) var(--mt-space-3) var(--mt-space-1);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-sidebar__footer {
+        margin-top: auto;
+        padding: var(--mt-space-3);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      /* Windows High Contrast / forced colours: selection and current-page states must not rely
+         on author backgrounds, which the browser replaces with system colours. */
+      @media (forced-colors: active) {
+        .mt-result[aria-checked='true'],
+        .mt-segmented__option[aria-checked='true'],
+        .mt-option--active,
+        .mt-tabbar a[aria-current='page'],
+        .mt-sidebar a[aria-current='page'] {
+          forced-color-adjust: none;
+          background: Highlight;
+          color: HighlightText;
+          border-color: Highlight;
+        }
+        .mt-result[aria-checked='true']::after {
+          background: HighlightText;
+        }
+        .mt-result[disabled] {
+          color: GrayText;
+          border-color: GrayText;
+        }
+        .mt-segmented,
+        .mt-game,
+        .mt-ci-bar {
+          border: 1px solid CanvasText;
+        }
+        .mt-ci-bar__range {
+          border-color: CanvasText;
+        }
+        .mt-ci-bar__point,
+        .mt-ci-bar__mid {
+          background: CanvasText;
+        }
+      }
+      .ds-desktop-shell {
+        display: flex;
+        min-height: 360px;
+      }
+      .ds-desktop-shell__content {
+        flex: 1;
+        padding: var(--mt-space-6);
+        min-width: 0;
+      }
+
+      /* ---------- App shell around the logger (existing nav components) ---------- */
+      .ds-frame {
+        position: relative;
+        min-height: 760px;
+        overflow: hidden;
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        background: var(--mt-color-bg);
+        display: flex;
+      }
+      .lg-content {
+        flex: 1;
+        min-width: 0;
+        padding-bottom: calc(var(--mt-nav-height) + var(--mt-space-4));
+      }
+      .lg-frame-tabbar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+      }
+      .lg-frame-sidebar {
+        display: none;
+      }
+      @media (min-width: 960px) {
+        .lg-frame-tabbar {
+          display: none;
+        }
+        .lg-frame-sidebar {
+          display: flex;
+        }
+        .lg-content {
+          padding: var(--mt-space-6) 0;
+        }
+      }
+      .lg-overlay {
+        position: absolute;
+        inset: 0;
+        background: var(--mt-color-overlay);
+      }
+      .lg-sheet {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 80%;
+        overflow: auto;
+        border-radius: var(--mt-radius-lg) var(--mt-radius-lg) 0 0;
+      }
+      @media (min-width: 960px) {
+        .lg-sheet {
+          left: calc(
+            var(--mt-sidebar-width) + (100% - var(--mt-sidebar-width) - var(--mt-content-narrow)) /
+              2 + var(--mt-space-4)
+          );
+          right: auto;
+          bottom: auto;
+          top: 192px;
+          width: calc(var(--mt-content-narrow) - 2 * var(--mt-space-4));
+          border-radius: var(--mt-radius-lg);
+        }
+      }
+      .ds-screen__label {
+        max-width: var(--mt-content-wide);
+        margin: var(--mt-space-6) auto 0;
+        padding: var(--mt-space-2) var(--mt-space-4);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-index a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        min-width: var(--mt-touch-min);
+        color: var(--mt-color-accent-text);
+      }
+      .ds-index ol {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--mt-space-3);
+        list-style: none;
+        padding: 0;
+        font-size: var(--mt-text-sm);
+      }
+      .ds-notes table {
+        border-collapse: collapse;
+        margin-top: var(--mt-space-2);
+      }
+      .ds-notes th,
+      .ds-notes td {
+        text-align: left;
+        vertical-align: top;
+        padding: var(--mt-space-2);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+
+      .tm-page {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: var(--mt-space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      @media (min-width: 960px) {
+        .tm-page {
+          padding: 0 var(--mt-space-6);
+        }
+      }
+      .tm-section {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .tm-section h3 {
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+      }
+      .tm-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--mt-space-3);
+      }
+      .tm-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .tm-row {
+        flex-wrap: wrap;
+      }
+      .tm-row .mt-deck-picker__body {
+        min-width: 160px;
+      }
+      .tm-row-actions {
+        display: flex;
+        gap: var(--mt-space-1);
+      }
+      .tm-form {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-4);
+        padding: var(--mt-space-4);
+      }
+      .tm-sheet-desktop-center {
+        max-height: 92%;
+      }
+      @media (min-width: 960px) {
+        .lg-sheet {
+          left: calc(var(--mt-sidebar-width) + (100% - var(--mt-sidebar-width) - 480px) / 2);
+          width: 480px;
+          top: var(--mt-space-10);
+        }
+      }
+      .ds-frame:has(.lg-sheet) {
+        max-height: 100vh;
+      }
+      @media (max-width: 599px) {
+        .tm-row .mt-deck-picker__body {
+          flex-basis: 100%;
+        }
+      }
+      .tm-actions-cell {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+      }
+      .tm-link {
+        font-family: var(--mt-font-mono);
+        font-size: var(--mt-text-sm);
+        padding-left: var(--mt-space-3);
+      }
+      /* ---------- #228: Your name entry ---------- */
+      .mt-tabbar button {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        position: relative;
+        border: 0;
+        background: none;
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-tabbar button[aria-expanded='true'] {
+        color: var(--mt-color-accent-text);
+      }
+      /* The More menu: a popover in the sheet surface, anchored above the More tab. */
+      .yn-menu {
+        position: absolute;
+        right: var(--mt-space-2);
+        bottom: calc(var(--mt-nav-height) + var(--mt-space-2));
+        width: min(300px, calc(100% - 2 * var(--mt-space-2)));
+        list-style: none;
+        margin: 0;
+        padding: var(--mt-space-2);
+      }
+      @media (min-width: 960px) {
+        .yn-menu {
+          display: none;
+        }
+      }
+      .yn-menu a,
+      .yn-menu__button {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        width: 100%;
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-3);
+        border: 0;
+        border-radius: var(--mt-radius-md);
+        background: none;
+        color: var(--mt-color-text);
+        text-align: left;
+        text-decoration: none;
+        font-weight: var(--mt-weight-semibold);
+      }
+      .yn-menu__account {
+        margin-top: var(--mt-space-2);
+        padding-top: var(--mt-space-2);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      /* The "Your name" entry: label on top, the current name below, chevron at the end. */
+      .yn-entry {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        width: 100%;
+        min-height: var(--mt-touch-min);
+        padding: var(--mt-space-2) var(--mt-space-3);
+        border: 0;
+        border-radius: var(--mt-radius-md);
+        background: none;
+        color: var(--mt-color-text);
+        text-align: left;
+      }
+      .yn-entry__text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .yn-entry__label {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .yn-entry__name {
+        font-weight: var(--mt-weight-semibold);
+        overflow-wrap: anywhere;
+      }
+      .yn-entry .mt-icon {
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-sidebar__footer .yn-entry {
+        margin: 0 calc(-1 * var(--mt-space-3)) var(--mt-space-1);
+        width: calc(100% + 2 * var(--mt-space-3));
+        font-size: var(--mt-text-md);
+      }
+      .yn-input {
+        padding-left: var(--mt-space-3);
+      }
+      .yn-fields[inert] {
+        opacity: 0.6;
+      }
+      .yn-page-alert {
+        margin-bottom: var(--mt-space-2);
+      }
+
+      /* ---------- Pre-access layout (unchanged from mockup 17) ---------- */
+      .mt-auth {
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        padding: var(--mt-space-10) var(--mt-space-4) var(--mt-space-8);
+      }
+      .mt-auth__panel {
+        width: 100%;
+        max-width: 400px;
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      .mt-auth--wide .mt-auth__panel {
+        max-width: var(--mt-content-narrow);
+        gap: var(--mt-space-6);
+      }
+      .mt-auth__intro {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .mt-auth__intro p {
+        color: var(--mt-color-text-muted);
+      }
+      .mt-auth__actions {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+      }
+      .mt-auth__privacy {
+        align-self: flex-start;
+        padding-left: 0;
+      }
+      .mt-auth__identity {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-auth__identity strong {
+        color: var(--mt-color-text);
+      }
+      @media (min-width: 960px) {
+        .mt-auth {
+          justify-content: center;
+          padding-top: var(--mt-space-12);
+        }
+        .mt-auth__panel {
+          max-width: 440px;
+          padding: var(--mt-space-8);
+          background: var(--mt-color-surface);
+          border: var(--mt-border-width) solid var(--mt-color-border);
+          border-radius: var(--mt-radius-lg);
+        }
+        .mt-auth--wide .mt-auth__panel {
+          max-width: calc(var(--mt-content-narrow) + 2 * var(--mt-space-8));
+        }
+      }
+
+      .mt-auth__intro .mt-wordmark + p {
+        margin-top: var(--mt-space-1);
+      }
+
+      /* ---------- #441: teams ---------- */
+      .ds-frame > .mt-auth {
+        flex: 1;
+      }
+      .tt-brand {
+        padding-bottom: var(--mt-space-1);
+      }
+      .mt-sidebar > .tt-switch {
+        margin-bottom: var(--mt-space-3);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+      }
+      .tt-switch[aria-disabled='true'] {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-subtle);
+      }
+      .tt-switch[aria-disabled='true'] .yn-entry__label,
+      .tt-switch[aria-disabled='true'] .yn-entry__name {
+        color: var(--mt-color-text-subtle);
+      }
+      .tt-wait {
+        padding: 0 var(--mt-space-3) var(--mt-space-2);
+      }
+      .tt-menu-team {
+        margin-bottom: var(--mt-space-2);
+        padding-bottom: var(--mt-space-2);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .tt-team-list {
+        list-style: none;
+        margin: 0;
+        padding: var(--mt-space-2);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-1);
+      }
+      .tt-team-list--plain {
+        padding: 0;
+      }
+      .tt-team {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        padding: var(--mt-space-2) var(--mt-space-3);
+        border-radius: var(--mt-radius-md);
+        color: var(--mt-color-text);
+        text-decoration: none;
+      }
+      .tt-team-list--plain .tt-team {
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        background: var(--mt-color-surface);
+      }
+      .tt-team .yn-entry__label {
+        order: 2;
+      }
+      .tt-team[aria-current='true'] {
+        background: var(--mt-color-accent-soft);
+        color: var(--mt-color-accent-text);
+      }
+      .tt-team[aria-current='true'] .yn-entry__name {
+        color: var(--mt-color-accent-text);
+      }
+      .tt-team > .mt-icon {
+        flex: none;
+        color: var(--mt-color-text-subtle);
+      }
+      .tt-team[aria-current='true'] > .mt-icon {
+        color: var(--mt-color-accent-text);
+      }
+      .tt-switcher__footer {
+        padding: var(--mt-space-2);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .tt-yours {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .tt-yours__title {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+      }
+      .tt-form,
+      .tt-fields {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-4);
+      }
+      .tt-fields[inert] {
+        opacity: 0.6;
+      }
+      .tt-form > .mt-button--tertiary {
+        align-self: center;
+      }
+      .tt-invite {
+        margin-top: var(--mt-space-4);
+        padding-top: var(--mt-space-4);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .tt-confirm-body {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .tt-leave {
+        align-self: flex-start;
+      }
+      /* Desktop: the switcher is a popover under its trigger, not a centred sheet. */
+      @media (min-width: 960px) {
+        .tt-overlay {
+          display: none;
+        }
+        .lg-sheet.tt-switcher {
+          left: var(--mt-space-3);
+          top: 112px;
+          width: 300px;
+        }
+      }
+      @media (forced-colors: active) {
+        .tt-team[aria-current='true'] {
+          background: Highlight;
+          color: HighlightText;
+          forced-color-adjust: none;
+        }
+        .tt-team[aria-current='true'] .yn-entry__name,
+        .tt-team[aria-current='true'] .yn-entry__label,
+        .tt-team[aria-current='true'] > .mt-icon {
+          color: HighlightText;
+        }
+        .tt-switch[aria-disabled='true'],
+        .tt-switch[aria-disabled='true'] .yn-entry__label,
+        .tt-switch[aria-disabled='true'] .yn-entry__name {
+          color: GrayText;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="mt-skip-link" href="#main">Skip to content</a>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+      <symbol id="i-equal" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14" /></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7.5v5.5M12 16.5v.01" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5.5M12 7.5v.01" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="5" y="11" width="14" height="10" rx="2" />
+        <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+      </symbol>
+      <symbol id="i-log" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="16" rx="3" />
+        <path d="M12 8v8M8 12h8" />
+      </symbol>
+      <symbol id="i-results" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" /></symbol>
+      <symbol id="i-decks" viewBox="0 0 24 24">
+        <rect x="7" y="3" width="12" height="16" rx="2" />
+        <path d="M4 7v12a2 2 0 0 0 2 2h9" />
+      </symbol>
+      <symbol id="i-team" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+        <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24">
+        <path d="M3 12V4h8l10 10-8 8z" />
+        <circle cx="7.5" cy="8.5" r="1.5" />
+      </symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
+    </svg>
+
+    <header class="ds-header">
+      <div>
+        <h1>Teams (#441)</h1>
+        <p>
+          Create a team, switch between teams, and leave one. Each block is one full screen;
+          screenshots are in <code>design/screenshots/441-teams-*</code>. Read the notes at the end
+          before building.
+        </p>
+        <nav class="ds-index" aria-label="States in this mockup">
+          <ol>
+            <li><a href="#s-switcher-one">Switcher, 1 team</a></li>
+            <li><a href="#s-switcher-three">Switcher, 3 teams</a></li>
+            <li><a href="#s-more-menu">Mobile More menu</a></li>
+            <li><a href="#s-create">Create a team</a></li>
+            <li><a href="#s-create-invalid">No team name</a></li>
+            <li><a href="#s-create-limit">At the limit</a></li>
+            <li><a href="#s-create-pending">Creating</a></li>
+            <li><a href="#s-create-failed">Create failed</a></li>
+            <li><a href="#s-new-team">New team</a></li>
+            <li><a href="#s-no-team">No team</a></li>
+            <li><a href="#s-no-team-removed">No team, removed</a></li>
+            <li><a href="#s-not-found">Team not found</a></li>
+            <li><a href="#s-access-removed">No longer on team</a></li>
+            <li><a href="#s-discard">Discard on switch</a></li>
+            <li><a href="#s-save-pending">Save pending</a></li>
+            <li><a href="#s-leave">Leave team</a></li>
+            <li><a href="#s-leave-confirm">Leave: confirm</a></li>
+            <li><a href="#s-leave-last-admin">Leave: only admin</a></li>
+            <li><a href="#s-leave-sole">Leave: last member</a></li>
+            <li><a href="#notes">Notes</a></li>
+          </ol>
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <section id="s-switcher-one" data-shot="switcher-one">
+        <p class="ds-screen__label">
+          Team switcher, one team: desktop popover under “Current team”; mobile sheet from More →
+          Current team
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (sw1)">
+            <div class="mt-sidebar__brand tt-brand">MagicTracking</div>
+            <button
+              class="yn-entry tt-switch"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="true"
+              aria-controls="sw-sw1-d"
+            >
+              <span class="yn-entry__text"
+                ><span class="yn-entry__label">Current team</span
+                ><span class="yn-entry__name">Team Thursday</span></span
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span
+                  ><span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Log a match</h2>
+              <p class="mt-help">(The current page. The switcher works the same from any page.)</p>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (sw1, mobile)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><button type="button" aria-expanded="false" aria-controls="more-sw1">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+            </button>
+          </nav>
+
+          <div class="lg-overlay tt-overlay"></div>
+          <div
+            class="mt-sheet lg-sheet tt-switcher"
+            id="sw-sw1-d"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sw-t-sw1"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="sw-t-sw1">Your teams</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <ul class="tt-team-list">
+              <li>
+                <a class="tt-team" href="#" aria-current="true">
+                  <span class="yn-entry__text"
+                    ><span class="yn-entry__name">Team Thursday</span
+                    ><span class="yn-entry__label">Admin · current team</span></span
+                  ><svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg>
+                </a>
+              </li>
+            </ul>
+            <div class="tt-switcher__footer">
+              <a class="mt-button mt-button--tertiary" href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Create a
+                team</a
+              >
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-switcher-three" data-shot="switcher-three">
+        <p class="ds-screen__label">
+          Team switcher, three teams (current one marked), long name wraps
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (sw3)">
+            <div class="mt-sidebar__brand tt-brand">MagicTracking</div>
+            <button
+              class="yn-entry tt-switch"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="true"
+              aria-controls="sw-sw3-d"
+            >
+              <span class="yn-entry__text"
+                ><span class="yn-entry__label">Current team</span
+                ><span class="yn-entry__name">Team Thursday</span></span
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span
+                  ><span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Results</h2>
+              <p class="mt-help">
+                (The current page. Choosing a team opens this same page for that team.)
+              </p>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (sw3, mobile)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><button type="button" aria-expanded="false" aria-controls="more-sw3">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+            </button>
+          </nav>
+
+          <div class="lg-overlay tt-overlay"></div>
+          <div
+            class="mt-sheet lg-sheet tt-switcher"
+            id="sw-sw3-d"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sw-t-sw3"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="sw-t-sw3">Your teams</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <ul class="tt-team-list">
+              <li>
+                <a class="tt-team" href="#" aria-current="true">
+                  <span class="yn-entry__text"
+                    ><span class="yn-entry__name">Team Thursday</span
+                    ><span class="yn-entry__label">Admin · current team</span></span
+                  ><svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg>
+                </a>
+              </li>
+              <li>
+                <a class="tt-team" href="#">
+                  <span class="yn-entry__text"
+                    ><span class="yn-entry__name">Friday Testing</span
+                    ><span class="yn-entry__label">Member</span></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="tt-team" href="#">
+                  <span class="yn-entry__text"
+                    ><span class="yn-entry__name">Pauper league with the office crew</span
+                    ><span class="yn-entry__label">Team sharer</span></span
+                  >
+                </a>
+              </li>
+            </ul>
+            <div class="tt-switcher__footer">
+              <a class="mt-button mt-button--tertiary" href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Create a
+                team</a
+              >
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-more-menu" data-shot="more-menu">
+        <p class="ds-screen__label">
+          Mobile: More menu with the current team at the top (desktop: the entry under the product
+          name)
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (mm)">
+            <div class="mt-sidebar__brand tt-brand">MagicTracking</div>
+            <button
+              class="yn-entry tt-switch"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="sw-mm-d"
+            >
+              <span class="yn-entry__text"
+                ><span class="yn-entry__label">Current team</span
+                ><span class="yn-entry__name">Team Thursday</span></span
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span
+                  ><span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Log a match</h2>
+              <p class="mt-help">(The current page.)</p>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (mm, mobile)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><button type="button" aria-expanded="true" aria-controls="more-mm">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+            </button>
+          </nav>
+          <ul class="mt-sheet yn-menu" id="more-mm">
+            <li class="tt-menu-team">
+              <button
+                class="yn-entry tt-switch"
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                aria-controls="sw-mm-m"
+              >
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Current team</span
+                  ><span class="yn-entry__name">Team Thursday</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+            </li>
+            <li>
+              <a href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Team</a
+              >
+            </li>
+            <li>
+              <a href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+              >
+            </li>
+            <li class="yn-menu__account">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span
+                  ><span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+            </li>
+            <li><button class="yn-menu__button" type="button">Sign out</button></li>
+          </ul>
+        </div>
+      </section>
+      <section id="s-create" data-shot="create">
+        <p class="ds-screen__label">/teams/new: create-team form, empty</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">Create a team</h2>
+                <p>
+                  You'll be its admin. Once it's created, you can invite the people you play with.
+                </p>
+              </div>
+              <p class="mt-auth__identity">Signed in with <strong>Google</strong></p>
+
+              <form class="tt-form" novalidate onsubmit="return false">
+                <div class="tt-fields">
+                  <div class="mt-field">
+                    <label class="mt-label" for="tn-c1">Team name</label>
+                    <input
+                      class="mt-input yn-input"
+                      id="tn-c1"
+                      name="teamName"
+                      type="text"
+                      value=""
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-describedby="tn-help-c1"
+                    />
+
+                    <p class="mt-help" id="tn-help-c1">
+                      Members see this name when they switch teams. Up to 40 characters.
+                    </p>
+                  </div>
+                  <div class="mt-field">
+                    <label class="mt-label" for="dn-c1">Your name on this team</label>
+                    <input
+                      class="mt-input yn-input"
+                      id="dn-c1"
+                      name="displayName"
+                      type="text"
+                      value="Mina Torres"
+                      autocomplete="nickname"
+                      spellcheck="false"
+                      aria-describedby="dn-help-c1"
+                    />
+                    <p class="mt-help" id="dn-help-c1">
+                      Teammates see this on matches and results. Up to 40 characters. You can change
+                      it later. Don't include other personal details.
+                    </p>
+                  </div>
+                </div>
+                <button class="mt-button mt-button--primary mt-button--block" type="submit">
+                  Create team
+                </button>
+                <a class="mt-button mt-button--tertiary" href="#">Cancel</a>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-create-invalid" data-shot="create-invalid">
+        <p class="ds-screen__label">/teams/new: Create team pressed with no team name</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">Create a team</h2>
+                <p>
+                  You'll be its admin. Once it's created, you can invite the people you play with.
+                </p>
+              </div>
+              <p class="mt-auth__identity">Signed in with <strong>Google</strong></p>
+
+              <form class="tt-form" novalidate onsubmit="return false">
+                <div class="tt-fields">
+                  <div class="mt-field">
+                    <label class="mt-label" for="tn-c2">Team name</label>
+                    <input
+                      class="mt-input yn-input mt-input--invalid"
+                      id="tn-c2"
+                      name="teamName"
+                      type="text"
+                      value=""
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-invalid="true"
+                      aria-describedby="tn-err-c2 tn-help-c2"
+                    />
+                    <p class="mt-error" id="tn-err-c2">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>Enter a
+                      team name.
+                    </p>
+                    <p class="mt-help" id="tn-help-c2">
+                      Members see this name when they switch teams. Up to 40 characters.
+                    </p>
+                  </div>
+                  <div class="mt-field">
+                    <label class="mt-label" for="dn-c2">Your name on this team</label>
+                    <input
+                      class="mt-input yn-input"
+                      id="dn-c2"
+                      name="displayName"
+                      type="text"
+                      value="Mina Torres"
+                      autocomplete="nickname"
+                      spellcheck="false"
+                      aria-describedby="dn-help-c2"
+                    />
+                    <p class="mt-help" id="dn-help-c2">
+                      Teammates see this on matches and results. Up to 40 characters. You can change
+                      it later. Don't include other personal details.
+                    </p>
+                  </div>
+                </div>
+                <button class="mt-button mt-button--primary mt-button--block" type="submit">
+                  Create team
+                </button>
+                <a class="mt-button mt-button--tertiary" href="#">Cancel</a>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-create-limit" data-shot="create-limit">
+        <p class="ds-screen__label">
+          /teams/new: refused, already 3 teams this person created and is still in
+          (team_limit_reached)
+        </p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">Create a team</h2>
+                <p>
+                  You'll be its admin. Once it's created, you can invite the people you play with.
+                </p>
+              </div>
+              <p class="mt-auth__identity">Signed in with <strong>Google</strong></p>
+              <div class="mt-alert mt-alert--warning" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">You already have 3 teams you created</span
+                  ><span
+                    >That's the most you can create at once. To create another, leave one of them
+                    first (Team, then Leave this team). Your entry is still here.</span
+                  >
+                </div>
+              </div>
+              <form class="tt-form" novalidate onsubmit="return false">
+                <div class="tt-fields">
+                  <div class="mt-field">
+                    <label class="mt-label" for="tn-c3">Team name</label>
+                    <input
+                      class="mt-input yn-input"
+                      id="tn-c3"
+                      name="teamName"
+                      type="text"
+                      value="Sunday Commander"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-describedby="tn-help-c3"
+                    />
+
+                    <p class="mt-help" id="tn-help-c3">
+                      Members see this name when they switch teams. Up to 40 characters.
+                    </p>
+                  </div>
+                  <div class="mt-field">
+                    <label class="mt-label" for="dn-c3">Your name on this team</label>
+                    <input
+                      class="mt-input yn-input"
+                      id="dn-c3"
+                      name="displayName"
+                      type="text"
+                      value="Mina Torres"
+                      autocomplete="nickname"
+                      spellcheck="false"
+                      aria-describedby="dn-help-c3"
+                    />
+                    <p class="mt-help" id="dn-help-c3">
+                      Teammates see this on matches and results. Up to 40 characters. You can change
+                      it later. Don't include other personal details.
+                    </p>
+                  </div>
+                </div>
+                <button class="mt-button mt-button--primary mt-button--block" type="submit">
+                  Create team
+                </button>
+                <a class="mt-button mt-button--tertiary" href="#">Cancel</a>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-create-pending" data-shot="create-pending">
+        <p class="ds-screen__label">/teams/new: creating</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">Create a team</h2>
+                <p>
+                  You'll be its admin. Once it's created, you can invite the people you play with.
+                </p>
+              </div>
+              <p class="mt-auth__identity">Signed in with <strong>Google</strong></p>
+
+              <form class="tt-form" novalidate onsubmit="return false">
+                <div class="tt-fields" inert>
+                  <div class="mt-field">
+                    <label class="mt-label" for="tn-c4">Team name</label>
+                    <input
+                      class="mt-input yn-input"
+                      id="tn-c4"
+                      name="teamName"
+                      type="text"
+                      value="Friday Testing"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-describedby="tn-help-c4"
+                    />
+
+                    <p class="mt-help" id="tn-help-c4">
+                      Members see this name when they switch teams. Up to 40 characters.
+                    </p>
+                  </div>
+                  <div class="mt-field">
+                    <label class="mt-label" for="dn-c4">Your name on this team</label>
+                    <input
+                      class="mt-input yn-input"
+                      id="dn-c4"
+                      name="displayName"
+                      type="text"
+                      value="Mina Torres"
+                      autocomplete="nickname"
+                      spellcheck="false"
+                      aria-describedby="dn-help-c4"
+                    />
+                    <p class="mt-help" id="dn-help-c4">
+                      Teammates see this on matches and results. Up to 40 characters. You can change
+                      it later. Don't include other personal details.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  class="mt-button mt-button--primary mt-button--block mt-button--pending"
+                  type="submit"
+                  aria-disabled="true"
+                  aria-busy="true"
+                >
+                  <span class="mt-spinner" aria-hidden="true"></span>Creating team…
+                </button>
+                <a class="mt-button mt-button--tertiary" aria-disabled="true" href="#">Cancel</a>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-create-failed" data-shot="create-failed">
+        <p class="ds-screen__label">/teams/new: create failed (server error)</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">Create a team</h2>
+                <p>
+                  You'll be its admin. Once it's created, you can invite the people you play with.
+                </p>
+              </div>
+              <p class="mt-auth__identity">Signed in with <strong>Google</strong></p>
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Couldn't create the team</span
+                  ><span
+                    >Your entry is still here. Something went wrong on our side. Try again in a
+                    moment.</span
+                  >
+                </div>
+              </div>
+              <form class="tt-form" novalidate onsubmit="return false">
+                <div class="tt-fields">
+                  <div class="mt-field">
+                    <label class="mt-label" for="tn-c5">Team name</label>
+                    <input
+                      class="mt-input yn-input"
+                      id="tn-c5"
+                      name="teamName"
+                      type="text"
+                      value="Friday Testing"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-describedby="tn-help-c5"
+                    />
+
+                    <p class="mt-help" id="tn-help-c5">
+                      Members see this name when they switch teams. Up to 40 characters.
+                    </p>
+                  </div>
+                  <div class="mt-field">
+                    <label class="mt-label" for="dn-c5">Your name on this team</label>
+                    <input
+                      class="mt-input yn-input"
+                      id="dn-c5"
+                      name="displayName"
+                      type="text"
+                      value="Mina Torres"
+                      autocomplete="nickname"
+                      spellcheck="false"
+                      aria-describedby="dn-help-c5"
+                    />
+                    <p class="mt-help" id="dn-help-c5">
+                      Teammates see this on matches and results. Up to 40 characters. You can change
+                      it later. Don't include other personal details.
+                    </p>
+                  </div>
+                </div>
+                <button class="mt-button mt-button--primary mt-button--block" type="submit">
+                  Try again
+                </button>
+                <a class="mt-button mt-button--tertiary" href="#">Cancel</a>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-new-team" data-shot="new-team">
+        <p class="ds-screen__label">New team's first visit, for its admin: /t/:newTeamId/ (Log)</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (nt)">
+            <div class="mt-sidebar__brand tt-brand">MagicTracking</div>
+            <button
+              class="yn-entry tt-switch"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="sw-nt-d"
+            >
+              <span class="yn-entry__text"
+                ><span class="yn-entry__label">Current team</span
+                ><span class="yn-entry__name">Friday Testing</span></span
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span
+                  ><span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="mt-logger">
+              <div class="mt-alert mt-alert--success" role="status">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Friday Testing is ready</span
+                  ><span
+                    >You're its admin. Add your deck, then invite the people you play with.</span
+                  >
+                </div>
+              </div>
+              <h2 class="mt-page-title">Log a match</h2>
+              <div class="mt-logger__fields">
+                <div class="mt-alert mt-alert--info">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>
+                  <div class="mt-alert__body">
+                    <span class="mt-alert__title">Add a deck to start logging</span
+                    ><span>A deck is a name, a format and an archetype. No card list needed.</span>
+                  </div>
+                </div>
+                <a class="mt-button mt-button--primary mt-button--block" href="#"
+                  ><svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Create a
+                  deck</a
+                >
+                <section class="tm-section tt-invite">
+                  <h3>Invite your team</h3>
+                  <p class="mt-help">
+                    Nobody else is on Friday Testing yet. Create an invite link and send it to the
+                    people you play with. Matches you all log show up in Results.
+                  </p>
+                  <a class="mt-button mt-button--secondary mt-button--block" href="#"
+                    >Create an invite link</a
+                  >
+                </section>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (nt, mobile)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><button type="button" aria-expanded="false" aria-controls="more-nt">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+            </button>
+          </nav>
+        </div>
+      </section>
+      <section id="s-no-team" data-shot="no-team">
+        <p class="ds-screen__label">
+          Signed in, no active team: /teams (replaces /access-required when multiple teams are on)
+        </p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">You're not on a team yet</h2>
+                <p>Create a team for the people you play with, or join one with an invite link.</p>
+              </div>
+              <p class="mt-auth__identity">Signed in with <strong>Google</strong></p>
+
+              <a class="mt-button mt-button--primary mt-button--block" href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Create a
+                team</a
+              >
+              <p class="mt-help">Have an invite? Open the link you were sent on this device.</p>
+              <button class="mt-button mt-button--secondary mt-button--block" type="button">
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-no-team-removed" data-shot="no-team-removed">
+        <p class="ds-screen__label">Signed in, no active team, and access to a team was removed</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">You're not on a team yet</h2>
+                <p>Create a team for the people you play with, or join one with an invite link.</p>
+              </div>
+              <p class="mt-auth__identity">Signed in with <strong>Google</strong></p>
+              <div class="mt-alert mt-alert--info">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-lock" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Your access to Team Thursday was removed</span
+                  ><span
+                    >Your past matches stay in that team's results. To come back, ask one of its
+                    admins to restore your access.</span
+                  >
+                </div>
+              </div>
+              <a class="mt-button mt-button--primary mt-button--block" href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Create a
+                team</a
+              >
+              <p class="mt-help">Have an invite? Open the link you were sent on this device.</p>
+              <button class="mt-button mt-button--secondary mt-button--block" type="button">
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-not-found" data-shot="not-found">
+        <p class="ds-screen__label">
+          /t/:teamId/… for a team that does not exist or is not yours (404, same page for both)
+        </p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">We can't find that team</h2>
+                <p>Check the address, or go to one of your teams.</p>
+              </div>
+              <div class="tt-yours">
+                <h3 class="tt-yours__title">Your teams</h3>
+                <ul class="tt-team-list tt-team-list--plain">
+                  <li>
+                    <a class="tt-team" href="#"
+                      ><span class="yn-entry__text"
+                        ><span class="yn-entry__name">Team Thursday</span
+                        ><span class="yn-entry__label">Admin</span></span
+                      ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg
+                    ></a>
+                  </li>
+                  <li>
+                    <a class="tt-team" href="#"
+                      ><span class="yn-entry__text"
+                        ><span class="yn-entry__name">Friday Testing</span
+                        ><span class="yn-entry__label">Member</span></span
+                      ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg
+                    ></a>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-access-removed" data-shot="access-removed">
+        <p class="ds-screen__label">
+          /t/:teamId/… for a team you were removed from or left (403), while still in other teams
+        </p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">You're no longer on this team</h2>
+                <p>
+                  Your past matches stay in its results. To come back, ask one of its admins to
+                  restore your access.
+                </p>
+              </div>
+              <div class="tt-yours">
+                <h3 class="tt-yours__title">Your teams</h3>
+                <ul class="tt-team-list tt-team-list--plain">
+                  <li>
+                    <a class="tt-team" href="#"
+                      ><span class="yn-entry__text"
+                        ><span class="yn-entry__name">Friday Testing</span
+                        ><span class="yn-entry__label">Member</span></span
+                      ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg
+                    ></a>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-discard" data-shot="discard">
+        <p class="ds-screen__label">
+          Switching team with a started match: confirm first (empty logger switches straight away)
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (dc)">
+            <div class="mt-sidebar__brand tt-brand">MagicTracking</div>
+            <button
+              class="yn-entry tt-switch"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="sw-dc-d"
+            >
+              <span class="yn-entry__text"
+                ><span class="yn-entry__label">Current team</span
+                ><span class="yn-entry__name">Team Thursday</span></span
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span
+                  ><span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="mt-logger">
+              <h2 class="mt-page-title">Log a match</h2>
+              <div class="mt-logger__fields">
+                <div class="mt-field">
+                  <span class="mt-label">Your deck</span>
+                  <div class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body"
+                      ><span class="mt-deck-picker__name">Boros Energy</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Modern</span> Boros Energy</span
+                      ></span
+                    >
+                  </div>
+                </div>
+                <div class="mt-field">
+                  <span class="mt-label">Opponent's archetype</span>
+                  <span class="mt-selection"
+                    ><span class="mt-selection__text">Izzet Phoenix</span></span
+                  >
+                </div>
+                <p class="mt-help">(Games: Win, Loss. The rest of the logger is unchanged.)</p>
+              </div>
+              <button
+                class="mt-button mt-button--save mt-button--primary mt-button--block"
+                type="submit"
+              >
+                Save match
+              </button>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (dc, mobile)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><button type="button" aria-expanded="false" aria-controls="more-dc">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+            </button>
+          </nav>
+
+          <div class="lg-overlay"></div>
+          <div
+            class="mt-sheet lg-sheet"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="cf-t-dc"
+            aria-describedby="cf-d-dc"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="cf-t-dc">Discard this match?</h3>
+            </div>
+            <div class="tm-form">
+              <div id="cf-d-dc" class="tt-confirm-body">
+                <p>
+                  You started logging a match for Team Thursday. Switching to Friday Testing
+                  discards it.
+                </p>
+              </div>
+              <button class="mt-button mt-button--danger mt-button--block" type="button">
+                Discard and switch
+              </button>
+              <button class="mt-button mt-button--primary mt-button--block" type="button">
+                Keep logging
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-save-pending" data-shot="save-pending">
+        <p class="ds-screen__label">
+          Switcher unavailable while a save is pending (mobile: More menu open)
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (sp)">
+            <div class="mt-sidebar__brand tt-brand">MagicTracking</div>
+            <button
+              class="yn-entry tt-switch"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="sw-sp-d"
+              aria-disabled="true"
+              aria-describedby="sw-wait-sp-d"
+            >
+              <span class="yn-entry__text"
+                ><span class="yn-entry__label">Current team</span
+                ><span class="yn-entry__name">Team Thursday</span></span
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+            <p class="mt-help tt-wait" id="sw-wait-sp-d">
+              Wait for the save to finish to switch teams.
+            </p>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span
+                  ><span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="mt-logger">
+              <h2 class="mt-page-title">Log a match</h2>
+              <div class="mt-logger__fields" inert>
+                <div class="mt-field">
+                  <span class="mt-label">Your deck</span>
+                  <div class="mt-deck-picker mt-deck-picker--static">
+                    <span class="mt-deck-picker__body"
+                      ><span class="mt-deck-picker__name">Boros Energy</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Modern</span> Boros Energy</span
+                      ></span
+                    >
+                  </div>
+                </div>
+                <div class="mt-field">
+                  <span class="mt-label">Opponent's archetype</span>
+                  <span class="mt-selection"
+                    ><span class="mt-selection__text">Izzet Phoenix</span></span
+                  >
+                </div>
+              </div>
+              <button
+                class="mt-button mt-button--save mt-button--primary mt-button--block mt-button--pending"
+                type="submit"
+                aria-disabled="true"
+                aria-busy="true"
+              >
+                <span class="mt-spinner" aria-hidden="true"></span>Saving…
+              </button>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (sp, mobile)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><button type="button" aria-expanded="true" aria-controls="more-sp">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+            </button>
+          </nav>
+          <ul class="mt-sheet yn-menu" id="more-sp">
+            <li class="tt-menu-team">
+              <button
+                class="yn-entry tt-switch"
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                aria-controls="sw-sp-m"
+                aria-disabled="true"
+                aria-describedby="sw-wait-sp-m"
+              >
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Current team</span
+                  ><span class="yn-entry__name">Team Thursday</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+              <p class="mt-help tt-wait" id="sw-wait-sp-m">
+                Wait for the save to finish to switch teams.
+              </p>
+            </li>
+            <li>
+              <a href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Team</a
+              >
+            </li>
+
+            <li class="yn-menu__account">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span
+                  ><span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+            </li>
+            <li><button class="yn-menu__button" type="button">Sign out</button></li>
+          </ul>
+        </div>
+      </section>
+      <section id="s-leave" data-shot="leave">
+        <p class="ds-screen__label">Team page: Leave this team (every role, at the bottom)</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (lv)">
+            <div class="mt-sidebar__brand tt-brand">MagicTracking</div>
+            <button
+              class="yn-entry tt-switch"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="sw-lv-d"
+            >
+              <span class="yn-entry__text"
+                ><span class="yn-entry__label">Current team</span
+                ><span class="yn-entry__name">Friday Testing</span></span
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span
+                  ><span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Friday Testing</h2>
+              <section class="tm-section">
+                <h3>Members <span class="mt-help">· 3 active</span></h3>
+                <ul class="tm-list">
+                  <li class="mt-deck-picker mt-deck-picker--static tm-row">
+                    <span class="mt-deck-picker__body"
+                      ><span class="mt-deck-picker__name">Alex Rivera</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Admin</span></span
+                      ></span
+                    >
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static tm-row">
+                    <span class="mt-deck-picker__body"
+                      ><span class="mt-deck-picker__name">Mina Torres</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Member</span></span
+                      ></span
+                    >
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static tm-row">
+                    <span class="mt-deck-picker__body"
+                      ><span class="mt-deck-picker__name">Sam Okafor</span
+                      ><span class="mt-deck-picker__meta"></span
+                    ></span>
+                  </li>
+                </ul>
+              </section>
+              <section class="tm-section">
+                <h3>Leave this team</h3>
+                <p class="mt-help">
+                  You'll stop seeing this team's matches and results. Your matches stay in its
+                  results.
+                </p>
+                <button
+                  class="mt-button mt-button--danger tt-leave"
+                  type="button"
+                  aria-haspopup="dialog"
+                >
+                  Leave team
+                </button>
+              </section>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (lv, mobile)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><button type="button" aria-expanded="false" aria-controls="more-lv">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+            </button>
+          </nav>
+        </div>
+      </section>
+      <section id="s-leave-confirm" data-shot="leave-confirm">
+        <p class="ds-screen__label">Leave team: confirm</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (lc)">
+            <div class="mt-sidebar__brand tt-brand">MagicTracking</div>
+            <button
+              class="yn-entry tt-switch"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="sw-lc-d"
+            >
+              <span class="yn-entry__text"
+                ><span class="yn-entry__label">Current team</span
+                ><span class="yn-entry__name">Friday Testing</span></span
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span
+                  ><span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Friday Testing</h2>
+              <section class="tm-section">
+                <h3>Members <span class="mt-help">· 3 active</span></h3>
+                <ul class="tm-list">
+                  <li class="mt-deck-picker mt-deck-picker--static tm-row">
+                    <span class="mt-deck-picker__body"
+                      ><span class="mt-deck-picker__name">Alex Rivera</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Admin</span></span
+                      ></span
+                    >
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static tm-row">
+                    <span class="mt-deck-picker__body"
+                      ><span class="mt-deck-picker__name">Mina Torres</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Member</span></span
+                      ></span
+                    >
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static tm-row">
+                    <span class="mt-deck-picker__body"
+                      ><span class="mt-deck-picker__name">Sam Okafor</span
+                      ><span class="mt-deck-picker__meta"></span
+                    ></span>
+                  </li>
+                </ul>
+              </section>
+              <section class="tm-section">
+                <h3>Leave this team</h3>
+                <p class="mt-help">
+                  You'll stop seeing this team's matches and results. Your matches stay in its
+                  results.
+                </p>
+                <button
+                  class="mt-button mt-button--danger tt-leave"
+                  type="button"
+                  aria-haspopup="dialog"
+                >
+                  Leave team
+                </button>
+              </section>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (lc, mobile)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><button type="button" aria-expanded="false" aria-controls="more-lc">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+            </button>
+          </nav>
+
+          <div class="lg-overlay"></div>
+          <div
+            class="mt-sheet lg-sheet"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="cf-t-lc"
+            aria-describedby="cf-d-lc"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="cf-t-lc">Leave Friday Testing?</h3>
+            </div>
+            <div class="tm-form">
+              <div id="cf-d-lc" class="tt-confirm-body">
+                <p>
+                  You lose access to its matches, decks and results right away. Your matches stay in
+                  the team's results, marked “Former member”, and your invite links stop working.
+                </p>
+                <p>
+                  An invite link can't bring you back. To return, ask one of its admins to restore
+                  your access.
+                </p>
+              </div>
+              <button class="mt-button mt-button--danger mt-button--block" type="button">
+                Leave team
+              </button>
+              <button class="mt-button mt-button--secondary mt-button--block" type="button">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s-leave-last-admin" data-shot="leave-last-admin">
+        <p class="ds-screen__label">
+          Leave team: the only admin, with other active members (last_admin)
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (la)">
+            <div class="mt-sidebar__brand tt-brand">MagicTracking</div>
+            <button
+              class="yn-entry tt-switch"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="sw-la-d"
+            >
+              <span class="yn-entry__text"
+                ><span class="yn-entry__label">Current team</span
+                ><span class="yn-entry__name">Team Thursday</span></span
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span
+                  ><span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Team Thursday</h2>
+              <section class="tm-section">
+                <h3>Members <span class="mt-help">· 3 active</span></h3>
+                <ul class="tm-list">
+                  <li class="mt-deck-picker mt-deck-picker--static tm-row">
+                    <span class="mt-deck-picker__body"
+                      ><span class="mt-deck-picker__name">Mina Torres</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Admin</span></span
+                      ></span
+                    >
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static tm-row">
+                    <span class="mt-deck-picker__body"
+                      ><span class="mt-deck-picker__name">Alex Rivera</span
+                      ><span class="mt-deck-picker__meta"></span
+                    ></span>
+                  </li>
+                  <li class="mt-deck-picker mt-deck-picker--static tm-row">
+                    <span class="mt-deck-picker__body"
+                      ><span class="mt-deck-picker__name">Sam Okafor</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Team sharer</span></span
+                      ></span
+                    >
+                  </li>
+                </ul>
+              </section>
+              <section class="tm-section">
+                <h3>Leave this team</h3>
+                <div class="mt-alert mt-alert--info">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-lock" /></svg>
+                  <div class="mt-alert__body">
+                    <span class="mt-alert__title">You're the only admin</span
+                    ><span
+                      >Make another member an admin before you leave, so the team still has someone
+                      who can invite and manage members.</span
+                    >
+                  </div>
+                </div>
+                <a class="mt-button mt-button--secondary" href="#">Manage members</a>
+              </section>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (la, mobile)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><button type="button" aria-expanded="false" aria-controls="more-la">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+            </button>
+          </nav>
+        </div>
+      </section>
+      <section id="s-leave-sole" data-shot="leave-sole">
+        <p class="ds-screen__label">
+          Leave team: the only member left (the team is deleted after 30 days)
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (ls)">
+            <div class="mt-sidebar__brand tt-brand">MagicTracking</div>
+            <button
+              class="yn-entry tt-switch"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="sw-ls-d"
+            >
+              <span class="yn-entry__text"
+                ><span class="yn-entry__label">Current team</span
+                ><span class="yn-entry__name">Sunday Commander</span></span
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span
+                  ><span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="tm-page">
+              <h2 class="mt-page-title">Sunday Commander</h2>
+              <section class="tm-section">
+                <h3>Members <span class="mt-help">· 1 active</span></h3>
+                <ul class="tm-list">
+                  <li class="mt-deck-picker mt-deck-picker--static tm-row">
+                    <span class="mt-deck-picker__body"
+                      ><span class="mt-deck-picker__name">Mina Torres</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Admin</span></span
+                      ></span
+                    >
+                  </li>
+                </ul>
+              </section>
+              <section class="tm-section">
+                <h3>Leave this team</h3>
+                <p class="mt-help">
+                  You'll stop seeing this team's matches and results. Your matches stay in its
+                  results.
+                </p>
+                <button
+                  class="mt-button mt-button--danger tt-leave"
+                  type="button"
+                  aria-haspopup="dialog"
+                >
+                  Leave team
+                </button>
+              </section>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (ls, mobile)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><button type="button" aria-expanded="false" aria-controls="more-ls">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+            </button>
+          </nav>
+
+          <div class="lg-overlay"></div>
+          <div
+            class="mt-sheet lg-sheet"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="cf-t-ls"
+            aria-describedby="cf-d-ls"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="cf-t-ls">Leave Sunday Commander?</h3>
+            </div>
+            <div class="tm-form">
+              <div id="cf-d-ls" class="tt-confirm-body">
+                <p>
+                  You're the last member. Sunday Commander and all its matches and decks will be
+                  deleted in 30 days, and nobody can rejoin it.
+                </p>
+              </div>
+              <button class="mt-button mt-button--danger mt-button--block" type="button">
+                Leave and delete team
+              </button>
+              <button class="mt-button mt-button--secondary mt-button--block" type="button">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <section class="ds-main" id="notes" aria-labelledby="notes-title">
+      <h2 class="ds-section-title" id="notes-title">Notes for the frontend</h2>
+      <div class="ds-notes">
+        <ul>
+          <li>
+            <strong>Behind <code>multiTeam</code>.</strong> With the flag off, nothing here shows:
+            the sidebar keeps the plain team name, the More menu has no team entry, and
+            <code>/access-required</code> stays as it is. Read the flag from <code>GET /teams</code>
+            (it returns the global flags, so the no-team page can read it too).
+          </li>
+          <li>
+            <strong>Where the switcher lives.</strong> Desktop: under the product name at the top of
+            the sidebar, replacing the plain team name. Mobile: the first row of the More menu,
+            above Team. Both are the same <code>button</code> (“Current team” over the team name,
+            <code>aria-haspopup="dialog"</code>, <code>aria-expanded</code>), so its accessible name
+            is “Current team Team Thursday”. It shows for every member, with one team or several,
+            because it is also how people reach “Create a team”. Long names wrap; never cut them
+            off.
+          </li>
+          <li>
+            <strong>The switcher panel</strong> is the existing sheet pattern: a popover under the
+            trigger on desktop (no backdrop), a bottom sheet on mobile (opening it closes the More
+            menu). Title “Your teams”, then one link per active team from <code>GET /teams</code>,
+            oldest first, each with the team name over your role in it. The current team has
+            <code>aria-current="true"</code>, the accent-soft fill, a check, and “· current team”
+            after the role, so it never relies on colour. Last: “Create a team” (tertiary link to
+            <code>/teams/new</code>). No search: there are at most a handful of teams. Focus goes to
+            the current team on open; Esc, the close button and the backdrop close it and return
+            focus to the trigger (on mobile, to the More tab).
+          </li>
+          <li>
+            <strong>Choosing a team</strong> opens the same page for that team (<code
+              >/t/A/results</code
+            >
+            → <code>/t/B/results</code>); a page that only makes sense in one team (a match, an edit
+            form) opens that team's Log instead. Choosing the current team just closes the panel.
+            The switch follows MULTI_TEAM §8: two guards first, then the team state is cleared and
+            the new team's bootstrap loads with the usual “Loading your team…” state. Set
+            <code>mt:last-team</code> after the switch.
+          </li>
+          <li>
+            <strong>Guard 1, started match</strong> (“Discard this match?”): shown when the logger
+            draft has any input (deck change alone doesn't count; it is remembered). Body names both
+            teams. <strong>Keep logging</strong> is the primary button and gets focus;
+            <strong>Discard and switch</strong> is the danger button. It applies to every way the
+            team changes: the switcher, back/forward, and an edited URL. An empty draft switches
+            with no question.
+          </li>
+          <li>
+            <strong>Guard 2, write in flight:</strong> while any write is pending, the trigger has
+            <code>aria-disabled="true"</code> (it stays focusable, as Save does), uses the disabled
+            colours, and shows the help line “Wait for the save to finish to switch teams.”, linked
+            with <code>aria-describedby</code>. Pressing it does nothing. A route change to another
+            team waits for the write to settle. When the save finishes, the trigger is enabled again
+            and the save's own success or failure message shows as usual.
+          </li>
+          <li>
+            <strong>Create a team</strong> is its own page, <code>/teams/new</code>, in the
+            pre-access layout like <code>/join</code> (same wordmark, panel, and field style), so it
+            works from the switcher and from the no-team page. Fields: “Team name”
+            (<code>name="teamName"</code>, <code>autocomplete="off"</code>) and “Your name on this
+            team” (the join field and its help text), pre-filled with your name in the last team you
+            used, or empty if you have none. Checked when “Create team” is pressed, never while
+            typing, both trimmed: empty → “Enter a team name.” / “Enter your name.”; over 40 → “Use
+            40 characters or fewer.” The field gets <code>aria-invalid</code> and
+            <code>aria-describedby</code> to its error, and focus moves to the first invalid field.
+            No <code>maxlength</code>.
+          </li>
+          <li>
+            <strong>Create states.</strong> Pending: “Creating team…” with a spinner,
+            <code>aria-busy</code>, presses ignored, fields <code>inert</code> and dimmed, Cancel
+            <code>aria-disabled</code>. <code>team_limit_reached</code> (409): the warning alert
+            (<code>role="alert"</code>) above the form, entry kept, focus to the alert title.
+            Anything else uses the fixed error text (DESIGN_SYSTEM §8) in a danger alert, entry
+            kept, button “Try again”. The client can't know the cap in advance (<code
+              >GET /teams</code
+            >
+            doesn't say who created a team), so the form is never hidden. Cancel goes back to the
+            page you came from (the last team, or the no-team page).
+          </li>
+          <li>
+            <strong>After creating:</strong> set <code>mt:last-team</code> to the new team and go to
+            <code>/t/:newTeamId/</code>, the logger. The success alert (<code>role="status"</code>,
+            focus to its title) “{Team} is ready / You're its admin. Add your deck, then invite the
+            people you play with.” stays until the first match is logged, like the save alert. Below
+            it, the logger's existing no-decks state, then “Invite your team” with a secondary link
+            to the Team page that opens the invite form. That section shows only to admins and team
+            sharers while the team has one active member. Results show their existing empty state.
+          </li>
+          <li>
+            <strong>No team</strong> (<code>/teams</code>, signed in,
+            <code>GET /teams</code> empty): “You're not on a team yet”, Create a team (primary), the
+            invite hint, Sign out. If the server reports a removed membership, add the info alert
+            naming that team, as today's access-removed page does. Never name other members. With
+            several removed teams, name the most recent one only.
+          </li>
+          <li>
+            <strong>Failed team URLs.</strong> 404: “We can't find that team” for a team that
+            doesn't exist and one that isn't yours alike; never say which. 403: “You're no longer on
+            this team” for removed and left alike. Both list your active teams as links (the same
+            rows as the switcher, with a chevron); a link opens that team's Log. With no active
+            team, go to the no-team page instead. Document titles: “Team not found · MagicTracking”
+            and “No longer on this team · MagicTracking”.
+          </li>
+          <li>
+            <strong>Leave team</strong> is the last section of the Team page, for every role: “Leave
+            this team”, one help line, and an outlined danger button “Leave team” that opens a
+            confirm (<code>alertdialog</code>, focus on Cancel). Member, team sharer, or one of
+            several admins: “Leave {Team}?” and what they lose. The only active admin while others
+            are active: no button; an info alert says to make someone else admin first, with a link
+            to the member list (an admin can't demote themselves there, so this is the only way).
+            The only active member: the confirm says the team is deleted in 30 days, and the button
+            reads “Leave and delete team”. Pending: “Leaving…” on the danger button, the same
+            pattern as Remove. Failure: a danger alert in the dialog with the fixed error text. A
+            <code>last_admin</code> refusal (someone else left first) replaces the dialog body with
+            the only-admin message.
+          </li>
+          <li>
+            <strong>After leaving</strong> (no sign-out): go to the last other team you used (or the
+            oldest), and show an info alert on its Log: “You left {Team}.” With no other team, go to
+            the no-team page. Clear <code>mt:last-team</code> if it pointed at the team you left.
+          </li>
+          <li>
+            <strong>Copy.</strong> New words: “team name”, “Current team”, “Your teams”, “Create a
+            team” (the action), “Leave team”. Use “team” for the group and never “group”, “club”, or
+            “workspace”. The success alert after saving a match names the team when you're in more
+            than one: “Saved to Team Thursday: Win 2–1 vs Izzet Phoenix”.
+          </li>
+          <li>
+            <strong>Not in this design:</strong> renaming or deleting a team, transferring it, and
+            anything that acts on two teams at once (moving a deck or match, combined results). The
+            spike rules those out.
+          </li>
+          <li>
+            <strong>Keyboard and focus order.</strong> Skip link, then the sidebar (product name is
+            not focusable; Current team; Log; Results; Decks; Members; Archetypes; Your name; Sign
+            out), then the page. Inside the switcher: Close, the team links in order, then Create a
+            team. Every control is at least 44 × 44px and shows the 3px focus ring.
+          </li>
+        </ul>
+      </div>
+    </section>
+  </body>
+</html>
