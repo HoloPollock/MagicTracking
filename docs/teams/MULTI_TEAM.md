@@ -50,10 +50,10 @@ Spike [#440](https://github.com/HoloPollock/MagicTracking/issues/440) for the ow
 - The creator is the new team's first admin. The last-active-admin protection stays per team.
 - Operators (CLI holders) are not a team role and are unchanged.
 
-**Leaving a team (proposed; needs the owner).** No leave action exists today: only an admin can remove a member. The owner's cap rule (#444, 12:00Z) is about teams "you've removed yourself from", so this adds one:
+**Leaving a team.** No leave action exists today: only an admin can remove a member. The owner's cap rule (#444, 12:00Z) is about teams "you've removed yourself from", so this adds one (owner approved option A, #444 14:45Z):
 
 - `DELETE /api/v1/teams/:teamId/me` sets the caller's own membership to `removed`, the same state as an admin removal: their decks and matches stay, and they show as a former member. It ships behind `multiTeam`.
-- The last active admin can't leave while the team has other active members (`last_admin`, as for removal today); they promote someone first. The **sole active member** may leave: the team keeps its data with no members, as for `erase-member` (decision 5). Nobody can get back in after that, because no admin is left to invite or restore anyone, so the confirmation says so plainly.
+- The last active admin can't leave while the team has other active members (`last_admin`, as for removal today); they promote someone first. The **sole active member** may leave: the team becomes empty and is cleaned up (decision 5a). The confirmation says so plainly: "You're the last member. {Team} and all its matches and decks will be deleted in 30 days, and nobody can rejoin it."
 - No sessions are deleted: the user stays signed in and lands on another team or the no-team page (decision 2).
 - Coming back works like any removed member: an invite to that team returns `access_removed`, and an admin of that team restores access.
 - Reason: without it, a creator who is their team's only admin can never be removed, so that team holds a cap slot forever and the owner's rule can't be met.
@@ -61,13 +61,26 @@ Spike [#440](https://github.com/HoloPollock/MagicTracking/issues/440) for the ow
 ### 5. Operator CLIs
 
 - **`first-admin`:** unchanged. It still only bootstraps an empty database (it refuses once any membership exists). Production already has its team; every later team comes from `POST /teams`.
-- **`erase-member`:** already handles several memberships: it renames and removes every membership of the user and refuses if they are the last active admin of _any_ of their teams. Changes: the new `team.created_by_user_id` is `ON DELETE SET NULL`, so erasing the user keeps their teams; and because self-created teams often have a single admin, the refusal no longer applies to a team where the user is the **only active member** (the team keeps its data with no members). A team with other active members still needs the operator to promote one of them first, and the refusal message says so. Tests cover a user in two teams and a sole-member team.
+- **`erase-member`:** already handles several memberships: it renames and removes every membership of the user and refuses if they are the last active admin of _any_ of their teams. Changes: the new `team.created_by_user_id` is `ON DELETE SET NULL`, so erasing the user keeps their teams; and because self-created teams often have a single admin, the refusal no longer applies to a team where the user is the **only active member**; that team becomes empty and is cleaned up (decision 5a). A team with other active members still needs the operator to promote one of them first, and the refusal message says so. Tests cover a user in two teams and a sole-member team.
 - **`set-flag`:** unchanged; `--team <id>` already exists. The multi-team rollout uses a global flag (see the ticket split), flipped once by Ops.
+
+### 5a. Empty teams
+
+**A team with no active members is marked for cleanup at once and deleted, with everything in it, 30 days later by the existing daily purge.** (Owner, #444 14:45Z: "If a team has no members it should be marked for cleanup and cleaned up somehow.")
+
+- **When a team becomes empty:** only two actions can take the last active member out, because an admin can't remove the last active admin: the sole member leaving (decision 4) and `erase-member` of the sole member (decision 5). Both run in a transaction that locks the team row; if no `active` membership remains, the same transaction sets `team.emptied_at = now()`.
+- **What "marked" means:** `team.emptied_at` is set. Nothing else changes until the purge. No member is active, so the team already shows nowhere: `GET /teams` lists active memberships only, every `/teams/:teamId/…` request is `not_found` or `access_removed`, it doesn't count toward anyone's cap, and its invite links already read as `revoked`, because their creator can no longer invite.
+- **No way back in.** Nobody can restore access (no admin is left), and there is no restore tool. A mistaken leave is the reason for the 30-day wait: on request, an operator can clear `emptied_at` and restore one membership by hand during that window. A restore CLI is not planned; it would be its own ticket if that request ever comes.
+- **Cleanup:** `purgeExpired` (`GET /api/v1/cron/purge-expired`, already scheduled daily in `vercel.json`) gets one more step: for each team with `emptied_at` older than 30 days and still no active membership, one transaction per team deletes, in dependency order, its idempotency records, member preferences, matches (games cascade), decks, archetypes (merged ones first, since they point at their canonical row), invites, feature-flag rows (cascade), memberships, and finally the team. The counts join the existing log line as `emptiedTeams`; no team name or row data is logged.
+- **What is deleted:** everything that belongs to the team, including its matches and decks. They were only visible to that team's members, and none are left. Nothing outside the team changes: the former members' user rows and their other teams' data are untouched.
+- **Cloud and owner:** no new schedule, environment variable, or Neon change, since the existing daily job carries it. Ops only checks the new `emptiedTeams` count in the purge log after the ticket deploys. The deletion is permanent, and the owner asked for it.
+- Reason: a marker plus a delayed delete keeps the action that empties a team cheap and reversible for a month, and reuses the purge job, which is already idempotent, tested, and watched by Ops.
 
 ### 6. Migration
 
 Today's team, memberships, decks, archetypes, invites, and matches stay exactly as they are; no row is rewritten.
 
+- `team.emptied_at timestamptz NULL` (decision 5a), with a partial index `WHERE emptied_at IS NOT NULL` for the purge.
 - `team.created_by_user_id uuid NULL REFERENCES "user"(id) ON DELETE SET NULL`, plus an index on it (it serves the cap count, which joins the caller's membership in each of those teams, and the `SET NULL` scan when a user is erased). NULL for the existing team (it was created by `first-admin`, and the cap doesn't apply to it).
 - No new tables. `idempotency_record` is keyed by `actor_membership_id`, which is already per team.
 - `member_preference.last_deck_id` becomes a composite foreign key through the membership's team, like the other references. Today it is a plain foreign key that only the service validates; with several teams that is one service bug from a cross-team reference, so it is part of the migration, not optional.
@@ -122,10 +135,11 @@ The SPA has no query library; caches are module-level refs and Maps registered w
 
 All new behaviour ships dark behind a global feature flag `multiTeam` until the QA regression passes, so `main` stays deployable between tickets.
 
-1. **BE (S): migration** — `team.created_by_user_id` + index; composite foreign key for `member_preference.last_deck_id`; schema test; `erase-member` sole-member rule with tests for a user in two teams.
+1. **BE (S): migration** — `team.created_by_user_id` + index; `team.emptied_at` + partial index; composite foreign key for `member_preference.last_deck_id`; schema test; `erase-member` sole-member rule, which sets `emptied_at` (decision 5a), with tests for a user in two teams and a sole-member team being marked.
 2. **BE (M): team context** — `/api/v1/teams/:teamId/…` routes for every team-scoped route; membership resolved from the path; route-matrix test (404 other team, 403 removed); removal deletes sessions only when no other active membership remains. The old unprefixed routes stay until the frontend moves (step 7), but refuse with `team_required` when the caller has several active memberships (no `LIMIT 1` pick anywhere).
 3. **BE (S): list and create teams** — `GET/POST /api/v1/teams` with the cap of 3 (`POST` behind `multiTeam`; `GET` returns the resolved global flags); contract in `shared/contracts`. Tests: the 4th create is refused, and being removed from a created team frees a slot (leaving is tested in 3a).
-   - **3a. BE (S): leave a team** (only if the owner approves decision 4, "Leaving a team") — `DELETE /api/v1/teams/:teamId/me` behind `multiTeam`; tests: a member leaves, the last admin with other members is refused, a sole member leaves, leaving frees a cap slot, an invite back returns `access_removed`. The leave button and its confirmation go in #441.
+   - **3a. BE (S): leave a team** — `DELETE /api/v1/teams/:teamId/me` behind `multiTeam`; tests: a member leaves, the last admin with other members is refused, a sole member leaves and the team gets `emptied_at`, a leave that leaves other active members doesn't mark it, leaving frees a cap slot, an invite back returns `access_removed`. The leave button and its confirmation go in #441.
+   - **3b. BE (S): clean up empty teams** — the purge step in decision 5a. Tests: a team emptied 31 days ago is deleted with its matches, games, decks, merged and canonical archetypes, invites, flags, preferences, retry records, and memberships; one emptied 29 days ago stays; a marked team that somehow has an active member again stays; another team's rows are untouched; running the purge twice is safe; the count is in the response. Ops checks the log count after deploy. Needs 1 and 3a.
 4. **BE (S): join a second team** — `POST /join` returns `teamId`; a second team can only exist once `POST /teams` is on, so this stays dark with `multiTeam`; tests for joining a second team, already-member, and removed in one team while active in another.
 5. **FE (M): team in the URL** — `/t/:teamId/…` routes, landing redirect (checked against `GET /teams`), the two failed-team-URL pages, API client prefix, team-switch guards and clearing with their unit tests. Needs 2 and 3.
 6. **Design (#441) → FE (M): create team, switcher, no-team page** — behind `multiTeam`. Needs 3, 4, 5, #441.
