@@ -19,7 +19,7 @@ Spike [#440](https://github.com/HoloPollock/MagicTracking/issues/440) for the ow
 
 - `POST /api/v1/teams` with `{ name, displayName }`: team name 1–40 trimmed characters, display name per the existing rule (1–40, #222).
 - One transaction: lock the caller's `user` row (`SELECT … FOR UPDATE`), count teams with `created_by_user_id = caller` **in which the caller still has an `active` membership**, refuse with `team_limit_reached` (409) at 3, insert the team, insert the caller's `admin` membership.
-- Teams the caller created but has since left or been removed from (membership `removed`) don't count, so leaving one frees a slot (owner, #444 12:00Z). It is not a lifetime cap. If an admin later restores the caller's access to such a team, the caller may hold more than 3 created teams; the cap only applies when creating a team.
+- Teams the caller created but has since left (decision 4, "Leaving a team") or been removed from (membership `removed`) don't count, so leaving one frees a slot (owner, #444 12:00Z). It is not a lifetime cap. If an admin later restores the caller's access to such a team, the caller may hold more than 3 created teams; the cap only applies when creating a team.
 - Team names are not unique. The switcher shows the team name, and the creator picks it, so two teams called "Testing" only confuse their own members.
 - Reason: the cap is the only abuse control needed at this size; an approval queue would need an operator for every friend's team.
 
@@ -50,6 +50,14 @@ Spike [#440](https://github.com/HoloPollock/MagicTracking/issues/440) for the ow
 - The creator is the new team's first admin. The last-active-admin protection stays per team.
 - Operators (CLI holders) are not a team role and are unchanged.
 
+**Leaving a team (proposed; needs the owner).** No leave action exists today: only an admin can remove a member. The owner's cap rule (#444, 12:00Z) is about teams "you've removed yourself from", so this adds one:
+
+- `DELETE /api/v1/teams/:teamId/me` sets the caller's own membership to `removed`, the same state as an admin removal: their decks and matches stay, and they show as a former member. It ships behind `multiTeam`.
+- The last active admin can't leave while the team has other active members (`last_admin`, as for removal today); they promote someone first. The **sole active member** may leave: the team keeps its data with no members, as for `erase-member` (decision 5). Nobody can get back in after that, because no admin is left to invite or restore anyone, so the confirmation says so plainly.
+- No sessions are deleted: the user stays signed in and lands on another team or the no-team page (decision 2).
+- Coming back works like any removed member: an invite to that team returns `access_removed`, and an admin of that team restores access.
+- Reason: without it, a creator who is their team's only admin can never be removed, so that team holds a cap slot forever and the owner's rule can't be met.
+
 ### 5. Operator CLIs
 
 - **`first-admin`:** unchanged. It still only bootstraps an empty database (it refuses once any membership exists). Production already has its team; every later team comes from `POST /teams`.
@@ -70,14 +78,14 @@ Every route below moves under `/api/v1/teams/:teamId` and resolves membership fr
 
 | Route (`/api/v1/teams/:teamId` + …)                              | Scoped by                                                               | ID test today                                                                                                                         |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /bootstrap`                                                 | decks, archetypes, flags filtered by path team                          | `services/bootstrap.test.ts` (team B decks and archetypes excluded)                                                                   |
+| `GET /bootstrap`                                                 | decks, archetypes, flags filtered by path team                          | `services/bootstrap.test.ts` (team B names absent; team B remembered deck → null); add: user in both teams gets only the path team's  |
 | `PATCH /me/name`, `PATCH /me/preferences`                        | the path team's membership only                                         | `services/members.test.ts`; preference deck validated against team (add a team B deck case)                                           |
 | `GET /decks`, `POST /decks`, `PATCH/DELETE /decks/:id`           | `deck.team_id`; archetype checked against team and format               | `services/decks.test.ts` (team B archetype, team B deck → 404)                                                                        |
 | `GET /archetypes`, `POST /archetypes`                            | `archetype.team_id`                                                     | `services/bootstrap.test.ts`                                                                                                          |
 | `PATCH /archetypes/:id`, `POST /archetypes/:id/merge`            | id and team                                                             | `services/archetype-admin.test.ts` (team B archetype as source or target → 404)                                                       |
 | `GET /matches`, `POST /matches`, `GET/PATCH/DELETE /matches/:id` | `match.team_id`; deck, archetypes, opponent member checked against team | `services/matches.test.ts` (team B deck, archetype, match id, opponent member), `services/match-list.test.ts` (team B match id → 404) |
 | `GET /reports/summary`, `/matchups`, `/players`                  | `match.team_id`; filter IDs validated against team                      | `services/reports.test.ts` (never counts team B; team B filter IDs rejected)                                                          |
-| `GET /invites`, `POST /invites`, `DELETE /invites/:id`           | `invite.team_id`                                                        | add: team B invite id → 404 on revoke                                                                                                 |
+| `GET /invites`, `POST /invites`, `DELETE /invites/:id`           | `invite.team_id`                                                        | `services/invites.test.ts` (admin of team B revoking a team A invite → 404)                                                           |
 | `GET /members`, `PATCH /members/:id`                             | `membership.team_id`                                                    | `services/members.test.ts` (team B membership id → 404; roster has no team B ids)                                                     |
 
 Routes that stay outside a team, and why:
@@ -116,7 +124,8 @@ All new behaviour ships dark behind a global feature flag `multiTeam` until the 
 
 1. **BE (S): migration** — `team.created_by_user_id` + index; composite foreign key for `member_preference.last_deck_id`; schema test; `erase-member` sole-member rule with tests for a user in two teams.
 2. **BE (M): team context** — `/api/v1/teams/:teamId/…` routes for every team-scoped route; membership resolved from the path; route-matrix test (404 other team, 403 removed); removal deletes sessions only when no other active membership remains. The old unprefixed routes stay until the frontend moves (step 7), but refuse with `team_required` when the caller has several active memberships (no `LIMIT 1` pick anywhere).
-3. **BE (S): list and create teams** — `GET/POST /api/v1/teams` with the cap of 3 (`POST` behind `multiTeam`; `GET` returns the resolved global flags); contract in `shared/contracts`. Tests: the 4th create is refused, and leaving or being removed from a created team frees a slot.
+3. **BE (S): list and create teams** — `GET/POST /api/v1/teams` with the cap of 3 (`POST` behind `multiTeam`; `GET` returns the resolved global flags); contract in `shared/contracts`. Tests: the 4th create is refused, and being removed from a created team frees a slot (leaving is tested in 3a).
+   - **3a. BE (S): leave a team** (only if the owner approves decision 4, "Leaving a team") — `DELETE /api/v1/teams/:teamId/me` behind `multiTeam`; tests: a member leaves, the last admin with other members is refused, a sole member leaves, leaving frees a cap slot, an invite back returns `access_removed`. The leave button and its confirmation go in #441.
 4. **BE (S): join a second team** — `POST /join` returns `teamId`; a second team can only exist once `POST /teams` is on, so this stays dark with `multiTeam`; tests for joining a second team, already-member, and removed in one team while active in another.
 5. **FE (M): team in the URL** — `/t/:teamId/…` routes, landing redirect (checked against `GET /teams`), the two failed-team-URL pages, API client prefix, team-switch guards and clearing with their unit tests. Needs 2 and 3.
 6. **Design (#441) → FE (M): create team, switcher, no-team page** — behind `multiTeam`. Needs 3, 4, 5, #441.
