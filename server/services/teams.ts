@@ -1,5 +1,6 @@
-import { and, asc, count, eq } from 'drizzle-orm'
+import { and, asc, count, eq, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
+import { LAST_ADMIN } from '../../shared/contracts/team'
 import {
   CREATED_TEAMS_MAX,
   type CreateTeamRequest,
@@ -8,9 +9,11 @@ import {
 } from '../../shared/contracts/teams'
 import { user } from '../db/schema/auth'
 import { membership, team } from '../db/schema/team'
-import type { Role } from '../policies/permissions'
-import { AppError } from '../utils/errors'
+import type { ResolvedMembership } from '../policies/membership'
+import { canChangeAdmin, type Role } from '../policies/permissions'
+import { AppError, fieldError } from '../utils/errors'
 import { readFlags } from './flags'
+import { revokeInvitesBy } from './members'
 
 /** `GET /teams`: the caller's active memberships, oldest first, and the global flags. */
 export async function listTeams(db: NodePgDatabase, userId: string): Promise<TeamsResponse> {
@@ -68,5 +71,45 @@ export function createTeam(
       .insert(membership)
       .values({ teamId: row.id, userId, displayName: input.displayName, role: 'admin' })
     return { teamId: row.id, name: row.name, role: 'admin', displayName: input.displayName }
+  })
+}
+
+/**
+ * `DELETE /teams/:teamId/me` (MULTI_TEAM §4): the caller removes their own membership, as an admin
+ * removal would, but keeps their sessions. Locks the team row, then its active memberships in id
+ * order, like `erase-member` (§5a), so the two can't deadlock. The sole active member may leave,
+ * and the team is then marked `emptied_at` for the purge.
+ */
+export function leaveTeam(db: NodePgDatabase, viewer: ResolvedMembership): Promise<void> {
+  return db.transaction(async (tx) => {
+    await tx.select({ id: team.id }).from(team).where(eq(team.id, viewer.teamId)).for('update')
+    const active = await tx
+      .select({ id: membership.id, role: membership.role })
+      .from(membership)
+      .where(and(eq(membership.teamId, viewer.teamId), eq(membership.status, 'active')))
+      .orderBy(asc(membership.id))
+      .for('update')
+    const me = active.find((r) => r.id === viewer.membershipId)
+    // Removed by an admin since the request resolved the viewer.
+    if (!me) throw new AppError('access_removed', 'You do not have access to this team.')
+    const othersRemain = active.length > 1
+    const admins = active.filter((r) => r.role === 'admin').map((r) => r.id)
+    if (
+      othersRemain &&
+      !canChangeAdmin({ membershipId: me.id, role: me.role as Role }, 'remove', admins)
+    ) {
+      throw fieldError('body', LAST_ADMIN, 'Make someone else an admin before you leave.')
+    }
+    await tx
+      .update(membership)
+      .set({ status: 'removed', removedAt: sql`now()`, updatedAt: sql`now()` })
+      .where(eq(membership.id, me.id))
+    await revokeInvitesBy(tx, me.id)
+    if (!othersRemain) {
+      await tx
+        .update(team)
+        .set({ emptiedAt: sql`now()` })
+        .where(eq(team.id, viewer.teamId))
+    }
   })
 }
