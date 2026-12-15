@@ -207,6 +207,28 @@ Migrations never run from a build or a request handler. They run only in the Git
 
 First production migration: 2026-12-12 ([run 48971028177](https://github.com/HoloPollock/MagicTracking/actions/runs/48971028177)); production's `/api/v1/health/db` has returned 200 since.
 
+### Releasing a change with a migration
+
+Vercel deploys every push to `main` to production in about a minute, but the production migration runs only when someone dispatches Migrate database. Until the migration runs, production serves code that expects a schema it doesn't have yet. On 2026-12-14 that window lasted about 87 minutes (`0007_match_opponent_member`, [#428](https://github.com/HoloPollock/MagicTracking/issues/428#issuecomment-7711973481), [#442](https://github.com/HoloPollock/MagicTracking/issues/442)).
+
+**The order:**
+
+1. Migrate production (step 3 above).
+2. Check production's `/api/v1/health/db`: `migration.id` must equal `sha256sum db/migrations/<newest>.sql` on `main`.
+3. Only then may production serve code that reads or writes the new schema.
+
+**How Ops keeps that order today** (no automation yet; the owner-only part is proposed in [#442](https://github.com/HoloPollock/MagicTracking/issues/442)):
+
+- **Migration first, code second.** When a ticket needs a migration, ask the Planner to split it so the migration (plus anything that only writes to the new column if it's present) merges in its own PR, before the PR whose code depends on it. Ops runs the production migration after the first merge. The second PR's QA review should check that production's `/api/v1/health/db` already shows the new hash.
+- **Every shift:** list merges since the last shift that changed `db/migrations/**` (`git log --since=<handoff time> --format='%h %cI %s' origin/main -- db/migrations`). If one isn't on production yet, run the production migration before anything else in the shift.
+- **If a dependent deploy reached production first** and errors (`get_runtime_errors`): run the production migration straight away (about 1 minute). If the migration fails, roll production back to the previous deployment (Rollback below, it counts as undoing a broken deploy), tell the owner on the `board` issue, and fix forward.
+
+**How to spot a gap after the fact:**
+
+1. Production deployment time for the commit: `list_deployments` with `target: production` (or `bunx vercel@68.2.0 ls magictracking --environment production …`), and the `created` time of the first deployment whose commit includes the migration's PR.
+2. Migration run time: `gh api 'repos/HoloPollock/MagicTracking/actions/workflows/migrate.yml/runs?event=workflow_dispatch' --jq '.workflow_runs[] | [.id, .created_at, .conclusion] | @tsv'`, and the run's summary shows the Neon branch (`main` = production).
+3. The gap is the deployment time to the migration run's finish time. If the code needs the new schema, check runtime logs over that window (`get_runtime_logs`, level error) and report the window and its impact on the PR that added the migration.
+
 ### Neon integration tests
 
 The local and CI integration tests run on PGlite. **Neon integration tests** (`.github/workflows/neon-integration.yml`, #132) run the same migrations and db/server integration tests against real Neon, behind its pooler, before launch and after changes to migrations or database code.
@@ -323,3 +345,4 @@ After a flag has been on for everyone and nobody wants it off again (spike #260)
 - [x] Add the **Erase member** workflow from #265 (owner, #327 and #328); rehearsal green on 2026-12-08.
 - [x] Go-live approved (owner, 2026-12-12, #306).
 - [x] Production first admin bootstrapped (owner, 2026-12-12): `main` target added to `bootstrap-admin.yml` (#398), then [run 48977753877](https://github.com/HoloPollock/MagicTracking/actions/runs/48977753877) succeeded.
+- [ ] Choose how to make "migrate production before it serves new code" automatic, and apply that change to `.github/workflows/migrate.yml` (owner-only; options and diff in the #442 PR).
