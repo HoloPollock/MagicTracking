@@ -188,7 +188,10 @@ test('Team results leave out games between teammates until the switch includes t
     ),
   ).toBeVisible()
   // No horizontal scroll at phone width.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const overflow = await page.evaluate<number>(
+    'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+  )
+  expect(overflow).toBe(0)
 
   await page.reload()
   await expect(toggle).toBeChecked()
