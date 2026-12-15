@@ -77,8 +77,10 @@ export function createTeam(
 /**
  * `DELETE /teams/:teamId/me` (MULTI_TEAM §4): the caller removes their own membership, as an admin
  * removal would, but keeps their sessions. Locks the team row, then its active memberships in id
- * order, like `erase-member` (§5a), so the two can't deadlock. The sole active member may leave,
- * and the team is then marked `emptied_at` for the purge.
+ * order, like `erase-member` (§5a), so the two can't deadlock (erase-member locks the user row
+ * before both; leaving needs no user lock). The sole active member may leave, and the team is then
+ * marked `emptied_at` for the purge. A join racing the leave can leave a stale `emptied_at`, which
+ * is harmless: the purge re-checks for active members.
  */
 export function leaveTeam(db: NodePgDatabase, viewer: ResolvedMembership): Promise<void> {
   return db.transaction(async (tx) => {
