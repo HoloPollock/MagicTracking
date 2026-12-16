@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { memberNameSchema } from './common'
+import { idSchema, memberNameSchema } from './common'
 
 /*
  * What the pre-access screens learn from the server (#109): why sign-in failed, why there is no
@@ -80,10 +80,15 @@ export type JoinRequest = z.infer<typeof joinRequestSchema>
  * what they mean for the preview; `invalid` also covers a missing or expired join state.
  */
 export const joinResponseSchema = z.discriminatedUnion('outcome', [
+  // `teamId` is the invite's own team, so the SPA can open `/t/:teamId/` (MULTI_TEAM §3). The
+  // server always sends it. shortcut: optional until the frontend's join fixtures carry it (#462);
+  // then make it required.
   z.strictObject({
-    outcome: z.enum(['joined', 'already_member', 'access_removed']),
+    outcome: z.enum(['joined', 'already_member']),
+    teamId: idSchema.optional(),
     teamName: z.string(),
   }),
+  z.strictObject({ outcome: z.literal('access_removed'), teamName: z.string() }),
   z.strictObject({ outcome: z.enum(['invalid', 'expired', 'revoked']) }),
 ])
 export type JoinResponse = z.infer<typeof joinResponseSchema>
