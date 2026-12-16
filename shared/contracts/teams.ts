@@ -20,10 +20,16 @@ export type TeamSummary = z.infer<typeof teamSummarySchema>
 /**
  * `GET /api/v1/teams`: the caller's active memberships (empty with none, never an error), plus the
  * global flags, so a user with no team can read `multiTeam` (MULTI_TEAM §7).
+ * `removedFrom` names the team of their most recent membership when none is active and it was
+ * removed (or left), so the no-team page can say so (MULTI_TEAM §8); otherwise `null`. Only the
+ * team's name: never its members, IDs, or counts.
  */
 export const teamsResponseSchema = z.strictObject({
   teams: z.array(teamSummarySchema),
   flags: flagsSchema,
+  // shortcut: a missing field parses as null so frontend test mocks written before #477 still
+  // parse; the server always sends it. Drop the default once those mocks include it.
+  removedFrom: z.strictObject({ teamName: z.string() }).nullable().default(null),
 })
 export type TeamsResponse = z.infer<typeof teamsResponseSchema>
 
