@@ -1411,6 +1411,7 @@ describe('built server', () => {
       'DELETE /invites/:id',
       'GET /members',
       'PATCH /members/:id',
+      'DELETE /me',
     ]
     const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
     // D exists, but the caller has no membership in it.
@@ -1497,6 +1498,15 @@ describe('built server', () => {
       }
       expect(await errorOf(await call('GET /bootstrap', null))).toBe('409 team_required')
       expect(await errorOf(await call('GET /decks', null))).toBe('409 team_required')
+    })
+
+    it('DELETE /teams/:teamId/me is a 404 while multiTeam is off, and leaves nothing (#455)', async () => {
+      expect(await errorOf(await call('DELETE /me', teamA))).toBe('404 not_found')
+      const { rows } = await pool.query(
+        'SELECT status FROM membership WHERE team_id = $1 AND user_id = $2',
+        [teamA, userIds[0]],
+      )
+      expect(rows).toEqual([{ status: 'active' }])
     })
 
     it("POST /teams/:teamId/matches saves to the path team, not the user's other team", async () => {

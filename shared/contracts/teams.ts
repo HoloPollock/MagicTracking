@@ -37,3 +37,9 @@ export const createTeamRequestSchema = z.strictObject({
 })
 export type CreateTeamRequest = z.infer<typeof createTeamRequestSchema>
 export const createTeamResponseSchema = teamSummarySchema
+
+/*
+ * `DELETE /api/v1/teams/:teamId/me` (behind `multiTeam`): leave the team; no body, 204. The caller
+ * stays signed in. The last active admin of a team with other active members gets 422
+ * `validation_failed` with a `LAST_ADMIN` field error on `body`; they promote someone first.
+ */

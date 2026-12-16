@@ -1,19 +1,34 @@
 import { randomUUID } from 'node:crypto'
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import { setFlag } from '../../../server/cli/set-flag'
 import { user } from '../../../server/db/schema/auth'
-import { membership, team } from '../../../server/db/schema/team'
-import { createTeam, listTeams } from '../../../server/services/teams'
+import { invite, membership, team } from '../../../server/db/schema/team'
+import { resolveMembership } from '../../../server/policies/membership'
+import { hashInviteToken, redeemInvite } from '../../../server/services/access'
+import { createTeam, leaveTeam, listTeams } from '../../../server/services/teams'
 import { createTeamResponseSchema } from '../../../shared/contracts/teams'
 
 const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 6 })
 const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const u = (k: string) => `teams-${k}-${run}`
-const users = ['lister', 'capper', 'racer', 'none', 'alone', 'founder'].map(u)
+const users = [
+  'lister',
+  'capper',
+  'racer',
+  'none',
+  'alone',
+  'solo',
+  'boss',
+  'leaver',
+  'adminA',
+  'adminB',
+  'stayer',
+  'founder',
+].map(u)
 const firstTeam = randomUUID()
 const removedTeam = randomUUID()
 const othersTeam = randomUUID()
@@ -74,6 +89,7 @@ afterAll(async () => {
       .from(membership)
       .where(inArray(membership.userId, users))
   ).map((r) => r.id)
+  await db.delete(invite).where(inArray(invite.teamId, teamIds))
   await db.delete(membership).where(inArray(membership.teamId, teamIds))
   await db.delete(team).where(inArray(team.id, teamIds))
   await db.delete(user).where(inArray(user.id, users))
@@ -156,5 +172,100 @@ describe('POST /teams (createTeam)', () => {
       Array.from({ length: 5 }, (_, i) => codeOf(createTeam(db, u('racer'), input(`Race ${i}`)))),
     )
     expect(results.sort()).toEqual(['ok', 'ok', 'ok', 'team_limit_reached', 'team_limit_reached'])
+  })
+})
+
+describe('DELETE /teams/:teamId/me (leaveTeam)', () => {
+  const viewerOf = (userId: string, teamId: string) => resolveMembership(db, { id: userId }, teamId)
+  const statusOf = async (userId: string, teamId: string) =>
+    (await viewerOf(userId, teamId).then(
+      () => 'active',
+      (e: { code: string }) => e.code,
+    )) as string
+  const emptiedAt = async (teamId: string) =>
+    (await db.select({ at: team.emptiedAt }).from(team).where(eq(team.id, teamId)))[0]?.at
+  const sessions = async (userId: string) =>
+    (
+      await db.execute<{ n: number }>(
+        sql`SELECT count(*)::int AS n FROM session WHERE user_id = ${userId}`,
+      )
+    ).rows[0]!.n
+  const addSession = (userId: string) =>
+    db.execute(sql`INSERT INTO session (id, expires_at, token, user_id)
+      VALUES (${randomUUID()}, now() + interval '1 day', ${randomUUID()}, ${userId})`)
+  const token = (k: string) => `${k}-${run}-`.padEnd(40, 'x')
+  const addInvite = async (teamId: string, creatorMembershipId: string, k: string) => {
+    await db
+      .insert(invite)
+      .values({ teamId, creatorMembershipId, tokenHash: hashInviteToken(token(k)) })
+    return token(k)
+  }
+
+  it('the sole member leaves: team marked empty, invites revoked, still signed in, slot freed', async () => {
+    const teams = []
+    for (let i = 0; i < 3; i++) teams.push(await createTeam(db, u('solo'), input(`Solo ${i}`)))
+    expect(await codeOf(createTeam(db, u('solo'), input()))).toBe('team_limit_reached')
+    const left = teams[0]!.teamId
+    const me = await viewerOf(u('solo'), left)
+    await addInvite(left, me.membershipId, 'solo')
+    await addSession(u('solo'))
+    await leaveTeam(db, me)
+    expect(await statusOf(u('solo'), left)).toBe('access_removed')
+    expect(await emptiedAt(left)).toBeInstanceOf(Date)
+    const [inv] = await db
+      .select({ revokedAt: invite.revokedAt })
+      .from(invite)
+      .where(eq(invite.teamId, left))
+    expect(inv?.revokedAt).toBeInstanceOf(Date)
+    expect(await sessions(u('solo'))).toBe(1)
+    expect((await listTeams(db, u('solo'))).teams.map((t) => t.teamId)).not.toContain(left)
+    expect(await codeOf(createTeam(db, u('solo'), input()))).toBe('ok')
+  })
+
+  it('the last admin with other members is refused; a member leaves without emptying the team', async () => {
+    const { teamId } = await createTeam(db, u('boss'), input('Boss team'))
+    const boss = await viewerOf(u('boss'), teamId)
+    const bossInvite = await addInvite(teamId, boss.membershipId, 'boss')
+    const joined = await redeemInvite(
+      db,
+      { id: u('leaver'), displayName: 'Leaver' },
+      { token: bossInvite },
+    )
+    expect(joined.outcome).toBe('joined')
+
+    const refused = await leaveTeam(db, boss).catch((e: unknown) => e)
+    expect(refused).toMatchObject({
+      code: 'validation_failed',
+      fieldErrors: { body: [{ code: 'last_admin' }] },
+    })
+    expect(await statusOf(u('boss'), teamId)).toBe('active')
+
+    await addSession(u('leaver'))
+    await leaveTeam(db, await viewerOf(u('leaver'), teamId))
+    expect(await statusOf(u('leaver'), teamId)).toBe('access_removed')
+    expect(await emptiedAt(teamId)).toBeNull()
+    expect(await sessions(u('leaver'))).toBe(1)
+    // Coming back needs an admin to restore them; an invite does not reactivate the membership.
+    const back = await redeemInvite(
+      db,
+      { id: u('leaver'), displayName: 'Leaver' },
+      { token: bossInvite },
+    )
+    expect(back.outcome).toBe('access_removed')
+    // A leave racing an admin removal finds no active membership.
+    expect(await codeOf(leaveTeam(db, { ...boss, membershipId: randomUUID() }))).toBe(
+      'access_removed',
+    )
+  })
+
+  it('two admins leaving at once cannot leave the other members without an admin', async () => {
+    const { teamId } = await createTeam(db, u('adminA'), input('Two admins'))
+    await db.insert(membership).values([
+      { teamId, userId: u('adminB'), displayName: 'B', role: 'admin' },
+      { teamId, userId: u('stayer'), displayName: 'C' },
+    ])
+    const [a, b] = [await viewerOf(u('adminA'), teamId), await viewerOf(u('adminB'), teamId)]
+    const results = await Promise.all([codeOf(leaveTeam(db, a)), codeOf(leaveTeam(db, b))])
+    expect(results.sort()).toEqual(['ok', 'validation_failed'])
   })
 })
