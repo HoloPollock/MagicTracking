@@ -133,9 +133,7 @@ describe('built server', () => {
 
   it('expected 4xx errors return their status without being logged as unhandled (#152)', async () => {
     const before = stderr
-    // shortcut: a /teams/:teamId 4xx is still logged as unhandled (its middleware runs before the
-    // request-ID one); use a /teams/:teamId route here once that is fixed (#468).
-    expect((await fetch(`${base}/api/v1/teams`)).status).toBe(401)
+    expect((await fetch(`${base}/api/v1/teams/${randomUUID()}/bootstrap`)).status).toBe(401)
     expect((await fetch(`${base}/api/v1/does-not-exist`)).status).toBe(404)
     const crossSite = await fetch(`${base}/api/v1/join`, {
       method: 'POST',
@@ -240,6 +238,51 @@ describe('built server', () => {
       res = await get()
       expect(res.status).toBe(403)
       expect(await errorCode(res)).toBe('access_removed')
+    })
+
+    it('team-path 401, 404, and 403 carry a request ID and are not logged as unhandled (#476)', async () => {
+      const stranger = await signIn()
+      const removed = await signIn()
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+        teamId,
+        'Bootstrap e2e',
+      ])
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name, status, removed_at)
+         VALUES ($1, $2, 'Test Removed', 'removed', now())`,
+        [teamId, removed.userId],
+      )
+      const before = stderr
+      const cases: [string, string, number, string][] = [
+        [teamId, '', 401, 'unauthenticated'],
+        [randomUUID(), stranger.cookie, 404, 'not_found'],
+        [teamId, removed.cookie, 403, 'access_removed'],
+      ]
+      for (const [team, cookie, status, code] of cases) {
+        const res = await fetch(`${base}/api/v1/teams/${team}/bootstrap`, { headers: { cookie } })
+        expect([res.status, await errorCode(res)]).toEqual([status, code])
+        expect(res.headers.get('x-request-id')).toMatch(/^[A-Za-z0-9_-]{22}$/)
+      }
+      // stderr arrives asynchronously; give a late log line time to land.
+      await new Promise((r) => setTimeout(r, 100))
+      expect(stderr.slice(before.length)).toBe('')
+    })
+
+    it('a cross-site POST to a team route is refused by the origin check before membership (#476)', async () => {
+      const stranger = await signIn()
+      const post = (team: string, cookie = '') =>
+        fetch(`${base}/api/v1/teams/${team}/matches`, {
+          method: 'POST',
+          headers: { origin: 'https://evil.example', cookie, 'content-type': 'application/json' },
+          body: '{}',
+        })
+      // Signed out: 403 from the origin check, not the membership check's 401.
+      let res = await post(teamId)
+      expect([res.status, await errorCode(res)]).toEqual([403, 'forbidden'])
+      // Signed in to a team they aren't in: a membership read would answer 404 not_found, so a
+      // 403 forbidden proves the request was refused before the membership lookup ran.
+      res = await post(randomUUID(), stranger.cookie)
+      expect([res.status, await errorCode(res)]).toEqual([403, 'forbidden'])
     })
 
     it('an active member gets their view, privately, with no email or provider data', async () => {
@@ -1372,10 +1415,14 @@ describe('built server', () => {
       const res = await send('GET', cookie)
       expect(res.status).toBe(200)
       expect(res.headers.get('cache-control')).toBe('private, no-store')
-      expect(teamsResponseSchema.parse(await res.json())).toEqual({
+      // The raw body, not the parsed one: the schema defaults a missing `removedFrom` (#477).
+      const body: unknown = await res.json()
+      expect(body).toEqual({
         teams: [],
         flags: { example: false, multiTeam: false },
+        removedFrom: null,
       })
+      expect(teamsResponseSchema.parse(body)).toEqual(body)
       const refused = await send('POST', cookie)
       expect(refused.status).toBe(404)
       expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('not_found')

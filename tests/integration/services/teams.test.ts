@@ -28,6 +28,8 @@ const users = [
   'adminB',
   'stayer',
   'founder',
+  'exiled',
+  'quitter',
 ].map(u)
 const firstTeam = randomUUID()
 const removedTeam = randomUUID()
@@ -97,11 +99,45 @@ afterAll(async () => {
 })
 
 describe('GET /teams (listTeams)', () => {
-  it('a user with no active membership gets an empty list and the flags', async () => {
+  it('a user with no membership gets an empty list, the flags, and no removed team', async () => {
     expect(await listTeams(db, u('alone'))).toEqual({
       teams: [],
       flags: { example: false, multiTeam: false },
+      removedFrom: null,
     })
+  })
+
+  it('with none active, removedFrom names the most recently created membership’s team only (#477)', async () => {
+    await db.insert(membership).values([
+      {
+        teamId: firstTeam,
+        userId: u('exiled'),
+        displayName: 'Exiled',
+        status: 'removed',
+        removedAt: new Date(),
+        createdAt: new Date('2026-01-01'),
+      },
+      {
+        teamId: removedTeam,
+        userId: u('exiled'),
+        displayName: 'Exiled',
+        status: 'removed',
+        removedAt: new Date(),
+        createdAt: new Date('2026-02-01'),
+      },
+    ])
+    // Exactly these keys: nothing about the team's members, ID, or size.
+    expect(await listTeams(db, u('exiled'))).toEqual({
+      teams: [],
+      flags: { example: false, multiTeam: false },
+      removedFrom: { teamName: `Removed ${run}` },
+    })
+  })
+
+  it('a team the caller left and emptied still names it (#477)', async () => {
+    const { teamId } = await createTeam(db, u('quitter'), input('Quit team'))
+    await leaveTeam(db, await resolveMembership(db, { id: u('quitter') }, teamId))
+    expect((await listTeams(db, u('quitter'))).removedFrom).toEqual({ teamName: 'Quit team' })
   })
 
   it('lists only active memberships, own role and name, nothing about other members', async () => {
@@ -117,6 +153,8 @@ describe('GET /teams (listTeams)', () => {
       { teamId: firstTeam, name: `First ${run}`, role: 'admin', displayName: 'Lister' },
       { teamId: created.teamId, name: 'Lister Two', role: 'admin', displayName: 'Me' },
     ])
+    // Removed from one team but active in others: nothing to report (#477).
+    expect((await listTeams(db, u('lister'))).removedFrom).toBeNull()
   })
 
   it('returns the global flags only, not team or membership overrides', async () => {
