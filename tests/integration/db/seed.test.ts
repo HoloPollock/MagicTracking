@@ -1,13 +1,14 @@
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PLAYERS, TEAM } from '../../../db/seed/data'
 import expected from '../../../db/seed/expected-results.json'
 import { seed, seededMatches } from '../../../db/seed/seed'
 import { summarizeRecord } from '../../../shared/domain/record-summary'
+import { databaseUrl } from './test-database'
 
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 2 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
 const db = drizzle(pool)
 
 // Scoped to the seed's own rows: other integration files write to the same database in parallel.

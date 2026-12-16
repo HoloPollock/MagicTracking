@@ -2,13 +2,14 @@ import { randomBytes } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { createAuth, isTestModeEnabled } from '../../../server/auth/auth'
 import { PLACEHOLDER_NAME, discordProfileToUser } from '../../../server/auth/login-data'
 import { toSignInError } from '../../../server/auth/sign-in-error'
+import { databaseUrl } from '../db/test-database'
 
 // Real Better Auth on the throwaway database; keys are generated per run, never committed.
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 3 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 3 })
 const db = drizzle(pool)
 const hmacKey = randomBytes(32).toString('hex')
 const run = randomBytes(4).toString('hex')
@@ -55,13 +56,7 @@ const signIn = (provider: 'google' | 'discord', token: string) =>
     asResponse: true,
   })
 
-// Delete only this file's users: every one carries `run` in its account id or email. Test-mode
-// sign-ins from other files (`test-<uuid>@users.invalid`) share this database (#146, #166).
 afterAll(async () => {
-  await db.execute(
-    sql`DELETE FROM "user" WHERE id IN (SELECT user_id FROM account WHERE account_id LIKE ${`%${run}%`})`,
-  )
-  await db.execute(sql`DELETE FROM "user" WHERE email LIKE ${`%${run}%`}`)
   await pool.end()
 })
 

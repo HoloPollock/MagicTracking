@@ -5,22 +5,13 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { H3, type HTTPError, type HTTPEvent } from 'nitro/h3'
 import pg from 'pg'
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  inject,
-  it,
-  vi,
-} from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import createMatchRoute from '../../../server/api/v1/teams/[teamId]/matches.post'
 import editMatchRoute from '../../../server/api/v1/teams/[teamId]/matches/[id].patch'
 import errorHandler from '../../../server/utils/error-handler'
 import requestIdMiddleware from '../../../server/utils/request-id-middleware'
 import { dropDatabase } from '../db/drop-database'
+import { databaseUrl } from '../db/test-database'
 
 /*
  * #264 (#108 item 6): when the database refuses a match save or edit, nothing we write to the
@@ -47,10 +38,10 @@ let setupDb: NodePgDatabase
 let setupPool: pg.Pool
 
 beforeAll(async () => {
-  setupPool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+  setupPool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
   setupDb = drizzle(setupPool)
   await setupDb.execute(sql.raw(`CREATE DATABASE ${name}`))
-  const url = new URL(inject('databaseUrl'))
+  const url = new URL(databaseUrl)
   url.pathname = `/${name}`
   // The routes import server/db/client lazily, which reads this.
   vi.stubEnv('DATABASE_URL', url.toString())

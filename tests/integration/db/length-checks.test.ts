@@ -2,14 +2,15 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { ARCHETYPE_NAME_MAX } from '../../../shared/contracts/archetypes'
 import { MEMBER_NAME_MAX, TEAM_NAME_MAX } from '../../../shared/contracts/common'
 import { DECK_NAME_MAX } from '../../../shared/contracts/decks'
 import { NOTE_MAX } from '../../../shared/contracts/matches'
+import { databaseUrl } from './test-database'
 
 // Length CHECKs from migration 0005 (#262), on the database global-setup migrated.
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 2 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
 const db = drizzle(pool)
 afterAll(() => pool.end())
 

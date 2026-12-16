@@ -6,7 +6,7 @@ Vitest is configured for `unit/**/*.test.ts` and `integration/**/*.test.ts`. The
 
 ## Integration tests and the test database
 
-Vitest runs two projects: `unit` (`unit/**`) and `integration` (`integration/**`). Before the integration project runs, `integration/db/global-setup.ts` prepares a throwaway PostgreSQL database and applies `db/migrations/` with the drizzle migrator (once migrations exist). Tests get its URL with `inject('databaseUrl')` and talk to it through `pg` and `drizzle-orm/node-postgres`, the same driver production uses.
+Vitest runs two projects: `unit` (`unit/**`) and `integration` (`integration/**`). Before the integration project runs, `integration/db/global-setup.ts` creates a template database for the run and applies `db/migrations/` to it with the drizzle migrator. Each test file gets its own copy of that template: import `databaseUrl` from `integration/db/test-database.ts`, so files never see each other's rows. Tests talk to it through `pg` and `drizzle-orm/node-postgres`, the same driver production uses. The run's teardown drops the template and every copy.
 
 You need one of these. Neither needs a secret or a `.env` file:
 

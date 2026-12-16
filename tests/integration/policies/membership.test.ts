@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bootstrapFirstAdmin } from '../../../server/cli/first-admin'
 import { MEMBER_NAME_MAX, TEAM_NAME_MAX } from '../../../shared/contracts/common'
 import { account, user } from '../../../server/db/schema/auth'
@@ -11,8 +11,9 @@ import { membership, team } from '../../../server/db/schema/team'
 import { resolveMembership } from '../../../server/policies/membership'
 import { AppError } from '../../../server/utils/errors'
 import { dropDatabase } from '../db/drop-database'
+import { databaseUrl } from '../db/test-database'
 
-const shared = new pg.Pool({ connectionString: inject('databaseUrl'), max: 2 })
+const shared = new pg.Pool({ connectionString: databaseUrl, max: 2 })
 const db = drizzle(shared)
 const run = Math.random().toString(36).slice(2, 8)
 const ids = { active: `pol-a-${run}`, removed: `pol-r-${run}`, none: `pol-n-${run}`, team: '' }
@@ -127,7 +128,7 @@ describe('first-admin bootstrap (on its own fresh database: it refuses once any 
 
   beforeAll(async () => {
     await db.execute(sql.raw(`CREATE DATABASE ${name}`))
-    const url = new URL(inject('databaseUrl'))
+    const url = new URL(databaseUrl)
     url.pathname = `/${name}`
     pool = new pg.Pool({ connectionString: url.toString(), max: 2 })
     fresh = drizzle(pool)

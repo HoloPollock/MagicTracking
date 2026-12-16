@@ -6,12 +6,13 @@ import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import pg from 'pg'
-import { afterAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { dropDatabase } from './drop-database'
+import { databaseUrl } from './test-database'
 
 // Migration 0007 (#419). Global setup already applied it to an empty database; this proves it
 // also applies over existing matches, and that the FK keeps the teammate in the match's team.
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
 const admin = drizzle(pool)
 afterAll(() => pool.end())
 
@@ -38,7 +39,7 @@ describe('match opponent member migration', () => {
     )
 
     await admin.execute(sql.raw(`CREATE DATABASE ${name}`))
-    const url = new URL(inject('databaseUrl'))
+    const url = new URL(databaseUrl)
     url.pathname = `/${name}`
     const own = new pg.Pool({ connectionString: url.toString(), max: 1 })
     try {

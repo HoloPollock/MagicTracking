@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   matchListPageSchema,
   matchListResponseSchema,
@@ -18,8 +18,9 @@ import { getMatch, listMatches } from '../../../server/services/match-list'
 import { deleteMatch } from '../../../server/services/matches'
 import { readSummary } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
+import { databaseUrl } from '../db/test-database'
 
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 3 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 3 })
 const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const teamId = randomUUID()
@@ -279,7 +280,7 @@ describe('listMatches', () => {
     'pages the same in a %s session (offset carried in the cursor)',
     async (zone) => {
       const zoned = new pg.Pool({
-        connectionString: inject('databaseUrl'),
+        connectionString: databaseUrl,
         max: 1,
         options: `-c TimeZone=${zone}`,
       })

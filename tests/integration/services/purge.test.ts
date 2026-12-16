@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   EMPTIED_TEAM_BATCH,
   EMPTIED_TEAM_RETENTION_MS,
@@ -10,10 +10,11 @@ import {
   INVITE_RETENTION_MS,
   purgeExpired,
 } from '../../../server/services/purge'
+import { databaseUrl } from '../db/test-database'
 
 // `now` is in 1990, so the purge can only reach rows this file dates before it: rows that other
 // test files create in the shared database are all newer (keep test dates after 1990), and live ones have no expiry at all.
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 2 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
 const db = drizzle(pool)
 const now = new Date('1990-06-01T00:00:00Z')
 const at = (ms: number) => new Date(now.getTime() + ms)

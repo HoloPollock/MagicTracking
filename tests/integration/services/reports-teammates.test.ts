@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   type MatchupGroup,
   matchupsResponseSchema,
@@ -18,10 +18,11 @@ import { match } from '../../../server/db/schema/matches'
 import { membership, team } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
 import { readMatchups, readPlayers, readSummary } from '../../../server/services/reports'
+import { databaseUrl } from '../db/test-database'
 
 // Team reports leave out matches against a teammate unless asked (#411, #420). Own team, so the
 // seed totals other files assert on never see these rows.
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 3 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 3 })
 const db = drizzle(pool)
 const teamId = randomUUID()
 const [x, y] = [randomUUID(), randomUUID()]

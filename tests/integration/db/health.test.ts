@@ -4,12 +4,13 @@ import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import pg from 'pg'
-import { afterAll, describe, expect, inject, it, vi } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { readDatabaseHealth } from '../../../server/db/health'
 import { AppError, toErrorResponse } from '../../../server/utils/errors'
 import { dropDatabase } from './drop-database'
+import { databaseUrl } from './test-database'
 
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
 afterAll(async () => {
   await pool.end()
 })
@@ -36,7 +37,7 @@ describe('readDatabaseHealth', () => {
     const name = `health_${Math.random().toString(36).slice(2, 8)}`
     const admin = drizzle(pool)
     await admin.execute(sql.raw(`CREATE DATABASE ${name}`))
-    const url = new URL(inject('databaseUrl'))
+    const url = new URL(databaseUrl)
     url.pathname = `/${name}`
     const empty = new pg.Pool({ connectionString: url.toString(), max: 1 })
     try {
@@ -75,7 +76,7 @@ describe('readDatabaseHealth', () => {
     const name = `health_lock_${Math.random().toString(36).slice(2, 8)}`
     const admin = drizzle(pool)
     await admin.execute(sql.raw(`CREATE DATABASE ${name}`))
-    const url = new URL(inject('databaseUrl'))
+    const url = new URL(databaseUrl)
     url.pathname = `/${name}`
     const own = new pg.Pool({ connectionString: url.toString(), max: 1 })
     try {

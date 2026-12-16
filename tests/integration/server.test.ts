@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   adminArchetypeCatalogResponseSchema,
   listArchetypesResponseSchema,
@@ -30,6 +30,7 @@ import {
 } from '../../shared/contracts/team'
 import { FLAG_KEYS } from '../../shared/flags'
 import { teamsResponseSchema } from '../../shared/contracts/teams'
+import { databaseUrl } from './db/test-database'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -58,7 +59,7 @@ beforeAll(async () => {
       PORT: String(port),
       HOST: '127.0.0.1',
       // Auth needs a database and its keys; test values are generated per run, never committed.
-      DATABASE_URL: inject('databaseUrl'),
+      DATABASE_URL: databaseUrl,
       BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
       BETTER_AUTH_URL: base,
       AUTH_EMAIL_HMAC_KEY: randomBytes(32).toString('hex'),
@@ -187,7 +188,7 @@ describe('built server', () => {
   )
 
   describe('GET /api/v1/bootstrap', () => {
-    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
     const teamId = randomUUID()
     const userIds: string[] = []
     afterAll(async () => {
@@ -345,7 +346,7 @@ describe('built server', () => {
   })
 
   describe('POST /api/v1/matches (#122)', () => {
-    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
     const teamId = randomUUID()
     const archetypeId = randomUUID()
     const deckId = randomUUID()
@@ -548,7 +549,7 @@ describe('built server', () => {
   })
 
   describe('member routes (#192)', () => {
-    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
     const teamId = randomUUID()
     const userIds: string[] = []
     afterAll(async () => {
@@ -652,7 +653,7 @@ describe('built server', () => {
   })
 
   describe('invite routes (#191)', () => {
-    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
     const teamId = randomUUID()
     let userId = ''
     afterAll(async () => {
@@ -732,7 +733,7 @@ describe('built server', () => {
   })
 
   describe('invite redemption across sign-in (#204)', () => {
-    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
     const teamId = randomUUID()
     const userIds: string[] = []
     afterAll(async () => {
@@ -849,7 +850,7 @@ describe('built server', () => {
   })
 
   describe('member names (#229)', () => {
-    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
     const teamId = randomUUID()
     const userIds: string[] = []
     beforeAll(() => pool.query('INSERT INTO team (id, name) VALUES ($1, $2)', [teamId, 'Names']))
@@ -982,7 +983,7 @@ describe('built server', () => {
   })
 
   describe('admin archetype routes (#206)', () => {
-    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
     const teamId = randomUUID()
     const ids = { burn: randomUUID(), boros: randomUUID() }
     const userIds: string[] = []
@@ -1088,7 +1089,7 @@ describe('built server', () => {
   })
 
   describe('deck routes (#93)', () => {
-    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
     const teamId = randomUUID()
     const archetypeId = randomUUID()
     let userId = ''
@@ -1176,7 +1177,7 @@ describe('built server', () => {
   describe('GET /api/v1/reports/* (#140)', () => {
     it('needs a session, then answers privately for a member, and 422 for a bad filter', async () => {
       expect((await fetch(`${base}/api/v1/teams/${randomUUID()}/reports/summary`)).status).toBe(401)
-      const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+      const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
       const teamId = randomUUID()
       const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
       const { userId } = (await signIn.json()) as { userId: string }
@@ -1226,7 +1227,7 @@ describe('built server', () => {
     })
 
     it('every team report leaves out teammate games unless includeTeammateGames=true (#420)', async () => {
-      const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+      const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
       const teamId = randomUUID()
       const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
       const { userId } = (await signIn.json()) as { userId: string }
@@ -1485,7 +1486,7 @@ describe('built server', () => {
       'PATCH /members/:id',
       'DELETE /me',
     ]
-    const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+    const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
     // D exists, but the caller has no membership in it.
     const [teamA, teamB, teamC, teamD] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
     const userIds: string[] = []
