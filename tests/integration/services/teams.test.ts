@@ -27,9 +27,11 @@ const users = [
   'adminA',
   'adminB',
   'stayer',
+  'founder',
 ].map(u)
 const firstTeam = randomUUID()
 const removedTeam = randomUUID()
+const othersTeam = randomUUID()
 const input = (name = 'Testing') => ({ name, displayName: 'Me' })
 
 const codeOf = (p: Promise<unknown>) =>
@@ -55,10 +57,12 @@ beforeAll(async () => {
   for (const id of users) {
     await db.insert(user).values({ id, name: 'Player', email: `google-${id}@users.invalid` })
   }
-  // The first-admin team (no creator), and a team the capper created but was removed from.
+  // The first-admin team (no creator), a team the capper created but was removed from (the
+  // founder is still active there), and a team the founder created that the capper joined.
   await db.insert(team).values([
     { id: firstTeam, name: `First ${run}` },
     { id: removedTeam, name: `Removed ${run}`, createdByUserId: u('capper') },
+    { id: othersTeam, name: `Others ${run}`, createdByUserId: u('founder') },
   ])
   await db.insert(membership).values([
     { teamId: firstTeam, userId: u('lister'), displayName: 'Lister', role: 'admin' },
@@ -72,6 +76,9 @@ beforeAll(async () => {
       status: 'removed',
       removedAt: new Date(),
     },
+    { teamId: removedTeam, userId: u('founder'), displayName: 'Founder' },
+    { teamId: othersTeam, userId: u('founder'), displayName: 'Founder', role: 'admin' },
+    { teamId: othersTeam, userId: u('capper'), displayName: 'Capper' },
   ])
 })
 
@@ -139,8 +146,9 @@ describe('POST /teams (createTeam)', () => {
     expect(rows).toEqual([{ createdBy: u('none') }, { createdBy: u('none') }])
   })
 
-  it('refuses the 4th; the first-admin team and a removed one do not count; removal frees a slot', async () => {
-    // capper: admin of the first team (no creator) and removed from a team they created.
+  it('refuses the 4th; the first-admin team, a joined one and a removed one do not count; removal frees a slot', async () => {
+    // capper: admin of the first team (no creator), active in a team another user created, and
+    // removed from a team they created where another member is still active.
     const made = []
     for (let i = 0; i < 3; i++) made.push(await createTeam(db, u('capper'), input(`Cap ${i}`)))
     const refused = await createTeam(db, u('capper'), input()).catch((e: unknown) => e)
