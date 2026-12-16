@@ -81,8 +81,8 @@ export type JoinRequest = z.infer<typeof joinRequestSchema>
  */
 export const joinResponseSchema = z.discriminatedUnion('outcome', [
   // `teamId` is the invite's own team, so the SPA can open `/t/:teamId/` (MULTI_TEAM §3). The
-  // server always sends it. shortcut: optional until the frontend's join fixtures carry it (#462);
-  // then make it required.
+  // server always sends it; `access_removed` and the failures carry none. shortcut: optional until
+  // the frontend's join fixtures carry it; then make it required (follow-up to #462).
   z.strictObject({
     outcome: z.enum(['joined', 'already_member']),
     teamId: idSchema.optional(),
