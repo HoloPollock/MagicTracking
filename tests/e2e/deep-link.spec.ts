@@ -1,6 +1,8 @@
 import { expect, test, type Page } from './fixtures'
 import { matchResponseSchema } from '../../shared/contracts/matches'
-import { ENERGY, ME } from './logger-stub'
+import { E2E_TEAM_ID, ENERGY, ME, endpointPath } from './logger-stub'
+
+const TEAM = `/t/${E2E_TEAM_ID}`
 
 // A signed-in member, shaped like the bootstrap contract (#39), until the real endpoint exists.
 const bootstrap = {
@@ -39,9 +41,9 @@ const match = matchResponseSchema.parse({
 // The page's API calls; the guard in fixtures.ts fails the test on any other (#371).
 const signedIn = (page: Page) =>
   page.route('**/api/v1/**', (route) => {
-    const path = new URL(route.request().url()).pathname
-    if (path === '/api/v1/bootstrap') return route.fulfill({ json: bootstrap })
-    if (path === `/api/v1/matches/${match.id}`) return route.fulfill({ json: match })
+    const path = endpointPath(new URL(route.request().url()).pathname)
+    if (path === '/bootstrap') return route.fulfill({ json: bootstrap })
+    if (path === `/matches/${match.id}`) return route.fulfill({ json: match })
     return route.fallback()
   })
 
@@ -52,7 +54,7 @@ test('a nested route loads directly and survives a reload', async ({ page }) => 
     // The failed state shows the same h1; only the loaded match shows the deck.
     await expect(page.getByText(ENERGY.name)).toBeVisible()
   }
-  await page.goto(`/matches/${match.id}`)
+  await page.goto(`${TEAM}/matches/${match.id}`)
   await loaded()
 
   await page.reload()
@@ -62,21 +64,23 @@ test('a nested route loads directly and survives a reload', async ({ page }) => 
 test('a signed-out visitor to a nested route lands on sign-in with a return path', async ({
   page,
 }) => {
-  await page.route('**/api/v1/bootstrap', (route) =>
+  await page.route('**/api/v1/teams/*/bootstrap', (route) =>
     route.fulfill({
       status: 401,
       json: { error: { code: 'unauthenticated', message: 'Sign in.', requestId: 'e2e' } },
     }),
   )
-  await page.goto('/matches/abc')
+  await page.goto(`${TEAM}/matches/abc`)
 
   await expect(page.getByRole('heading', { level: 1, name: 'MagicTracking' })).toBeVisible()
-  expect(new URL(page.url()).searchParams.get('next')).toBe('/matches/abc')
+  expect(new URL(page.url()).searchParams.get('next')).toBe(`${TEAM}/matches/abc`)
 })
 
 test('a failed bootstrap offers Try again instead of the page', async ({ page }) => {
-  await page.route('**/api/v1/bootstrap', (route) => route.fulfill({ status: 502, body: 'down' }))
-  await page.goto('/matches/abc')
+  await page.route('**/api/v1/teams/*/bootstrap', (route) =>
+    route.fulfill({ status: 502, body: 'down' }),
+  )
+  await page.goto(`${TEAM}/matches/abc`)
 
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)

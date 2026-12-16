@@ -1,4 +1,5 @@
 import { expect, test, type Request } from './fixtures'
+import { E2E_TEAM_ID, teamsList } from './logger-stub'
 
 // A synthetic invite token: it rides in the URL fragment, which browsers never send (#159, #202).
 const TOKEN = 'e2e-synthetic-invite-token-6f1c2a9b'
@@ -9,9 +10,9 @@ test('an invite token in the fragment never reaches a request URL or Referer', a
   await page.route('**/api/v1/invites/preview', (route) =>
     route.fulfill({ json: { status: 'valid', teamName: 'Team Thursday' } }),
   )
-  // Signed out, stubbed: the local server has no database, and its bootstrap 500 would show
-  // "Try again" instead of the invite (#300).
-  await page.route('**/api/v1/bootstrap', (route) =>
+  // Signed out, stubbed: the local server has no database, and its 500 would show "Try again"
+  // instead of the invite (#300).
+  await page.route('**/api/v1/teams', (route) =>
     route.fulfill({
       status: 401,
       json: { error: { code: 'unauthenticated', message: 'x', requestId: 'r' } },
@@ -44,7 +45,10 @@ test('a signed-in non-member names themselves, joins, and can rename from "Your 
   await page.route('**/api/v1/invites/preview', (route) =>
     route.fulfill({ json: { status: 'valid', teamName: 'Team Thursday' } }),
   )
-  await page.route('**/api/v1/bootstrap', (route) =>
+  await page.route('**/api/v1/teams', (route) =>
+    route.fulfill({ json: teamsList(joined ? 'member' : null, {}, displayName) }),
+  )
+  await page.route('**/api/v1/teams/*/bootstrap', (route) =>
     joined
       ? route.fulfill({
           json: {
@@ -75,7 +79,7 @@ test('a signed-in non-member names themselves, joins, and can rename from "Your 
     return route.fulfill({ json: { outcome: 'joined', teamName: 'Team Thursday' } })
   })
 
-  await page.route('**/api/v1/me/name', (route) => {
+  await page.route('**/api/v1/teams/*/me/name', (route) => {
     displayName = (route.request().postDataJSON() as { displayName: string }).displayName
     return route.fulfill({
       json: { membershipId: '11111111-1111-4111-8111-111111111111', displayName, role: 'member' },
@@ -89,7 +93,7 @@ test('a signed-in non-member names themselves, joins, and can rename from "Your 
   await page.getByLabel('Your name on this team').fill(' Mina Torres ')
   await page.getByRole('button', { name: 'Join team' }).click()
   await expect(page.getByRole('status')).toContainText('Welcome to Team Thursday')
-  expect(new URL(page.url()).pathname).toBe('/')
+  expect(new URL(page.url()).pathname).toBe(`/t/${E2E_TEAM_ID}`)
   expect(joinBodies).toEqual([{ token: TOKEN, displayName: 'Mina Torres' }])
   expect(page.url()).not.toContain(TOKEN)
 

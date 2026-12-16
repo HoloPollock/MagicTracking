@@ -4,6 +4,7 @@ import { matchListResponseSchema } from '../../shared/contracts/matches'
 import { matchupsResponseSchema, summaryResponseSchema } from '../../shared/contracts/reports'
 import { summarizeRecord } from '../../shared/domain/record-summary'
 import { expect, test, type Page } from './fixtures'
+import { endpointPath, teamsList } from './logger-stub'
 
 // The production CSP from vercel.json, so this test follows any change to it (#238, #240).
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as {
@@ -72,7 +73,8 @@ test('signed-in pages, including lazy-loaded ones, run under the production CSP 
   // Empty but contract-valid answers for every page this test visits.
   await page.route('**/api/v1/**', (route) => {
     const { pathname, searchParams } = new URL(route.request().url())
-    const path = pathname.replace('/api/v1', '')
+    const path = endpointPath(pathname)
+    if (path === '/teams') return route.fulfill({ json: teamsList() })
     if (path === '/bootstrap') return route.fulfill({ json: bootstrap })
     if (path === '/reports/summary') {
       return route.fulfill({

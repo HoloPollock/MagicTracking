@@ -13,6 +13,10 @@ import { memberListResponseSchema } from '../../shared/contracts/team'
 import type { FlagKey } from '../../shared/flags'
 import { teamsResponseSchema } from '../../shared/contracts/teams'
 
+/** An API pathname without `/api/v1` and the `/teams/:teamId` prefix (MULTI_TEAM §8). */
+export const endpointPath = (pathname: string) =>
+  pathname.replace(/^\/api\/v1(?:\/teams\/[^/]+(?=\/))?/, '')
+
 /** The one team the stubbed player belongs to; `/` lands on `/t/<it>`. */
 export const E2E_TEAM_ID = '00000000-0000-4000-8000-00000000e2e0'
 
@@ -71,6 +75,18 @@ export const ENERGY = deck(1, 'My Energy', CATALOG.modern[0]!)
 export const PHOENIX = deck(2, 'Phoenix', CATALOG.pioneer[1]!)
 
 type Body = Record<string, unknown>
+
+/** `GET /teams`: the stubbed player's one team, or none (a signed-in non-member). */
+export const teamsList = (
+  role: Role | null = 'member',
+  flags: Partial<Record<FlagKey, boolean>> = {},
+  displayName = ME.displayName,
+) =>
+  teamsResponseSchema.parse({
+    teams: role ? [{ teamId: E2E_TEAM_ID, name: 'Team Thursday', role, displayName }] : [],
+    flags: { example: false, multiTeam: false, ...flags },
+  })
+
 /**
  * Stubs every API call a signed-in player's logger makes, and records what was sent. Flags are off
  * unless `flags` turns them on.
@@ -87,19 +103,9 @@ export async function signedInLogger(
   await page.route('**/api/v1/**', (route) => {
     const request = route.request()
     const { pathname, searchParams } = new URL(request.url())
-    // Team-scoped endpoints live under /teams/:teamId (MULTI_TEAM §8); route on the endpoint alone.
-    const path = pathname.replace(/^\/api\/v1(?:\/teams\/[^/]+(?=\/))?/, '')
+    const path = endpointPath(pathname)
     const body = (request.postDataJSON() ?? {}) as Body
-    if (path === '/teams') {
-      return route.fulfill({
-        json: teamsResponseSchema.parse({
-          teams: [
-            { teamId: E2E_TEAM_ID, name: 'Team Thursday', role, displayName: ME.displayName },
-          ],
-          flags: { example: false, multiTeam: false, ...flags },
-        }),
-      })
-    }
+    if (path === '/teams') return route.fulfill({ json: teamsList(role, flags) })
     if (path === '/bootstrap') {
       return route.fulfill({
         json: bootstrapResponseSchema.parse({

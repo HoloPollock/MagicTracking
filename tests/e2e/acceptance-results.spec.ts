@@ -6,7 +6,7 @@ import {
   type MatchupRow,
 } from '../../shared/contracts/reports'
 import { summarizeRecord } from '../../shared/domain/record-summary'
-import { CATALOG, ENERGY, signedInLogger } from './logger-stub'
+import { CATALOG, ENERGY, signedInLogger, endpointPath } from './logger-stub'
 
 // M9 acceptance, results (PRODUCT_DESIGN §10 bullets 11–14). The server computes every number, so
 // the reports are stubbed with the server's own `summarizeRecord` and checked against the contracts;
@@ -60,7 +60,7 @@ async function results(page: Page, summary: ReturnType<typeof record>, view: 'my
   await page.route('**/api/v1/**', (route) => {
     const request = route.request()
     const { pathname, searchParams } = new URL(request.url())
-    const path = pathname.replace('/api/v1', '')
+    const path = endpointPath(pathname)
     // Team view leaves out two teammate reports unless the switch is on (#422).
     const left = searchParams.get('view') === 'team' && !searchParams.has('includeTeammateGames')
     if (path === '/reports/summary') {
