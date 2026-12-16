@@ -79,7 +79,7 @@ test('a signed-in non-member names themselves, joins, and can rename from "Your 
     return route.fulfill({
       json: {
         outcome: 'joined',
-        teamId: '22222222-2222-4222-8222-222222222222',
+        teamId: E2E_TEAM_ID,
         teamName: 'Team Thursday',
       },
     })

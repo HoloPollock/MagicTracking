@@ -372,7 +372,7 @@ describe('join: redeeming the invite', () => {
     answer(
       json(200, {
         outcome: 'joined',
-        teamId: '22222222-2222-4222-8222-222222222222',
+        teamId: TEST_TEAM_ID,
         teamName: 'Team Thursday',
       }),
     )
@@ -414,7 +414,7 @@ describe('join: redeeming the invite', () => {
     answer(
       json(200, {
         outcome: 'already_member',
-        teamId: '22222222-2222-4222-8222-222222222222',
+        teamId: TEST_TEAM_ID,
         teamName: 'Team Thursday',
       }),
     )
@@ -638,7 +638,7 @@ describe('join: redeeming the invite', () => {
       up
         ? json(200, {
             outcome: 'joined',
-            teamId: '22222222-2222-4222-8222-222222222222',
+            teamId: TEST_TEAM_ID,
             teamName: 'Team Thursday',
           })
         : new Response('<html>', { status: 502 }),
