@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import type { Deck } from '../../../shared/contracts/decks'
 import { loadSession, resetSessionForTests } from '../../../src/composables/useSession'
-import { welcomeTeam } from '../../../src/composables/useWelcome'
+import { newTeam, welcomeTeam } from '../../../src/composables/useWelcome'
 import LoggerPage from '../../../src/pages/LoggerPage.vue'
 import {
   bootstrapFixture,
@@ -49,9 +49,12 @@ async function setup(
   onSave: () => Response | Promise<Response> = () => json(201, savedMatch),
   onOther: (url: string) => Response | Promise<Response> = () =>
     new Response(null, { status: 204 }),
+  /** Runs after the session reset, before the page mounts. */
+  before: () => void = () => undefined,
 ) {
   resetSessionForTests()
   localStorage.clear()
+  before()
   const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
     url.endsWith('/bootstrap')
       ? json(200, { ...bootstrapFixture, ...boot })
@@ -112,6 +115,43 @@ describe('logger page', () => {
     await button("Don't know?").trigger('click')
     expect(wrapper.text()).not.toContain('Welcome to')
     expect(welcomeTeam.value).toBeNull()
+  })
+
+  it('shows a team just created as ready, with the invite prompt, until its first match', async () => {
+    const created = () => (newTeam.value = { teamId: TEST_TEAM_ID, name: 'Friday Testing' })
+    const admin = { canInvite: true, canManageMembers: true, canManageArchetypes: true }
+    const first = await setup({ decks: [], capabilities: admin }, undefined, undefined, created)
+    const alert = first.wrapper.get('.mt-alert--success[role="status"]')
+    expect(alert.text()).toContain('Friday Testing is ready')
+    expect(document.activeElement).toBe(alert.get('.mt-alert__title').element)
+    const invite = first.wrapper.get('section[aria-labelledby="invite-title"]')
+    expect(invite.text()).toContain('Nobody else is on Friday Testing yet.')
+    expect(invite.get('a').attributes('href')).toBe(`${TEAM_ROUTE}/team`)
+    first.wrapper.unmount()
+
+    // Another team's logger says nothing; nor does a team without invite rights get the prompt.
+    const elsewhere = () => (newTeam.value = { teamId: 'another-team', name: 'Friday Testing' })
+    const other = await setup({ decks: [] }, undefined, undefined, elsewhere)
+    expect(other.wrapper.text()).not.toContain('is ready')
+    other.wrapper.unmount()
+    const member = await setup({ decks: [] }, undefined, undefined, created)
+    expect(member.wrapper.text()).toContain('is ready')
+    expect(member.wrapper.find('section[aria-labelledby="invite-title"]').exists()).toBe(false)
+    member.wrapper.unmount()
+
+    const { wrapper, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      undefined,
+      undefined,
+      created,
+    )
+    await button("Don't know?").trigger('click')
+    expect(wrapper.text()).toContain('is ready') // stays while logging, unlike the join welcome
+    for (const r of ['Win', 'Loss', 'Win']) await button(r).trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('is ready')
+    expect(newTeam.value).toBeNull()
   })
 
   it('preselects the remembered deck', async () => {

@@ -11,6 +11,7 @@ import AuthLayout from '../components/AuthLayout.vue'
 import FieldError from '../components/FieldError.vue'
 import NameField from '../components/NameField.vue'
 import { LAST_TEAM_KEY, loadTeamList } from '../composables/useSession'
+import { newTeam } from '../composables/useWelcome'
 import { ApiError, apiRequest } from '../lib/api'
 import { fieldErrorText, SERVER_TEXT } from '../lib/errorText'
 import { memberNameError } from '../lib/memberName'
@@ -81,6 +82,7 @@ async function create() {
       timeoutMs: 15_000,
     })
     localStore.set(LAST_TEAM_KEY, team.teamId)
+    newTeam.value = { teamId: team.teamId, name: team.name }
     await router.push({ name: 'logger', params: { teamId: team.teamId } })
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
