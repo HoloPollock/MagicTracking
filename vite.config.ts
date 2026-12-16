@@ -19,6 +19,13 @@ export default defineConfig({
           middleware: true,
           handler: './server/utils/same-origin-middleware.ts',
         },
+        // After the two above, so its 401/403/404 get a request ID and cross-site mutations are
+        // refused before any membership read (#476).
+        {
+          route: '/api/v1/teams/**',
+          middleware: true,
+          handler: './server/utils/team-path-middleware.ts',
+        },
       ],
       errorHandler: './server/utils/error-handler.ts',
       // API JSON is private: never cached by shared caches or CDNs (FRONTEND_ARCHITECTURE §4).
