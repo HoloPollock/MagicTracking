@@ -441,6 +441,97 @@ describe('logger page', () => {
   })
 })
 
+describe('logger page: switching teams', () => {
+  const TEAM_B = '00000000-0000-4000-8000-0000000000bb'
+  const teams = () =>
+    json(200, {
+      teams: [
+        { teamId: TEST_TEAM_ID, name: 'Test Team', role: 'member', displayName: 'Sam' },
+        { teamId: TEAM_B, name: 'Friday Testing', role: 'member', displayName: 'Sam' },
+      ],
+      flags: bootstrapFixture.flags,
+    })
+  const discard = () => document.querySelector<HTMLDialogElement>('dialog[role="alertdialog"]')!
+  const sheetButton = (text: string) =>
+    [...discard().querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!
+
+  it.each([`/t/${TEAM_B}`, `/t/${TEAM_B}/results`])(
+    'asks before a started match is discarded by going to %s, and Keep logging stays',
+    async (to) => {
+      const { router, button } = await setup(
+        { decks: [deck], rememberedDeckId: 'd1' },
+        undefined,
+        (url) => (url === '/api/v1/teams' ? teams() : new Response(null, { status: 204 })),
+      )
+      await button('Win').trigger('click')
+      const navigation = router.push(to)
+      await flushPromises()
+
+      expect(discard().open).toBe(true)
+      expect(discard().querySelector('h2')!.textContent).toBe('Discard this match?')
+      expect(discard().querySelector('p')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+        'You started logging a match for Test Team. Switching to Friday Testing discards it.',
+      )
+      expect(document.activeElement?.textContent?.trim()).toBe('Keep logging')
+      expect(confirm).not.toHaveBeenCalled()
+
+      sheetButton('Keep logging').click()
+      await navigation
+      expect(router.currentRoute.value.params.teamId).toBe(TEST_TEAM_ID)
+      expect(discard().open).toBe(false)
+    },
+  )
+
+  it('switches after Discard and switch', async () => {
+    const { router, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    await button('Win').trigger('click')
+    const navigation = router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    sheetButton('Discard and switch').click()
+    await navigation
+    expect(router.currentRoute.value.params.teamId).toBe(TEAM_B)
+  })
+
+  it('treats Escape as Keep logging', async () => {
+    const { router, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    await button('Win').trigger('click')
+    const navigation = router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    discard().dispatchEvent(new Event('cancel', { cancelable: true }))
+    await navigation
+    expect(router.currentRoute.value.params.teamId).toBe(TEST_TEAM_ID)
+  })
+
+  it('switches at once with an empty draft', async () => {
+    const { router } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    await router.push(`/t/${TEAM_B}/results`)
+    expect(router.currentRoute.value.params.teamId).toBe(TEAM_B)
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('lets a save in flight finish first, then switches without asking once it saved', async () => {
+    let answer!: (res: Response) => void
+    const { wrapper, router, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      () => new Promise<Response>((r) => (answer = r)),
+    )
+    await button("Don't know?").trigger('click')
+    await button('Win').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const navigation = router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    expect(router.currentRoute.value.params.teamId).toBe(TEST_TEAM_ID)
+    expect(discard().open).toBe(false)
+
+    answer(json(201, savedMatch))
+    await navigation
+    expect(router.currentRoute.value.params.teamId).toBe(TEAM_B)
+    expect(discard().open).toBe(false)
+  })
+})
+
 describe('logger page: teammate opponent (#421)', () => {
   const member = (membershipId: string, displayName: string, over = {}) => ({
     membershipId,
