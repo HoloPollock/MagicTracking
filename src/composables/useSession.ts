@@ -130,6 +130,11 @@ export function markTeamRemoved() {
   if (team !== null) resetTeam(team, 'team-removed')
 }
 
+/** The viewer left the current team: drop it and its caches like a switch away, staying signed in. */
+export function forgetTeam() {
+  if (team !== null) resetTeam(null, 'loading')
+}
+
 /** The landing redirect couldn't read the teams list: show "Try again". */
 export function markLandingFailed() {
   resetTeam(null, 'failed')

@@ -20,7 +20,7 @@ import { seedCatalog } from '../composables/useArchetypes'
 import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
 import { loadTeams, useSession } from '../composables/useSession'
 import { useTeammates } from '../composables/useTeam'
-import { newTeam, welcomeTeam } from '../composables/useWelcome'
+import { leftTeam, newTeam, welcomeTeam } from '../composables/useWelcome'
 import { RESULT_WORDS, scoreGames } from '../lib/results'
 import { retryText } from '../lib/errorText'
 
@@ -185,9 +185,12 @@ const created = computed(() => {
   return team && team.teamId === route.params.teamId ? team.name : null
 })
 const createdTitle = ref<HTMLElement | null>(null)
-onMounted(() => createdTitle.value?.focus())
-// Like the save alert, it belongs to this visit: leaving the logger retires it.
-onBeforeUnmount(() => (newTeam.value = null))
+/** "You left {Team}" after leaving one, on the team the viewer landed in (mockup 441). */
+const left = leftTeam.value
+const leftTitle = ref<HTMLElement | null>(null)
+onMounted(() => (createdTitle.value ?? leftTitle.value)?.focus())
+// Like the save alert, they belong to this visit: leaving the logger retires them.
+onBeforeUnmount(() => (newTeam.value = leftTeam.value = null))
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', onUnload)
   settleDiscard(false) // e.g. a sign-out redirect while the sheet is open
@@ -220,6 +223,13 @@ onBeforeUnmount(() => {
           >{{ created }} is ready</span
         >
         <span>You're its admin. Add your deck, then invite the people you play with.</span>
+      </div>
+    </div>
+    <div v-if="left" class="mt-alert mt-alert--info" role="status">
+      <div class="mt-alert__body">
+        <span ref="leftTitle" class="mt-alert__title created-title" tabindex="-1"
+          >You left {{ left }}</span
+        >
       </div>
     </div>
     <h1 id="logger-title" class="mt-page-title">Log a match</h1>

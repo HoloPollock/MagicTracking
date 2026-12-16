@@ -6,10 +6,17 @@ import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import type { Invite, Member } from '../../../shared/contracts/team'
 import App from '../../../src/App.vue'
 import { CONNECTION_TEXT, RETRY_TEXT } from '../../../src/lib/errorText'
-import { useSession } from '../../../src/composables/useSession'
+import { LAST_TEAM_KEY, onClearTeamState, useSession } from '../../../src/composables/useSession'
+import { leftTeam } from '../../../src/composables/useWelcome'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
-import { bootstrapFixture, readySession, API_PREFIX, teamRoute } from './session-fixture'
+import {
+  bootstrapFixture,
+  readySession,
+  API_PREFIX,
+  TEST_TEAM_ID,
+  teamRoute,
+} from './session-fixture'
 
 // A page left mounted would re-render for the next test's session under the next test's router.
 enableAutoUnmount(afterEach)
@@ -55,10 +62,12 @@ async function mountTeam(
   roster: Member[],
   invites: Invite[] = [],
   answer: Answer = () => undefined,
+  flags: Partial<BootstrapResponse['flags']> = {},
 ) {
   const boot: Partial<BootstrapResponse> = {
     viewer: { ...bootstrapFixture.viewer, role },
     capabilities: ROLES[role],
+    flags: { ...bootstrapFixture.flags, ...flags },
   }
   await readySession(boot)
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
@@ -542,5 +551,195 @@ describe('team page: members', () => {
     await flushPromises()
     expect(sheet().textContent).toContain(RETRY_TEXT)
     expect(sheet().textContent).not.toContain('boom')
+  })
+})
+
+describe('team page: leaving (multiTeam)', () => {
+  const OTHER = uid(7)
+  const other = { teamId: OTHER, name: 'Other Team', role: 'member', displayName: 'Sam' }
+  const flags = { multiTeam: true }
+  /** `DELETE /me` answers `leave`; `GET /teams` lists `teams`; `/access` says never joined. */
+  const leaving =
+    (leave: () => Response, teams: unknown[] = [other]): Answer =>
+    (method, path) => {
+      if (method === 'DELETE' && path === '/me') return leave()
+      if (path === '/teams')
+        return json(200, { teams, flags: { ...bootstrapFixture.flags, ...flags } })
+      if (path === '/access') return json(200, { access: 'none', teamName: null })
+      return undefined
+    }
+  const lastAdmin = () =>
+    json(422, {
+      error: {
+        code: 'validation_failed',
+        message: 'x',
+        requestId: 'r',
+        fieldErrors: { body: [{ code: 'last_admin', message: 'x' }] },
+      },
+    })
+  afterEach(() => {
+    localStorage.clear()
+    leftTeam.value = null
+  })
+
+  it('has no leave section with the flag off', async () => {
+    await mountTeam('member', roster)
+    expect(document.body.textContent).not.toContain('Leave this team')
+    expect(byText('Leave team')).toBeUndefined()
+  })
+
+  it('asks first, starting on Cancel, and Cancel keeps you on the team', async () => {
+    const w = await mountTeam(
+      'member',
+      roster,
+      [],
+      leaving(() => json(204, null)),
+      flags,
+    )
+    expect(w.text()).toContain('Leave this team')
+    byText('Leave team')!.click()
+    await flushPromises()
+    expect(sheet().getAttribute('role')).toBe('alertdialog')
+    expect(sheet().querySelector('#tm-sheet-title')!.textContent).toBe('Leave Test Team?')
+    expect(sheet().querySelector('#tm-sheet-desc')!.textContent).toContain(
+      "An invite link can't bring you back.",
+    )
+    expect(document.activeElement?.textContent?.trim()).toBe('Cancel')
+    byText('Cancel', sheet())!.click()
+    await flushPromises()
+    expect(w.calls()).not.toContain('DELETE /me')
+  })
+
+  it('leaves, clears the team caches, and lands on your other team with a notice', async () => {
+    const cleared = vi.fn()
+    onClearTeamState(cleared)
+    const w = await mountTeam(
+      'member',
+      roster,
+      [],
+      leaving(() => json(204, null)),
+      flags,
+    )
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
+    byText('Leave team')!.click()
+    await flushPromises()
+    byText('Leave team', sheet())!.click()
+    await vi.waitFor(() => expect(w.router.currentRoute.value.params.teamId).toBe(OTHER))
+    await flushPromises()
+
+    expect(w.calls()).toContain('DELETE /me')
+    expect(cleared).toHaveBeenCalled()
+    expect(w.router.currentRoute.value.name).toBe('logger')
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(OTHER)
+    expect(document.body.textContent).toContain('You left Test Team')
+    expect(useSession().status.value).toBe('ready') // still signed in
+  })
+
+  it('lands on the no-team page when it was your only team', async () => {
+    const w = await mountTeam(
+      'member',
+      roster,
+      [],
+      leaving(() => json(204, null), []),
+      flags,
+    )
+    byText('Leave team')!.click()
+    await flushPromises()
+    byText('Leave team', sheet())!.click()
+    await vi.waitFor(() => expect(w.router.currentRoute.value.name).toBe('access-required'))
+    await flushPromises()
+
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBeNull()
+    expect(useSession().bootstrap.value).toBeNull()
+    expect(leftTeam.value).toBeNull()
+    expect(document.body.textContent).toContain("You're not on a team yet")
+  })
+
+  it('keeps the sheet open with fixed text when leaving fails', async () => {
+    const w = await mountTeam(
+      'member',
+      roster,
+      [],
+      leaving(() => json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } })),
+      flags,
+    )
+    byText('Leave team')!.click()
+    await flushPromises()
+    byText('Leave team', sheet())!.click()
+    await flushPromises()
+    expect(sheet().hasAttribute('open')).toBe(true)
+    expect(sheet().textContent).toContain(RETRY_TEXT)
+    expect(sheet().textContent).not.toContain('boom')
+    expect(w.router.currentRoute.value.name).toBe('team')
+    expect(useSession().status.value).toBe('ready')
+    expect(leftTeam.value).toBeNull()
+  })
+
+  it('drops the notice when the landing after leaving fails', async () => {
+    const w = await mountTeam(
+      'member',
+      roster,
+      [],
+      (method, path) =>
+        method === 'DELETE' && path === '/me'
+          ? json(204, null)
+          : path === '/teams'
+            ? json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } })
+            : undefined,
+      flags,
+    )
+    byText('Leave team')!.click()
+    await flushPromises()
+    byText('Leave team', sheet())!.click()
+    await vi.waitFor(() => expect(useSession().status.value).toBe('failed'))
+    await flushPromises()
+    expect(w.router.currentRoute.value.path).toBe('/')
+    expect(leftTeam.value).toBeNull()
+  })
+
+  it('warns the last member that the team will be deleted', async () => {
+    await mountTeam(
+      'admin',
+      [self('admin')],
+      [],
+      leaving(() => json(204, null)),
+      flags,
+    )
+    byText('Leave team')!.click()
+    await flushPromises()
+    expect(sheet().textContent).toContain(
+      "You're the last member. Test Team and all its matches and decks will be deleted in 30 days, and nobody can rejoin it.",
+    )
+    expect(byText('Leave and delete team', sheet())).toBeDefined()
+  })
+
+  it('tells the only admin to promote someone, with no Leave button', async () => {
+    await mountTeam('admin', [self('admin'), member(1)], [], leaving(lastAdmin), flags)
+    expect(byText('Leave team')).toBeUndefined()
+    expect(document.body.textContent).toContain("You're the only admin")
+    byText('Manage members')!.click()
+    expect(document.activeElement?.id).toBe('tm-members')
+  })
+
+  it('shows the only-admin message on a last_admin refusal and stays on the page', async () => {
+    const w = await mountTeam(
+      'admin',
+      [self('admin'), member(1, { role: 'admin' })],
+      [],
+      leaving(lastAdmin),
+      flags,
+    )
+    byText('Leave team')!.click()
+    await flushPromises()
+    byText('Leave team', sheet())!.click()
+    await flushPromises()
+
+    expect(sheet().hasAttribute('open')).toBe(true)
+    expect(sheet().textContent).toContain("You're the only admin")
+    expect(sheet().textContent).toContain('Make another member an admin before you leave')
+    expect(byText('Leave team', sheet())).toBeUndefined()
+    expect(w.router.currentRoute.value.name).toBe('team')
+    expect(useSession().status.value).toBe('ready')
+    expect(w.calls().filter((c) => c === 'GET /members')).toHaveLength(2) // reloaded
   })
 })
