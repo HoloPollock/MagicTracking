@@ -15,17 +15,18 @@ export interface FlagViewer {
 
 /**
  * Every declared flag for one viewer (spike #260): their membership row, else their team's row,
- * else the global row, else off. Rows for undeclared keys or other targets are ignored.
+ * else the global row, else off. Rows for undeclared keys or other targets are ignored. A null
+ * viewer (a route outside any team, MULTI_TEAM §7) reads the global rows only.
  */
 export function resolveFlags(
   rows: readonly FlagRow[],
-  viewer: FlagViewer,
+  viewer: FlagViewer | null,
 ): Record<FlagKey, boolean> {
   const value = (key: FlagKey) => {
     const mine = rows.filter((r) => r.key === key)
     const row =
-      mine.find((r) => r.membershipId === viewer.membershipId) ??
-      mine.find((r) => r.teamId === viewer.teamId) ??
+      (viewer && mine.find((r) => r.membershipId === viewer.membershipId)) ??
+      (viewer && mine.find((r) => r.teamId === viewer.teamId)) ??
       mine.find((r) => r.teamId === null && r.membershipId === null)
     return row?.enabled ?? false
   }

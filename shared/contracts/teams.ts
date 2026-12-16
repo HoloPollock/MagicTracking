@@ -1,0 +1,39 @@
+import { z } from 'zod'
+import { flagsSchema, roleSchema } from './bootstrap'
+import { idSchema, memberNameSchema, nameSchema } from './common'
+
+/** The teams a user may have created and still belong to; leaving one frees a slot (MULTI_TEAM §1). */
+export const CREATED_TEAMS_MAX = 3
+
+/** A team named with `POST /teams`; the first-admin CLI allows longer names (`TEAM_NAME_MAX`). */
+export const NEW_TEAM_NAME_MAX = 40
+
+/** One of the caller's own active memberships. Nothing about other members. */
+export const teamSummarySchema = z.strictObject({
+  teamId: idSchema,
+  name: z.string(),
+  role: roleSchema,
+  displayName: z.string(),
+})
+export type TeamSummary = z.infer<typeof teamSummarySchema>
+
+/**
+ * `GET /api/v1/teams`: the caller's active memberships (empty with none, never an error), plus the
+ * global flags, so a user with no team can read `multiTeam` (MULTI_TEAM §7).
+ */
+export const teamsResponseSchema = z.strictObject({
+  teams: z.array(teamSummarySchema),
+  flags: flagsSchema,
+})
+export type TeamsResponse = z.infer<typeof teamsResponseSchema>
+
+/**
+ * `POST /api/v1/teams` (behind `multiTeam`): the caller becomes its admin under `displayName`.
+ * Names are not unique. 201 with the new team; 409 `team_limit_reached` at the cap.
+ */
+export const createTeamRequestSchema = z.strictObject({
+  name: nameSchema(NEW_TEAM_NAME_MAX),
+  displayName: memberNameSchema,
+})
+export type CreateTeamRequest = z.infer<typeof createTeamRequestSchema>
+export const createTeamResponseSchema = teamSummarySchema

@@ -65,6 +65,7 @@ describe('error code → HTTP status', () => {
     idempotency_conflict: 409,
     in_use: 409,
     team_required: 409,
+    team_limit_reached: 409,
     rate_limited: 429,
     unavailable: 503,
     internal: 500,

@@ -29,6 +29,7 @@ import {
   memberSchema,
 } from '../../shared/contracts/team'
 import { FLAG_KEYS } from '../../shared/flags'
+import { teamsResponseSchema } from '../../shared/contracts/teams'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
 let server: ChildProcess
@@ -1327,6 +1328,32 @@ describe('built server', () => {
       expect(res.status).toBe(200)
       expect(res.headers.get('cache-control')).toBe('private, no-store')
       expect(await res.json()).toEqual({ access: 'none', teamName: null })
+    })
+
+    it('GET /api/v1/teams lists no teams for a new user; POST is a 404 while multiTeam is off (#454)', async () => {
+      const send = (method: string, cookie = '') =>
+        fetch(`${base}/api/v1/teams`, {
+          method,
+          headers: { 'content-type': 'application/json', origin: base, cookie },
+          body: method === 'POST' ? JSON.stringify({ name: 'Testing', displayName: 'Me' }) : null,
+        })
+      expect((await send('GET')).status).toBe(401)
+      expect((await send('POST')).status).toBe(401)
+      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const cookie = signIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      const res = await send('GET', cookie)
+      expect(res.status).toBe(200)
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      expect(teamsResponseSchema.parse(await res.json())).toEqual({
+        teams: [],
+        flags: { example: false, multiTeam: false },
+      })
+      const refused = await send('POST', cookie)
+      expect(refused.status).toBe(404)
+      expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('not_found')
     })
 
     it('POST /api/v1/invites/preview: unknown or truncated token → invalid; bad or oversized body → 422', async () => {

@@ -18,6 +18,11 @@ export const viewerSchema = z.strictObject({
 })
 export type Viewer = z.infer<typeof viewerSchema>
 
+/** Every declared flag, resolved on the server; each key is required (#282). */
+export const flagsSchema = z.strictObject(
+  Object.fromEntries(FLAG_KEYS.map((key) => [key, z.boolean()])) as Record<FlagKey, z.ZodBoolean>,
+)
+
 export const bootstrapResponseSchema = z.strictObject({
   viewer: viewerSchema,
   /** The viewer's own team: its name only (#138), shown in the sidebar. */
@@ -35,10 +40,8 @@ export const bootstrapResponseSchema = z.strictObject({
   rememberedDeckId: idSchema.nullable(),
   /** Catalog for the remembered deck's format; empty when there is no remembered deck. */
   archetypes: z.array(archetypeSchema),
-  /** Every declared flag, resolved for the viewer; each key is required (#282). */
-  flags: z.strictObject(
-    Object.fromEntries(FLAG_KEYS.map((key) => [key, z.boolean()])) as Record<FlagKey, z.ZodBoolean>,
-  ),
+  /** Every declared flag, resolved for the viewer. */
+  flags: flagsSchema,
 })
 export type BootstrapResponse = z.infer<typeof bootstrapResponseSchema>
 
