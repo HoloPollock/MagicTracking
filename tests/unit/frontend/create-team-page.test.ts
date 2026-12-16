@@ -1,0 +1,166 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
+import App from '../../../src/App.vue'
+import { LAST_TEAM_KEY, resetSessionForTests } from '../../../src/composables/useSession'
+import { createAppRouter } from '../../../src/router'
+import { bootstrapFixture, TEST_TEAM_ID } from './session-fixture'
+
+const NEW_ID = '00000000-0000-4000-8000-0000000000dd'
+const OTHER = '00000000-0000-4000-8000-0000000000bb'
+const teams = [
+  { teamId: TEST_TEAM_ID, name: 'Test Team', role: 'member', displayName: 'Sam' },
+  { teamId: OTHER, name: 'Friday Testing', role: 'admin', displayName: 'Mina Torres' },
+]
+const json = (status: number, body: unknown) => Response.json(body, { status })
+const fail = (status: number, code: string, fieldErrors?: unknown) =>
+  json(status, { error: { code, message: 'raw', requestId: 'r1', fieldErrors } })
+
+type Route = (init?: RequestInit) => Response | Promise<Response>
+/** Stubs the API by method and path; records what `POST /teams` was sent. */
+function api(routes: Record<string, Route>) {
+  const sent: unknown[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const key = `${init?.method ?? 'GET'} ${url.replace('/api/v1', '')}`
+      if (key === 'POST /teams') sent.push(JSON.parse(String(init?.body)))
+      return routes[key]?.(init) ?? new Response(null, { status: 503 })
+    }),
+  )
+  return sent
+}
+const teamList =
+  (multiTeam = true) =>
+  () =>
+    json(200, { teams, flags: { ...bootstrapFixture.flags, multiTeam } })
+
+async function mountCreate() {
+  const router = createAppRouter(createMemoryHistory())
+  await router.push('/teams/new')
+  await router.isReady()
+  const w = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  return Object.assign(w, { router })
+}
+async function fill(w: Awaited<ReturnType<typeof mountCreate>>, team: string, name?: string) {
+  await w.get('#team-name').setValue(team)
+  if (name !== undefined) await w.get('#team-display-name').setValue(name)
+  await w.get('form').trigger('submit')
+  await flushPromises()
+}
+
+beforeEach(() => resetSessionForTests())
+afterEach(() => {
+  document.body.innerHTML = ''
+  localStorage.clear()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('create a team (#456)', () => {
+  it('pre-fills your name from the last team you used here', async () => {
+    localStorage.setItem(LAST_TEAM_KEY, OTHER)
+    api({ 'GET /teams': teamList() })
+    const w = await mountCreate()
+    expect(w.get('h1').text()).toBe('Create a team')
+    expect((w.get('#team-display-name').element as HTMLInputElement).value).toBe('Mina Torres')
+    expect(w.get('#team-name').attributes('autocomplete')).toBe('off')
+    expect(w.get('label[for="team-name"]').text()).toBe('Team name')
+  })
+
+  it('sends a signed-out visitor to sign in, coming back here', async () => {
+    api({ 'GET /teams': () => fail(401, 'unauthenticated') })
+    const w = await mountCreate()
+    expect(w.router.currentRoute.value.name).toBe('login')
+    expect(w.router.currentRoute.value.query.next).toBe('/teams/new')
+  })
+
+  it('sends you to your team with multiTeam off', async () => {
+    api({ 'GET /teams': teamList(false) })
+    const w = await mountCreate()
+    expect(w.router.currentRoute.value.name).not.toBe('create-team')
+  })
+
+  it('checks both fields on submit, trimmed, and focuses the first invalid one', async () => {
+    const sent = api({ 'GET /teams': teamList() })
+    const w = await mountCreate()
+    await fill(w, '   ', '')
+    expect(w.get('#team-name-error').text()).toBe('Enter a team name.')
+    expect(w.get('#team-display-name-error').text()).toBe('Enter your name.')
+    expect(w.get('#team-name').attributes('aria-invalid')).toBe('true')
+    expect(w.get('#team-name').attributes('aria-describedby')).toBe(
+      'team-name-error team-name-help',
+    )
+    expect(document.activeElement).toBe(w.get('#team-name').element)
+
+    await fill(w, 'x'.repeat(41), 'Sam')
+    expect(w.get('#team-name-error').text()).toBe('Use 40 characters or fewer.')
+    expect(sent).toEqual([])
+  })
+
+  it("shows the server's field error on its field", async () => {
+    api({
+      'GET /teams': teamList(),
+      'POST /teams': () =>
+        fail(422, 'validation_failed', { displayName: [{ code: 'too_big', message: 'raw' }] }),
+    })
+    const w = await mountCreate()
+    await fill(w, 'Friday', 'Sam')
+    expect(w.find('#team-display-name-error').exists()).toBe(true)
+    expect(document.activeElement).toBe(w.get('#team-display-name').element)
+  })
+
+  it('at the limit, warns, keeps the entry, and focuses the alert title', async () => {
+    api({ 'GET /teams': teamList(), 'POST /teams': () => fail(409, 'team_limit_reached') })
+    const w = await mountCreate()
+    await fill(w, 'Fourth team', 'Sam')
+    const alert = w.get('.mt-alert--warning[role="alert"]')
+    expect(alert.text()).toContain('You already have 3 teams you created')
+    expect(document.activeElement).toBe(alert.get('.mt-alert__title').element)
+    expect((w.get('#team-name').element as HTMLInputElement).value).toBe('Fourth team')
+  })
+
+  it('a server error keeps the entry and offers Try again', async () => {
+    api({ 'GET /teams': teamList(), 'POST /teams': () => fail(500, 'internal') })
+    const w = await mountCreate()
+    await fill(w, 'Friday', 'Sam')
+    expect(w.get('[role="alert"]').text()).toContain("Couldn't create the team")
+    expect(w.get('[role="alert"]').text()).not.toContain('raw')
+    expect((w.get('#team-name').element as HTMLInputElement).value).toBe('Friday')
+    expect(w.get('button[type="submit"]').text()).toBe('Try again')
+  })
+
+  it('while creating, ignores presses and holds the fields', async () => {
+    let answer!: (r: Response) => void
+    const sent = api({
+      'GET /teams': teamList(),
+      'POST /teams': () => new Promise<Response>((resolve) => (answer = resolve)),
+    })
+    const w = await mountCreate()
+    await fill(w, 'Friday', 'Sam')
+    const button = w.get('button[type="submit"]')
+    expect(button.text()).toBe('Creating team…')
+    expect(button.attributes('aria-busy')).toBe('true')
+    expect(w.get('.ct-fields').attributes('inert')).toBeDefined()
+    expect(w.get('.ct-cancel').attributes('aria-disabled')).toBe('true')
+    await w.get('form').trigger('submit')
+    expect(sent).toHaveLength(1)
+    answer(fail(500, 'internal'))
+    await flushPromises()
+  })
+
+  it('on success, remembers the new team and opens its logger', async () => {
+    const sent = api({
+      'GET /teams': teamList(),
+      'POST /teams': () =>
+        json(201, { teamId: NEW_ID, name: 'Friday', role: 'admin', displayName: 'Sam' }),
+    })
+    const w = await mountCreate()
+    await fill(w, '  Friday  ', ' Sam ')
+    expect(sent).toEqual([{ name: 'Friday', displayName: 'Sam' }])
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(NEW_ID)
+    expect(w.router.currentRoute.value.path).toBe(`/t/${NEW_ID}`)
+  })
+})

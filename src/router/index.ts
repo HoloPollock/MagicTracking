@@ -66,6 +66,13 @@ export const routes: RouteRecordRaw[] = [
     meta: { bare: true },
   },
   { path: '/join/:legacy(.*)', redirect: { name: 'join' } },
+  // In the pre-access layout like /join, so it works from the switcher and with no team yet.
+  {
+    path: '/teams/new',
+    name: 'create-team',
+    component: () => import('../pages/CreateTeamPage.vue'),
+    meta: { bare: true, title: 'Create a team' },
+  },
   {
     path: '/access-required',
     name: 'access-required',

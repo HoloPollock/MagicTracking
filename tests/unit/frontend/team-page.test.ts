@@ -112,7 +112,8 @@ const roster = [
 describe('team page: who sees what', () => {
   it('shows a member the roster only, with no invite or member actions', async () => {
     const w = await mountTeam('member', roster)
-    expect(w.calls()).toEqual(['GET /members'])
+    // The shell's own teams read (for the switcher) is not the page's.
+    expect(w.calls().filter((c) => c !== 'GET /teams')).toEqual(['GET /members'])
     expect(w.get('h1').text()).toBe('Test Team')
     expect(w.text()).toContain('Only team sharers and admins can invite people.')
     expect(w.text()).toContain('Members · 2 active')

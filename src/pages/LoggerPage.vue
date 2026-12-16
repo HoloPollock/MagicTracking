@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from 'vue-router'
+import {
+  onBeforeRouteLeave,
+  onBeforeRouteUpdate,
+  useRoute,
+  type RouteLocationNormalized,
+} from 'vue-router'
 import { FORMATS } from '../../shared/contracts/common'
 import type { Deck } from '../../shared/contracts/decks'
 import type { Match } from '../../shared/contracts/matches'
@@ -15,7 +20,7 @@ import { seedCatalog } from '../composables/useArchetypes'
 import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
 import { loadTeams, useSession } from '../composables/useSession'
 import { useTeammates } from '../composables/useTeam'
-import { welcomeTeam } from '../composables/useWelcome'
+import { newTeam, welcomeTeam } from '../composables/useWelcome'
 import { RESULT_WORDS, scoreGames } from '../lib/results'
 import { retryText } from '../lib/errorText'
 
@@ -92,6 +97,7 @@ async function onSubmit() {
   await nextTick()
   if (match && deck) {
     saved.value = { match, deck }
+    newTeam.value = null // the first match is logged
     saveAttempted.value = false
     noteOpen.value = false
     await nextTick()
@@ -171,6 +177,17 @@ const onUnload = (event: BeforeUnloadEvent) => {
   if (!draft.isEmpty.value) event.preventDefault()
 }
 onMounted(() => window.addEventListener('beforeunload', onUnload))
+
+/** The team the viewer just created: its "is ready" alert and invite prompt (mockup 441 `new-team`). */
+const route = useRoute()
+const created = computed(() => {
+  const team = newTeam.value
+  return team && team.teamId === route.params.teamId ? team.name : null
+})
+const createdTitle = ref<HTMLElement | null>(null)
+onMounted(() => createdTitle.value?.focus())
+// Like the save alert, it belongs to this visit: leaving the logger retires it.
+onBeforeUnmount(() => (newTeam.value = null))
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', onUnload)
   settleDiscard(false) // e.g. a sign-out redirect while the sheet is open
@@ -194,6 +211,17 @@ onBeforeUnmount(() => {
         <span>Add a deck, then log your first match.</span>
       </div>
     </div>
+    <div v-if="created" class="mt-alert mt-alert--success" role="status">
+      <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 12.5 9.5 18 20 6.5" />
+      </svg>
+      <div class="mt-alert__body">
+        <span ref="createdTitle" class="mt-alert__title created-title" tabindex="-1"
+          >{{ created }} is ready</span
+        >
+        <span>You're its admin. Add your deck, then invite the people you play with.</span>
+      </div>
+    </div>
     <h1 id="logger-title" class="mt-page-title">Log a match</h1>
 
     <template v-if="decks.length === 0">
@@ -206,6 +234,21 @@ onBeforeUnmount(() => {
       <RouterLink :to="{ name: 'decks' }" class="mt-button mt-button--primary mt-button--block"
         >Create a deck</RouterLink
       >
+      <!-- Only its creator, an admin, is on a team just created. -->
+      <section
+        v-if="created && bootstrap?.capabilities.canInvite"
+        class="invite"
+        aria-labelledby="invite-title"
+      >
+        <h2 id="invite-title" class="invite__title">Invite your team</h2>
+        <p class="mt-help">
+          Nobody else is on {{ created }} yet. Create an invite link and send it to the people you
+          play with. Matches you all log show up in Results.
+        </p>
+        <RouterLink :to="{ name: 'team' }" class="mt-button mt-button--secondary mt-button--block"
+          >Create an invite link</RouterLink
+        >
+      </section>
     </template>
 
     <template v-else>
@@ -345,6 +388,26 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* From design/mockups/441-teams.html (.tt-invite). */
+.invite {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-2);
+  margin-top: var(--mt-space-4);
+  padding-top: var(--mt-space-4);
+  border-top: var(--mt-border-width) solid var(--mt-color-border);
+}
+.invite__title,
+.invite p {
+  margin: 0;
+}
+.invite__title {
+  font-size: var(--mt-text-lg);
+  line-height: var(--mt-leading-tight);
+}
+.created-title:focus {
+  outline: none;
+}
 .lg-discard {
   display: flex;
   flex-direction: column;
