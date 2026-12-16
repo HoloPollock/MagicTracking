@@ -655,6 +655,48 @@ describe('team page: leaving (multiTeam)', () => {
     expect(document.body.textContent).toContain("You're not on a team yet")
   })
 
+  it('keeps the sheet open with fixed text when leaving fails', async () => {
+    const w = await mountTeam(
+      'member',
+      roster,
+      [],
+      leaving(() => json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } })),
+      flags,
+    )
+    byText('Leave team')!.click()
+    await flushPromises()
+    byText('Leave team', sheet())!.click()
+    await flushPromises()
+    expect(sheet().hasAttribute('open')).toBe(true)
+    expect(sheet().textContent).toContain(RETRY_TEXT)
+    expect(sheet().textContent).not.toContain('boom')
+    expect(w.router.currentRoute.value.name).toBe('team')
+    expect(useSession().status.value).toBe('ready')
+    expect(leftTeam.value).toBeNull()
+  })
+
+  it('drops the notice when the landing after leaving fails', async () => {
+    const w = await mountTeam(
+      'member',
+      roster,
+      [],
+      (method, path) =>
+        method === 'DELETE' && path === '/me'
+          ? json(204, null)
+          : path === '/teams'
+            ? json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } })
+            : undefined,
+      flags,
+    )
+    byText('Leave team')!.click()
+    await flushPromises()
+    byText('Leave team', sheet())!.click()
+    await vi.waitFor(() => expect(useSession().status.value).toBe('failed'))
+    await flushPromises()
+    expect(w.router.currentRoute.value.path).toBe('/')
+    expect(leftTeam.value).toBeNull()
+  })
+
   it('warns the last member that the team will be deleted', async () => {
     await mountTeam(
       'admin',

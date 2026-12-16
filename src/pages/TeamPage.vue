@@ -178,9 +178,13 @@ function confirm() {
     return run(async () => {
       const result = await team.leave()
       // Another team's logger says so; with none left, the landing goes to the no-team page.
-      if (result.ok) leftTeam.value = name
-      if (result.ok) await router.replace('/')
-      else if (result.lastAdmin) void team.load() // someone else left first: show the only-admin state
+      if (result.ok) {
+        leftTeam.value = name
+        await router.replace('/').finally(() => {
+          // Only a team's logger shows it; a failed landing ("Try again") must not keep it for later.
+          if (session.value !== 'ready') leftTeam.value = null
+        })
+      } else if (result.lastAdmin) void team.load() // someone else left first: show the only-admin state
       return result
     })
   }
@@ -446,7 +450,7 @@ const toMembers = () => document.getElementById('tm-members')?.focus()
             </div>
           </div>
           <!-- Admins promote someone in the member list above; nothing else can lift the block. -->
-          <button class="mt-button mt-button--secondary tm-leave" type="button" @click="toMembers">
+          <button class="mt-button mt-button--secondary" type="button" @click="toMembers">
             Manage members
           </button>
         </template>
