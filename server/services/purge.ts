@@ -101,6 +101,7 @@ function deleteEmptiedTeam(db: NodePgDatabase, teamId: string, cutoff: Date): Pr
     await tx.delete(memberPreference).where(eq(memberPreference.teamId, teamId))
     await tx.delete(match).where(eq(match.teamId, teamId)) // games cascade
     await tx.delete(deck).where(eq(deck.teamId, teamId))
+    // RESTRICT is checked per row, so merged rows go before the canonical rows they point to.
     await tx
       .delete(archetype)
       .where(and(eq(archetype.teamId, teamId), ne(archetype.canonicalId, archetype.id)))

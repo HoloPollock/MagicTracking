@@ -237,6 +237,33 @@ describe('purgeExpired: emptied teams (MULTI_TEAM §5a, #461)', () => {
     expect((await purgeExpired(db, now)).emptiedTeams).toBe(1)
   })
 
+  it('re-checks inside the transaction: a team that got an active member or was unmarked stays', async () => {
+    const joined = await teamWithData(ago(2 * DAY), 'removed')
+    const unmarked = await teamWithData(ago(DAY), 'removed')
+    // Each change commits after the team was picked, before its transaction locks the row.
+    const real = db.transaction.bind(db)
+    const spy = vi
+      .spyOn(db, 'transaction')
+      .mockImplementationOnce(async (work) => {
+        await db.execute(
+          sql`INSERT INTO membership (team_id, display_name) VALUES (${joined.teamId}, 'N')`,
+        )
+        return real(work)
+      })
+      .mockImplementationOnce(async (work) => {
+        await db.execute(sql`UPDATE team SET emptied_at = NULL WHERE id = ${unmarked.teamId}`)
+        return real(work)
+      })
+    try {
+      const run = await purgeExpired(db, now)
+      expect([run.emptiedTeams, run.emptiedTeamFailures]).toEqual([0, 0])
+      expect(await rowsOf(joined.teamId)).toEqual({ ...full, membership: 2 })
+      expect(await rowsOf(unmarked.teamId)).toEqual(full)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it(`deletes at most ${EMPTIED_TEAM_BATCH} teams per run, oldest first`, async () => {
     const ids = Array.from({ length: EMPTIED_TEAM_BATCH + 1 }, () => randomUUID())
     seededTeams.push(...ids)
