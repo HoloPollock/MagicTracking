@@ -687,10 +687,20 @@ describe('pre-access wordmark', () => {
 })
 
 describe('access required', () => {
+  /** `GET /teams` with no teams; `removedFrom` names the team they were removed from, if any. */
+  const noTeamsFrom =
+    (removedFrom: string | null, multiTeam = false) =>
+    () =>
+      json(200, {
+        teams: [],
+        flags: { ...bootstrapFixture.flags, multiTeam },
+        removedFrom: removedFrom && { teamName: removedFrom },
+      })
+
   it('signs out, clears private state, and goes to login', async () => {
     await readySession()
     const signOut = vi.spyOn(authClient, 'signOut').mockResolvedValue()
-    api({ '/access': () => json(200, { access: 'none', teamName: null }), '/teams': noTeams })
+    const fetch = api({ '/teams': noTeamsFrom(null) })
     const cleared = vi.fn()
     onClearPrivateState(cleared)
     const { wrapper, router } = await mountAt('/access-required')
@@ -702,14 +712,21 @@ describe('access required', () => {
     expect(cleared).toHaveBeenCalledOnce()
     expect(useSession().bootstrap.value).toBeNull()
     expect(router.currentRoute.value.name).toBe('login')
+    expect(fetch.mock.calls.map(([url]) => url)).not.toContain(`${API_PREFIX}/access`)
+  })
+
+  it('reloads into the app when a team is back', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    api({ '/teams': myTeams })
+    const { wrapper } = await mountAt('/access-required')
+    expect(assign).toHaveBeenCalledWith('/')
+    expect(wrapper.get('[role="status"]').text()).toBe('Checking your access…')
   })
 
   it('names the team when an admin removed access', async () => {
     await readySession()
-    api({
-      '/access': () => json(200, { access: 'removed', teamName: 'Team Thursday' }),
-      '/teams': noTeams,
-    })
+    api({ '/teams': noTeamsFrom('Team Thursday') })
     const { wrapper } = await mountAt('/access-required')
     expect(wrapper.get('h1').text()).toBe('Your team access was removed')
     expect(wrapper.get('p.mt-wordmark').text()).toBe('MagicTracking')
@@ -717,49 +734,47 @@ describe('access required', () => {
   })
 
   it.each([
-    ['never joined', () => json(200, { access: 'none', teamName: null })],
-    ['the check fails', () => new Response('<html>', { status: 502 })],
+    ['never joined', noTeamsFrom(null)],
+    ['the list fails', () => new Response('<html>', { status: 502 })],
   ])('keeps the not-on-the-team copy when %s', async (_case, answer) => {
     await readySession()
-    api({ '/access': answer, '/teams': noTeams })
+    api({ '/teams': answer })
     const { wrapper } = await mountAt('/access-required')
     expect(wrapper.get('h1').text()).toBe("You're not on the team yet")
     expect(wrapper.text()).not.toContain('Create a team')
   })
-})
 
-describe('no team (multiTeam on)', () => {
-  const multiTeam = () =>
-    json(200, { teams: [], flags: { ...bootstrapFixture.flags, multiTeam: true } })
+  describe('no team (multiTeam on)', () => {
+    it('offers to create a team or open an invite, and forgets a team just left', async () => {
+      leftTeam.value = 'Old Team'
+      api({ '/teams': noTeamsFrom(null, true) })
+      const { wrapper, router } = await mountAt('/access-required')
 
-  it('offers to create a team or open an invite, and forgets a team just left', async () => {
-    leftTeam.value = 'Old Team'
-    api({ '/access': () => json(200, { access: 'none', teamName: null }), '/teams': multiTeam })
-    const { wrapper, router } = await mountAt('/access-required')
-
-    expect(wrapper.get('h1').text()).toBe("You're not on a team yet")
-    expect(wrapper.text()).toContain('Have an invite? Open the link you were sent on this device.')
-    expect(wrapper.find('.mt-alert').exists()).toBe(false)
-    expect(leftTeam.value).toBeNull()
-    const create = wrapper.get('a.mt-button--primary')
-    expect(create.text()).toBe('Create a team')
-    expect(create.attributes('href')).toBe(router.resolve({ name: 'create-team' }).href)
-    expect(button(wrapper, 'Sign out').exists()).toBe(true)
-  })
-
-  it('says which team removed them, and nothing about its members', async () => {
-    api({
-      '/access': () => json(200, { access: 'removed', teamName: 'Team Thursday' }),
-      '/teams': multiTeam,
+      expect(wrapper.get('h1').text()).toBe("You're not on a team yet")
+      expect(wrapper.text()).toContain(
+        'Have an invite? Open the link you were sent on this device.',
+      )
+      expect(wrapper.find('.mt-alert').exists()).toBe(false)
+      expect(leftTeam.value).toBeNull()
+      const create = wrapper.get('a.mt-button--primary')
+      expect(create.text()).toBe('Create a team')
+      expect(create.attributes('href')).toBe(router.resolve({ name: 'create-team' }).href)
+      expect(button(wrapper, 'Sign out').exists()).toBe(true)
     })
-    const { wrapper } = await mountAt('/access-required')
 
-    expect(wrapper.get('h1').text()).toBe("You're not on a team yet")
-    expect(wrapper.get('.mt-alert__title').text()).toBe('Your access to Team Thursday was removed')
-    expect(wrapper.get('.mt-alert').text()).toContain(
-      'ask one of its admins to restore your access',
-    )
-    expect(wrapper.text()).toContain('Create a team')
+    it('says which team removed them, and nothing about its members', async () => {
+      api({ '/teams': noTeamsFrom('Team Thursday', true) })
+      const { wrapper } = await mountAt('/access-required')
+
+      expect(wrapper.get('h1').text()).toBe("You're not on a team yet")
+      expect(wrapper.get('.mt-alert__title').text()).toBe(
+        'Your access to Team Thursday was removed',
+      )
+      expect(wrapper.get('.mt-alert').text()).toContain(
+        'ask one of its admins to restore your access',
+      )
+      expect(wrapper.text()).toContain('Create a team')
+    })
   })
 })
 

@@ -1,5 +1,4 @@
 import { expect, test } from './fixtures'
-import { accessResponseSchema } from '../../shared/contracts/access'
 import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
 import { memberListResponseSchema } from '../../shared/contracts/team'
 import { teamsResponseSchema } from '../../shared/contracts/teams'
@@ -8,6 +7,7 @@ import { E2E_TEAM_ID, ME } from './logger-stub'
 test('a member leaves their only team and lands on the no-team page (#457)', async ({ page }) => {
   const flags = { example: false, multiTeam: true }
   let teams = [{ teamId: E2E_TEAM_ID, name: 'Team Thursday', role: 'member', displayName: 'Sam' }]
+  let removedFrom: { teamName: string } | null = null
   const left: string[] = []
   await page.route('**/api/v1/**', (route) => {
     const request = route.request()
@@ -16,14 +16,11 @@ test('a member leaves their only team and lands on the no-team page (#457)', asy
     if (pathname === `${base}/me` && request.method() === 'DELETE') {
       left.push(pathname)
       teams = []
+      removedFrom = { teamName: 'Team Thursday' }
       return route.fulfill({ status: 204 })
     }
     if (pathname === '/api/v1/teams') {
-      return route.fulfill({ json: teamsResponseSchema.parse({ teams, flags }) })
-    }
-    if (pathname === '/api/v1/access') {
-      const access = { access: 'removed', teamName: 'Team Thursday' }
-      return route.fulfill({ json: accessResponseSchema.parse(access) })
+      return route.fulfill({ json: teamsResponseSchema.parse({ teams, flags, removedFrom }) })
     }
     if (pathname === `${base}/members`) {
       const members = [
