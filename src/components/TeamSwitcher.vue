@@ -85,7 +85,11 @@ function onBackdropClick(event: MouseEvent) {
       </li>
     </ul>
     <div class="ts-footer">
-      <RouterLink class="mt-button mt-button--tertiary" to="/teams/new" @click="emit('close')">
+      <RouterLink
+        class="mt-button mt-button--tertiary"
+        :to="{ name: 'create-team' }"
+        @click="emit('close')"
+      >
         <svg class="ts-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 5v14M5 12h14" /></svg
         >Create a team
