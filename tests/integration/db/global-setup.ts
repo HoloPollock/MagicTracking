@@ -107,11 +107,12 @@ export default async function setup(project: TestProject): Promise<() => void> {
         'SELECT datname FROM pg_database WHERE starts_with(datname, $1)',
         [`${template}_`],
       )
-      await Promise.all(rows.map((r) => dropDatabase(admin, r.datname)))
+      // allSettled: one failed drop must not skip the others or the template.
+      const drops = await Promise.allSettled(rows.map((r) => dropDatabase(admin, r.datname)))
       await dropDatabase(admin, template)
+      for (const d of drops) if (d.status === 'rejected') throw d.reason
     } finally {
-      await pool.end()
-      stop()
+      await pool.end().finally(stop)
     }
   }
 

@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { inspect } from 'node:util'
 import { sql } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
-import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { H3, type HTTPError, type HTTPEvent } from 'nitro/h3'
 import pg from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,13 +9,12 @@ import createMatchRoute from '../../../server/api/v1/teams/[teamId]/matches.post
 import editMatchRoute from '../../../server/api/v1/teams/[teamId]/matches/[id].patch'
 import errorHandler from '../../../server/utils/error-handler'
 import requestIdMiddleware from '../../../server/utils/request-id-middleware'
-import { dropDatabase } from '../db/drop-database'
 import { databaseUrl } from '../db/test-database'
 
 /*
  * #264 (#108 item 6): when the database refuses a match save or edit, nothing we write to the
  * console, stdout, or stderr holds the match note or a query parameter. The real routes, services,
- * and database run on their own fresh database, where a trigger raises a Postgres error whose
+ * and database run on this file's own database, where a trigger raises a Postgres error whose
  * message and detail both carry the note and the deck id. Only the sign-in lookup is stubbed.
  */
 
@@ -24,7 +22,6 @@ const NOTE = 'NOTE-CANARY-7f3a'
 const userId = `mt-logging-${randomUUID()}`
 vi.mock('../../../server/auth', () => ({ getCurrentUser: async () => ({ id: userId }) }))
 
-const name = `match_logging_${Math.random().toString(36).slice(2, 8)}`
 const ids = {
   team: randomUUID(),
   member: randomUUID(),
@@ -34,20 +31,12 @@ const ids = {
 const matchId = randomUUID()
 let pool: pg.Pool
 let fresh: NodePgDatabase
-let setupDb: NodePgDatabase
-let setupPool: pg.Pool
 
 beforeAll(async () => {
-  setupPool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
-  setupDb = drizzle(setupPool)
-  await setupDb.execute(sql.raw(`CREATE DATABASE ${name}`))
-  const url = new URL(databaseUrl)
-  url.pathname = `/${name}`
   // The routes import server/db/client lazily, which reads this.
-  vi.stubEnv('DATABASE_URL', url.toString())
-  pool = new pg.Pool({ connectionString: url.toString(), max: 2 })
+  vi.stubEnv('DATABASE_URL', databaseUrl)
+  pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
   fresh = drizzle(pool)
-  await migrate(fresh, { migrationsFolder: 'db/migrations' })
   await fresh.execute(sql`
     INSERT INTO "user" (id, name, email) VALUES (${userId}, 'Player', ${`${userId}@users.invalid`});
   `)
@@ -83,8 +72,6 @@ afterAll(async () => {
   await appPool.end()
   await pool.end()
   vi.unstubAllEnvs()
-  await dropDatabase(setupDb, name)
-  await setupPool.end()
 })
 
 // The API pipeline as vite.config.ts wires it for Nitro: the request-ID middleware, the routes,
