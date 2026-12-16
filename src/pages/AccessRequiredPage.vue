@@ -15,7 +15,8 @@ onMounted(async () => {
   leftTeam.value = null // the next team's logger is a new team's, not the one left
   try {
     const list = await loadTeamList()
-    // Access came back (an admin re-added them): reload so the app bootstraps with it.
+    // Access came back (an admin re-added them): reload so the app bootstraps with it; the
+    // spinner stays up until the page unloads.
     if (list.teams.length > 0) return window.location.assign('/')
     removedFrom.value = list.removedFrom?.teamName ?? null
     multiTeam.value = list.flags.multiTeam
