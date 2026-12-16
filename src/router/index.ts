@@ -16,13 +16,46 @@ declare module 'vue-router' {
     title?: string
     /** The primary nav item to mark current when this page isn't one itself. */
     nav?: string
+    /** `/` or an old unprefixed path: the guard redirects it into a team (MULTI_TEAM §2). */
+    landing?: boolean
   }
 }
 
+// Never rendered: the guard sends a landing path on to a team, or App shows "Try again".
+const landing = { component: { render: () => null }, meta: { landing: true } }
+
 // The logger and login screens are the entry points, so they ship in the main
 // bundle. Every other page is a separate chunk loaded on first visit.
+const teamPages: RouteRecordRaw[] = [
+  { path: '', name: 'logger', component: LoggerPage },
+  { path: 'results', name: 'results', component: () => import('../pages/ResultsPage.vue') },
+  {
+    path: 'matches/:id',
+    name: 'match',
+    component: () => import('../pages/MatchPage.vue'),
+    meta: { title: 'Match details', nav: 'results' },
+  },
+  { path: 'decks', name: 'decks', component: () => import('../pages/DecksPage.vue') },
+  { path: 'team', name: 'team', component: () => import('../pages/TeamPage.vue') },
+  {
+    path: 'admin/archetypes',
+    name: 'admin-archetypes',
+    component: () => import('../pages/AdminArchetypesPage.vue'),
+  },
+  {
+    path: ':pathMatch(.*)*',
+    name: 'team-not-found',
+    component: () => import('../pages/NotFoundPage.vue'),
+  },
+]
+
 export const routes: RouteRecordRaw[] = [
-  { path: '/', name: 'logger', component: LoggerPage },
+  { path: '/t/:teamId', children: teamPages },
+  { path: '/', ...landing },
+  ...['/log', '/results', '/matches/:id', '/decks', '/team', '/admin/archetypes'].map((path) => ({
+    path,
+    ...landing,
+  })),
   { path: '/login', name: 'login', component: LoginPage, meta: { bare: true, title: 'Sign in' } },
   // The invite token rides in the fragment (/join#<token>), so it never reaches a request line,
   // a Referer, or server logs (#159). The old path form is dropped unread.
@@ -45,24 +78,11 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('../pages/PrivacyPage.vue'),
     meta: { bare: true, title: 'Privacy' },
   },
-  { path: '/results', name: 'results', component: () => import('../pages/ResultsPage.vue') },
-  {
-    path: '/matches/:id',
-    name: 'match',
-    component: () => import('../pages/MatchPage.vue'),
-    meta: { title: 'Match details', nav: '/results' },
-  },
-  { path: '/decks', name: 'decks', component: () => import('../pages/DecksPage.vue') },
-  { path: '/team', name: 'team', component: () => import('../pages/TeamPage.vue') },
-  {
-    path: '/admin/archetypes',
-    name: 'admin-archetypes',
-    component: () => import('../pages/AdminArchetypesPage.vue'),
-  },
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('../pages/NotFoundPage.vue'),
+    meta: { bare: true },
   },
 ]
 

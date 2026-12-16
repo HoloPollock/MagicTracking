@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import { loadSession, resetSessionForTests } from '../../../src/composables/useSession'
+import { setRouteTeam } from '../../../src/lib/api'
 
 export const bootstrapFixture: BootstrapResponse = {
   viewer: {
@@ -17,6 +18,10 @@ export const bootstrapFixture: BootstrapResponse = {
   flags: { example: false, multiTeam: false },
 }
 
+/** The team every frontend unit test runs in; team-scoped paths read it like the route's `:teamId`. */
+export const TEST_TEAM_ID = '00000000-0000-4000-8000-0000000000aa'
+setRouteTeam(() => TEST_TEAM_ID)
+
 /** Puts the app's session in the signed-in member state, as after a successful bootstrap. */
 export async function readySession(overrides: Partial<BootstrapResponse> = {}) {
   resetSessionForTests()
@@ -25,7 +30,7 @@ export async function readySession(overrides: Partial<BootstrapResponse> = {}) {
     'fetch',
     vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })),
   )
-  await loadSession()
+  await loadSession(TEST_TEAM_ID)
   vi.unstubAllGlobals()
 }
 

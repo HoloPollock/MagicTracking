@@ -1,7 +1,7 @@
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { z } from 'zod'
 import { matchResponseSchema, type ListedMatch } from '../../shared/contracts/matches'
-import { ApiError, apiRequest } from '../lib/api'
+import { ApiError, apiRequest, teamPath } from '../lib/api'
 import { LOAD_TIMEOUT_MS } from './useResults'
 
 /** The "Match deleted" text for Results to show once, then forget (mockup 71). */
@@ -29,7 +29,7 @@ export function useMatch(id: () => string) {
     match.value = null
     status.value = 'loading'
     try {
-      match.value = await apiRequest(`/matches/${encodeURIComponent(id())}`, {
+      match.value = await apiRequest(teamPath(`/matches/${encodeURIComponent(id())}`), {
         schema: matchResponseSchema,
         signal: controller.signal,
         timeoutMs: LOAD_TIMEOUT_MS,
@@ -49,7 +49,7 @@ export function useMatch(id: () => string) {
   async function remove(notice: string): Promise<{ ok: true } | { ok: false; error: ApiError }> {
     const target = id() // the match the dialog named, even if the route moves on meanwhile
     try {
-      await apiRequest(`/matches/${encodeURIComponent(target)}`, {
+      await apiRequest(teamPath(`/matches/${encodeURIComponent(target)}`), {
         method: 'DELETE',
         schema: z.undefined(),
         timeoutMs: LOAD_TIMEOUT_MS,

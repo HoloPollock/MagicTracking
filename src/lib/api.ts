@@ -59,6 +59,29 @@ export function reportAuthFailure(code: AuthFailureCode) {
   authFailureHandler?.(code)
 }
 
+let routeTeam: () => string | undefined = () => undefined
+
+/** Where team-scoped paths read the team from: the router installs the current route's `:teamId`. */
+export function setRouteTeam(source: typeof routeTeam) {
+  routeTeam = source
+}
+
+/**
+ * `/teams/<teamId><path>` for a team-scoped endpoint, with the team taken from the current route,
+ * never from module state, so a request can't go to another team than its page (MULTI_TEAM §8).
+ */
+export function teamPath(path: string, teamId = routeTeam()): string {
+  if (!teamId) throw new Error(`No team in the route for ${path}`)
+  return `/teams/${encodeURIComponent(teamId)}${path}`
+}
+
+const writes = new Set<Promise<unknown>>()
+
+/** Resolves once every write in flight now has settled, whatever its outcome. */
+export function writesSettled(): Promise<unknown> {
+  return Promise.allSettled([...writes])
+}
+
 function fail(error: ApiError): never {
   if (error.code === 'unauthenticated' || error.code === 'access_removed') {
     reportAuthFailure(error.code)
@@ -70,7 +93,20 @@ const badResponse = (status: number) =>
   new ApiError(status, 'bad_response', 'The server sent an unexpected response. Try again.')
 
 /** Same-origin JSON request to `/api/v1<path>`. Throws ApiError on any failure except an abort. */
-export async function apiRequest<S extends z.ZodType>(
+export function apiRequest<S extends z.ZodType>(
+  path: string,
+  options: ApiRequestOptions<S>,
+): Promise<z.infer<S>> {
+  const request = send(path, options)
+  // A team switch waits for writes, so the user always sees whether one saved (MULTI_TEAM §8).
+  if ((options.method ?? 'GET') !== 'GET') {
+    writes.add(request)
+    void request.catch(() => undefined).finally(() => writes.delete(request))
+  }
+  return request
+}
+
+async function send<S extends z.ZodType>(
   path: string,
   { method = 'GET', body, schema, signal, timeoutMs }: ApiRequestOptions<S>,
 ): Promise<z.infer<S>> {

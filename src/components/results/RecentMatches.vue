@@ -95,12 +95,12 @@ async function onLoadMore() {
             }}</span>
           </td>
           <td>
-            <RouterLink :to="`/matches/${row.m.id}`"
+            <RouterLink :to="{ name: 'match', params: { id: row.m.id } }"
               >View<span class="mt-sr-only"> match from {{ row.when }}</span></RouterLink
             >
             <template v-if="row.m.isOwn">
               <span aria-hidden="true">·</span>
-              <RouterLink :to="`/matches/${row.m.id}?edit=1`"
+              <RouterLink :to="{ name: 'match', params: { id: row.m.id }, query: { edit: '1' } }"
                 >Edit<span class="mt-sr-only"> match from {{ row.when }}</span></RouterLink
               >
             </template>

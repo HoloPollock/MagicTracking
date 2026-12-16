@@ -4,13 +4,13 @@ import {
   type Archetype,
 } from '../../shared/contracts/archetypes'
 import type { Format } from '../../shared/contracts/common'
-import { apiRequest } from '../lib/api'
-import { onClearPrivateState } from './useSession'
+import { apiRequest, teamPath } from '../lib/api'
+import { onClearTeamState } from './useSession'
 
 /** One catalog per format, kept for the visit (FRONTEND_ARCHITECTURE §4). */
 const catalogs = new Map<Format, Archetype[]>()
 const pending = new Map<Format, Promise<Archetype[]>>()
-onClearPrivateState(() => {
+onClearTeamState(() => {
   catalogs.clear()
   pending.clear()
 })
@@ -26,7 +26,9 @@ export function loadCatalog(format: Format): Promise<Archetype[]> {
   if (cached) return Promise.resolve(cached)
   let request = pending.get(format)
   if (!request) {
-    request = apiRequest(`/archetypes?format=${format}`, { schema: listArchetypesResponseSchema })
+    request = apiRequest(teamPath(`/archetypes?format=${format}`), {
+      schema: listArchetypesResponseSchema,
+    })
       .then(({ archetypes }) => {
         // Skip the cache if private state was cleared (sign-out) while this was loading.
         if (pending.get(format) === request) catalogs.set(format, archetypes)
@@ -49,7 +51,7 @@ export async function createArchetype(
   format: Format,
   displayName: string,
 ): Promise<{ archetype: Archetype; created: boolean }> {
-  const { archetype, created } = await apiRequest('/archetypes', {
+  const { archetype, created } = await apiRequest(teamPath('/archetypes'), {
     method: 'POST',
     body: { format, displayName },
     schema: createArchetypeResponseSchema,

@@ -2,7 +2,7 @@ import type { DeepReadonly } from 'vue'
 import { z } from 'zod'
 import type { BootstrapResponse, PreferencesRequest } from '../../shared/contracts/bootstrap'
 import type { Deck } from '../../shared/contracts/decks'
-import { apiRequest } from '../lib/api'
+import { apiRequest, teamPath } from '../lib/api'
 import { localStore } from '../lib/storage'
 import { onClearPrivateState } from './useSession'
 
@@ -35,7 +35,7 @@ export function initialDeck(bootstrap: Boot): InitialDeck {
 export function rememberDeck(bootstrap: Boot, deckId: string) {
   localStore.set(keyFor(bootstrap), deckId)
   // shortcut: response schema not in the contracts yet (asked on #94); any 2xx is fine.
-  void apiRequest('/me/preferences', {
+  void apiRequest(teamPath('/me/preferences'), {
     method: 'PATCH',
     body: { lastDeckId: deckId } satisfies PreferencesRequest,
     schema: z.unknown(),

@@ -11,9 +11,9 @@ import {
   type Member,
   type UpdateMemberRequest,
 } from '../../shared/contracts/team'
-import { ApiError, apiRequest, reportAuthFailure } from '../lib/api'
+import { ApiError, apiRequest, reportAuthFailure, teamPath } from '../lib/api'
 import { LOAD_TIMEOUT_MS } from './useResults'
-import { onClearPrivateState, refreshSession, useSession } from './useSession'
+import { onClearTeamState, refreshSession, useSession } from './useSession'
 
 export type TeamWriteResult = { ok: true } | { ok: false; error: ApiError; lastAdmin: boolean }
 
@@ -31,7 +31,7 @@ export function useTeam(canInvite: () => boolean) {
   let current: AbortController | null = null
   onScopeDispose(() => current?.abort())
   onScopeDispose(
-    onClearPrivateState(() => {
+    onClearTeamState(() => {
       current?.abort()
       members.value = []
       invites.value = []
@@ -44,7 +44,7 @@ export function useTeam(canInvite: () => boolean) {
     current?.abort()
     const controller = (current = new AbortController())
     const get = <S extends z.ZodType>(path: string, schema: S) =>
-      apiRequest(path, { schema, signal: controller.signal, timeoutMs: LOAD_TIMEOUT_MS })
+      apiRequest(teamPath(path), { schema, signal: controller.signal, timeoutMs: LOAD_TIMEOUT_MS })
     try {
       const [roster, links] = await Promise.all([
         get('/members', memberListResponseSchema),
@@ -86,7 +86,7 @@ export function useTeam(canInvite: () => boolean) {
   ): Promise<{ ok: true; link: string; invite: Invite } | Extract<TeamWriteResult, { ok: false }>> {
     let created: z.infer<typeof createInviteResponseSchema> | undefined
     const result = await write(async () => {
-      created = await apiRequest('/invites', {
+      created = await apiRequest(teamPath('/invites'), {
         method: 'POST',
         body: { expiresIn },
         schema: createInviteResponseSchema,
@@ -100,7 +100,7 @@ export function useTeam(canInvite: () => boolean) {
   /** Revoking is idempotent on the server (204). */
   const revokeInvite = (invite: Pick<Invite, 'id'>) =>
     write(() =>
-      apiRequest(`/invites/${encodeURIComponent(invite.id)}`, {
+      apiRequest(teamPath(`/invites/${encodeURIComponent(invite.id)}`), {
         method: 'DELETE',
         schema: z.undefined(),
       }),
@@ -112,7 +112,7 @@ export function useTeam(canInvite: () => boolean) {
    */
   async function updateMember(member: Member, change: UpdateMemberRequest) {
     const send = () =>
-      apiRequest(`/members/${encodeURIComponent(member.membershipId)}`, {
+      apiRequest(teamPath(`/members/${encodeURIComponent(member.membershipId)}`), {
         method: 'PATCH',
         body: change,
         schema: memberSchema,
@@ -150,7 +150,7 @@ export function useTeammates() {
   let generation = 0
   onScopeDispose(() => controller.abort())
   onScopeDispose(
-    onClearPrivateState(() => {
+    onClearTeamState(() => {
       generation++
       roster.value = null
       failed.value = false
@@ -160,7 +160,7 @@ export function useTeammates() {
 
   function load() {
     const started = generation
-    pending ??= apiRequest('/members', {
+    pending ??= apiRequest(teamPath('/members'), {
       schema: memberListResponseSchema,
       signal: controller.signal,
       timeoutMs: LOAD_TIMEOUT_MS,
