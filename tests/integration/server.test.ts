@@ -750,7 +750,7 @@ describe('built server', () => {
       expect(none.rowCount).toBe(0)
       const joined = await post('/join', { displayName: 'Jo' }, cookie)
       expect(joined.status).toBe(200)
-      expect(await joined.json()).toEqual({ outcome: 'joined', teamName: 'Join e2e' })
+      expect(await joined.json()).toEqual({ outcome: 'joined', teamId, teamName: 'Join e2e' })
       expect(joined.headers.getSetCookie().join()).toMatch(/^mt_join=;.*Max-Age=0/i)
       const { rows } = await pool.query(
         'SELECT role, status, display_name FROM membership WHERE user_id = $1',
@@ -764,7 +764,11 @@ describe('built server', () => {
         { token, displayName: 'Jo' },
         `${cookie.split('; mt_join')[0]}; mt_join=forged`,
       )
-      expect(await again.json()).toEqual({ outcome: 'already_member', teamName: 'Join e2e' })
+      expect(await again.json()).toEqual({
+        outcome: 'already_member',
+        teamId,
+        teamName: 'Join e2e',
+      })
       await new Promise((r) => setTimeout(r, 100))
       expect(output).not.toContain(token)
     })
@@ -855,12 +859,12 @@ describe('built server', () => {
       }
       expect(await newcomer.name()).toEqual([])
       const joined = await newcomer.send('POST', '/join', { token, displayName: '  Ana  ' })
-      expect(await joined.json()).toEqual({ outcome: 'joined', teamName: 'Names' })
+      expect(await joined.json()).toEqual({ outcome: 'joined', teamId, teamName: 'Names' })
       expect(await newcomer.name()).toEqual(['Ana'])
 
       // An existing membership's name is never changed by /join.
       const again = await newcomer.send('POST', '/join', { token, displayName: 'Other' })
-      expect(await again.json()).toEqual({ outcome: 'already_member', teamName: 'Names' })
+      expect(await again.json()).toEqual({ outcome: 'already_member', teamId, teamName: 'Names' })
       expect(await newcomer.name()).toEqual(['Ana'])
       const gone = await signIn('Gone', 'removed')
       const refused = await gone.send('POST', '/join', { token, displayName: 'Other' })

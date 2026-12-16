@@ -74,16 +74,22 @@ describe('pre-access contracts (#109)', () => {
       bad(joinRequestSchema, { token, displayName, ...extra })
   })
 
-  it('join response: exactly six outcomes, a team name only on the first three (#203)', () => {
-    for (const outcome of ['joined', 'already_member', 'access_removed'])
+  it('join response: exactly six outcomes, a team name only on the first three (#203, #462)', () => {
+    const teamId = '00000000-0000-4000-8000-000000000001'
+    for (const outcome of ['joined', 'already_member']) {
+      ok(joinResponseSchema, { outcome, teamId, teamName: 'Test Team' })
+      bad(joinResponseSchema, { outcome, teamId: '', teamName: 'Test Team' })
+      // Remove when `teamId` becomes required (follow-up to #462).
       ok(joinResponseSchema, { outcome, teamName: 'Test Team' })
+    }
+    ok(joinResponseSchema, { outcome: 'access_removed', teamName: 'Test Team' })
+    bad(joinResponseSchema, { outcome: 'access_removed', teamId, teamName: 'Test Team' })
     for (const outcome of ['invalid', 'expired', 'revoked']) {
       ok(joinResponseSchema, { outcome })
       bad(joinResponseSchema, { outcome, teamName: 'Test Team' })
     }
     bad(joinResponseSchema, { outcome: 'joined' })
-    bad(joinResponseSchema, { outcome: 'joined', teamName: 'T', role: 'member' })
-    bad(joinResponseSchema, { outcome: 'joined', teamName: 'T', teamId: 't1' })
+    bad(joinResponseSchema, { outcome: 'joined', teamId, teamName: 'T', role: 'member' })
     bad(joinResponseSchema, { outcome: 'valid', teamName: 'T' })
   })
 })
