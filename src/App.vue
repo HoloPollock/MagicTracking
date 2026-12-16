@@ -67,3 +67,10 @@ async function retry() {
     <RouterView :key="String(route.params.teamId)" />
   </AppShell>
 </template>
+
+<style scoped>
+/* Focus lands here only to restart reading order (skip link, replaced page); not a control. */
+main:focus {
+  outline: none;
+}
+</style>
