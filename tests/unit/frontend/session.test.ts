@@ -9,6 +9,7 @@ import {
   onClearPrivateState,
   onClearTeamState,
   resetSessionForTests,
+  sessionTeam,
   signOut,
   useSession,
 } from '../../../src/composables/useSession'
@@ -220,14 +221,17 @@ describe('switching teams', () => {
     )
     const old = loadSession(TEST_TEAM_ID)
     const fresh = loadSession(TEAM_B)
-    answers.get(`/api/v1/teams/${TEST_TEAM_ID}/bootstrap`)!(
-      json(200, { ...bootstrap, team: { name: 'Old team' } }),
-    )
+    // The new team answers first, so only the generation check keeps the old answer out.
     answers.get(`/api/v1/teams/${TEAM_B}/bootstrap`)!(
       json(200, { ...bootstrap, team: { name: 'Team B' } }),
     )
-    await Promise.all([old, fresh])
+    await fresh
+    answers.get(`/api/v1/teams/${TEST_TEAM_ID}/bootstrap`)!(
+      json(200, { ...bootstrap, team: { name: 'Old team' } }),
+    )
+    await old
     expect(useSession().bootstrap.value?.team.name).toBe('Team B')
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEAM_B)
   })
 
   it('waits for a write in flight before switching', async () => {
@@ -255,6 +259,39 @@ describe('switching teams', () => {
     await switching
     expect(router.currentRoute.value.params.teamId).toBe(TEAM_B)
     expect(cleared).toHaveBeenCalledOnce()
+  })
+
+  it('changes nothing when a switch waiting on a write is superseded by a move back', async () => {
+    let answerWrite!: (res: Response) => void
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute())
+    const base = vi.mocked(fetch)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) =>
+        init?.method === 'POST' ? new Promise<Response>((r) => (answerWrite = r)) : base(url, init),
+      ),
+    )
+    const write = apiRequest('/matches', { method: 'POST', body: {}, schema: z.unknown() })
+    const cleared = vi.fn()
+    onClearTeamState(cleared)
+
+    const toB = router.push(`/t/${TEAM_B}`)
+    await new Promise((r) => setTimeout(r, 0))
+    await router.push(teamRoute('/results'))
+    answerWrite(json(201, {}))
+    await write
+    await toB
+
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/results'))
+    expect(sessionTeam()).toBe(TEST_TEAM_ID)
+    expect(useSession().status.value).toBe('ready')
+    expect(useSession().bootstrap.value).not.toBeNull()
+    expect(cleared).not.toHaveBeenCalled()
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain(
+      `/api/v1/teams/${TEAM_B}/bootstrap`,
+    )
   })
 })
 

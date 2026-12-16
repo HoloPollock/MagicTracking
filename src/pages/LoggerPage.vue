@@ -113,6 +113,8 @@ const switchTo = ref<string | null>(null)
 /** Rendered only while asking, so no hidden dialog sits in the page. */
 const asking = ref(false)
 let answerDiscard: ((discard: boolean) => void) | null = null
+/** Counts asks, so a teams list answering late names only the team of the latest one. */
+let asks = 0
 
 function settleDiscard(discard: boolean) {
   discardDialog.value?.close()
@@ -123,9 +125,11 @@ function settleDiscard(discard: boolean) {
 async function askDiscard(teamId: string): Promise<boolean> {
   settleDiscard(false) // a newer navigation replaces an unanswered one
   switchTo.value = null
+  const ask = ++asks
   loadTeams().then(
     (teams) => {
-      if (asking.value) switchTo.value = teams.find((t) => t.teamId === teamId)?.name ?? null
+      if (ask === asks && asking.value)
+        switchTo.value = teams.find((t) => t.teamId === teamId)?.name ?? null
     },
     () => undefined, // the body still holds without the name
   )

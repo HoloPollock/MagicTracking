@@ -61,10 +61,43 @@ describe('a team URL that failed', () => {
     expect(w.findAll('.team-list a').map((a) => a.attributes('href'))).toEqual([`/t/${OTHER}`])
   })
 
-  it('shows no team list when there is no other team', async () => {
+  it('offers Sign out instead of a team list when there is no other team', async () => {
     const w = await openTeam(apiError(403, 'access_removed'), [])
     expect(w.get('h1').text()).toBe("You're no longer on this team")
     expect(w.find('.team-list').exists()).toBe(false)
+    expect(w.get('main button').text()).toBe('Sign out')
+  })
+
+  it("offers Sign out on a 404 when the teams list can't load", async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.replace(API_PREFIX, '') === '/teams'
+          ? apiError(500, 'internal')
+          : apiError(404, 'not_found'),
+      ),
+    )
+    const router = createAppRouter(createMemoryHistory())
+    installSessionGuards(router)
+    await router.push(`/t/${TEST_TEAM_ID}/results`)
+    const w = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+    await flushPromises()
+    expect(w.get('h1').text()).toBe("We can't find that team")
+    expect(w.get('main button').text()).toBe('Sign out')
+  })
+
+  it('signs out and goes to sign-in from the Sign out button', async () => {
+    const w = await openTeam(apiError(404, 'not_found'), [])
+    const signOut = vi.fn(async () => json(200, {}))
+    vi.stubGlobal('fetch', signOut)
+    await w.get('main button').trigger('click')
+    await flushPromises()
+    expect(w.vm.$router.currentRoute.value.name).toBe('login')
+  })
+
+  it('shows no Sign out when there are other teams to go to', async () => {
+    const w = await openTeam(apiError(404, 'not_found'), [{ teamId: OTHER, name: 'Team B' }])
+    expect(w.find('main button').exists()).toBe(false)
   })
 
   it('puts focus at the start of the page when it replaces the app', async () => {

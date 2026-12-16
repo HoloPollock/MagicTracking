@@ -483,6 +483,36 @@ describe('logger page: switching teams', () => {
     },
   )
 
+  it('names the team of the latest ask when an older teams list answers last', async () => {
+    const TEAM_C = '00000000-0000-4000-8000-0000000000cc'
+    const lists: ((res: Response) => void)[] = []
+    const { router, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      undefined,
+      (url) =>
+        url === '/api/v1/teams'
+          ? new Promise<Response>((r) => lists.push(r))
+          : new Response(null, { status: 204 }),
+    )
+    await button('Win').trigger('click')
+    void router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    void router.push(`/t/${TEAM_C}`)
+    await flushPromises()
+    const both = json(200, {
+      teams: [
+        { teamId: TEAM_B, name: 'Friday Testing', role: 'member', displayName: 'Sam' },
+        { teamId: TEAM_C, name: 'Team C', role: 'member', displayName: 'Sam' },
+      ],
+      flags: bootstrapFixture.flags,
+    })
+    lists[1]!(both.clone())
+    await flushPromises()
+    lists[0]!(both)
+    await flushPromises()
+    expect(discard().querySelector('p')!.textContent).toContain('Switching to Team C')
+  })
+
   it('switches after Discard and switch', async () => {
     const { router, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
     await button('Win').trigger('click')

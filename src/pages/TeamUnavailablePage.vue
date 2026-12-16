@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onMounted, shallowRef } from 'vue'
-import { useRoute } from 'vue-router'
+import { onMounted, ref, shallowRef } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import type { TeamSummary } from '../../shared/contracts/teams'
 import AuthLayout from '../components/AuthLayout.vue'
-import { loadTeams } from '../composables/useSession'
+import { loadTeams, signOut } from '../composables/useSession'
 import { ROLE_LABEL } from '../lib/roles'
 
 /**
@@ -13,8 +13,10 @@ import { ROLE_LABEL } from '../lib/roles'
 defineProps<{ removed: boolean }>()
 
 const route = useRoute()
+const router = useRouter()
 /** The viewer's other active teams; none listed if the list can't load. */
 const teams = shallowRef<TeamSummary[]>([])
+const loaded = ref(false)
 onMounted(async () => {
   // Whatever held focus went with the page this one replaced: start again at the top of this one.
   if (document.activeElement === document.body) document.getElementById('main')?.focus()
@@ -23,7 +25,13 @@ onMounted(async () => {
   } catch {
     // The message alone still holds.
   }
+  loaded.value = true
 })
+
+async function onSignOut() {
+  await signOut()
+  await router.push({ name: 'login' })
+}
 </script>
 
 <template>
@@ -57,6 +65,15 @@ onMounted(async () => {
         </li>
       </ul>
     </div>
+    <!-- No other team to go to: still a way out, as on the access-required page. -->
+    <button
+      v-else-if="loaded"
+      type="button"
+      class="mt-button mt-button--secondary mt-button--block"
+      @click="onSignOut"
+    >
+      Sign out
+    </button>
   </AuthLayout>
 </template>
 
