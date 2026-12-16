@@ -10,11 +10,11 @@ import {
   type AdminArchetype,
 } from '../../shared/contracts/archetypes'
 import type { Format } from '../../shared/contracts/common'
-import { ApiError, apiRequest } from '../lib/api'
+import { ApiError, apiRequest, teamPath } from '../lib/api'
 import { forgetCatalog } from './useArchetypes'
 import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 import { LOAD_TIMEOUT_MS } from './useResults'
-import { onClearPrivateState } from './useSession'
+import { onClearTeamState } from './useSession'
 
 /** The contract's field-error codes this page explains; anything else is a generic failure. */
 const KNOWN = [
@@ -40,7 +40,7 @@ export function useArchetypeAdmin(format: () => Format) {
   let current: AbortController | null = null
   onScopeDispose(() => current?.abort())
   onScopeDispose(
-    onClearPrivateState(() => {
+    onClearTeamState(() => {
       current?.abort()
       archetypes.value = []
       status.value = 'loading'
@@ -61,7 +61,7 @@ export function useArchetypeAdmin(format: () => Format) {
       stale.value = false
     }
     try {
-      const data = await apiRequest(`/archetypes?format=${format()}&view=admin`, {
+      const data = await apiRequest(teamPath(`/archetypes?format=${format()}&view=admin`), {
         schema: adminArchetypeCatalogResponseSchema,
         signal: controller.signal,
         timeoutMs: LOAD_TIMEOUT_MS,
@@ -94,7 +94,7 @@ export function useArchetypeAdmin(format: () => Format) {
   }
 
   const path = (archetype: Pick<AdminArchetype, 'id'>) =>
-    `/archetypes/${encodeURIComponent(archetype.id)}`
+    teamPath(`/archetypes/${encodeURIComponent(archetype.id)}`)
 
   const rename = (archetype: Pick<AdminArchetype, 'id'>, displayName: string) =>
     write(() =>

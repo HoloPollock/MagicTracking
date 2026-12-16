@@ -154,7 +154,9 @@ function onDialogClick(event: MouseEvent) {
         }}
       </p>
       <div class="mt-sheet__footer">
-        <RouterLink to="/decks" class="mt-button mt-button--tertiary">Manage decks</RouterLink>
+        <RouterLink :to="{ name: 'decks' }" class="mt-button mt-button--tertiary"
+          >Manage decks</RouterLink
+        >
       </div>
     </dialog>
   </div>

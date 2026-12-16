@@ -5,9 +5,9 @@ import { signOut, useSession } from '../composables/useSession'
 import NameSheet from './NameSheet.vue'
 
 const primary = [
-  { to: '/', label: 'Log', icon: 'i-log' },
-  { to: '/results', label: 'Results', icon: 'i-results' },
-  { to: '/decks', label: 'Decks', icon: 'i-decks' },
+  { to: 'logger', label: 'Log', icon: 'i-log' },
+  { to: 'results', label: 'Results', icon: 'i-results' },
+  { to: 'decks', label: 'Decks', icon: 'i-decks' },
 ]
 
 const route = useRoute()
@@ -22,7 +22,7 @@ async function onSignOut() {
   await router.push({ name: 'login' })
 }
 /** RouterLink marks only an exact match; a sub-page like match details names its section. */
-const current = (to: string) => (route.path === to || route.meta.nav === to ? 'page' : undefined)
+const current = (to: string) => (route.name === to || route.meta.nav === to ? 'page' : undefined)
 const moreOpen = ref(false)
 const inTeam = computed(() => route.name === 'team' || route.name === 'admin-archetypes')
 /** "Name saved" stays until the player navigates or opens the sheet again (mockup 228). */
@@ -114,17 +114,21 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
       <RouterLink
         v-for="item in primary"
         :key="item.to"
-        :to="item.to"
+        :to="{ name: item.to }"
         class="sidebar__link"
         :aria-current="current(item.to)"
       >
         <svg class="icon" aria-hidden="true"><use :href="`#${item.icon}`" /></svg>{{ item.label }}
       </RouterLink>
       <span class="sidebar__group">Team</span>
-      <RouterLink to="/team" class="sidebar__link">
+      <RouterLink :to="{ name: 'team' }" class="sidebar__link">
         <svg class="icon" aria-hidden="true"><use href="#i-team" /></svg>Members
       </RouterLink>
-      <RouterLink v-if="canManageArchetypes" to="/admin/archetypes" class="sidebar__link">
+      <RouterLink
+        v-if="canManageArchetypes"
+        :to="{ name: 'admin-archetypes' }"
+        class="sidebar__link"
+      >
         <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes
       </RouterLink>
       <div class="sidebar__footer">
@@ -168,7 +172,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
       <RouterLink
         v-for="item in primary"
         :key="item.to"
-        :to="item.to"
+        :to="{ name: item.to }"
         class="tabbar__item"
         :aria-current="current(item.to)"
       >
@@ -199,12 +203,16 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
         </button>
         <ul v-if="moreOpen" id="more-menu" class="more-menu">
           <li>
-            <RouterLink to="/team" class="sidebar__link" @click="closeMore(true)">
+            <RouterLink :to="{ name: 'team' }" class="sidebar__link" @click="closeMore(true)">
               <svg class="icon" aria-hidden="true"><use href="#i-team" /></svg>Team
             </RouterLink>
           </li>
           <li v-if="canManageArchetypes">
-            <RouterLink to="/admin/archetypes" class="sidebar__link" @click="closeMore(true)">
+            <RouterLink
+              :to="{ name: 'admin-archetypes' }"
+              class="sidebar__link"
+              @click="closeMore(true)"
+            >
               <svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes
             </RouterLink>
           </li>

@@ -10,7 +10,7 @@ import AlertBox from '../components/AlertBox.vue'
 import AuthLayout from '../components/AuthLayout.vue'
 import NameField from '../components/NameField.vue'
 import ProviderButtons from '../components/ProviderButtons.vue'
-import { clearPrivateState, loadSession, signOut } from '../composables/useSession'
+import { clearPrivateState, loadTeams, signOut } from '../composables/useSession'
 import { welcomeTeam } from '../composables/useWelcome'
 import { ApiError, apiRequest } from '../lib/api'
 import { rememberJoining, takeJoining } from '../lib/auth'
@@ -76,7 +76,11 @@ async function check() {
  * asked for a name (mockup 17).
  */
 async function whoIsHere() {
-  const session = await loadSession()
+  const session = await loadTeams().then(
+    (teams) => (teams.length ? 'ready' : 'no-access'),
+    (error: unknown) =>
+      error instanceof ApiError && error.code === 'unauthenticated' ? 'unauthenticated' : 'failed',
+  )
   if (session === 'ready') {
     token = ''
     await router.replace('/')

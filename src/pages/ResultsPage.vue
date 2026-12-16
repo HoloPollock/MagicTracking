@@ -391,7 +391,7 @@ const summaryLabel = computed(
         <div class="mt-alert__body">
           <span class="mt-alert__title">No matches yet</span>
           <span>Results appear after you log your first match.</span>
-          <span><RouterLink to="/">Log a match</RouterLink></span>
+          <span><RouterLink :to="{ name: 'logger' }">Log a match</RouterLink></span>
         </div>
       </div>
       <template v-else>

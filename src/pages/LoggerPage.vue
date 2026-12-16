@@ -141,7 +141,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
           <span>A deck is a name, a format and an archetype. No card list needed.</span>
         </div>
       </div>
-      <RouterLink to="/decks" class="mt-button mt-button--primary mt-button--block"
+      <RouterLink :to="{ name: 'decks' }" class="mt-button mt-button--primary mt-button--block"
         >Create a deck</RouterLink
       >
     </template>
@@ -159,11 +159,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
               >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format] }} · against teammate
               {{ saved.match.opponentMember.displayName }}</span
             ><span v-if="saved.match.opponentMember"
-              ><RouterLink :to="`/matches/${saved.match.id}`">View match</RouterLink></span
+              ><RouterLink :to="{ name: 'match', params: { id: saved.match.id } }"
+                >View match</RouterLink
+              ></span
             >
             <span v-else
               >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format] }} ·
-              <RouterLink :to="`/matches/${saved.match.id}`">View match</RouterLink></span
+              <RouterLink :to="{ name: 'match', params: { id: saved.match.id } }"
+                >View match</RouterLink
+              ></span
             >
           </div>
         </div>

@@ -5,7 +5,7 @@ import type { Archetype } from '../../shared/contracts/archetypes'
 import { FORMATS, type Format } from '../../shared/contracts/common'
 import { matchListResponseSchema, type ListedMatch } from '../../shared/contracts/matches'
 import { reportFiltersSchema, type ReportFilters } from '../../shared/contracts/reports'
-import { ApiError, apiRequest } from '../lib/api'
+import { ApiError, apiRequest, teamPath } from '../lib/api'
 import { loadCatalog } from './useArchetypes'
 
 export const LOAD_TIMEOUT_MS = 15_000
@@ -86,7 +86,7 @@ export function useReport<S extends z.ZodType>(
     status.value = 'loading'
     const params = new URLSearchParams({ ...filtersToQuery(key().filters), ...more })
     try {
-      data.value = await apiRequest(`${path}?${params}`, {
+      data.value = await apiRequest(teamPath(`${path}?${params}`), {
         schema,
         signal: controller.signal,
         timeoutMs: LOAD_TIMEOUT_MS,
@@ -124,7 +124,7 @@ export function useRecentMatches(key: Key) {
       ...(cursor && { cursor }),
     })
     try {
-      const res = await apiRequest(`/matches?${params}`, {
+      const res = await apiRequest(teamPath(`/matches?${params}`), {
         schema: matchListResponseSchema,
         signal: controller.signal,
         timeoutMs: LOAD_TIMEOUT_MS,

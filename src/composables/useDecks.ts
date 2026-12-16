@@ -8,7 +8,7 @@ import {
   type EditDeckRequest,
   type TeamDeck,
 } from '../../shared/contracts/decks'
-import { ApiError, apiRequest } from '../lib/api'
+import { ApiError, apiRequest, teamPath } from '../lib/api'
 
 const LOAD_TIMEOUT_MS = 15_000
 
@@ -41,7 +41,7 @@ export function useDecks(viewerMembershipId: () => string) {
     current?.abort()
     const controller = (current = new AbortController())
     try {
-      const res = await apiRequest('/decks', {
+      const res = await apiRequest(teamPath('/decks'), {
         schema: listDecksResponseSchema,
         signal: controller.signal,
         timeoutMs: LOAD_TIMEOUT_MS,
@@ -69,12 +69,14 @@ export function useDecks(viewerMembershipId: () => string) {
   }
 
   const create = (body: CreateDeckRequest) =>
-    write(() => apiRequest('/decks', { method: 'POST', body, schema: deckSchema }))
+    write(() => apiRequest(teamPath('/decks'), { method: 'POST', body, schema: deckSchema }))
   const edit = (deck: Pick<Deck, 'id'>, body: EditDeckRequest) =>
-    write(() => apiRequest(`/decks/${deck.id}`, { method: 'PATCH', body, schema: deckSchema }))
+    write(() =>
+      apiRequest(teamPath(`/decks/${deck.id}`), { method: 'PATCH', body, schema: deckSchema }),
+    )
   const setArchived = (deck: Pick<Deck, 'id' | 'version'>, archived: boolean) =>
     write(() =>
-      apiRequest(`/decks/${deck.id}`, {
+      apiRequest(teamPath(`/decks/${deck.id}`), {
         method: 'PATCH',
         body: { archived, version: deck.version },
         schema: deckSchema,
@@ -83,7 +85,7 @@ export function useDecks(viewerMembershipId: () => string) {
   /** A deck with matches is refused (409, field `id` code `deck_has_matches`): archive instead. */
   const remove = (deck: Pick<Deck, 'id'>) =>
     write(async () => {
-      await apiRequest(`/decks/${deck.id}`, { method: 'DELETE', schema: z.undefined() })
+      await apiRequest(teamPath(`/decks/${deck.id}`), { method: 'DELETE', schema: z.undefined() })
       return undefined
     })
 
