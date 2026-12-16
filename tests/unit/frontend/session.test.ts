@@ -13,7 +13,7 @@ import {
   useSession,
 } from '../../../src/composables/useSession'
 import { authClient } from '../../../src/lib/auth'
-import { apiRequest } from '../../../src/lib/api'
+import { apiRequest, reportAuthFailure } from '../../../src/lib/api'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards, safeNextPath } from '../../../src/router/guards'
 import { z } from 'zod'
@@ -337,6 +337,15 @@ describe('losing the session later', () => {
 
     await router.push(teamRoute('/results')) // Back, or any link to a private page
     expect(router.currentRoute.value.name).toBe('login')
+  })
+
+  it('ignores a lost-access answer for the team before a switch', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    await routerAt(`/t/${TEAM_B}/results`)
+    reportAuthFailure('access_removed', TEST_TEAM_ID) // a late read from the old team
+    expect(useSession().status.value).toBe('ready')
+    reportAuthFailure('access_removed', TEAM_B)
+    expect(useSession().status.value).toBe('team-removed')
   })
 
   it('a 403 access_removed clears the team and shows its access-removed page in place', async () => {

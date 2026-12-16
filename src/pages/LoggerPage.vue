@@ -18,7 +18,6 @@ import { useTeammates } from '../composables/useTeam'
 import { welcomeTeam } from '../composables/useWelcome'
 import { RESULT_WORDS, scoreGames } from '../lib/results'
 import { retryText } from '../lib/errorText'
-import { writesSettled } from '../lib/api'
 
 const { bootstrap } = useSession()
 const draft = useMatchDraft()
@@ -125,7 +124,9 @@ async function askDiscard(teamId: string): Promise<boolean> {
   settleDiscard(false) // a newer navigation replaces an unanswered one
   switchTo.value = null
   loadTeams().then(
-    (teams) => (switchTo.value = teams.find((t) => t.teamId === teamId)?.name ?? null),
+    (teams) => {
+      if (asking.value) switchTo.value = teams.find((t) => t.teamId === teamId)?.name ?? null
+    },
     () => undefined, // the body still holds without the name
   )
   const answer = new Promise<boolean>((resolve) => (answerDiscard = resolve))
@@ -138,7 +139,16 @@ async function askDiscard(teamId: string): Promise<boolean> {
 
 /** Every way the team changes (switcher, back/forward, an edited URL) asks before discarding. */
 async function onTeamChange(to: RouteLocationNormalized) {
-  if (draft.pending.value) await writesSettled() // a save in flight decides first
+  // A save in flight decides first: wait until the draft itself has taken its answer.
+  if (draft.pending.value) {
+    await new Promise<void>((resolve) => {
+      const stop = watch(draft.pending, (pending) => {
+        if (pending) return
+        stop()
+        resolve()
+      })
+    })
+  }
   return draft.isEmpty.value || askDiscard(String(to.params.teamId))
 }
 const otherTeam = (to: RouteLocationNormalized, from: RouteLocationNormalized) =>
@@ -157,7 +167,10 @@ const onUnload = (event: BeforeUnloadEvent) => {
   if (!draft.isEmpty.value) event.preventDefault()
 }
 onMounted(() => window.addEventListener('beforeunload', onUnload))
-onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onUnload)
+  settleDiscard(false) // e.g. a sign-out redirect while the sheet is open
+})
 </script>
 
 <template>

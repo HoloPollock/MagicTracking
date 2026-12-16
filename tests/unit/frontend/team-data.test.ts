@@ -149,6 +149,7 @@ describe('team data', () => {
     const team = useTeam(() => true)
     await team.updateMember(member(1, { isSelf: true }), { status: 'removed' })
     setAuthFailureHandler(undefined)
-    expect(handler).toHaveBeenCalledExactlyOnceWith('access_removed')
+    expect(handler).toHaveBeenCalledOnce()
+    expect(handler.mock.calls[0]![0]).toBe('access_removed')
   })
 })

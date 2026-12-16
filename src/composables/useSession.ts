@@ -66,6 +66,8 @@ export function loadSession(teamId: string): Promise<SessionStatus> {
       if (started !== generation) return request ?? status.value
       if (error instanceof ApiError) {
         if (error.code === 'unauthenticated') return (status.value = 'unauthenticated')
+        // Asked again on the next visit, so access restored meanwhile shows without a reload.
+        request = null
         if (error.code === 'not_found') return (status.value = 'team-not-found')
         // The bootstrap needs no role, so a `forbidden` here also means no active membership.
         if (['access_removed', 'forbidden'].includes(error.code)) {
@@ -119,7 +121,7 @@ export function clearPrivateState(next: 'unauthenticated' | 'no-access') {
 
 /** The viewer lost access to the current team mid-visit: show its access-removed page in place. */
 export function markTeamRemoved() {
-  resetTeam(team, 'team-removed')
+  if (team !== null) resetTeam(team, 'team-removed')
 }
 
 /** The landing redirect couldn't read the teams list: show "Try again". */

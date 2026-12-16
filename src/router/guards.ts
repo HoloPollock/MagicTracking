@@ -71,9 +71,11 @@ export function installSessionGuards(router: Router) {
     document.title = to.meta.title ? `${to.meta.title} · MagicTracking` : 'MagicTracking'
   })
 
-  setAuthFailureHandler((code) => {
+  setAuthFailureHandler((code, team) => {
     // Only a session that was working; the bootstrap's own failure goes through the guard.
     if (liveStatus.value !== 'ready') return
+    // A late answer for the team before a switch says nothing about this one.
+    if (code === 'access_removed' && team && team !== sessionTeam()) return
     const { fullPath } = router.currentRoute.value
     if (code === 'unauthenticated') {
       clearPrivateState('unauthenticated')

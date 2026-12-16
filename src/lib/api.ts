@@ -47,7 +47,8 @@ function withTimeout(signal: AbortSignal | undefined, timeoutMs: number | undefi
 }
 
 type AuthFailureCode = 'unauthenticated' | 'access_removed'
-let authFailureHandler: ((code: AuthFailureCode) => void) | undefined
+/** `team` is the team a team-scoped request was for, so a late answer for another team is told apart. */
+let authFailureHandler: ((code: AuthFailureCode, team?: string) => void) | undefined
 
 /** Called whenever any request finds the session gone or team access removed. */
 export function setAuthFailureHandler(handler: typeof authFailureHandler) {
@@ -55,8 +56,8 @@ export function setAuthFailureHandler(handler: typeof authFailureHandler) {
 }
 
 /** Ends the session or team access the same way a failed request does (sign-in or access-required). */
-export function reportAuthFailure(code: AuthFailureCode) {
-  authFailureHandler?.(code)
+export function reportAuthFailure(code: AuthFailureCode, team?: string) {
+  authFailureHandler?.(code, team)
 }
 
 let routeTeam: () => string | undefined = () => undefined
@@ -82,9 +83,10 @@ export function writesSettled(): Promise<unknown> {
   return Promise.allSettled([...writes])
 }
 
-function fail(error: ApiError): never {
+function fail(error: ApiError, path: string): never {
   if (error.code === 'unauthenticated' || error.code === 'access_removed') {
-    reportAuthFailure(error.code)
+    const team = /^\/teams\/([^/?]+)\//.exec(path)?.[1]
+    reportAuthFailure(error.code, team && decodeURIComponent(team))
   }
   throw error
 }
@@ -144,11 +146,11 @@ async function send<S extends z.ZodType>(
     const parsed = errorBodySchema.safeParse(json)
     // An edge layer can answer an expired session with a non-API 401 page.
     if (!parsed.success && res.status === 401) {
-      fail(new ApiError(401, 'unauthenticated', 'Sign in to continue.'))
+      fail(new ApiError(401, 'unauthenticated', 'Sign in to continue.'), path)
     }
     if (!parsed.success) throw badResponse(res.status)
     const { code, message, requestId, fieldErrors } = parsed.data.error
-    fail(new ApiError(res.status, code, message, requestId, fieldErrors))
+    fail(new ApiError(res.status, code, message, requestId, fieldErrors), path)
   }
 
   const parsed = schema.safeParse(json)
