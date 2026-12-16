@@ -293,6 +293,42 @@ describe('switching teams', () => {
       `/api/v1/teams/${TEAM_B}/bootstrap`,
     )
   })
+
+  it('changes nothing when the move back is still held in a leave guard', async () => {
+    let answerWrite!: (res: Response) => void
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute())
+    const base = vi.mocked(fetch)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) =>
+        init?.method === 'POST' ? new Promise<Response>((r) => (answerWrite = r)) : base(url, init),
+      ),
+    )
+    const write = apiRequest('/matches', { method: 'POST', body: {}, schema: z.unknown() })
+    const cleared = vi.fn()
+    onClearTeamState(cleared)
+
+    const toB = router.push(`/t/${TEAM_B}`)
+    await new Promise((r) => setTimeout(r, 0))
+    // As a page asking before it is left: the move back waits there, before any global guard.
+    let leave!: (ok: boolean) => void
+    router.currentRoute.value.matched
+      .at(-1)!
+      .leaveGuards.add(() => new Promise<boolean>((r) => (leave = r)))
+    const back = router.push(teamRoute('/results'))
+    await new Promise((r) => setTimeout(r, 0))
+    answerWrite(json(201, {}))
+    await write
+    await toB
+    expect(sessionTeam()).toBe(TEST_TEAM_ID)
+    expect(cleared).not.toHaveBeenCalled()
+
+    leave(true)
+    await back
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/results'))
+    expect(useSession().bootstrap.value).not.toBeNull()
+  })
 })
 
 describe('after sign-out', () => {

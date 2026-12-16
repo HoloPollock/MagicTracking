@@ -25,8 +25,13 @@ export function safeNextPath(raw: unknown): string {
  */
 export function installSessionGuards(router: Router) {
   const { status: liveStatus } = useSession()
-  // Counts navigations, so a guard that resumes after a newer one started does nothing.
+  // Counts navigations from the moment they start (a newer one may still be held in a page's leave
+  // guard, which runs before any global guard), so a guard that resumes after one does nothing.
   let navigations = 0
+  const { push, replace } = router
+  router.push = (to) => (navigations++, push(to))
+  router.replace = (to) => (navigations++, replace(to))
+  router.options.history.listen(() => navigations++) // back, forward, and router.go
 
   setRouteTeam(() => {
     const { teamId } = router.currentRoute.value.params
@@ -34,7 +39,6 @@ export function installSessionGuards(router: Router) {
   })
 
   router.beforeEach(async (to) => {
-    navigations++
     // A signed-in member has no use for the sign-in screen.
     if (to.name === 'login' && liveStatus.value === 'ready') return safeNextPath(to.query.next)
     if (!to.meta.landing) return true
@@ -67,7 +71,6 @@ export function installSessionGuards(router: Router) {
     // vue-router drops a superseded navigation's result, but not this guard's side effects.
     if (nav !== navigations) return false
     await loadSession(teamId)
-    if (nav !== navigations) return false
     // The live status, not the load's: sign-out or a lost session may have changed it since.
     if (liveStatus.value === 'unauthenticated')
       return { name: 'login', query: { next: to.fullPath } }
