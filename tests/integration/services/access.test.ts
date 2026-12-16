@@ -5,42 +5,33 @@ import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { user } from '../../../server/db/schema/auth'
 import { invite, membership, team } from '../../../server/db/schema/team'
-import { hashInviteToken, previewInvite, readAccess } from '../../../server/services/access'
+import { hashInviteToken, previewInvite } from '../../../server/services/access'
 import { databaseUrl } from '../db/test-database'
 
 const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
 const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const u = (k: string) => `acc-${k}-${run}`
-const teams = { a: randomUUID(), b: randomUUID() }
+const teams = { a: randomUUID() }
 const m = {
   sharer: randomUUID(),
   member: randomUUID(),
   gone: randomUUID(),
-  removed: randomUUID(),
-  both: randomUUID(),
 }
 const tok = (k: string) => `${k}-${run}-`.padEnd(40, 'x')
 
 beforeAll(async () => {
-  for (const k of ['sharer', 'member', 'gone', 'removed', 'both', 'never']) {
+  for (const k of ['sharer', 'member', 'gone']) {
     await db
       .insert(user)
       .values({ id: u(k), name: 'Player', email: `google-${u(k)}@users.invalid` })
   }
-  await db.insert(team).values([
-    { id: teams.a, name: `Access A ${run}` },
-    { id: teams.b, name: `Access B ${run}` },
-  ])
+  await db.insert(team).values({ id: teams.a, name: `Access A ${run}` })
   const removed = { status: 'removed', removedAt: new Date() }
   await db.insert(membership).values([
     { id: m.sharer, teamId: teams.a, userId: u('sharer'), displayName: 'S', role: 'team_sharer' },
     { id: m.member, teamId: teams.a, userId: u('member'), displayName: 'M' },
     { id: m.gone, teamId: teams.a, userId: u('gone'), displayName: 'G', role: 'admin', ...removed },
-    { id: m.removed, teamId: teams.b, userId: u('removed'), displayName: 'R', ...removed },
-    // Removed from team A, active in team B: active wins.
-    { teamId: teams.a, userId: u('both'), displayName: 'B1', ...removed },
-    { id: m.both, teamId: teams.b, userId: u('both'), displayName: 'B2' },
   ])
   const day = 86_400_000
   await db.insert(invite).values([
@@ -77,17 +68,6 @@ afterAll(async () => {
   }
   await db.execute(sql`DELETE FROM "user" WHERE id LIKE ${`acc-%-${run}`}`)
   await pool.end()
-})
-
-describe('readAccess', () => {
-  it.each([
-    ['member', { access: 'active', teamName: `Access A ${run}` }],
-    ['removed', { access: 'removed', teamName: `Access B ${run}` }],
-    ['both', { access: 'active', teamName: `Access B ${run}` }],
-    ['never', { access: 'none', teamName: null }],
-  ])('%s', async (k, expected) => {
-    expect(await readAccess(db, u(k))).toEqual(expected)
-  })
 })
 
 describe('previewInvite', () => {

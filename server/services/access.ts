@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto'
-import { and, desc, eq, type SQL } from 'drizzle-orm'
+import { and, eq, type SQL } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import {
   INVITE_TOKEN_MIN,
   INVITE_TOKEN_PATTERN,
-  type AccessResponse,
   type InvitePreviewResponse,
   type JoinResponse,
 } from '../../shared/contracts/access'
@@ -12,22 +11,6 @@ import { isPathId } from '../../shared/contracts/common'
 import { invite, membership, team } from '../db/schema/team'
 import type { Db } from '../db/types'
 import { canGenerateInvite, type Role } from '../policies/permissions'
-
-/** `GET /access`: the user's most relevant membership; an active one wins over a removed one. */
-export async function readAccess(db: NodePgDatabase, userId: string): Promise<AccessResponse> {
-  const rows = await db
-    .select({ status: membership.status, teamName: team.name })
-    .from(membership)
-    .innerJoin(team, eq(team.id, membership.teamId))
-    .where(eq(membership.userId, userId))
-    .orderBy(desc(membership.createdAt))
-  const active = rows.find((r) => r.status === 'active')
-  if (active) return { access: 'active', teamName: active.teamName }
-  const removed = rows[0]
-  return removed
-    ? { access: 'removed', teamName: removed.teamName }
-    : { access: 'none', teamName: null }
-}
 
 /** Invites store only this hash (BACKEND_ARCHITECTURE §5); invite creation (M8) uses it too. */
 export const hashInviteToken = (token: string): string =>

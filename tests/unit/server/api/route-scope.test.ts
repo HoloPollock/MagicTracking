@@ -6,8 +6,6 @@ import { describe, expect, it } from 'vitest'
  * unscoped route must be added here on purpose; a team-scoped one belongs under `teams/[teamId]/`.
  */
 const UNSCOPED_ROUTES = [
-  // shortcut: still called by the access-required page; removed once the SPA moves off it (#468).
-  'access.get.ts',
   'cron/purge-expired.get.ts',
   'health.get.ts',
   'health/db.get.ts',

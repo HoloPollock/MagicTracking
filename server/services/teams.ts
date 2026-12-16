@@ -1,4 +1,4 @@
-import { and, asc, count, eq, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { LAST_ADMIN } from '../../shared/contracts/team'
 import {
@@ -12,13 +12,12 @@ import { membership, team } from '../db/schema/team'
 import type { ResolvedMembership } from '../policies/membership'
 import { canChangeAdmin, type Role } from '../policies/permissions'
 import { AppError, fieldError } from '../utils/errors'
-import { readAccess } from './access'
 import { readFlags } from './flags'
 import { revokeInvitesBy } from './members'
 
 /**
  * `GET /teams`: the caller's active memberships, oldest first, the global flags, and with none
- * active, the team they were removed from (the same choice as `GET /access`).
+ * active, the team of their most recently created membership (#477).
  */
 export async function listTeams(db: NodePgDatabase, userId: string): Promise<TeamsResponse> {
   const rows = await db
@@ -40,9 +39,16 @@ export async function listTeams(db: NodePgDatabase, userId: string): Promise<Tea
   }
 }
 
+/** Only called with no active membership, so the latest one is the team they were removed from. */
 async function removedFrom(db: NodePgDatabase, userId: string) {
-  const access = await readAccess(db, userId)
-  return access.access === 'removed' ? { teamName: access.teamName } : null
+  const [row] = await db
+    .select({ teamName: team.name })
+    .from(membership)
+    .innerJoin(team, eq(team.id, membership.teamId))
+    .where(eq(membership.userId, userId))
+    .orderBy(desc(membership.createdAt))
+    .limit(1)
+  return row ?? null
 }
 
 /**
