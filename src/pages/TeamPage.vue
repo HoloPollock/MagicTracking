@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ROLE_LABEL } from '../lib/roles'
 import { computed, nextTick, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import type { Role } from '../../shared/contracts/bootstrap'
 import type { Invite, Member } from '../../shared/contracts/team'
 import { useSession } from '../composables/useSession'
+import { useFlag } from '../composables/useFlag'
 import { useTeam, type TeamWriteResult } from '../composables/useTeam'
+import { leftTeam } from '../composables/useWelcome'
 import { copyText } from '../lib/clipboard'
 import type { ApiError } from '../lib/api'
 import { retryText } from '../lib/errorText'
@@ -14,6 +17,8 @@ const canInvite = () => bootstrap.value?.capabilities.canInvite ?? false
 const isAdmin = computed(() => bootstrap.value?.capabilities.canManageMembers ?? false)
 const team = useTeam(canInvite)
 void team.load()
+const multiTeam = useFlag('multiTeam')
+const router = useRouter()
 
 const ROLES: { value: Role; label: string; sub: string }[] = [
   { value: 'member', label: ROLE_LABEL.member, sub: 'Logs matches and manages their own decks.' },
@@ -28,11 +33,15 @@ const ROLES: { value: Role; label: string; sub: string }[] = [
     sub: 'Also changes roles, removes members, revokes any link, and manages archetypes.',
   },
 ]
+const ONLY_ADMIN =
+  'Make another member an admin before you leave, so the team still has someone who can invite and manage members.'
 const roleLabel = (role: Role) => ROLES.find((r) => r.value === role)!.label
 /** The confirm button's label, idle and pending, per confirmation (mockup 95). */
 const CONFIRM = {
   revoke: ['Revoke link', 'Revoking…'],
   remove: ['Remove from team', 'Removing…'],
+  leave: ['Leave team', 'Leaving…'],
+  leaveSole: ['Leave and delete team', 'Leaving…'],
 } as const
 
 // Dates in the viewer's locale, day and month only (mockup 95: "Expires 10 Dec").
@@ -42,6 +51,13 @@ const date = (iso: string) => day.format(new Date(iso))
 const active = computed(() => team.members.value.filter((m) => m.status === 'active'))
 const former = computed(() => team.members.value.filter((m) => m.status === 'removed'))
 const formerOpen = ref(false)
+/** The only active admin while others are active can't leave (`last_admin`); they promote someone first. */
+const onlyAdmin = computed(
+  () =>
+    isAdmin.value &&
+    active.value.length > 1 &&
+    active.value.filter((m) => m.role === 'admin').length === 1,
+)
 
 /** Admins revoke any link, team sharers their own (PRODUCT_DESIGN §4); the server checks too. */
 const canRevoke = (i: Invite) =>
@@ -62,6 +78,8 @@ type Sheet =
   | { kind: 'revoke'; invite: Invite }
   | { kind: 'role'; member: Member; choice: Role }
   | { kind: 'remove'; member: Member }
+  /** `sole`: the last active member, so leaving empties the team (MULTI_TEAM §5a). */
+  | { kind: 'leave'; sole: boolean }
 const sheet = ref<Sheet | null>(null)
 const dialog = ref<HTMLDialogElement | null>(null)
 const pending = ref(false)
@@ -77,7 +95,7 @@ async function open(next: Sheet, event: Event) {
   dialog.value?.showModal()
   await nextTick()
   // Confirmations start on Cancel; the others on their first control.
-  const first = next.kind === 'revoke' || next.kind === 'remove' ? '[data-cancel]' : '[data-first]'
+  const first = ['revoke', 'remove', 'leave'].includes(next.kind) ? '[data-cancel]' : '[data-first]'
   dialog.value?.querySelector<HTMLElement>(first)?.focus()
 }
 function close() {
@@ -155,6 +173,17 @@ function confirm() {
       },
     )
   }
+  if (s?.kind === 'leave') {
+    const name = bootstrap.value?.team.name ?? null
+    return run(async () => {
+      const result = await team.leave()
+      // Another team's logger says so; with none left, the landing goes to the no-team page.
+      if (result.ok) leftTeam.value = name
+      if (result.ok) await router.replace('/')
+      else if (result.lastAdmin) void team.load() // someone else left first: show the only-admin state
+      return result
+    })
+  }
 }
 const restoreFailed = ref<ApiError | null>(null)
 const restoring = ref(false)
@@ -196,11 +225,11 @@ const sheetTitle = computed(() => {
   if (s.kind === 'created') return 'Invite link created'
   if (s.kind === 'revoke') return 'Revoke this invite link?'
   if (s.kind === 'role') return `Role for ${s.member.displayName}${s.member.isSelf ? ' (you)' : ''}`
+  if (s.kind === 'leave') return `Leave ${bootstrap.value?.team.name}?`
   return `Remove ${s.member.displayName} from the team?`
 })
-const confirmation = computed(
-  () => sheet.value?.kind === 'revoke' || sheet.value?.kind === 'remove',
-)
+const confirmation = computed(() => ['revoke', 'remove', 'leave'].includes(sheet.value?.kind ?? ''))
+const toMembers = () => document.getElementById('tm-members')?.focus()
 </script>
 
 <template>
@@ -402,6 +431,39 @@ const confirmation = computed(
           </div>
         </div>
       </section>
+
+      <section v-if="multiTeam" class="tm-section" aria-labelledby="tm-leave">
+        <h2 id="tm-leave">Leave this team</h2>
+        <template v-if="onlyAdmin">
+          <div class="mt-alert mt-alert--info">
+            <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="5" y="11" width="14" height="10" rx="2" />
+              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+            </svg>
+            <div class="mt-alert__body">
+              <span class="mt-alert__title">You're the only admin</span
+              ><span>{{ ONLY_ADMIN }}</span>
+            </div>
+          </div>
+          <!-- Admins promote someone in the member list above; nothing else can lift the block. -->
+          <button class="mt-button mt-button--secondary tm-leave" type="button" @click="toMembers">
+            Manage members
+          </button>
+        </template>
+        <template v-else>
+          <p class="mt-help">
+            You'll stop seeing this team's matches and results. Your matches stay in its results.
+          </p>
+          <button
+            class="mt-button mt-button--danger tm-leave"
+            type="button"
+            aria-haspopup="dialog"
+            @click="open({ kind: 'leave', sole: active.length === 1 }, $event)"
+          >
+            Leave team
+          </button>
+        </template>
+      </section>
     </template>
 
     <dialog
@@ -429,7 +491,22 @@ const confirmation = computed(
           </button>
         </div>
         <div class="tm-form">
-          <div v-if="problem === 'last_admin'" class="mt-alert mt-alert--danger" role="alert">
+          <div
+            v-if="problem === 'last_admin' && sheet.kind === 'leave'"
+            id="tm-sheet-desc"
+            class="mt-alert mt-alert--info"
+            role="alert"
+          >
+            <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="5" y="11" width="14" height="10" rx="2" />
+              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+            </svg>
+            <div class="mt-alert__body">
+              <span class="mt-alert__title">You're the only admin</span
+              ><span>{{ ONLY_ADMIN }}</span>
+            </div>
+          </div>
+          <div v-else-if="problem === 'last_admin'" class="mt-alert mt-alert--danger" role="alert">
             <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
               <path d="M12 7.5v5.5M12 16.5v.01" />
@@ -572,6 +649,25 @@ const confirmation = computed(
               Anyone who hasn't joined yet won't be able to use it. People who already joined keep
               their access.
             </p>
+            <template v-else-if="sheet.kind === 'leave'">
+              <div v-if="problem !== 'last_admin'" id="tm-sheet-desc" class="tm-confirm-body">
+                <p v-if="sheet.sole">
+                  You're the last member. {{ bootstrap?.team.name }} and all its matches and decks
+                  will be deleted in 30 days, and nobody can rejoin it.
+                </p>
+                <template v-else>
+                  <p>
+                    You lose access to its matches, decks and results right away. Your matches stay
+                    in the team's results, marked “Former member”, and your invite links stop
+                    working.
+                  </p>
+                  <p>
+                    An invite link can't bring you back. To return, ask one of its admins to restore
+                    your access.
+                  </p>
+                </template>
+              </div>
+            </template>
             <p v-else id="tm-sheet-desc">
               {{ sheet.member.displayName.split(' ')[0] }} loses access right away and is signed
               out. Their decks and matches stay in team results, marked “Former member”. Their
@@ -579,12 +675,17 @@ const confirmation = computed(
               restore access.
             </p>
             <button
+              v-if="!(sheet.kind === 'leave' && problem === 'last_admin')"
               class="mt-button mt-button--danger mt-button--block"
               type="button"
               :aria-busy="pending || undefined"
               @click="confirm"
             >
-              {{ CONFIRM[sheet.kind][pending ? 1 : 0] }}
+              {{
+                CONFIRM[sheet.kind === 'leave' && sheet.sole ? 'leaveSole' : sheet.kind][
+                  pending ? 1 : 0
+                ]
+              }}
             </button>
             <button
               class="mt-button mt-button--secondary mt-button--block"
@@ -714,6 +815,14 @@ const confirmation = computed(
   flex-direction: column;
   gap: var(--mt-space-4);
   padding: var(--mt-space-4);
+}
+.tm-leave {
+  align-self: flex-start;
+}
+.tm-confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-2);
 }
 .tm-link {
   font-family: var(--mt-font-mono);

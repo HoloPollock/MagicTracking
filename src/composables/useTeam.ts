@@ -13,7 +13,15 @@ import {
 } from '../../shared/contracts/team'
 import { ApiError, apiRequest, reportAuthFailure, teamPath } from '../lib/api'
 import { LOAD_TIMEOUT_MS } from './useResults'
-import { onClearTeamState, refreshSession, useSession } from './useSession'
+import { localStore } from '../lib/storage'
+import {
+  forgetTeam,
+  LAST_TEAM_KEY,
+  onClearTeamState,
+  refreshSession,
+  sessionTeam,
+  useSession,
+} from './useSession'
 
 export type TeamWriteResult = { ok: true } | { ok: false; error: ApiError; lastAdmin: boolean }
 
@@ -134,7 +142,23 @@ export function useTeam(canInvite: () => boolean) {
     return { ok: true } as const
   }
 
-  return { members, invites, status, load, createInvite, revokeInvite, updateMember }
+  /**
+   * `DELETE /teams/:teamId/me` (MULTI_TEAM §4). On success the team and its caches are dropped as on
+   * a switch, and `mt:last-team` no longer points at it; the caller then sends the viewer on.
+   */
+  async function leave(): Promise<TeamWriteResult> {
+    const left = sessionTeam()
+    try {
+      await apiRequest(teamPath('/me'), { method: 'DELETE', schema: z.undefined() })
+    } catch (error) {
+      return failure(error)
+    }
+    if (left && localStore.get(LAST_TEAM_KEY) === left) localStore.removeByPrefix(LAST_TEAM_KEY)
+    forgetTeam()
+    return { ok: true }
+  }
+
+  return { members, invites, status, load, createInvite, revokeInvite, updateMember, leave }
 }
 
 /**

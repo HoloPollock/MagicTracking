@@ -12,3 +12,7 @@ onClearTeamState(() => (welcomeTeam.value = null))
  */
 export const newTeam = ref<{ teamId: string; name: string } | null>(null)
 onClearPrivateState(() => (newTeam.value = null))
+
+/** The team the viewer just left, for an info alert on the next team's logger (mockup 441). */
+export const leftTeam = ref<string | null>(null)
+onClearPrivateState(() => (leftTeam.value = null))
