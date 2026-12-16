@@ -79,8 +79,7 @@ describe('pre-access contracts (#109)', () => {
     for (const outcome of ['joined', 'already_member']) {
       ok(joinResponseSchema, { outcome, teamId, teamName: 'Test Team' })
       bad(joinResponseSchema, { outcome, teamId: '', teamName: 'Test Team' })
-      // Remove when `teamId` becomes required (follow-up to #462).
-      ok(joinResponseSchema, { outcome, teamName: 'Test Team' })
+      bad(joinResponseSchema, { outcome, teamName: 'Test Team' })
     }
     ok(joinResponseSchema, { outcome: 'access_removed', teamName: 'Test Team' })
     bad(joinResponseSchema, { outcome: 'access_removed', teamId, teamName: 'Test Team' })
