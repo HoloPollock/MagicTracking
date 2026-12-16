@@ -452,6 +452,7 @@ describe('logger page: switching teams', () => {
       flags: bootstrapFixture.flags,
     })
   const discard = () => document.querySelector<HTMLDialogElement>('dialog[role="alertdialog"]')!
+  const asking = () => document.querySelector('dialog[role="alertdialog"]') !== null
   const sheetButton = (text: string) =>
     [...discard().querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!
 
@@ -478,7 +479,7 @@ describe('logger page: switching teams', () => {
       sheetButton('Keep logging').click()
       await navigation
       expect(router.currentRoute.value.params.teamId).toBe(TEST_TEAM_ID)
-      expect(discard().open).toBe(false)
+      expect(asking()).toBe(false)
     },
   )
 
@@ -523,12 +524,12 @@ describe('logger page: switching teams', () => {
     const navigation = router.push(`/t/${TEAM_B}`)
     await flushPromises()
     expect(router.currentRoute.value.params.teamId).toBe(TEST_TEAM_ID)
-    expect(discard().open).toBe(false)
+    expect(asking()).toBe(false)
 
     answer(json(201, savedMatch))
     await navigation
     expect(router.currentRoute.value.params.teamId).toBe(TEAM_B)
-    expect(discard().open).toBe(false)
+    expect(asking()).toBe(false)
   })
 })
 

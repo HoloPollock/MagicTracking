@@ -111,10 +111,13 @@ const discardDialog = ref<HTMLDialogElement | null>(null)
 const keepButton = ref<HTMLButtonElement | null>(null)
 /** The team being switched to, once the teams list names it. */
 const switchTo = ref<string | null>(null)
+/** Rendered only while asking, so no hidden dialog sits in the page. */
+const asking = ref(false)
 let answerDiscard: ((discard: boolean) => void) | null = null
 
 function settleDiscard(discard: boolean) {
   discardDialog.value?.close()
+  asking.value = false
   answerDiscard?.(discard)
   answerDiscard = null
 }
@@ -126,8 +129,9 @@ async function askDiscard(teamId: string): Promise<boolean> {
     () => undefined, // the body still holds without the name
   )
   const answer = new Promise<boolean>((resolve) => (answerDiscard = resolve))
-  discardDialog.value?.showModal()
+  asking.value = true
   await nextTick()
+  discardDialog.value?.showModal()
   keepButton.value?.focus()
   return answer
 }
@@ -287,6 +291,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
       </button>
     </template>
     <dialog
+      v-if="asking"
       ref="discardDialog"
       class="mt-sheet"
       role="alertdialog"
