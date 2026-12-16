@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
 import { createTeamRequestSchema, teamsResponseSchema } from '../../shared/contracts/teams'
 import { E2E_TEAM_ID, ME } from './logger-stub'

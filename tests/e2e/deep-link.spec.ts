@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './fixtures'
 import { matchResponseSchema } from '../../shared/contracts/matches'
-import { E2E_TEAM_ID, ENERGY, ME, endpointPath } from './logger-stub'
+import { E2E_TEAM_ID, ENERGY, ME, endpointPath, teamsList } from './logger-stub'
 
 const TEAM = `/t/${E2E_TEAM_ID}`
 
@@ -42,6 +42,7 @@ const match = matchResponseSchema.parse({
 const signedIn = (page: Page) =>
   page.route('**/api/v1/**', (route) => {
     const path = endpointPath(new URL(route.request().url()).pathname)
+    if (path === '/teams') return route.fulfill({ json: teamsList() }) // the shell's switcher read
     if (path === '/bootstrap') return route.fulfill({ json: bootstrap })
     if (path === `/matches/${match.id}`) return route.fulfill({ json: match })
     return route.fallback()
