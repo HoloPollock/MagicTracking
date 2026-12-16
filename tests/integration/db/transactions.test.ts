@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { databaseUrl } from './test-database'
 
 // The production code path (pg + drizzle-orm/node-postgres) against the throwaway database.
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 4 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 4 })
 const db = drizzle(pool)
 
 /** SQLSTATE of a pg error, directly or wrapped by drizzle in `cause`. */

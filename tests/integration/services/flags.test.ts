@@ -2,15 +2,16 @@ import { randomUUID } from 'node:crypto'
 import { eq, inArray, or, sql } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { FlagRefused, parseFlagArgs, pruneFlags, setFlag } from '../../../server/cli/set-flag'
 import { featureFlag } from '../../../server/db/schema/flags'
 import { membership, team } from '../../../server/db/schema/team'
 import { readBootstrap } from '../../../server/services/bootstrap'
 import { readFlags, requireFlag } from '../../../server/services/flags'
 import { AppError } from '../../../server/utils/errors'
+import { databaseUrl } from '../db/test-database'
 
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 2 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
 const db = drizzle(pool)
 const teamA = randomUUID()
 const teamB = randomUUID()

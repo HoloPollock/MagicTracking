@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, expect, inject, it } from 'vitest'
+import { afterAll, expect, it } from 'vitest'
 import { dropDatabase } from './drop-database'
+import { databaseUrl } from './test-database'
 
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
 afterAll(async () => {
   await pool.end()
 })
@@ -13,7 +14,7 @@ it('drops a database another session still holds open, as Neon’s pooler does (
   const name = `drop_${Math.random().toString(36).slice(2, 8)}`
   const admin = drizzle(pool)
   await admin.execute(sql.raw(`CREATE DATABASE ${name}`))
-  const url = new URL(inject('databaseUrl'))
+  const url = new URL(databaseUrl)
   url.pathname = `/${name}`
   const holder = new pg.Client({ connectionString: url.toString() })
   // Direct connections get 57P01 when FORCE ends the session; behind a pooler the client never does.

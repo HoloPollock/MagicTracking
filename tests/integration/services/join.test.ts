@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { and, eq, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, it, inject, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { joinResponseSchema } from '../../../shared/contracts/access'
 import { user } from '../../../server/db/schema/auth'
 import { invite, membership, team } from '../../../server/db/schema/team'
 import { hashInviteToken, redeemInvite } from '../../../server/services/access'
+import { databaseUrl } from '../db/test-database'
 
 // BACKEND_ARCHITECTURE §6 Invite redemption, steps 3–4:
 // "After authentication, revalidate the pending invite, its expiry/revocation, and the inviter's
@@ -16,7 +17,7 @@ import { hashInviteToken, redeemInvite } from '../../../server/services/access'
 // "removed memberships are not reactivated by ordinary invite redemption; an admin explicitly
 // restores access."
 
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 4 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 4 })
 const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const u = (k: string) => `join-${k}-${run}`

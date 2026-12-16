@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { asc, eq, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   ARCHETYPE_MERGE_FORMAT_MISMATCH,
   ARCHETYPE_MERGE_SELF,
@@ -25,6 +25,7 @@ import {
 } from '../../../server/services/archetypes'
 import { readMatchups } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
+import { databaseUrl } from '../db/test-database'
 
 // BACKEND_ARCHITECTURE §5: "Keep the original archetype IDs on matches and decks. Each archetype
 // resolves directly to a canonical reporting archetype in the same team and format. On merge, move
@@ -33,7 +34,7 @@ import { AppError } from '../../../server/utils/errors'
 // case/whitespace normalization for exact duplicate prevention while retaining the requested
 // display name."
 
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 6 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 6 })
 const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const teams = { a: randomUUID(), b: randomUUID() }

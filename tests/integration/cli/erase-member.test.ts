@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { playersQuerySchema, reportFiltersSchema } from '../../../shared/contracts/reports'
 import { ERASED } from '../../../shared/contracts/team'
 import { EraseRefused, eraseMember, FORMER_MEMBER } from '../../../server/cli/erase-member'
@@ -11,8 +11,9 @@ import { resolveMembership, type ResolvedMembership } from '../../../server/poli
 import { listMembers, updateMember } from '../../../server/services/members'
 import { readPlayers, readSummary } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
+import { databaseUrl } from '../db/test-database'
 
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 4 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 4 })
 const db = drizzle(pool)
 const teams: string[] = []
 const users: string[] = []

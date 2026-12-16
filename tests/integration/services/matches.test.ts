@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { FieldErrors } from '../../../shared/contracts/errors'
 import {
   createMatchRequestSchema,
@@ -27,8 +27,9 @@ import { getMatch, listMatches } from '../../../server/services/match-list'
 import { createMatch, editMatch } from '../../../server/services/matches'
 import { readSummary } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
+import { databaseUrl } from '../db/test-database'
 
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 8 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 8 })
 const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const u = (k: string) => ({ id: `mt-${k}-${run}` })

@@ -1,16 +1,22 @@
 import { execFileSync, type ExecFileSyncOptions } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { chownSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import pg from 'pg'
 import type { TestProject } from 'vitest/node'
+import { dropDatabase } from './drop-database'
 
 declare module 'vitest' {
   interface ProvidedContext {
-    databaseUrl: string
+    /** The server's own database: only for creating and dropping databases (test-database.ts). */
+    serverUrl: string
+    /** Migrated, closed to connections; each test file clones it. Its name prefixes the clones. */
+    templateDatabase: string
   }
 }
 
@@ -83,19 +89,53 @@ export default async function setup(project: TestProject): Promise<() => void> {
     ;({ url, stop } = await startCluster(bin))
   }
 
-  // Until the first schema ticket generates migrations, there is no drizzle journal to apply.
-  if (existsSync(join(MIGRATIONS, 'meta', '_journal.json'))) {
-    const pool = new pg.Pool({ connectionString: url, max: 1 })
+  // One template per run; per-file clones are named `<template>_<suffix>` so teardown finds them.
+  const template = `it_${randomBytes(4).toString('hex')}`
+  const pool = new pg.Pool({ connectionString: url, max: 8 })
+  const admin = drizzle(pool)
+  const endSessions = (prefix: string) =>
+    pool.query(
+      'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE starts_with(datname, $1) AND pid <> pg_backend_pid()',
+      [prefix],
+    )
+  const teardown = async () => {
     try {
-      await migrate(drizzle(pool), { migrationsFolder: MIGRATIONS })
-    } catch (err) {
-      stop() // Vitest never gets the teardown if setup throws.
-      throw err
+      // Every test worker has exited, so the only sessions left are a pooler's idle ones (#346);
+      // ending them lets each plain drop go through instead of waiting 5 s first.
+      await endSessions(template)
+      const { rows } = await pool.query<{ datname: string }>(
+        'SELECT datname FROM pg_database WHERE starts_with(datname, $1)',
+        [`${template}_`],
+      )
+      // allSettled: one failed drop must not skip the others or the template.
+      const drops = await Promise.allSettled(rows.map((r) => dropDatabase(admin, r.datname)))
+      await dropDatabase(admin, template)
+      for (const d of drops) if (d.status === 'rejected') throw d.reason
     } finally {
-      await pool.end()
+      await pool.end().finally(stop)
     }
   }
 
-  project.provide('databaseUrl', url)
-  return stop
+  try {
+    await admin.execute(sql.raw(`CREATE DATABASE ${template}`))
+    const templateUrl = new URL(url)
+    templateUrl.pathname = `/${template}`
+    const migratePool = new pg.Pool({ connectionString: templateUrl.href, max: 1 })
+    try {
+      await migrate(drizzle(migratePool), { migrationsFolder: MIGRATIONS })
+    } finally {
+      await migratePool.end()
+    }
+    // Cloning needs the template free of sessions; a pooler (Neon's) keeps its server sessions
+    // open after the client pool ends (#346), so close it to connections and end those.
+    await admin.execute(sql.raw(`ALTER DATABASE ${template} WITH ALLOW_CONNECTIONS false`))
+    await endSessions(template)
+  } catch (err) {
+    await teardown() // Vitest never gets the teardown if setup throws.
+    throw err
+  }
+
+  project.provide('serverUrl', url)
+  project.provide('templateDatabase', template)
+  return teardown
 }

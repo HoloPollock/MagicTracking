@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ARCHETYPES, DECKS, PLAYERS, TEAM } from '../../../db/seed/data'
 import expected from '../../../db/seed/expected-results.json'
 import { seed } from '../../../db/seed/seed'
@@ -20,9 +20,10 @@ import { membership, team } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
 import { readMatchups, readPlayers, readSummary } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
+import { databaseUrl } from '../db/test-database'
 
 // The #102 seed, whose per-player and team totals are committed in expected-results.json.
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 3 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 3 })
 const db = drizzle(pool)
 const otherTeam = randomUUID()
 const otherArchetype = randomUUID()

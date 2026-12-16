@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   createArchetypeResponseSchema,
   listArchetypesResponseSchema,
@@ -11,8 +11,9 @@ import { archetype } from '../../../server/db/schema/catalog'
 import { team } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
 import { createArchetype, listArchetypes } from '../../../server/services/archetypes'
+import { databaseUrl } from '../db/test-database'
 
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 10 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 10 })
 const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const teams = { a: randomUUID(), b: randomUUID() }

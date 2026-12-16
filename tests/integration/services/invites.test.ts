@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   INVITE_TOKEN_MAX,
   INVITE_TOKEN_MIN,
@@ -18,8 +18,9 @@ import type { ResolvedMembership } from '../../../server/policies/membership'
 import { previewInvite } from '../../../server/services/access'
 import { createInvite, listInvites, revokeInvite } from '../../../server/services/invites'
 import { AppError } from '../../../server/utils/errors'
+import { databaseUrl } from '../db/test-database'
 
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 4 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 4 })
 const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const teams = { a: randomUUID(), b: randomUUID() }

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { matchListPageSchema } from '../../../shared/contracts/matches'
 import { playersQuerySchema, reportFiltersSchema } from '../../../shared/contracts/reports'
 import { LAST_ADMIN, memberListResponseSchema, memberSchema } from '../../../shared/contracts/team'
@@ -13,8 +13,9 @@ import { listMatches } from '../../../server/services/match-list'
 import { listMembers, renameSelf, updateMember } from '../../../server/services/members'
 import { readPlayers } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
+import { databaseUrl } from '../db/test-database'
 
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 6 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 6 })
 const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const teams: string[] = []

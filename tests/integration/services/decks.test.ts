@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   DECK_FORMAT_LOCKED,
   deckSchema,
@@ -22,8 +22,9 @@ import {
   setLastDeck,
 } from '../../../server/services/decks'
 import { AppError } from '../../../server/utils/errors'
+import { databaseUrl } from '../db/test-database'
 
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 4 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 4 })
 const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const id = () => randomUUID()

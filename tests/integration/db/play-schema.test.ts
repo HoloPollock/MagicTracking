@@ -2,14 +2,15 @@ import { randomUUID } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { user } from '../../../server/db/schema/auth'
 import { archetype, deck, memberPreference } from '../../../server/db/schema/catalog'
 import { game, idempotencyRecord, match } from '../../../server/db/schema/matches'
 import { invite, membership, team } from '../../../server/db/schema/team'
+import { databaseUrl } from './test-database'
 
 // Runs against the throwaway database after global-setup applied db/migrations.
-const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 3 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 3 })
 const db = drizzle(pool)
 
 /** SQLSTATE of a pg error, directly or wrapped by drizzle in `cause`. */
