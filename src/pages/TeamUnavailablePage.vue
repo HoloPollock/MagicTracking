@@ -16,6 +16,8 @@ const route = useRoute()
 /** The viewer's other active teams; none listed if the list can't load. */
 const teams = shallowRef<TeamSummary[]>([])
 onMounted(async () => {
+  // Whatever held focus went with the page this one replaced: start again at the top of this one.
+  if (document.activeElement === document.body) document.getElementById('main')?.focus()
   try {
     teams.value = (await loadTeams()).filter((t) => t.teamId !== route.params.teamId)
   } catch {

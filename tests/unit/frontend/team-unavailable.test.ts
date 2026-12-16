@@ -30,7 +30,7 @@ async function openTeam(boot: Response, teams: { teamId: string; name: string }[
   const router = createAppRouter(createMemoryHistory())
   installSessionGuards(router)
   await router.push(`/t/${TEST_TEAM_ID}/results`)
-  const wrapper = mount(App, { global: { plugins: [router] } })
+  const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
   await flushPromises()
   return wrapper
 }
@@ -65,5 +65,10 @@ describe('a team URL that failed', () => {
     const w = await openTeam(apiError(403, 'access_removed'), [])
     expect(w.get('h1').text()).toBe("You're no longer on this team")
     expect(w.find('.team-list').exists()).toBe(false)
+  })
+
+  it('puts focus at the start of the page when it replaces the app', async () => {
+    await openTeam(apiError(404, 'not_found'), [])
+    expect(document.activeElement?.id).toBe('main')
   })
 })
