@@ -175,6 +175,7 @@ function cancel() {
         <button
           ref="createButton"
           class="mt-button mt-button--primary mt-button--block"
+          :class="{ 'mt-button--pending': creating }"
           type="submit"
           :aria-disabled="creating || undefined"
           :aria-busy="creating || undefined"
@@ -210,7 +211,7 @@ function cancel() {
   opacity: 0.6;
 }
 .ct-input {
-  width: 100%;
+  padding-left: var(--mt-space-3);
 }
 .ct-cancel {
   align-self: center;

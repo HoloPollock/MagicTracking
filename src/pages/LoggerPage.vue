@@ -397,10 +397,13 @@ onBeforeUnmount(() => {
   padding-top: var(--mt-space-4);
   border-top: var(--mt-border-width) solid var(--mt-color-border);
 }
-.invite__title {
+.invite__title,
+.invite p {
   margin: 0;
-  font-size: var(--mt-text-md);
-  font-weight: var(--mt-weight-semibold);
+}
+.invite__title {
+  font-size: var(--mt-text-lg);
+  line-height: var(--mt-leading-tight);
 }
 .created-title:focus {
   outline: none;
