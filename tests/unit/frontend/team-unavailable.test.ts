@@ -3,7 +3,8 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
-import { resetSessionForTests } from '../../../src/composables/useSession'
+import { onClearPrivateState, resetSessionForTests } from '../../../src/composables/useSession'
+import { authClient } from '../../../src/lib/auth'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
 import { API_PREFIX, bootstrapFixture, TEST_TEAM_ID } from './session-fixture'
@@ -37,7 +38,10 @@ async function openTeam(boot: Response, teams: { teamId: string; name: string }[
 
 enableAutoUnmount(afterEach)
 beforeEach(() => resetSessionForTests())
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe('a team URL that failed', () => {
   it("says a 404 team can't be found and links each of the viewer's teams", async () => {
@@ -88,10 +92,14 @@ describe('a team URL that failed', () => {
 
   it('signs out and goes to sign-in from the Sign out button', async () => {
     const w = await openTeam(apiError(404, 'not_found'), [])
-    const signOut = vi.fn(async () => json(200, {}))
-    vi.stubGlobal('fetch', signOut)
+    const signOut = vi.spyOn(authClient, 'signOut').mockResolvedValue()
+    const cleared = vi.fn()
+    const stop = onClearPrivateState(cleared)
     await w.get('main button').trigger('click')
     await flushPromises()
+    stop()
+    expect(signOut).toHaveBeenCalledOnce()
+    expect(cleared).toHaveBeenCalled()
     expect(w.vm.$router.currentRoute.value.name).toBe('login')
   })
 

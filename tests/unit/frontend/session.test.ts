@@ -261,38 +261,48 @@ describe('switching teams', () => {
     expect(cleared).toHaveBeenCalledOnce()
   })
 
-  it('changes nothing when a switch waiting on a write is superseded by a move back', async () => {
-    let answerWrite!: (res: Response) => void
-    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
-    const router = await routerAt(teamRoute())
-    const base = vi.mocked(fetch)
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string, init?: RequestInit) =>
-        init?.method === 'POST' ? new Promise<Response>((r) => (answerWrite = r)) : base(url, init),
-      ),
-    )
-    const write = apiRequest('/matches', { method: 'POST', body: {}, schema: z.unknown() })
-    const cleared = vi.fn()
-    onClearTeamState(cleared)
+  // Every way to move: links push, "Try again" replaces, and the phone's Back goes through history.
+  it.each(['push', 'replace', 'back'] as const)(
+    'changes nothing when a switch waiting on a write is superseded by a move back (%s)',
+    async (how) => {
+      let answerWrite!: (res: Response) => void
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      const router = await routerAt(teamRoute())
+      await router.push(teamRoute('/results'))
+      const base = vi.mocked(fetch)
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string, init?: RequestInit) =>
+          init?.method === 'POST'
+            ? new Promise<Response>((r) => (answerWrite = r))
+            : base(url, init),
+        ),
+      )
+      const write = apiRequest('/matches', { method: 'POST', body: {}, schema: z.unknown() })
+      const cleared = vi.fn()
+      onClearTeamState(cleared)
 
-    const toB = router.push(`/t/${TEAM_B}`)
-    await new Promise((r) => setTimeout(r, 0))
-    await router.push(teamRoute('/results'))
-    answerWrite(json(201, {}))
-    await write
-    await toB
+      const toB = router.push(`/t/${TEAM_B}`)
+      await new Promise((r) => setTimeout(r, 0))
+      if (how === 'back') router.back()
+      else await router[how](teamRoute())
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
+      answerWrite(json(201, {}))
+      await write
+      await toB
+      await new Promise((r) => setTimeout(r, 0))
 
-    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/results'))
-    expect(sessionTeam()).toBe(TEST_TEAM_ID)
-    expect(useSession().status.value).toBe('ready')
-    expect(useSession().bootstrap.value).not.toBeNull()
-    expect(cleared).not.toHaveBeenCalled()
-    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
-    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain(
-      `/api/v1/teams/${TEAM_B}/bootstrap`,
-    )
-  })
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute())
+      expect(sessionTeam()).toBe(TEST_TEAM_ID)
+      expect(useSession().status.value).toBe('ready')
+      expect(useSession().bootstrap.value).not.toBeNull()
+      expect(cleared).not.toHaveBeenCalled()
+      expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
+      expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain(
+        `/api/v1/teams/${TEAM_B}/bootstrap`,
+      )
+    },
+  )
 
   it('changes nothing when the move back is still held in a leave guard', async () => {
     let answerWrite!: (res: Response) => void
