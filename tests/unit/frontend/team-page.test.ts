@@ -558,14 +558,13 @@ describe('team page: leaving (multiTeam)', () => {
   const OTHER = uid(7)
   const other = { teamId: OTHER, name: 'Other Team', role: 'member', displayName: 'Sam' }
   const flags = { multiTeam: true }
-  /** `DELETE /me` answers `leave`; `GET /teams` lists `teams`; `/access` says never joined. */
+  /** `DELETE /me` answers `leave`; `GET /teams` lists `teams`. */
   const leaving =
     (leave: () => Response, teams: unknown[] = [other]): Answer =>
     (method, path) => {
       if (method === 'DELETE' && path === '/me') return leave()
       if (path === '/teams')
         return json(200, { teams, flags: { ...bootstrapFixture.flags, ...flags } })
-      if (path === '/access') return json(200, { access: 'none', teamName: null })
       return undefined
     }
   const lastAdmin = () =>
