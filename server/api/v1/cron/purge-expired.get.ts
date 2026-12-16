@@ -4,7 +4,7 @@ import { requireCronSecret } from '../../../utils/cron-auth'
 
 /**
  * GET /api/v1/cron/purge-expired: deletes expired retry, session, sign-in, and invite rows
- * (#263). Scheduler only (`Authorization: Bearer <CRON_SECRET>`); responds with counts only.
+ * (#263), then teams emptied over 30 days ago with all their data (#461). Scheduler only (`Authorization: Bearer <CRON_SECRET>`); responds with counts only.
  * GET, not POST, because Vercel's scheduler only sends GET; the secret is what protects it.
  */
 export default defineHandler(async (event) => {
