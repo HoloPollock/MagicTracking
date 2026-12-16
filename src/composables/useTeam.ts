@@ -124,7 +124,7 @@ export function useTeam(canInvite: () => boolean) {
       return failure(error)
     }
     if ('status' in change && change.status === 'removed') {
-      // Clears private state and goes to access-required, as any request that finds access gone.
+      // Shows this team's access-removed page, as any request that finds access gone.
       reportAuthFailure('access_removed')
     } else {
       // Capabilities first, so the reload asks only for what the new role may see.

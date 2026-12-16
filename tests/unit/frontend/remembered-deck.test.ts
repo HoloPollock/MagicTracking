@@ -4,7 +4,7 @@ import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import type { Deck } from '../../../shared/contracts/decks'
 import { initialDeck, rememberDeck } from '../../../src/composables/useRememberedDeck'
 import { clearPrivateState } from '../../../src/composables/useSession'
-import { bootstrapFixture } from './session-fixture'
+import { bootstrapFixture, TEAM_API } from './session-fixture'
 
 const deck = (id: string, archivedAt: string | null = null): Deck => ({
   id,
@@ -62,7 +62,7 @@ describe('remembered deck', () => {
     expect(localStorage.getItem(key)).toBe('d2')
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe('/api/v1/me/preferences')
+    expect(url).toBe(`${TEAM_API}/me/preferences`)
     expect(init).toMatchObject({ method: 'PATCH', body: JSON.stringify({ lastDeckId: 'd2' }) })
   })
 

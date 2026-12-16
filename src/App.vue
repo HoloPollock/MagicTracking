@@ -15,7 +15,8 @@ const { status } = useSession()
 const gate = computed(() => {
   if (route.matched.length === 0) return 'loading'
   if (route.meta.bare) return null
-  if (status.value === 'ready') return null
+  // A landing path is never a page: the guard is still on its way into a team.
+  if (status.value === 'ready' && !route.meta.landing) return null
   if (status.value === 'team-not-found' || status.value === 'team-removed') return status.value
   // Signed out or lost access: show loading, not the app, while the guard redirects.
   return status.value === 'failed' ? 'failed' : 'loading'
@@ -33,8 +34,8 @@ async function retry() {
   <a class="mt-skip-link" href="#main">Skip to content</a>
   <main
     v-if="gate === 'team-not-found' || gate === 'team-removed'"
-    :key="String(route.params.teamId)"
     id="main"
+    :key="String(route.params.teamId)"
     tabindex="-1"
   >
     <TeamUnavailablePage :removed="gate === 'team-removed'" />

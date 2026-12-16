@@ -13,7 +13,7 @@ import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import App from '../../../src/App.vue'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
-import { bootstrapFixture, readySession } from './session-fixture'
+import { bootstrapFixture, readySession, API_PREFIX, teamRoute } from './session-fixture'
 
 const uid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
 const row = (n: number, name: string, over: Partial<AdminArchetype> = {}): AdminArchetype => ({
@@ -66,7 +66,7 @@ async function mountPage(
   await readySession(boot)
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    const path = url.replace('/api/v1', '')
+    const path = url.replace(API_PREFIX, '')
     const res = answer(method, path, init?.body ? JSON.parse(String(init.body)) : undefined)
     if (res) return res
     if (path.startsWith('/archetypes?')) return json(200, { archetypes: LIST })
@@ -76,12 +76,12 @@ async function mountPage(
   vi.stubGlobal('fetch', fetch)
   const router = createAppRouter(createMemoryHistory())
   installSessionGuards(router)
-  await router.push(at)
+  await router.push(teamRoute(at))
   await router.isReady()
   const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
   await flushPromises()
   const calls = () =>
-    fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${String(u).replace('/api/v1', '')}`)
+    fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${String(u).replace(API_PREFIX, '')}`)
   return Object.assign(wrapper, { fetch, calls, router })
 }
 

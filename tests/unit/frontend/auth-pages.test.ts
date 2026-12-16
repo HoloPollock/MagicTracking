@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
@@ -11,7 +11,14 @@ import {
 import { authClient } from '../../../src/lib/auth'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
-import { bootstrapFixture, readySession } from './session-fixture'
+import {
+  bootstrapFixture,
+  readySession,
+  API_PREFIX,
+  TEAM_API,
+  TEST_TEAM_ID,
+  teamRoute,
+} from './session-fixture'
 
 async function mountAt(path: string, { settle = true } = {}) {
   const router = createAppRouter(createMemoryHistory())
@@ -26,6 +33,8 @@ async function mountAt(path: string, { settle = true } = {}) {
 const button = (wrapper: ReturnType<typeof mount>, text: string) =>
   wrapper.findAll('button').find((b) => b.text() === text)!
 
+// A page left mounted would re-render for the next test's session under the next test's router.
+enableAutoUnmount(afterEach)
 beforeEach(() => {
   resetSessionForTests()
   sessionStorage.clear()
@@ -126,12 +135,23 @@ describe('login', () => {
 const TOKEN = 'k'.repeat(40) // a well-formed invite token (base64url, 32-128 characters)
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const teamsOf = (teams: unknown[]) => json(200, { teams, flags: bootstrapFixture.flags })
+const myTeams = () =>
+  teamsOf([{ teamId: TEST_TEAM_ID, name: 'Test Team', role: 'member', displayName: 'Sam' }])
+const noTeams = () => teamsOf([])
 /** Stubs the API by path; records request bodies so tests can check what was sent. */
 function api(routes: Record<string, (init?: RequestInit) => Response>) {
   const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
-    const path = url.replace('/api/v1', '')
+    const path = url.replace(API_PREFIX, '')
     if (path === '/bootstrap' && !routes[path]) {
       return json(401, { error: { code: 'unauthenticated', message: 'x', requestId: 'r' } })
+    }
+    // `GET /teams` follows the bootstrap route: a member has the test team, a 403 has none.
+    if (path === '/teams' && !routes[path]) {
+      const boot = routes['/bootstrap']?.(init)
+      if (!boot)
+        return json(401, { error: { code: 'unauthenticated', message: 'x', requestId: 'r' } })
+      return boot.status === 200 ? myTeams() : boot.status === 403 ? noTeams() : boot
     }
     return (
       routes[path]?.(init) ??
@@ -350,9 +370,12 @@ describe('join: redeeming the invite', () => {
     expect(router.currentRoute.value.fullPath).toBe('/join')
 
     answer(json(200, { outcome: 'joined', teamName: 'Team Thursday' }))
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/'))
-    await flushPromises()
-    expect(wrapper.get('[role="status"] .mt-alert__title').text()).toBe('Welcome to Team Thursday')
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
+    await vi.waitFor(() =>
+      expect(wrapper.get('[role="status"] .mt-alert__title').text()).toBe(
+        'Welcome to Team Thursday',
+      ),
+    )
     expect(useSession().status.value).toBe('ready')
   })
 
@@ -376,10 +399,14 @@ describe('join: redeeming the invite', () => {
     expect(signOut).not.toHaveBeenCalled() // no sign-out while the join is pending
 
     fetch.mockImplementation(async (url) =>
-      url.endsWith('/bootstrap') ? json(200, bootstrapFixture) : json(404, {}),
+      url.endsWith('/bootstrap')
+        ? json(200, bootstrapFixture)
+        : url.endsWith('/teams')
+          ? myTeams()
+          : json(404, {}),
     )
     answer(json(200, { outcome: 'already_member', teamName: 'Team Thursday' }))
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/'))
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
     await flushPromises()
     expect(wrapper.text()).not.toContain('Welcome to')
     expect(wrapper.html()).not.toContain(TOKEN)
@@ -391,7 +418,7 @@ describe('join: redeeming the invite', () => {
       '/bootstrap': () => json(200, bootstrapFixture),
     })
     const { wrapper, router } = await mountAt(`/join#${TOKEN}`)
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/'))
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
     expect(joinBodies(fetch)).toEqual([])
     expect(wrapper.text()).not.toContain('Welcome to')
   })
@@ -494,7 +521,7 @@ describe('join: redeeming the invite', () => {
     resetSessionForTests()
     const fetch = api({ '/bootstrap': () => json(200, bootstrapFixture) })
     const { router } = await mountAt('/join')
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/'))
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
     expect(joinBodies(fetch)).toEqual([])
   })
 
@@ -603,7 +630,7 @@ describe('join: redeeming the invite', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't join Team Thursday")
     up = true
     await wrapper.get('form').trigger('submit')
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/'))
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
     const body = { displayName: 'Mina Torres' }
     expect(joinBodies(fetch)).toEqual([body, body])
   })
@@ -687,11 +714,13 @@ describe('bootstrap gate', () => {
       'fetch',
       vi.fn(() => new Promise<Response>((r) => (answer = r))),
     )
-    const { wrapper } = await mountAt('/results', { settle: false })
+    const { wrapper } = await mountAt(teamRoute('/results'), { settle: false })
 
     expect(wrapper.get('[role="status"]').text()).toBe('Loading your team…')
     expect(wrapper.find('nav').exists()).toBe(false)
 
+    // The guard asks once the page's lazy chunk has loaded.
+    await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
     answer(new Response(JSON.stringify(bootstrapFixture), { status: 200 }))
     await vi.waitFor(() => expect(wrapper.find('nav').exists()).toBe(true))
     expect(wrapper.text()).not.toContain('Loading your team…')
@@ -700,7 +729,7 @@ describe('bootstrap gate', () => {
   it('offers Try again when the bootstrap fails, and retries', async () => {
     const fetch = vi.fn(async () => new Response('down', { status: 502 }))
     vi.stubGlobal('fetch', fetch)
-    const { wrapper } = await mountAt('/results')
+    const { wrapper } = await mountAt(teamRoute('/results'))
 
     expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't load MagicTracking")
     expect(wrapper.find('nav').exists()).toBe(false)
@@ -710,7 +739,26 @@ describe('bootstrap gate', () => {
     await flushPromises()
     // The results page then loads its own data; count only the bootstrap requests.
     const calls = fetch.mock.calls as unknown as [string][]
-    expect(calls.filter(([url]) => url === '/api/v1/bootstrap')).toHaveLength(2)
+    expect(calls.filter(([url]) => url === `${TEAM_API}/bootstrap`)).toHaveLength(2)
+    expect(wrapper.find('nav').exists()).toBe(true)
+  })
+
+  it('offers Try again when the teams list fails at /, and lands in a team on retry', async () => {
+    const fetch = vi.fn<(url: string) => Promise<Response>>(
+      async () => new Response('down', { status: 502 }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const { wrapper, router } = await mountAt('/results')
+    expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't load MagicTracking")
+
+    fetch.mockImplementation(async (url: string) =>
+      url === '/api/v1/teams'
+        ? myTeams()
+        : new Response(JSON.stringify(bootstrapFixture), { status: 200 }),
+    )
+    await button(wrapper, 'Try again').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute('/results')))
+    await flushPromises()
     expect(wrapper.find('nav').exists()).toBe(true)
   })
 })

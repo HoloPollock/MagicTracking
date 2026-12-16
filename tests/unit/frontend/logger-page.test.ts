@@ -7,7 +7,13 @@ import type { Deck } from '../../../shared/contracts/decks'
 import { loadSession, resetSessionForTests } from '../../../src/composables/useSession'
 import { welcomeTeam } from '../../../src/composables/useWelcome'
 import LoggerPage from '../../../src/pages/LoggerPage.vue'
-import { bootstrapFixture } from './session-fixture'
+import {
+  bootstrapFixture,
+  TEST_TEAM_ID,
+  teamRoute,
+  teamTestRoutes,
+  TEAM_ROUTE,
+} from './session-fixture'
 
 const deck: Deck = {
   id: 'd1',
@@ -54,15 +60,12 @@ async function setup(
         : onOther(url),
   )
   vi.stubGlobal('fetch', fetch)
-  await loadSession()
+  await loadSession(TEST_TEAM_ID)
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [
-      { path: '/', component: LoggerPage },
-      { path: '/:p(.*)*', component: { template: '<p>elsewhere</p>' } },
-    ],
+    routes: teamTestRoutes({ logger: LoggerPage }),
   })
-  await router.push('/')
+  await router.push(teamRoute())
   const wrapper = mount(
     { template: '<RouterView />' },
     { global: { plugins: [router] }, attachTo: document.body },
@@ -95,7 +98,7 @@ describe('logger page', () => {
   it('asks for a first deck when there are none, with no Save button', async () => {
     const { wrapper } = await setup({ decks: [] })
     expect(wrapper.text()).toContain('Add a deck to start logging')
-    expect(wrapper.get('a[href="/decks"]').text()).toBe('Create a deck')
+    expect(wrapper.get(`a[href="${TEAM_ROUTE}/decks"]`).text()).toBe('Create a deck')
     expect(wrapper.find('button[type="submit"]').exists()).toBe(false)
   })
 
@@ -345,9 +348,9 @@ describe('logger page', () => {
 
   it('leaves an empty draft without asking', async () => {
     const { router } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
-    await router.push('/results')
+    await router.push(teamRoute('/results'))
     expect(confirm).not.toHaveBeenCalled()
-    expect(router.currentRoute.value.path).toBe('/results')
+    expect(router.currentRoute.value.path).toBe(teamRoute('/results'))
   })
 
   it('creates an archetype inline for the deck’s format and selects it', async () => {
@@ -432,9 +435,9 @@ describe('logger page', () => {
     const { router, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
     await button('Win').trigger('click')
     confirm.mockReturnValue(false)
-    await router.push('/results')
+    await router.push(teamRoute('/results'))
     expect(confirm).toHaveBeenCalledWith('Leave without saving this match?')
-    expect(router.currentRoute.value.path).toBe('/')
+    expect(router.currentRoute.value.path).toBe(teamRoute())
   })
 })
 

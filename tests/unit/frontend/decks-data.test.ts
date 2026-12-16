@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TeamDeck } from '../../../shared/contracts/decks'
 import { useDecks } from '../../../src/composables/useDecks'
+import { API_PREFIX, TEAM_API } from './session-fixture'
 
 const me = 'm-me'
 const deck = (id: string, owner: string, archivedAt: string | null = null): TeamDeck => ({
@@ -29,7 +30,7 @@ const apiError = (status: number, code: string, fieldErrors?: object) =>
 
 function stub(route: (method: string, path: string) => Response) {
   const fetch = vi.fn(async (url: string, init?: RequestInit) =>
-    route(init?.method ?? 'GET', url.replace('/api/v1', '')),
+    route(init?.method ?? 'GET', url.replace(API_PREFIX, '')),
   )
   vi.stubGlobal('fetch', fetch)
   return fetch
@@ -62,8 +63,8 @@ describe('decks data', () => {
     const res = await d.create({ name: 'New', format: 'pioneer', archetypeId: 'a1' })
     expect(res).toMatchObject({ ok: true, deck: { id: 'd9' } })
     expect(fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${u}`)).toEqual([
-      'POST /api/v1/decks',
-      'GET /api/v1/decks',
+      `POST ${TEAM_API}/decks`,
+      `GET ${TEAM_API}/decks`,
     ])
   })
 
@@ -102,8 +103,8 @@ describe('decks data', () => {
     const d = useDecks(() => me)
     expect(await d.remove({ id: 'd1' })).toEqual({ ok: true })
     expect(fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${u}`)).toEqual([
-      'DELETE /api/v1/decks/d1',
-      'GET /api/v1/decks',
+      `DELETE ${TEAM_API}/decks/d1`,
+      `GET ${TEAM_API}/decks`,
     ])
   })
 

@@ -5,7 +5,7 @@ import { createMemoryHistory, createWebHistory } from 'vue-router'
 import type { ListedMatch } from '../../../shared/contracts/matches'
 import App from '../../../src/App.vue'
 import { createAppRouter } from '../../../src/router'
-import { bootstrapFixture, readySession } from './session-fixture'
+import { bootstrapFixture, readySession, TEAM_API, teamRoute } from './session-fixture'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -48,8 +48,8 @@ async function mountAt(path: string, answer: Answer, admin = false, web = false,
     const method = init?.method ?? 'GET'
     const res = answer(method, url)
     if (res) return res
-    if (url.startsWith('/api/v1/matches?')) return json(200, { items: [], nextCursor: null })
-    if (url.startsWith('/api/v1/reports/summary'))
+    if (url.startsWith(`${TEAM_API}/matches?`)) return json(200, { items: [], nextCursor: null })
+    if (url.startsWith(`${TEAM_API}/reports/summary`))
       return json(200, {
         wins: 0,
         losses: 0,
@@ -61,11 +61,11 @@ async function mountAt(path: string, answer: Answer, admin = false, web = false,
         ciUpper: null,
         excludedTeammateGames: 0,
       })
-    if (url.startsWith('/api/v1/reports/matchups')) {
+    if (url.startsWith(`${TEAM_API}/reports/matchups`)) {
       const groupBy = new URL(url, 'http://x').searchParams.get('groupBy')
       return json(200, { groupBy, rows: [], excludedTeammateGames: 0 })
     }
-    if (url.startsWith('/api/v1/reports/players')) {
+    if (url.startsWith(`${TEAM_API}/reports/players`)) {
       return json(200, { rows: [], excludedTeammateGames: 0 })
     }
     return json(200, { decks: [] })
@@ -73,7 +73,7 @@ async function mountAt(path: string, answer: Answer, admin = false, web = false,
   vi.stubGlobal('fetch', fetch)
   // Memory history keeps no `back` state; the browser history does.
   const router = createAppRouter(web ? createWebHistory() : createMemoryHistory())
-  await router.push(path)
+  await router.push(teamRoute(path))
   // Pretend the user arrived from `back` (web history only).
   if (back) router.options.history.replace(path, { back })
   await router.isReady()
@@ -105,9 +105,9 @@ const dialog = () => document.querySelector('[role="alertdialog"]')!
 describe('match details', () => {
   it('shows your match as a description list with Delete, and Results as the current nav item', async () => {
     const w = await mountAt('/matches/x1', (m, u) =>
-      u === '/api/v1/matches/x1' ? json(200, match()) : undefined,
+      u === `${TEAM_API}/matches/x1` ? json(200, match()) : undefined,
     )
-    expect(w.fetch.mock.calls.some(([u]) => u === '/api/v1/matches/x1')).toBe(true)
+    expect(w.fetch.mock.calls.some(([u]) => u === `${TEAM_API}/matches/x1`)).toBe(true)
     expect(w.get('h1').text()).toBe('Match details')
     expect(w.get('.mt-score').text()).toContain('2–1')
     const pairs = w.findAll('.mx-dl dt').map((dt) => dt.text())
@@ -141,7 +141,7 @@ describe('match details', () => {
   ])('hides Delete for %s viewing someone else’s match', async (_who, admin) => {
     const w = await mountAt(
       '/matches/x1',
-      (m, u) => (u === '/api/v1/matches/x1' ? json(200, teammate()) : undefined),
+      (m, u) => (u === `${TEAM_API}/matches/x1` ? json(200, teammate()) : undefined),
       admin,
     )
     expect(byText('Delete match')).toBeUndefined()
@@ -153,7 +153,7 @@ describe('match details', () => {
 
   it('shows a match-only result, an Unknown opponent, no note, and when it was edited', async () => {
     const w = await mountAt('/matches/x1', (m, u) =>
-      u === '/api/v1/matches/x1'
+      u === `${TEAM_API}/matches/x1`
         ? json(
             200,
             match({
@@ -183,18 +183,18 @@ describe('match details', () => {
 
   it('shows Not found for a 404, with a way back to results', async () => {
     const w = await mountAt('/matches/x9', (m, u) =>
-      u === '/api/v1/matches/x9' ? apiError(404, 'not_found') : undefined,
+      u === `${TEAM_API}/matches/x9` ? apiError(404, 'not_found') : undefined,
     )
     expect(w.get('h1').text()).toBe('Match not found')
     expect(w.text()).toContain("It may have been deleted, or it isn't one of your team's matches.")
-    expect(w.get('.mx-back').attributes('href')).toBe('/results')
+    expect(w.get('.mx-back').attributes('href')).toBe(teamRoute('/results'))
     expect(w.get('.mx-page a.mt-button--primary').text()).toBe('Go to results')
   })
 
   it('offers Try again when loading fails, then shows the match', async () => {
     let calls = 0
     const w = await mountAt('/matches/x1', (m, u) =>
-      u === '/api/v1/matches/x1'
+      u === `${TEAM_API}/matches/x1`
         ? calls++
           ? json(200, match())
           : new Response('<html>', { status: 502 })
@@ -211,7 +211,7 @@ describe('match details', () => {
 describe('match details: delete', () => {
   it('confirms with Cancel focused, then returns to results with “Match deleted”', async () => {
     const w = await mountAt('/matches/x1', (m, u) => {
-      if (u !== '/api/v1/matches/x1') return undefined
+      if (u !== `${TEAM_API}/matches/x1`) return undefined
       return m === 'DELETE' ? new Response(null, { status: 204 }) : json(200, match())
     })
     await byText('Delete match')!.click()
@@ -232,7 +232,7 @@ describe('match details: delete', () => {
     expect(w.fetch.mock.calls.some(([, i]) => i?.method === 'DELETE')).toBe(true)
     // Results is a lazy route: wait for it to load and render.
     await vi.waitFor(() => expect(w.find('.mt-alert--success').exists()).toBe(true))
-    expect(w.router.currentRoute.value.path).toBe('/results')
+    expect(w.router.currentRoute.value.path).toBe(teamRoute('/results'))
     expect(document.activeElement?.id).toBe('main')
     expect(w.get('.mt-alert--success').text()).toContain('Match deleted')
     expect(w.get('.mt-alert--success').text()).toContain(
@@ -241,11 +241,11 @@ describe('match details: delete', () => {
     // Results mounted afresh, so its recent matches were fetched after the delete.
     const calls = w.fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${u}`)
     const del = calls.findIndex((c) => c.startsWith('DELETE'))
-    expect(calls.slice(del).some((c) => c.startsWith('GET /api/v1/matches?'))).toBe(true)
+    expect(calls.slice(del).some((c) => c.startsWith(`GET ${TEAM_API}/matches?`))).toBe(true)
 
     // The notice shows once: Results opened again later doesn't repeat it.
-    await w.router.push('/decks')
-    await w.router.push('/results')
+    await w.router.push(teamRoute('/decks'))
+    await w.router.push(teamRoute('/results'))
     await vi.waitFor(() => expect(w.find('h1').text()).toBe('Results'))
     expect(w.find('.mt-alert--success').exists()).toBe(false)
   })
@@ -253,7 +253,7 @@ describe('match details: delete', () => {
   it('shows Not found when the match was already deleted somewhere else', async () => {
     let deleted = false
     const w = await mountAt('/matches/x1', (m, u) => {
-      if (u !== '/api/v1/matches/x1') return undefined
+      if (u !== `${TEAM_API}/matches/x1`) return undefined
       return m === 'DELETE' || deleted ? apiError(404, 'not_found') : json(200, match())
     })
     await byText('Delete match')!.click()
@@ -267,24 +267,24 @@ describe('match details: delete', () => {
     const w = await mountAt(
       '/results?view=team',
       (m, u) => {
-        if (u !== '/api/v1/matches/x1') return undefined
+        if (u !== `${TEAM_API}/matches/x1`) return undefined
         return m === 'DELETE' ? new Response(null, { status: 204 }) : json(200, match())
       },
       false,
       true,
     )
-    await w.router.push('/matches/x1')
+    await w.router.push(teamRoute('/matches/x1'))
     await flushPromises()
-    expect(w.find('.mx-back').attributes('href')).toBe('/results?view=team')
+    expect(w.find('.mx-back').attributes('href')).toBe(teamRoute('/results?view=team'))
     await byText('Delete match')!.click()
     byText('Delete match', dialog())!.click()
     await vi.waitFor(() => expect(w.find('.mt-alert--success').exists()).toBe(true))
-    expect(w.router.currentRoute.value.fullPath).toBe('/results?view=team')
+    expect(w.router.currentRoute.value.fullPath).toBe(teamRoute('/results?view=team'))
   })
 
   it('keeps the dialog open with an error when the delete fails', async () => {
     const w = await mountAt('/matches/x1', (m, u) => {
-      if (u !== '/api/v1/matches/x1') return undefined
+      if (u !== `${TEAM_API}/matches/x1`) return undefined
       return m === 'DELETE' ? apiError(403, 'forbidden') : json(200, match())
     })
     await byText('Delete match')!.click()
@@ -294,13 +294,13 @@ describe('match details: delete', () => {
     expect(dialog().querySelector('[role="alert"]')?.textContent).toContain(
       "Couldn't delete the match",
     )
-    expect(w.router.currentRoute.value.path).toBe('/matches/x1')
+    expect(w.router.currentRoute.value.path).toBe(teamRoute('/matches/x1'))
     expect(dialog().querySelector('[role="alert"]')?.textContent).toContain('Not allowed.')
   })
 
   it('never shows the server’s text for a 500', async () => {
     await mountAt('/matches/x1', (m, u) => {
-      if (u !== '/api/v1/matches/x1') return undefined
+      if (u !== `${TEAM_API}/matches/x1`) return undefined
       return m === 'DELETE'
         ? json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } })
         : json(200, match())
@@ -319,7 +319,7 @@ describe('match details: delete', () => {
       const w = await mountAt(
         '/matches/x1',
         (m, u) => {
-          if (u !== '/api/v1/matches/x1') return undefined
+          if (u !== `${TEAM_API}/matches/x1`) return undefined
           return m === 'DELETE' ? new Response(null, { status: 204 }) : json(200, match())
         },
         false,
@@ -327,11 +327,11 @@ describe('match details: delete', () => {
         from,
       )
       expect(w.router.options.history.state.back).toBe(from)
-      expect(w.get('.mx-back').attributes('href')).toBe('/results')
+      expect(w.get('.mx-back').attributes('href')).toBe(teamRoute('/results'))
       await byText('Delete match')!.click()
       byText('Delete match', dialog())!.click()
       await vi.waitFor(() => expect(w.find('.mt-alert--success').exists()).toBe(true))
-      expect(w.router.currentRoute.value.fullPath).toBe('/results')
+      expect(w.router.currentRoute.value.fullPath).toBe(teamRoute('/results'))
     },
   )
 
@@ -342,7 +342,7 @@ describe('match details: delete', () => {
       finish = () => resolve(new Response(null, { status: 204 }))
     })
     const w = await mountAt('/matches/x1', (m, u) => {
-      if (u !== '/api/v1/matches/x1') return undefined
+      if (u !== `${TEAM_API}/matches/x1`) return undefined
       return m === 'DELETE' ? (pending as unknown as Response) : json(200, match())
     })
     const deletes = () => w.fetch.mock.calls.filter(([, i]) => i?.method === 'DELETE').length
@@ -361,7 +361,7 @@ describe('match details: delete', () => {
     w.finish()
     await vi.waitFor(() => expect(w.find('.mt-alert--success').exists()).toBe(true))
     expect(w.deletes()).toBe(1)
-    expect(w.router.currentRoute.value.path).toBe('/results')
+    expect(w.router.currentRoute.value.path).toBe(teamRoute('/results'))
     expect(w.get('.mt-alert--success').text()).toContain('Match deleted')
   })
 
@@ -396,8 +396,8 @@ describe('match details: edit', () => {
   ) {
     const bodies: unknown[] = []
     const w = await mountAt('/matches/x1', (m, u) => {
-      if (u.startsWith('/api/v1/archetypes?')) return json(200, catalog)
-      if (u !== '/api/v1/matches/x1') return undefined
+      if (u.startsWith(`${TEAM_API}/archetypes?`)) return json(200, catalog)
+      if (u !== `${TEAM_API}/matches/x1`) return undefined
       if (m === 'GET') return json(200, loaded())
       return undefined
     })
@@ -558,7 +558,7 @@ describe('match details: edit', () => {
     )
     const base = w.fetch.getMockImplementation()!
     w.fetch.mockImplementation(async (url: string, init?: RequestInit) =>
-      gone && url === '/api/v1/matches/x1' && (init?.method ?? 'GET') === 'GET'
+      gone && url === `${TEAM_API}/matches/x1` && (init?.method ?? 'GET') === 'GET'
         ? apiError(404, 'not_found')
         : base(url, init),
     )
@@ -595,9 +595,9 @@ describe('match details: edit', () => {
     await flushPromises()
     expect(ask).toHaveBeenCalledWith('Discard your changes?')
     expect(w.get('h1').text()).toBe('Edit match')
-    await w.router.push('/results')
+    await w.router.push(teamRoute('/results'))
     await flushPromises()
-    expect(w.router.currentRoute.value.path).toBe('/matches/x1')
+    expect(w.router.currentRoute.value.path).toBe(teamRoute('/matches/x1'))
     confirm(true)
     byText('Cancel')!.click()
     await flushPromises()
@@ -681,9 +681,9 @@ describe('match details: teammate opponent (#421)', () => {
   const answer =
     (m: ListedMatch, patched: unknown[] = []): Answer =>
     (method, url) => {
-      if (url === '/api/v1/members') return json(200, roster)
-      if (url.startsWith('/api/v1/archetypes?')) return json(200, catalog)
-      if (url !== '/api/v1/matches/x1') return undefined
+      if (url === `${TEAM_API}/members`) return json(200, roster)
+      if (url.startsWith(`${TEAM_API}/archetypes?`)) return json(200, catalog)
+      if (url !== `${TEAM_API}/matches/x1`) return undefined
       if (method === 'PATCH') patched.push(true)
       return json(200, m)
     }
@@ -691,7 +691,7 @@ describe('match details: teammate opponent (#421)', () => {
   it('shows no teammate row, and loads no roster, for a match without one', async () => {
     const w = await mountAt('/matches/x1', answer(match()))
     expect(w.findAll('dt').map((d) => d.text())).not.toContain('Teammate opponent')
-    expect(w.fetch.mock.calls.some(([u]) => u === '/api/v1/members')).toBe(false)
+    expect(w.fetch.mock.calls.some(([u]) => u === `${TEAM_API}/members`)).toBe(false)
   })
 
   it('shows the teammate after Opponent, marked Former member once they have left', async () => {
@@ -723,7 +723,7 @@ describe('match details: teammate opponent (#421)', () => {
     expect(bodies[0]).not.toHaveProperty('opponentMember')
     expect(bodies[0]).toMatchObject({ version: 1 })
     // The details and the edit share one roster request.
-    expect(w.fetch.mock.calls.filter(([u]) => u === '/api/v1/members')).toHaveLength(1)
+    expect(w.fetch.mock.calls.filter(([u]) => u === `${TEAM_API}/members`)).toHaveLength(1)
   })
 
   it('shows a server teammate error on the chip, with the edit alert, focused on Clear', async () => {

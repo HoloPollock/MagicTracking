@@ -4,7 +4,7 @@ import type { Invite, Member } from '../../../shared/contracts/team'
 import { useTeam } from '../../../src/composables/useTeam'
 import { setAuthFailureHandler } from '../../../src/lib/api'
 import { clearPrivateState } from '../../../src/composables/useSession'
-import { bootstrapFixture, readySession } from './session-fixture'
+import { bootstrapFixture, readySession, API_PREFIX } from './session-fixture'
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
 const member = (n: number, over: Partial<Member> = {}): Member => ({
@@ -43,7 +43,7 @@ const lastAdmin = () =>
 function stub(route: (method: string, path: string) => Response | undefined) {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    const path = url.replace('/api/v1', '')
+    const path = url.replace(API_PREFIX, '')
     const res = route(method, path)
     if (res) return res
     if (path === '/members') return json(200, { members: [member(1), member(2)] })
@@ -56,7 +56,7 @@ function stub(route: (method: string, path: string) => Response | undefined) {
 }
 const paths = (fetch: ReturnType<typeof stub>) =>
   fetch.mock.calls.map(
-    ([u, init]) => `${init?.method ?? 'GET'} ${String(u).replace('/api/v1', '')}`,
+    ([u, init]) => `${init?.method ?? 'GET'} ${String(u).replace(API_PREFIX, '')}`,
   )
 afterEach(() => vi.unstubAllGlobals())
 

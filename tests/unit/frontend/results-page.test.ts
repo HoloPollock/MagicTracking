@@ -5,7 +5,7 @@ import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
 import { createAppRouter } from '../../../src/router'
 import { refreshSession } from '../../../src/composables/useSession'
-import { bootstrapFixture, readySession } from './session-fixture'
+import { bootstrapFixture, readySession, TEAM_API, teamRoute, TEAM_ROUTE } from './session-fixture'
 
 const decisive = {
   wins: 6,
@@ -32,25 +32,25 @@ async function mountAt(
 ) {
   await readySession()
   const fetch = vi.fn(async (url: string) => {
-    if (url.startsWith('/api/v1/reports/summary')) return summary()
+    if (url.startsWith(`${TEAM_API}/reports/summary`)) return summary()
     const extra = routes.find(([prefix]) => url.startsWith(prefix))
     if (extra) return extra[1](url)
-    if (url.startsWith('/api/v1/reports/matchups')) {
+    if (url.startsWith(`${TEAM_API}/reports/matchups`)) {
       return json(200, {
         groupBy: new URL(url, 'http://x').searchParams.get('groupBy'),
         rows: [],
         excludedTeammateGames: 0,
       })
     }
-    if (url.startsWith('/api/v1/reports/players')) {
+    if (url.startsWith(`${TEAM_API}/reports/players`)) {
       return json(200, { rows: [], excludedTeammateGames: 0 })
     }
-    if (url.startsWith('/api/v1/matches')) return json(200, { items: [], nextCursor: null })
+    if (url.startsWith(`${TEAM_API}/matches`)) return json(200, { items: [], nextCursor: null })
     return json(200, { decks: [] })
   })
   vi.stubGlobal('fetch', fetch)
   const router = createAppRouter(createMemoryHistory())
-  await router.push(path)
+  await router.push(teamRoute(path))
   await router.isReady()
   const wrapper = mount(App, {
     global: { plugins: [router] },
@@ -133,8 +133,8 @@ describe('results page', () => {
     expect(w.router.currentRoute.value.query).toEqual({})
     expect(w.text()).toContain('Some filters were removed')
     const urls = w.fetch.mock.calls.map(([url]) => url)
-    expect(urls.filter((u) => u.startsWith('/api/v1/reports/summary')).at(-1)).toBe(
-      '/api/v1/reports/summary?',
+    expect(urls.filter((u) => u.startsWith(`${TEAM_API}/reports/summary`)).at(-1)).toBe(
+      `${TEAM_API}/reports/summary?`,
     )
   })
 
@@ -146,7 +146,7 @@ describe('results page', () => {
       false,
       [
         [
-          '/api/v1/reports/players',
+          `${TEAM_API}/reports/players`,
           () => json(200, { rows: [{ player: sam, summary: decisive }], excludedTeammateGames: 0 }),
         ],
       ],
@@ -226,7 +226,7 @@ describe('results page', () => {
     })
     const w = await mountAt('/results', () => json(200, decisiveSummary), false, [
       [
-        '/api/v1/reports/matchups?groupBy=opponentArchetype',
+        `${TEAM_API}/reports/matchups?groupBy=opponentArchetype`,
         () =>
           json(200, {
             groupBy: 'opponentArchetype',
@@ -267,7 +267,7 @@ describe('results page', () => {
     })
     const w = await mountAt('/results', () => json(200, decisiveSummary), false, [
       [
-        '/api/v1/reports/matchups?groupBy=opponentArchetype',
+        `${TEAM_API}/reports/matchups?groupBy=opponentArchetype`,
         () =>
           json(200, {
             groupBy: 'opponentArchetype',
@@ -320,7 +320,7 @@ describe('results page', () => {
   it('compares players in the team view, with intervals and former members marked', async () => {
     const w = await mountAt('/results?view=team', () => json(200, decisiveSummary), false, [
       [
-        '/api/v1/reports/players',
+        `${TEAM_API}/reports/players`,
         () =>
           json(200, {
             rows: [
@@ -343,7 +343,7 @@ describe('results page', () => {
   it('links recent matches, offers Edit only on own entries, and loads more', async () => {
     const w = await mountAt('/results?view=team', () => json(200, decisiveSummary), true, [
       [
-        '/api/v1/matches',
+        `${TEAM_API}/matches`,
         (url) =>
           url.includes('cursor=c1')
             ? json(200, { items: [match('x3', true)], nextCursor: null })
@@ -353,9 +353,9 @@ describe('results page', () => {
     const recent = () => w.get('[aria-label="Recent matches (team)"]')
     const rows = recent().findAll('tbody tr')
     expect(rows[0]!.text()).toContain('W · Win 2–1')
-    expect(rows[0]!.find('a[href="/matches/x1"]').exists()).toBe(true)
+    expect(rows[0]!.find(`a[href="${TEAM_ROUTE}/matches/x1"]`).exists()).toBe(true)
     expect(rows[0]!.text()).toContain('Edit')
-    expect(rows[1]!.find('a[href="/matches/x2"]').exists()).toBe(true)
+    expect(rows[1]!.find(`a[href="${TEAM_ROUTE}/matches/x2"]`).exists()).toBe(true)
     expect(rows[1]!.text()).not.toContain('Edit')
     expect(rows[1]!.text()).toContain('Alex')
 
@@ -373,7 +373,7 @@ describe('results page', () => {
     let release: () => void = () => {}
     const w = await mountAt('/results', () => json(200, decisiveSummary), false, [
       [
-        '/api/v1/matches',
+        `${TEAM_API}/matches`,
         async (url) => {
           if (url.includes('cursor=c2')) {
             await new Promise<void>((resolve) => (release = resolve))
@@ -406,7 +406,7 @@ describe('results page', () => {
     let failNext = true
     const w = await mountAt('/results', () => json(200, decisiveSummary), false, [
       [
-        '/api/v1/matches',
+        `${TEAM_API}/matches`,
         (url) => {
           if (!url.includes('cursor=c1')) {
             return json(200, { items: [match('x1', true)], nextCursor: 'c1' })
@@ -481,7 +481,7 @@ describe('results: include games between teammates (#422)', () => {
       () => json(200, decisiveSummary),
       true,
     )
-    const matchCalls = urls(w, '/api/v1/matches').length
+    const matchCalls = urls(w, `${TEAM_API}/matches`).length
     await w.get('input[role="switch"]').setValue(true)
     await flushPromises()
     expect(w.router.currentRoute.value.query).toEqual({
@@ -490,10 +490,10 @@ describe('results: include games between teammates (#422)', () => {
       includeTeammateGames: 'true',
     })
     for (const prefix of ['/reports/summary', '/reports/matchups', '/reports/players']) {
-      expect(urls(w, `/api/v1${prefix}`).at(-1)).toContain('includeTeammateGames=true')
+      expect(urls(w, `${TEAM_API}${prefix}`).at(-1)).toContain('includeTeammateGames=true')
     }
     // The match list is never filtered by the switch, so it isn't even reloaded.
-    expect(urls(w, '/api/v1/matches')).toHaveLength(matchCalls)
+    expect(urls(w, `${TEAM_API}/matches`)).toHaveLength(matchCalls)
     expect(w.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(true)
     expect(line()).toBe(
       'Including games between teammates. Each one can count twice, once from each side.',
@@ -503,7 +503,7 @@ describe('results: include games between teammates (#422)', () => {
     w.router.back()
     await flushPromises()
     expect(w.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(false)
-    expect(urls(w, '/api/v1/reports/summary').at(-1)).not.toContain('includeTeammateGames')
+    expect(urls(w, `${TEAM_API}/reports/summary`).at(-1)).not.toContain('includeTeammateGames')
     w.unmount()
   })
 
@@ -514,7 +514,7 @@ describe('results: include games between teammates (#422)', () => {
       true,
     )
     expect(w.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(true)
-    expect(urls(w, '/api/v1/reports/summary')[0]).toContain('includeTeammateGames=true')
+    expect(urls(w, `${TEAM_API}/reports/summary`)[0]).toContain('includeTeammateGames=true')
     expect(w.text()).toContain('Showing Modern')
     const clear = w.findAll('button').find((b) => b.text() === 'Clear filters')!
     await clear.trigger('click')
@@ -601,9 +601,9 @@ describe('results: include games between teammates (#422)', () => {
       () => json(200, decisiveSummary),
       true,
       [
-        ['/api/v1/bootstrap', () => json(200, other)],
+        [`${TEAM_API}/bootstrap`, () => json(200, other)],
         [
-          '/api/v1/reports/players',
+          `${TEAM_API}/reports/players`,
           () =>
             hold
               ? new Promise<Response>(() => {})
@@ -646,7 +646,7 @@ describe('results: teammate line in Recent matches (#432)', () => {
   ]
   const mountList = (path: string) =>
     mountAt(path, () => json(200, decisiveSummary), true, [
-      ['/api/v1/matches', () => json(200, { items, nextCursor: null })],
+      [`${TEAM_API}/matches`, () => json(200, { items, nextCursor: null })],
     ])
   const opponentCells = (w: Awaited<ReturnType<typeof mountList>>, view: string) => {
     const table = w.get(`[aria-label="Recent matches (${view})"]`)
@@ -687,7 +687,7 @@ describe('results: teammate line in Recent matches (#432)', () => {
       'Teammate: Jordan Former',
     ])
     for (const [u] of w.fetch.mock.calls as [string][]) {
-      if (u.startsWith('/api/v1/matches')) expect(u).not.toContain('includeTeammateGames')
+      if (u.startsWith(`${TEAM_API}/matches`)) expect(u).not.toContain('includeTeammateGames')
     }
     w.unmount()
   })
@@ -741,7 +741,7 @@ describe('results filters sheet', () => {
   }
   const routes: Route[] = [
     [
-      '/api/v1/decks',
+      `${TEAM_API}/decks`,
       () =>
         json(200, {
           decks: [
@@ -752,12 +752,12 @@ describe('results filters sheet', () => {
         }),
     ],
     [
-      '/api/v1/archetypes',
+      `${TEAM_API}/archetypes`,
       (url) =>
         json(200, { archetypes: catalogs[new URL(url, 'http://x').searchParams.get('format')!] }),
     ],
     [
-      '/api/v1/reports/players',
+      `${TEAM_API}/reports/players`,
       () =>
         json(200, {
           rows: [
@@ -848,7 +848,7 @@ describe('results filters sheet', () => {
     expect(w.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(true)
     const summaries = w.fetch.mock.calls
       .map(([u]) => u)
-      .filter((u) => u.startsWith('/api/v1/reports/summary'))
+      .filter((u) => u.startsWith(`${TEAM_API}/reports/summary`))
     expect(summaries.at(-1)).toContain('format=modern')
     expect(summaries.at(-1)).toContain('includeTeammateGames=true')
     w.unmount()
@@ -909,7 +909,9 @@ describe('results filters sheet', () => {
       'Alex Phoenix · Pioneer · Alex',
     )
     expect(
-      w.fetch.mock.calls.some(([u]) => String(u).startsWith('/api/v1/reports/players?view=team')),
+      w.fetch.mock.calls.some(([u]) =>
+        String(u).startsWith(`${TEAM_API}/reports/players?view=team`),
+      ),
     ).toBe(true)
 
     radio('All').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
@@ -975,9 +977,9 @@ describe('results filters sheet', () => {
 
   it('says when the archetypes could not load, and retries in place', async () => {
     let down = true
-    const archetypes = routes.find(([prefix]) => prefix === '/api/v1/archetypes')![1]
+    const archetypes = routes.find(([prefix]) => prefix === `${TEAM_API}/archetypes`)![1]
     const flaky: Route[] = [
-      ['/api/v1/archetypes', (url) => (down ? json(500, {}) : archetypes(url))],
+      [`${TEAM_API}/archetypes`, (url) => (down ? json(500, {}) : archetypes(url))],
       ...routes,
     ]
     const w = await mountAt(
@@ -999,7 +1001,7 @@ describe('results filters sheet', () => {
   })
 
   it('keeps a deck filter when the format changes before the deck list loads', async () => {
-    const noDecks: Route[] = [['/api/v1/decks', () => json(500, {})], ...routes]
+    const noDecks: Route[] = [[`${TEAM_API}/decks`, () => json(500, {})], ...routes]
     const w = await mountAt(
       `/results?deck=${ids.pioDeck}`,
       () => json(200, decisiveSummary),
@@ -1023,7 +1025,7 @@ describe('results filters sheet', () => {
     let release: () => void = () => {}
     const slowDecks: Route[] = [
       [
-        '/api/v1/decks',
+        `${TEAM_API}/decks`,
         async (url) => {
           await new Promise<void>((resolve) => (release = resolve))
           return routes[0]![1](url)
@@ -1050,10 +1052,10 @@ describe('results filters sheet', () => {
 
   it('drops an archetype chosen under another format, even before its catalog loads', async () => {
     let release: () => void = () => {}
-    const archetypes = routes.find(([prefix]) => prefix === '/api/v1/archetypes')![1]
+    const archetypes = routes.find(([prefix]) => prefix === `${TEAM_API}/archetypes`)![1]
     const slow: Route[] = [
       [
-        '/api/v1/archetypes',
+        `${TEAM_API}/archetypes`,
         async (url) => {
           if (url.includes('format=modern'))
             await new Promise<void>((resolve) => (release = resolve))
@@ -1081,10 +1083,10 @@ describe('results filters sheet', () => {
 
   it('drops an archetype on Show results once a late catalog shows it is from another format', async () => {
     let release: () => void = () => {}
-    const archetypes = routes.find(([prefix]) => prefix === '/api/v1/archetypes')![1]
+    const archetypes = routes.find(([prefix]) => prefix === `${TEAM_API}/archetypes`)![1]
     const slow: Route[] = [
       [
-        '/api/v1/archetypes',
+        `${TEAM_API}/archetypes`,
         async (url) => {
           if (url.includes('format=modern'))
             await new Promise<void>((resolve) => (release = resolve))
@@ -1116,9 +1118,9 @@ describe('results filters sheet', () => {
 
   it('says when the players could not load, and retries in place', async () => {
     let down = true
-    const players = routes.find(([prefix]) => prefix === '/api/v1/reports/players')![1]
+    const players = routes.find(([prefix]) => prefix === `${TEAM_API}/reports/players`)![1]
     const flaky: Route[] = [
-      ['/api/v1/reports/players', (url) => (down ? json(500, {}) : players(url))],
+      [`${TEAM_API}/reports/players`, (url) => (down ? json(500, {}) : players(url))],
       ...routes,
     ]
     const w = await mountAt('/results?view=team', () => json(200, decisiveSummary), true, flaky)
@@ -1139,7 +1141,7 @@ describe('results filters sheet', () => {
   it('closes without applying when the URL changes under the open sheet', async () => {
     const w = await open('/results')
     radio('Modern').click()
-    await w.router.push('/results?view=team')
+    await w.router.push(teamRoute('/results?view=team'))
     await flushPromises()
     expect(sheet()).toBeNull()
     expect(w.router.currentRoute.value.query).toEqual({ view: 'team' })
@@ -1148,10 +1150,10 @@ describe('results filters sheet', () => {
 
   it('keeps the chosen player named while the player list reloads', async () => {
     let release: () => void = () => {}
-    const players = routes.find(([prefix]) => prefix === '/api/v1/reports/players')![1]
+    const players = routes.find(([prefix]) => prefix === `${TEAM_API}/reports/players`)![1]
     const slowPlayers: Route[] = [
       [
-        '/api/v1/reports/players',
+        `${TEAM_API}/reports/players`,
         async (url) => {
           if (url.includes('format=modern'))
             await new Promise<void>((resolve) => (release = resolve))

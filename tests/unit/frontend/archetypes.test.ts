@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createArchetype, loadCatalog, seedCatalog } from '../../../src/composables/useArchetypes'
 import { clearPrivateState } from '../../../src/composables/useSession'
+import { API_PREFIX, TEAM_API } from './session-fixture'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 function stub(route: (method: string, path: string) => Response) {
   const fetch = vi.fn(async (url: string, init?: RequestInit) =>
-    route(init?.method ?? 'GET', url.replace('/api/v1', '')),
+    route(init?.method ?? 'GET', url.replace(API_PREFIX, '')),
   )
   vi.stubGlobal('fetch', fetch)
   return fetch
@@ -28,7 +29,7 @@ describe('archetype catalogs', () => {
     const [a, b] = await Promise.all([loadCatalog('modern'), loadCatalog('modern')])
     expect(a).toBe(b)
     expect(fetch).toHaveBeenCalledOnce()
-    expect(fetch.mock.calls[0]![0]).toBe('/api/v1/archetypes?format=modern')
+    expect(fetch.mock.calls[0]![0]).toBe(`${TEAM_API}/archetypes?format=modern`)
 
     seedCatalog('pioneer', [])
     await loadCatalog('pioneer')

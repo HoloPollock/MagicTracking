@@ -5,7 +5,14 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import type { TeamDeck } from '../../../shared/contracts/decks'
 import { SERVER_TEXT } from '../../../src/lib/errorText'
 import DecksPage from '../../../src/pages/DecksPage.vue'
-import { bootstrapFixture, readySession } from './session-fixture'
+import {
+  bootstrapFixture,
+  readySession,
+  TEAM_API,
+  teamRoute,
+  teamTestRoutes,
+  TEAM_ROUTE,
+} from './session-fixture'
 
 const me = bootstrapFixture.viewer.membershipId
 const deck = (id: string, over: Partial<TeamDeck> = {}): TeamDeck => ({
@@ -37,9 +44,9 @@ async function setup(list: TeamDeck[] | ((init?: RequestInit) => Response)) {
   vi.stubGlobal('fetch', fetch)
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/decks', component: DecksPage }],
+    routes: teamTestRoutes({ decks: DecksPage }),
   })
-  await router.push('/decks')
+  await router.push(teamRoute('/decks'))
   const wrapper = mount(
     { template: '<RouterView />' },
     { global: { plugins: [router] }, attachTo: document.body },
@@ -68,7 +75,7 @@ describe('decks page', () => {
       'Edit Deck 2',
       'Edit Deck 5',
     ])
-    expect(links[0]!.attributes('href')).toBe('/decks?edit=1')
+    expect(links[0]!.attributes('href')).toBe(`${TEAM_ROUTE}/decks?edit=1`)
     expect(links[0]!.text()).toContain('· 14 matches')
     expect(links[1]!.text()).toContain('· No matches yet')
     expect(links[2]!.text()).toContain('· 1 matchEdit')
@@ -100,7 +107,7 @@ describe('decks page', () => {
     await wrapper.get('[aria-label="Unarchive Deck 2"]').trigger('click')
     await flushPromises()
     const patch = fetch.mock.calls.find(([, i]) => i?.method === 'PATCH')!
-    expect(patch[0]).toBe('/api/v1/decks/2')
+    expect(patch[0]).toBe(`${TEAM_API}/decks/2`)
     expect(JSON.parse(patch[1]!.body as string)).toEqual({ archived: false, version: 4 })
   })
 
@@ -158,7 +165,9 @@ describe('decks page', () => {
   it('invites a first deck when I have none, and still shows the team', async () => {
     const { wrapper } = await setup([teammate('3')])
     expect(wrapper.text()).toContain('Add a deck to start logging')
-    expect(wrapper.find('[aria-labelledby="h-own"] a[href="/decks?new=1"]').exists()).toBe(true)
+    expect(
+      wrapper.find(`[aria-labelledby="h-own"] a[href="${TEAM_ROUTE}/decks?new=1"]`).exists(),
+    ).toBe(true)
     expect(wrapper.get('#h-team').text()).toBe('Team decks · 1')
   })
 
@@ -188,7 +197,7 @@ describe('decks page', () => {
       fail ? json(500, {}) : json(200, { decks: [deck('1')] }),
     )
     expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't load your decks")
-    expect(wrapper.find('a[href="/decks?new=1"]').exists()).toBe(false) // New deck only after a load
+    expect(wrapper.find(`a[href="${TEAM_ROUTE}/decks?new=1"]`).exists()).toBe(false) // New deck only after a load
 
     fail = false
     const retry = wrapper.findAll('button').find((b) => b.text() === 'Try again')!

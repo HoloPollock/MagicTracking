@@ -100,12 +100,15 @@ export function onClearTeamState(clear: () => void): () => void {
 
 /** Drops the bootstrap and every team cache; late reads from the old team are ignored. */
 function resetTeam(next: string | null, nextStatus: SessionStatus) {
+  // Without a team, the caches were already cleared when the last one was dropped; the first team
+  // after a join keeps the logger's welcome.
+  const hadTeam = team !== null
   generation++
   request = null
   bootstrap.value = null
   team = next
   status.value = nextStatus
-  for (const clear of teamClearers) clear()
+  if (hadTeam || next === null) for (const clear of teamClearers) clear()
 }
 
 /** Forgets everything private: on sign-out, a lost session, or lost team access. */

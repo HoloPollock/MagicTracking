@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
@@ -9,7 +9,10 @@ import { CONNECTION_TEXT, RETRY_TEXT } from '../../../src/lib/errorText'
 import { useSession } from '../../../src/composables/useSession'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
-import { bootstrapFixture, readySession } from './session-fixture'
+import { bootstrapFixture, readySession, API_PREFIX, teamRoute } from './session-fixture'
+
+// A page left mounted would re-render for the next test's session under the next test's router.
+enableAutoUnmount(afterEach)
 
 const me = bootstrapFixture.viewer.membershipId
 const uid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
@@ -60,7 +63,7 @@ async function mountTeam(
   await readySession(boot)
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    const path = url.replace('/api/v1', '')
+    const path = url.replace(API_PREFIX, '')
     const res = answer(method, path, init?.body ? JSON.parse(String(init.body)) : undefined)
     if (res) return res
     if (path === '/members') return json(200, { members: roster })
@@ -71,12 +74,12 @@ async function mountTeam(
   vi.stubGlobal('fetch', fetch)
   const router = createAppRouter(createMemoryHistory())
   installSessionGuards(router)
-  await router.push('/team')
+  await router.push(teamRoute('/team'))
   await router.isReady()
   const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
   await flushPromises()
   const calls = () =>
-    fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${String(u).replace('/api/v1', '')}`)
+    fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${String(u).replace(API_PREFIX, '')}`)
   return Object.assign(wrapper, { fetch, calls, router })
 }
 
@@ -383,10 +386,13 @@ describe('team page: members', () => {
     await flushPromises()
     byText('Remove from team', sheet())!.click()
     await flushPromises()
-    expect(useSession().status.value).toBe('no-access')
+    expect(useSession().status.value).toBe('team-removed')
     expect(useSession().bootstrap.value).toBeNull()
-    // The access-required page is a lazy chunk, so the navigation can outlast one flush.
-    await vi.waitFor(() => expect(w.router.currentRoute.value.name).toBe('access-required'))
+    // This team's access-removed page replaces the app in place (MULTI_TEAM §2).
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("You're no longer on this team"),
+    )
+    expect(w.router.currentRoute.value.name).toBe('team')
     expect(document.body.textContent).not.toContain('Loading your team')
     expect(document.body.textContent).not.toContain('was removed')
   })
@@ -447,8 +453,8 @@ describe('team page: members', () => {
   })
 
   it.each([
-    ['access_removed', 403, 'access-required'],
-    ['forbidden', 403, 'access-required'],
+    ['access_removed', 403, 'team'],
+    ['forbidden', 403, 'team'],
     ['unauthenticated', 401, 'login'],
   ])(
     'ends the session when the refresh after your role change answers %s',
