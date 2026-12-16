@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTeamRequestSchema } from '../../../../shared/contracts/teams'
+import { createTeamRequestSchema, teamsResponseSchema } from '../../../../shared/contracts/teams'
 
 describe('createTeamRequestSchema', () => {
   it('trims both names and accepts 1–40 characters', () => {
@@ -21,6 +21,25 @@ describe('createTeamRequestSchema', () => {
       { name: 'Team', displayName: 'Me', createdByUserId: 'someone' },
     ]) {
       expect(createTeamRequestSchema.safeParse(body).success).toBe(false)
+    }
+  })
+})
+
+describe('teamsResponseSchema.removedFrom (#477)', () => {
+  const flags = { example: false, multiTeam: false }
+
+  it('is a team name or null, and a missing one parses as null', () => {
+    const named = { teams: [], flags, removedFrom: { teamName: 'Old team' } }
+    expect(teamsResponseSchema.parse(named)).toEqual(named)
+    expect(
+      teamsResponseSchema.parse({ teams: [], flags, removedFrom: null }).removedFrom,
+    ).toBeNull()
+    expect(teamsResponseSchema.parse({ teams: [], flags }).removedFrom).toBeNull()
+  })
+
+  it('refuses anything beyond the name', () => {
+    for (const removedFrom of [{}, { teamName: 'T', teamId: 'x' }, { teamName: 1 }, 'Old team']) {
+      expect(teamsResponseSchema.safeParse({ teams: [], flags, removedFrom }).success).toBe(false)
     }
   })
 })

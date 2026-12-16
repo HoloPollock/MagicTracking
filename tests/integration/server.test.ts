@@ -1415,10 +1415,14 @@ describe('built server', () => {
       const res = await send('GET', cookie)
       expect(res.status).toBe(200)
       expect(res.headers.get('cache-control')).toBe('private, no-store')
-      expect(teamsResponseSchema.parse(await res.json())).toEqual({
+      // The raw body, not the parsed one: the schema defaults a missing `removedFrom` (#477).
+      const body: unknown = await res.json()
+      expect(body).toEqual({
         teams: [],
         flags: { example: false, multiTeam: false },
+        removedFrom: null,
       })
+      expect(teamsResponseSchema.parse(body)).toEqual(body)
       const refused = await send('POST', cookie)
       expect(refused.status).toBe(404)
       expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('not_found')

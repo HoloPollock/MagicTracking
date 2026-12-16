@@ -12,10 +12,14 @@ import { membership, team } from '../db/schema/team'
 import type { ResolvedMembership } from '../policies/membership'
 import { canChangeAdmin, type Role } from '../policies/permissions'
 import { AppError, fieldError } from '../utils/errors'
+import { readAccess } from './access'
 import { readFlags } from './flags'
 import { revokeInvitesBy } from './members'
 
-/** `GET /teams`: the caller's active memberships, oldest first, and the global flags. */
+/**
+ * `GET /teams`: the caller's active memberships, oldest first, the global flags, and with none
+ * active, the team they were removed from (the same choice as `GET /access`).
+ */
 export async function listTeams(db: NodePgDatabase, userId: string): Promise<TeamsResponse> {
   const rows = await db
     .select({
@@ -32,7 +36,13 @@ export async function listTeams(db: NodePgDatabase, userId: string): Promise<Tea
     // The column's CHECK constraint guarantees one of the three roles.
     teams: rows.map((r) => ({ ...r, role: r.role as Role })),
     flags: await readFlags(db, null),
+    removedFrom: rows.length === 0 ? await removedFrom(db, userId) : null,
   }
+}
+
+async function removedFrom(db: NodePgDatabase, userId: string) {
+  const access = await readAccess(db, userId)
+  return access.access === 'removed' ? { teamName: access.teamName } : null
 }
 
 /**
