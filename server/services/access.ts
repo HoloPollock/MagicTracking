@@ -115,14 +115,13 @@ export async function redeemInvite(
       .values({ teamId, userId: user.id, displayName: user.displayName, role: 'member' })
       .onConflictDoNothing({ target: [membership.teamId, membership.userId] })
       .returning({ id: membership.id })
-    if (created) return { outcome: 'joined', teamName }
+    if (created) return { outcome: 'joined', teamId, teamName }
     const [existing] = await tx
       .select({ status: membership.status })
       .from(membership)
       .where(and(eq(membership.teamId, teamId), eq(membership.userId, user.id)))
-    return {
-      outcome: existing?.status === 'active' ? 'already_member' : 'access_removed',
-      teamName,
-    }
+    return existing?.status === 'active'
+      ? { outcome: 'already_member', teamId, teamName }
+      : { outcome: 'access_removed', teamName }
   })
 }

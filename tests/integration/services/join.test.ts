@@ -22,6 +22,8 @@ const run = Math.random().toString(36).slice(2, 8)
 const u = (k: string) => `join-${k}-${run}`
 const teamId = randomUUID()
 const teamName = `Join ${run}`
+// A second team, for a user who already belongs to the first (MULTI_TEAM §3, #462).
+const teamB = { id: randomUUID(), name: `Join B ${run}`, admin: randomUUID() }
 const m = { admin: randomUUID(), sharer: randomUUID(), demoted: randomUUID(), gone: randomUUID() }
 const tok = (k: string) => `${k}-${run}-`.padEnd(43, 'x')
 const ids: Record<string, string> = {}
@@ -31,19 +33,23 @@ const removed = { status: 'removed', removedAt: new Date() }
 const me = (k: string) => ({ id: u(k), displayName: 'Player' })
 const redeem = (k: string, inviteKey: string) =>
   redeemInvite(db, me(k), { token: tok(inviteKey) }).then((r) => joinResponseSchema.parse(r))
-const rowsFor = (k: string) =>
+const rowsIn = (team: string, k: string) =>
   db
     .select({ role: membership.role, status: membership.status, name: membership.displayName })
     .from(membership)
-    .where(and(eq(membership.teamId, teamId), eq(membership.userId, u(k))))
+    .where(and(eq(membership.teamId, team), eq(membership.userId, u(k))))
+const rowsFor = (k: string) => rowsIn(teamId, k)
 
 beforeAll(async () => {
   const users = ['admin', 'sharer', 'demoted', 'gone', 'removed', 'new1', 'new2', 'new3', 'new4']
-  users.push('race', 'late', 'bad1', 'bad2', 'bad3', 'bad4', 'bad5', 'log')
+  users.push('race', 'late', 'bad1', 'bad2', 'bad3', 'bad4', 'bad5', 'log', 'adminB', 'leftB')
   await db
     .insert(user)
     .values(users.map((k) => ({ id: u(k), name: 'Player', email: `${u(k)}@users.invalid` })))
-  await db.insert(team).values({ id: teamId, name: teamName })
+  await db.insert(team).values([
+    { id: teamId, name: teamName },
+    { id: teamB.id, name: teamB.name },
+  ])
   await db.insert(membership).values([
     { id: m.admin, teamId, userId: u('admin'), displayName: 'A', role: 'admin' },
     { id: m.sharer, teamId, userId: u('sharer'), displayName: 'S', role: 'team_sharer' },
@@ -51,7 +57,15 @@ beforeAll(async () => {
     { id: m.demoted, teamId, userId: u('demoted'), displayName: 'D' },
     { id: m.gone, teamId, userId: u('gone'), displayName: 'G', role: 'team_sharer', ...removed },
     { teamId, userId: u('removed'), displayName: 'R', ...removed },
+    { teamId, userId: u('leftB'), displayName: 'L' },
+    { id: teamB.admin, teamId: teamB.id, userId: u('adminB'), displayName: 'AB', role: 'admin' },
+    { teamId: teamB.id, userId: u('leftB'), displayName: 'LB', ...removed },
   ])
+  await db.insert(invite).values({
+    teamId: teamB.id,
+    creatorMembershipId: teamB.admin,
+    tokenHash: hashInviteToken(tok('teamB')),
+  })
   const rows = await db
     .insert(invite)
     .values(
@@ -77,22 +91,25 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await db.execute(sql`DELETE FROM invite WHERE team_id = ${teamId}`)
-  await db.execute(sql`DELETE FROM membership WHERE team_id = ${teamId}`)
-  await db.execute(sql`DELETE FROM team WHERE id = ${teamId}`)
+  for (const id of [teamId, teamB.id]) {
+    await db.execute(sql`DELETE FROM invite WHERE team_id = ${id}`)
+    await db.execute(sql`DELETE FROM membership WHERE team_id = ${id}`)
+    await db.execute(sql`DELETE FROM team WHERE id = ${id}`)
+  }
   await db.execute(sql`DELETE FROM "user" WHERE id LIKE ${`join-%-${run}`}`)
   await pool.end()
 })
 
 describe('redeemInvite', () => {
   it('a new user with a valid invite joins as a member, with the server-given name', async () => {
-    expect(await redeem('new1', 'valid')).toEqual({ outcome: 'joined', teamName })
+    expect(await redeem('new1', 'valid')).toEqual({ outcome: 'joined', teamId, teamName })
     expect(await rowsFor('new1')).toEqual([{ role: 'member', status: 'active', name: 'Player' }])
   })
 
   it('redeems from the join state (invite id) as well as a token', async () => {
     expect(await redeemInvite(db, me('new2'), { inviteId: ids.valid! })).toEqual({
       outcome: 'joined',
+      teamId,
       teamName,
     })
   })
@@ -104,7 +121,7 @@ describe('redeemInvite', () => {
       ['new1', 'member'],
     ] as const) {
       for (const link of ['valid', 'admin']) {
-        expect(await redeem(k, link)).toEqual({ outcome: 'already_member', teamName })
+        expect(await redeem(k, link)).toEqual({ outcome: 'already_member', teamId, teamName })
       }
       expect((await rowsFor(k))[0]?.role).toBe(role)
     }
@@ -163,5 +180,46 @@ describe('redeemInvite', () => {
     } finally {
       spies.forEach((s) => s.mockRestore())
     }
+  })
+})
+
+describe('redeemInvite for a second team (MULTI_TEAM §3, #462)', () => {
+  const joinB = (k: string) => redeem(k, 'teamB')
+
+  it("an active member of team A joins team B as a member; the teamId is the invite's team", async () => {
+    const before = await rowsFor('admin')
+    expect(await joinB('admin')).toEqual({
+      outcome: 'joined',
+      teamId: teamB.id,
+      teamName: teamB.name,
+    })
+    expect(await rowsIn(teamB.id, 'admin')).toEqual([
+      { role: 'member', status: 'active', name: 'Player' },
+    ])
+    expect(await rowsFor('admin')).toEqual(before)
+  })
+
+  it('already active in team B: already_member with team B, no role or name change', async () => {
+    expect(await joinB('admin')).toEqual({
+      outcome: 'already_member',
+      teamId: teamB.id,
+      teamName: teamB.name,
+    })
+    expect(await joinB('adminB')).toEqual({
+      outcome: 'already_member',
+      teamId: teamB.id,
+      teamName: teamB.name,
+    })
+    expect(await rowsIn(teamB.id, 'adminB')).toEqual([
+      { role: 'admin', status: 'active', name: 'AB' },
+    ])
+  })
+
+  it('removed from team B but active in team A: access_removed; nothing changes', async () => {
+    expect(await joinB('leftB')).toEqual({ outcome: 'access_removed', teamName: teamB.name })
+    expect(await rowsIn(teamB.id, 'leftB')).toEqual([
+      { role: 'member', status: 'removed', name: 'LB' },
+    ])
+    expect(await rowsFor('leftB')).toEqual([{ role: 'member', status: 'active', name: 'L' }])
   })
 })
