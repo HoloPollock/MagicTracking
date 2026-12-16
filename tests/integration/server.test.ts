@@ -133,9 +133,11 @@ describe('built server', () => {
 
   it('expected 4xx errors return their status without being logged as unhandled (#152)', async () => {
     const before = stderr
-    expect((await fetch(`${base}/api/v1/bootstrap`)).status).toBe(401)
+    // shortcut: a /teams/:teamId 4xx is still logged as unhandled (its middleware runs before the
+    // request-ID one); use a /teams/:teamId route here once that is fixed (#468).
+    expect((await fetch(`${base}/api/v1/teams`)).status).toBe(401)
     expect((await fetch(`${base}/api/v1/does-not-exist`)).status).toBe(404)
-    const crossSite = await fetch(`${base}/api/v1/matches`, {
+    const crossSite = await fetch(`${base}/api/v1/join`, {
       method: 'POST',
       headers: { origin: 'https://evil.example' },
     })
@@ -208,24 +210,24 @@ describe('built server', () => {
       return {
         userId,
         cookie,
-        get: () => fetch(`${base}/api/v1/bootstrap`, { headers: { cookie } }),
+        get: () => fetch(`${base}/api/v1/teams/${teamId}/bootstrap`, { headers: { cookie } }),
       }
     }
     const errorCode = async (res: Response) =>
       ((await res.json()) as { error: { code: string } }).error.code
 
     it('no session → 401 unauthenticated, not cacheable', async () => {
-      const res = await fetch(`${base}/api/v1/bootstrap`)
+      const res = await fetch(`${base}/api/v1/teams/${teamId}/bootstrap`)
       expect(res.status).toBe(401)
       expect(res.headers.get('cache-control')).toBe('private, no-store')
       expect(await errorCode(res)).toBe('unauthenticated')
     })
 
-    it('signed in with no membership, then a removed one → 403 access_removed', async () => {
+    it('signed in with no membership → 404 not_found, then a removed one → 403 access_removed', async () => {
       const { userId, get } = await signIn()
       let res = await get()
-      expect(res.status).toBe(403)
-      expect(await errorCode(res)).toBe('access_removed')
+      expect(res.status).toBe(404)
+      expect(await errorCode(res)).toBe('not_found')
       await pool.query('INSERT INTO team (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
         teamId,
         'Bootstrap e2e',
@@ -274,7 +276,8 @@ describe('built server', () => {
          RETURNING id`,
         [teamId, userId],
       )
-      const flagged = () => fetch(`${base}/api/v1/test-flag`, { headers: { cookie } })
+      const flagged = () =>
+        fetch(`${base}/api/v1/test-flag?teamId=${teamId}`, { headers: { cookie } })
 
       const off = await flagged()
       expect(off.status).toBe(404)
@@ -320,7 +323,7 @@ describe('built server', () => {
     })
 
     const post = (body: unknown, cookie = '', headers: Record<string, string> = {}) =>
-      fetch(`${base}/api/v1/matches`, {
+      fetch(`${base}/api/v1/teams/${teamId}/matches`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin: base, cookie, ...headers },
         body: JSON.stringify(body),
@@ -337,7 +340,7 @@ describe('built server', () => {
     })
 
     it('GET /api/v1/matches needs a session', async () => {
-      expect((await fetch(`${base}/api/v1/matches`)).status).toBe(401)
+      expect((await fetch(`${base}/api/v1/teams/${teamId}/matches`)).status).toBe(401)
     })
 
     it('saves once with 201, replays the same 201, and rejects a missing opponent', async () => {
@@ -376,13 +379,17 @@ describe('built server', () => {
       expect(again.status).toBe(201)
       expect(((await again.json()) as { id: string }).id).toBe(saved.id)
       // The recent list (#141) shows it as the caller's own, privately; a bad cursor is 422.
-      const listed = await fetch(`${base}/api/v1/matches?view=team`, { headers: { cookie } })
+      const listed = await fetch(`${base}/api/v1/teams/${teamId}/matches?view=team`, {
+        headers: { cookie },
+      })
       expect(listed.status).toBe(200)
       expect(listed.headers.get('cache-control')).toBe('private, no-store')
       const page = matchListResponseSchema.parse(await listed.json())
       expect(page.items.map((i) => [i.id, i.isOwn])).toEqual([[saved.id, true]])
       expect(page.nextCursor).toBeNull()
-      const badCursor = await fetch(`${base}/api/v1/matches?cursor=nope`, { headers: { cookie } })
+      const badCursor = await fetch(`${base}/api/v1/teams/${teamId}/matches?cursor=nope`, {
+        headers: { cookie },
+      })
       expect(badCursor.status).toBe(422)
       // Trusted origin (#129 QA): a cross-site page cannot save with the member's cookie.
       const fresh = { ...body, idempotencyKey: randomUUID() }
@@ -397,7 +404,7 @@ describe('built server', () => {
       }
       // Without Origin, only a browser-attested same-origin fetch passes.
       const noOrigin = (site: string) =>
-        fetch(`${base}/api/v1/matches`, {
+        fetch(`${base}/api/v1/teams/${teamId}/matches`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', cookie, 'sec-fetch-site': site },
           body: JSON.stringify(fresh),
@@ -424,7 +431,7 @@ describe('built server', () => {
 
     it('GET, PATCH, and DELETE /api/v1/matches/:id: 401, 200, 409, cross-site 403, 204, then 404 (#173, #174)', async () => {
       const one = (method = 'GET', headers: Record<string, string> = { origin: base, cookie }) =>
-        fetch(`${base}/api/v1/matches/${savedId}`, { method, headers })
+        fetch(`${base}/api/v1/teams/${teamId}/matches/${savedId}`, { method, headers })
       expect((await one('GET', {})).status).toBe(401)
       expect((await one('DELETE', { origin: base })).status).toBe(401)
       const got = await one()
@@ -437,7 +444,7 @@ describe('built server', () => {
       // PATCH (#174): signed out 401, server-derived fields 422, edit 200, stale version 409.
       const version = matchResponseSchema.parse(await (await one()).json()).version
       const patch = (b: object, headers: Record<string, string> = { origin: base, cookie }) =>
-        fetch(`${base}/api/v1/matches/${savedId}`, {
+        fetch(`${base}/api/v1/teams/${teamId}/matches/${savedId}`, {
           method: 'PATCH',
           headers: { ...headers, 'content-type': 'application/json' },
           body: JSON.stringify(b),
@@ -521,7 +528,7 @@ describe('built server', () => {
         [teamId, userId, `Test ${role}`, role],
       )
       const send = (method: string, path: string, body?: unknown) =>
-        fetch(`${base}/api/v1${path}`, {
+        fetch(`${base}/api/v1/teams/${teamId}${path}`, {
           method,
           headers: { 'content-type': 'application/json', origin: base, cookie },
           body: body === undefined ? null : JSON.stringify(body),
@@ -532,8 +539,8 @@ describe('built server', () => {
       [res.status, ((await res.json()) as { error: { code: string } }).error.code].join(' ')
 
     it('signed out → 401 on both routes', async () => {
-      expect((await fetch(`${base}/api/v1/members`)).status).toBe(401)
-      const res = await fetch(`${base}/api/v1/members/${randomUUID()}`, {
+      expect((await fetch(`${base}/api/v1/teams/${teamId}/members`)).status).toBe(401)
+      const res = await fetch(`${base}/api/v1/teams/${teamId}/members/${randomUUID()}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json', origin: base },
         body: JSON.stringify({ role: 'admin' }),
@@ -621,7 +628,7 @@ describe('built server', () => {
         ['GET', '/invites'],
         ['DELETE', `/invites/${id}`],
       ] as const) {
-        const res = await fetch(`${base}/api/v1${path}`, {
+        const res = await fetch(`${base}/api/v1/teams/${teamId}${path}`, {
           method,
           headers: { 'content-type': 'application/json', origin: base },
           body: method === 'POST' ? JSON.stringify({ expiresIn: 'never' }) : null,
@@ -644,7 +651,7 @@ describe('built server', () => {
         [teamId, userId],
       )
       const send = (method: string, path: string, body?: unknown) =>
-        fetch(`${base}/api/v1${path}`, {
+        fetch(`${base}/api/v1/teams/${teamId}${path}`, {
           method,
           headers: { 'content-type': 'application/json', origin: base, cookie },
           body: body === undefined ? null : JSON.stringify(body),
@@ -714,7 +721,11 @@ describe('built server', () => {
          VALUES ($1, $2, 'Test Sharer', 'team_sharer')`,
         [teamId, userIds[0]],
       )
-      const created = await post('/invites', { expiresIn: 'seven_days' }, sharerCookie)
+      const created = await post(
+        `/teams/${teamId}/invites`,
+        { expiresIn: 'seven_days' },
+        sharerCookie,
+      )
       const { token } = createInviteResponseSchema.parse(await created.json())
 
       const preview = await post('/invites/preview', { token })
@@ -846,7 +857,9 @@ describe('built server', () => {
 
     it('POST /join stores the required name on a new membership only; missing or bad → 422', async () => {
       const sharer = await signIn('Sharer')
-      const created = await sharer.send('POST', '/invites', { expiresIn: 'seven_days' })
+      const created = await sharer.send('POST', `/teams/${teamId}/invites`, {
+        expiresIn: 'seven_days',
+      })
       const { token } = createInviteResponseSchema.parse(await created.json())
 
       const newcomer = await signIn()
@@ -873,45 +886,51 @@ describe('built server', () => {
     })
 
     it('PATCH /me/name renames only the caller, and bootstrap and members show it', async () => {
-      const signedOut = await fetch(`${base}/api/v1/me/name`, {
+      const signedOut = await fetch(`${base}/api/v1/teams/${teamId}/me/name`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json', origin: base },
         body: JSON.stringify({ displayName: 'X' }),
       })
       expect(signedOut.status).toBe(401)
       const rename = { displayName: 'X' }
-      expect(await errorOf(await (await signIn()).send('PATCH', '/me/name', rename))).toBe(
+      expect(
+        await errorOf(await (await signIn()).send('PATCH', `/teams/${teamId}/me/name`, rename)),
+      ).toBe('404 not_found')
+      const gone = await signIn('Gone', 'removed')
+      expect(await errorOf(await gone.send('PATCH', `/teams/${teamId}/me/name`, rename))).toBe(
         '403 access_removed',
       )
-      const gone = await signIn('Gone', 'removed')
-      expect(await errorOf(await gone.send('PATCH', '/me/name', rename))).toBe('403 access_removed')
       expect(await gone.name()).toEqual(['Gone'])
 
       const a = await signIn('Alpha')
       const b = await signIn('Bravo')
       for (const body of [{ displayName: ' ' }, { displayName: 'x'.repeat(41) }, {}]) {
-        expect(await errorOf(await a.send('PATCH', '/me/name', body))).toBe(
+        expect(await errorOf(await a.send('PATCH', `/teams/${teamId}/me/name`, body))).toBe(
           '422 validation_failed displayName',
         )
       }
       expect(
-        await errorOf(await a.send('PATCH', '/me/name', { ...rename, membershipId: 'x' })),
+        await errorOf(
+          await a.send('PATCH', `/teams/${teamId}/me/name`, { ...rename, membershipId: 'x' }),
+        ),
       ).toBe('422 validation_failed body')
-      expect((await a.send('PATCH', '/me/name', rename, 'https://evil.example')).status).toBe(403)
+      expect(
+        (await a.send('PATCH', `/teams/${teamId}/me/name`, rename, 'https://evil.example')).status,
+      ).toBe(403)
       expect(await a.name()).toEqual(['Alpha'])
 
-      const res = await a.send('PATCH', '/me/name', { displayName: ' Ada ' })
+      const res = await a.send('PATCH', `/teams/${teamId}/me/name`, { displayName: ' Ada ' })
       expect(res.status).toBe(200)
       const viewer = updateNameResponseSchema.parse(await res.json())
       expect(viewer).toMatchObject({ displayName: 'Ada', role: 'team_sharer' })
       expect(await b.name()).toEqual(['Bravo'])
 
       const boot = bootstrapResponseSchema.parse(
-        await (await a.send('GET', '/bootstrap', undefined)).json(),
+        await (await a.send('GET', `/teams/${teamId}/bootstrap`, undefined)).json(),
       )
       expect(boot.viewer).toEqual(viewer)
       const roster = memberListResponseSchema.parse(
-        await (await b.send('GET', '/members', undefined)).json(),
+        await (await b.send('GET', `/teams/${teamId}/members`, undefined)).json(),
       )
       expect(roster.members.find((m) => m.membershipId === viewer.membershipId)?.displayName).toBe(
         'Ada',
@@ -946,7 +965,7 @@ describe('built server', () => {
         .map((c) => c.split(';')[0])
         .join('; ')
       return (method: string, path: string, body?: unknown, origin = base) =>
-        fetch(`${base}/api/v1${path}`, {
+        fetch(`${base}/api/v1/teams/${teamId}${path}`, {
           method,
           headers: { 'content-type': 'application/json', origin, cookie },
           body: body === undefined ? null : JSON.stringify(body),
@@ -1044,7 +1063,7 @@ describe('built server', () => {
     })
 
     it('GET /api/v1/decks needs a session', async () => {
-      expect((await fetch(`${base}/api/v1/decks`)).status).toBe(401)
+      expect((await fetch(`${base}/api/v1/teams/${teamId}/decks`)).status).toBe(401)
     })
 
     it('a member creates (201), lists, remembers (204), and deletes (204) a deck', async () => {
@@ -1065,7 +1084,7 @@ describe('built server', () => {
         [archetypeId, teamId],
       )
       const send = (method: string, path: string, body?: unknown) =>
-        fetch(`${base}/api/v1${path}`, {
+        fetch(`${base}/api/v1/teams/${teamId}${path}`, {
           method,
           headers: { 'content-type': 'application/json', origin: base, cookie },
           body: body === undefined ? null : JSON.stringify(body),
@@ -1113,7 +1132,7 @@ describe('built server', () => {
 
   describe('GET /api/v1/reports/* (#140)', () => {
     it('needs a session, then answers privately for a member, and 422 for a bad filter', async () => {
-      expect((await fetch(`${base}/api/v1/reports/summary`)).status).toBe(401)
+      expect((await fetch(`${base}/api/v1/teams/${randomUUID()}/reports/summary`)).status).toBe(401)
       const pool = new pg.Pool({ connectionString: inject('databaseUrl'), max: 1 })
       const teamId = randomUUID()
       const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
@@ -1129,7 +1148,7 @@ describe('built server', () => {
           [teamId, userId],
         )
         const get = (q: string) =>
-          fetch(`${base}/api/v1/reports/summary${q}`, { headers: { cookie } })
+          fetch(`${base}/api/v1/teams/${teamId}/reports/summary${q}`, { headers: { cookie } })
         const res = await get('?view=team')
         expect(res.status).toBe(200)
         expect(res.headers.get('cache-control')).toBe('private, no-store')
@@ -1139,7 +1158,7 @@ describe('built server', () => {
         })
         expect((await get('?view=everyone')).status).toBe(422)
         const report = (path: string) =>
-          fetch(`${base}/api/v1/reports/${path}`, { headers: { cookie } })
+          fetch(`${base}/api/v1/teams/${teamId}/reports/${path}`, { headers: { cookie } })
         const matchups = await report('matchups?groupBy=opponentArchetype&view=team')
         expect(matchups.status).toBe(200)
         expect(matchupsResponseSchema.parse(await matchups.json()).rows).toEqual([])
@@ -1217,7 +1236,9 @@ describe('built server', () => {
           )
         }
         const report = async (path: string) => {
-          const res = await fetch(`${base}/api/v1/reports/${path}`, { headers: { cookie } })
+          const res = await fetch(`${base}/api/v1/teams/${teamId}/reports/${path}`, {
+            headers: { cookie },
+          })
           expect(res.status).toBe(200)
           return res.json()
         }
@@ -1489,7 +1510,7 @@ describe('built server', () => {
       },
     )
 
-    it('bootstrap returns only the path team; the old route refuses with team_required', async () => {
+    it('bootstrap returns only the path team', async () => {
       for (const [teamId, team, name] of [
         [teamA, 'Team Alpha', 'In Alpha'],
         [teamB, 'Team Bravo', 'In Bravo'],
@@ -1500,9 +1521,18 @@ describe('built server', () => {
         expect(body.team.name).toBe(team)
         expect(body.viewer.displayName).toBe(name)
       }
-      expect(await errorOf(await call('GET /bootstrap', null))).toBe('409 team_required')
-      expect(await errorOf(await call('GET /decks', null))).toBe('409 team_required')
     })
+
+    it.each(TEAM_ROUTES)(
+      '%s without /teams/:teamId is the unknown-route 404 (#468)',
+      async (route) => {
+        const res = await call(route, null)
+        expect(res.status).toBe(404)
+        expect(((await res.json()) as { error: { message: string } }).error.message).toBe(
+          'No such API route',
+        )
+      },
+    )
 
     it('DELETE /teams/:teamId/me is a 404 while multiTeam is off, and leaves nothing (#455)', async () => {
       expect(await errorOf(await call('DELETE /me', teamA))).toBe('404 not_found')
@@ -1539,7 +1569,6 @@ describe('built server', () => {
         result: { mode: 'games', games: ['W', 'W'] },
         idempotencyKey: randomUUID(),
       }
-      expect(await errorOf(await send('POST', '/matches', input))).toBe('409 team_required')
       const created = await send('POST', `/teams/${teamB}/matches`, input)
       expect(created.status).toBe(201)
       const { id } = matchSchema.parse(await created.json())

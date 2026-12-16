@@ -53,24 +53,28 @@ afterAll(async () => {
 
 describe('resolveMembership', () => {
   it('resolves an active member from the database', async () => {
-    expect(await resolveMembership(db, { id: ids.active }, null)).toMatchObject({
+    expect(await resolveMembership(db, { id: ids.active }, ids.team)).toMatchObject({
       teamId: ids.team,
       role: 'team_sharer',
       displayName: 'Active',
     })
   })
 
-  it('rejects no user (unauthenticated), a removed member, and a user with no membership', async () => {
-    expect(await codeOf(resolveMembership(db, null, null))).toBe('unauthenticated')
-    expect(await codeOf(resolveMembership(db, { id: ids.removed }, null))).toBe('access_removed')
-    expect(await codeOf(resolveMembership(db, { id: ids.none }, null))).toBe('access_removed')
+  it('rejects no user (unauthenticated), a removed member, a non-member, and no path team', async () => {
+    expect(await codeOf(resolveMembership(db, null, ids.team))).toBe('unauthenticated')
+    expect(await codeOf(resolveMembership(db, { id: ids.removed }, ids.team))).toBe(
+      'access_removed',
+    )
+    expect(await codeOf(resolveMembership(db, { id: ids.none }, ids.team))).toBe('not_found')
+    // No path team never falls back to one of the caller's memberships (#468).
+    expect(await codeOf(resolveMembership(db, { id: ids.active }, ''))).toBe('not_found')
   })
 
   it('applies a removal on the very next call (nothing cached)', async () => {
     await db.execute(
       sql`UPDATE membership SET status = 'removed', removed_at = now() WHERE user_id = ${ids.active}`,
     )
-    expect(await codeOf(resolveMembership(db, { id: ids.active }, null))).toBe('access_removed')
+    expect(await codeOf(resolveMembership(db, { id: ids.active }, ids.team))).toBe('access_removed')
     await db.execute(
       sql`UPDATE membership SET status = 'active', removed_at = NULL WHERE user_id = ${ids.active}`,
     )
@@ -109,15 +113,6 @@ describe('resolveMembership with the path team (MULTI_TEAM §2)', () => {
         'access_removed',
       )
       expect(await codeOf(resolveMembership(db, null, ids.team))).toBe('unauthenticated')
-      // An old unprefixed route never picks one of several teams.
-      expect(await codeOf(resolveMembership(db, { id: ids.active }, null))).toBe('team_required')
-      // With exactly one active membership it still serves that team, even if removed elsewhere.
-      await db
-        .insert(membership)
-        .values({ teamId: other, userId: ids.removed, displayName: 'Active elsewhere' })
-      expect(await resolveMembership(db, { id: ids.removed }, null)).toMatchObject({
-        teamId: other,
-      })
     } finally {
       await db.execute(sql`DELETE FROM membership WHERE team_id = ${other}`)
       await db.execute(sql`DELETE FROM team WHERE id = ${other}`)

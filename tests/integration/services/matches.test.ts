@@ -166,7 +166,7 @@ afterAll(async () => {
 describe('createMatch', () => {
   it('saves a games match with server-derived player, format, archetype, and time', async () => {
     const before = Date.now()
-    const saved = matchSchema.parse(await createMatch(db, u('me'), null, request()))
+    const saved = matchSchema.parse(await createMatch(db, u('me'), teams.a, request()))
     expect(saved).toMatchObject({
       reporter: { membershipId: m.me, displayName: 'Test Me' },
       deck: { id: d.burn, name: 'Boros Burn' },
@@ -199,7 +199,7 @@ describe('createMatch', () => {
     const saved = await createMatch(
       db,
       u('me'),
-      null,
+      teams.a,
       request({
         opponent: { kind: 'unknown' },
         result: { mode: 'match_only', outcome: 'D' },
@@ -223,7 +223,7 @@ describe('createMatch', () => {
   describe('idempotency', () => {
     it('an identical retry returns the original response and stores nothing new', async () => {
       const req = request()
-      const first = await createMatch(db, u('me'), null, req)
+      const first = await createMatch(db, u('me'), teams.a, req)
       // Same request, keys in another order: still identical.
       const reordered = {
         idempotencyKey: req.idempotencyKey,
@@ -232,27 +232,27 @@ describe('createMatch', () => {
         opponent: req.opponent,
         deckId: req.deckId,
       }
-      expect(await createMatch(db, u('me'), null, reordered)).toEqual(first)
+      expect(await createMatch(db, u('me'), teams.a, reordered)).toEqual(first)
       expect(await count('match', sql`id = ${first.id}`)).toBe(1)
       expect(await count('idempotency_record', sql`key = ${req.idempotencyKey}`)).toBe(1)
     })
 
     it('keeps the note only on the match, treats an omitted drawConfirmed as false, and replays after archiving', async () => {
       const req = request({ deckId: d.burn, result: { mode: 'games', games: ['W'] } })
-      const first = await createMatch(db, u('me'), null, req)
+      const first = await createMatch(db, u('me'), teams.a, req)
       const { rows } = await db.execute<{ response: string }>(
         sql`SELECT response::text AS response FROM idempotency_record WHERE key = ${req.idempotencyKey}`,
       )
       expect(rows[0]?.response).not.toContain('close')
       expect(
-        await createMatch(db, u('me'), null, {
+        await createMatch(db, u('me'), teams.a, {
           ...req,
           result: { mode: 'games', games: ['W'], drawConfirmed: false },
         }),
       ).toEqual(first)
       await db.execute(sql`UPDATE deck SET archived_at = now() WHERE id = ${d.burn}`)
       try {
-        expect(await createMatch(db, u('me'), null, req)).toEqual(first)
+        expect(await createMatch(db, u('me'), teams.a, req)).toEqual(first)
       } finally {
         await db.execute(sql`UPDATE deck SET archived_at = NULL WHERE id = ${d.burn}`)
       }
@@ -260,19 +260,19 @@ describe('createMatch', () => {
 
     it('the same key with a different body → 409 idempotency_conflict', async () => {
       const req = request()
-      await createMatch(db, u('me'), null, req)
-      expect((await fail(createMatch(db, u('me'), null, { ...req, note: 'changed' }))).code).toBe(
-        'idempotency_conflict',
-      )
+      await createMatch(db, u('me'), teams.a, req)
+      expect(
+        (await fail(createMatch(db, u('me'), teams.a, { ...req, note: 'changed' }))).code,
+      ).toBe('idempotency_conflict')
     })
 
     it('keys are scoped per member', async () => {
       const key = randomUUID()
-      const mine = await createMatch(db, u('me'), null, request({ idempotencyKey: key }))
+      const mine = await createMatch(db, u('me'), teams.a, request({ idempotencyKey: key }))
       const mates = await createMatch(
         db,
         u('mate'),
-        null,
+        teams.a,
         request({ idempotencyKey: key, deckId: d.mate }),
       )
       expect(mates.id).not.toBe(mine.id)
@@ -281,7 +281,7 @@ describe('createMatch', () => {
     it('six simultaneous requests with one key save exactly one match', async () => {
       const req = request()
       const results = await Promise.all(
-        Array.from({ length: 6 }, () => createMatch(db, u('me'), null, req)),
+        Array.from({ length: 6 }, () => createMatch(db, u('me'), teams.a, req)),
       )
       expect(new Set(results.map((r) => r.id)).size).toBe(1)
       expect(await count('idempotency_record', sql`key = ${req.idempotencyKey}`)).toBe(1)
@@ -292,7 +292,7 @@ describe('createMatch', () => {
   describe('rules', () => {
     it('a result the domain rejects → 422 invalid_result with its field codes; nothing stored', async () => {
       const req = request({ result: { mode: 'games', games: ['W', 'W', 'D'] } })
-      expect(await fail(createMatch(db, u('me'), null, req))).toEqual({
+      expect(await fail(createMatch(db, u('me'), teams.a, req))).toEqual({
         code: 'invalid_result',
         fieldErrors: {
           'games.2': [expect.objectContaining({ code: 'games_after_match_decided' })],
@@ -316,7 +316,8 @@ describe('createMatch', () => {
       ['a deck id that is not a UUID', u('me'), { deckId: 'deck-1' }, 'not_found'],
     ] as const)('%s → %s', async (_, who, over, code) => {
       expect(
-        (await fail(createMatch(db, who, null, request(over as Partial<CreateMatchRequest>)))).code,
+        (await fail(createMatch(db, who, teams.a, request(over as Partial<CreateMatchRequest>))))
+          .code,
       ).toBe(code)
     })
 
@@ -342,7 +343,7 @@ describe('createMatch', () => {
       ],
     ] as const)('%s → 422 validation_failed on %s', async (_, over, path, fieldCode) => {
       const err = await fail(
-        createMatch(db, u('me'), null, request(over as Partial<CreateMatchRequest>)),
+        createMatch(db, u('me'), teams.a, request(over as Partial<CreateMatchRequest>)),
       )
       expect(err.code).toBe('validation_failed')
       expect(err.fieldErrors?.[path]?.[0]?.code).toBe(fieldCode)
@@ -350,7 +351,7 @@ describe('createMatch', () => {
 
     it('a failure inserting games rolls back the match and the idempotency record', async () => {
       const req = request({ deckId: d.failing })
-      await expect(createMatch(db, u('me'), null, req)).rejects.toThrow()
+      await expect(createMatch(db, u('me'), teams.a, req)).rejects.toThrow()
       expect(await count('match', sql`deck_id = ${d.failing}`)).toBe(0)
       expect(await count('idempotency_record', sql`key = ${req.idempotencyKey}`)).toBe(0)
     })
@@ -366,7 +367,7 @@ describe('editMatch (#174)', () => {
   })
   const me = as(m.me)
   const log = (over: Partial<CreateMatchRequest> = {}) =>
-    createMatch(db, u('me'), null, request({ deckId: d.edit, ...over }))
+    createMatch(db, u('me'), teams.a, request({ deckId: d.edit, ...over }))
   const edit = (over: Partial<EditMatchRequest> = {}): EditMatchRequest => ({
     opponent: { kind: 'known', archetypeId: a.burn },
     result: { mode: 'games', games: ['L', 'W', 'L'] },
@@ -460,7 +461,7 @@ describe('editMatch (#174)', () => {
     const saved = await createMatch(
       db,
       u('me'),
-      null,
+      teams.a,
       request({ deckId: d.failing, result: { mode: 'match_only', outcome: 'W' } }),
     )
     const before = await stored(saved.id)
@@ -521,7 +522,7 @@ describe('editMatch (#174)', () => {
 describe('teammate opponent (#419)', () => {
   const me = { membershipId: m.me, teamId: teams.a, role: 'member' as const, displayName: 'Me' }
   const log = (opponentMember?: string) =>
-    createMatch(db, u('me'), null, request({ deckId: d.edit, opponentMember }))
+    createMatch(db, u('me'), teams.a, request({ deckId: d.edit, opponentMember }))
   const edit = (version: number, opponentMember?: string): EditMatchRequest => ({
     opponent: { kind: 'unknown' },
     result: { mode: 'match_only', outcome: 'L' },
@@ -584,15 +585,15 @@ describe('teammate opponent (#419)', () => {
 
   it('a retry replays the original response, teammate included', async () => {
     const body = request({ deckId: d.edit, opponentMember: m.mate })
-    const first = await createMatch(db, u('me'), null, body)
-    const again = await createMatch(db, u('me'), null, body)
+    const first = await createMatch(db, u('me'), teams.a, body)
+    const again = await createMatch(db, u('me'), teams.a, body)
     expect(again).toEqual(first)
     expect(again.opponentMember?.membershipId).toBe(m.mate)
     // The contract lowercases the teammate id, so another letter case is the same request.
     const upper = createMatchRequestSchema.parse({ ...body, opponentMember: m.mate.toUpperCase() })
-    expect(await createMatch(db, u('me'), null, upper)).toEqual(first)
+    expect(await createMatch(db, u('me'), teams.a, upper)).toEqual(first)
     expect(
-      await fail(createMatch(db, u('me'), null, { ...body, opponentMember: undefined })),
+      await fail(createMatch(db, u('me'), teams.a, { ...body, opponentMember: undefined })),
     ).toEqual({
       code: 'idempotency_conflict',
       fieldErrors: undefined,
@@ -601,13 +602,13 @@ describe('teammate opponent (#419)', () => {
 
   it('a replay after an edit returns the current match, not a mix of original and current (#434)', async () => {
     const body = request({ deckId: d.edit, opponentMember: m.mate, note: 'before' })
-    const first = await createMatch(db, u('me'), null, body)
-    expect(await createMatch(db, u('me'), null, body)).toEqual(first)
+    const first = await createMatch(db, u('me'), teams.a, body)
+    expect(await createMatch(db, u('me'), teams.a, body)).toEqual(first)
 
     await editMatch(db, me, first.id, { ...edit(first.version), note: 'after' })
     const { isOwn, ...current } = await getMatch(db, me, first.id)
     expect(isOwn).toBe(true)
-    const replay = matchSchema.parse(await createMatch(db, u('me'), null, body))
+    const replay = matchSchema.parse(await createMatch(db, u('me'), teams.a, body))
     expect(replay).toEqual(current)
     expect(replay).toMatchObject({
       version: first.version + 1,
@@ -619,7 +620,7 @@ describe('teammate opponent (#419)', () => {
     })
     // Edited again with a teammate: the replay shows the current teammate and version.
     await editMatch(db, me, first.id, edit(first.version + 1, m.mate))
-    expect(await createMatch(db, u('me'), null, body)).toMatchObject({
+    expect(await createMatch(db, u('me'), teams.a, body)).toMatchObject({
       version: first.version + 2,
       note: null,
       opponentMember: { membershipId: m.mate },
@@ -670,11 +671,11 @@ describe('teammate opponent (#419)', () => {
       .insert(membership)
       .values({ id: leaving, teamId: teams.a, userId: `mt-rp-${run}`, displayName: 'Test Replay' })
     const body = request({ deckId: d.edit, opponentMember: leaving })
-    const first = await createMatch(db, u('me'), null, body)
+    const first = await createMatch(db, u('me'), teams.a, body)
     expect(first.opponentMember?.displayName).toBe('Test Replay')
     expect(await count('idempotency_record', sql`response::text LIKE ${'%Test Replay%'}`)).toBe(0)
     await eraseMember(db, leaving)
-    expect((await createMatch(db, u('me'), null, body)).opponentMember).toEqual({
+    expect((await createMatch(db, u('me'), teams.a, body)).opponentMember).toEqual({
       membershipId: leaving,
       displayName: FORMER_MEMBER,
     })

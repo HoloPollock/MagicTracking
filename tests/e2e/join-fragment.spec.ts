@@ -76,7 +76,13 @@ test('a signed-in non-member names themselves, joins, and can rename from "Your 
     joinBodies.push(body)
     displayName = body.displayName
     joined = true
-    return route.fulfill({ json: { outcome: 'joined', teamName: 'Team Thursday' } })
+    return route.fulfill({
+      json: {
+        outcome: 'joined',
+        teamId: E2E_TEAM_ID,
+        teamName: 'Team Thursday',
+      },
+    })
   })
 
   await page.route('**/api/v1/teams/*/me/name', (route) => {

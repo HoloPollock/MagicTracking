@@ -369,7 +369,13 @@ describe('join: redeeming the invite', () => {
     expect(JSON.stringify({ ...sessionStorage })).not.toContain('Mina')
     expect(router.currentRoute.value.fullPath).toBe('/join')
 
-    answer(json(200, { outcome: 'joined', teamName: 'Team Thursday' }))
+    answer(
+      json(200, {
+        outcome: 'joined',
+        teamId: TEST_TEAM_ID,
+        teamName: 'Team Thursday',
+      }),
+    )
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
     await vi.waitFor(() =>
       expect(wrapper.get('[role="status"] .mt-alert__title').text()).toBe(
@@ -405,7 +411,13 @@ describe('join: redeeming the invite', () => {
           ? myTeams()
           : json(404, {}),
     )
-    answer(json(200, { outcome: 'already_member', teamName: 'Team Thursday' }))
+    answer(
+      json(200, {
+        outcome: 'already_member',
+        teamId: TEST_TEAM_ID,
+        teamName: 'Team Thursday',
+      }),
+    )
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
     await flushPromises()
     expect(wrapper.text()).not.toContain('Welcome to')
@@ -624,7 +636,11 @@ describe('join: redeeming the invite', () => {
     let up = false
     const { fetch, wrapper, router } = await returnFromProvider(() =>
       up
-        ? json(200, { outcome: 'joined', teamName: 'Team Thursday' })
+        ? json(200, {
+            outcome: 'joined',
+            teamId: TEST_TEAM_ID,
+            teamName: 'Team Thursday',
+          })
         : new Response('<html>', { status: 502 }),
     )
     expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't join Team Thursday")
