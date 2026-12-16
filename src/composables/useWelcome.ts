@@ -7,7 +7,8 @@ onClearTeamState(() => (welcomeTeam.value = null))
 
 /**
  * The team the viewer just created, for its first visit (mockup 441 `new-team`). Keyed by team, as
- * the switch into it clears team state; gone after its first saved match or on sign-out.
+ * the switch into it clears team state; gone after its first saved match, on leaving the logger,
+ * or on sign-out.
  */
 export const newTeam = ref<{ teamId: string; name: string } | null>(null)
 onClearPrivateState(() => (newTeam.value = null))

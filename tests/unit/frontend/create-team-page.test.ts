@@ -70,6 +70,13 @@ describe('create a team (#456)', () => {
     expect(w.get('label[for="team-name"]').text()).toBe('Team name')
   })
 
+  it('sends a signed-out visitor to sign in, coming back here', async () => {
+    api({ 'GET /teams': () => fail(401, 'unauthenticated') })
+    const w = await mountCreate()
+    expect(w.router.currentRoute.value.name).toBe('login')
+    expect(w.router.currentRoute.value.query.next).toBe('/teams/new')
+  })
+
   it('sends you to your team with multiTeam off', async () => {
     api({ 'GET /teams': teamList(false) })
     const w = await mountCreate()

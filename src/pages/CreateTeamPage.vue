@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import {
   createTeamRequestSchema,
   createTeamResponseSchema,
+  CREATED_TEAMS_MAX,
   NEW_TEAM_NAME_MAX,
 } from '../../shared/contracts/teams'
 import AlertBox from '../components/AlertBox.vue'
@@ -131,7 +132,7 @@ function cancel() {
         </svg>
         <div class="mt-alert__body">
           <span ref="limitTitle" class="mt-alert__title" tabindex="-1"
-            >You already have 3 teams you created</span
+            >You already have {{ CREATED_TEAMS_MAX }} teams you created</span
           ><span
             >That's the most you can create at once. To create another, leave one of them first
             (Team, then Leave this team). Your entry is still here.</span

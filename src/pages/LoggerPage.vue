@@ -186,6 +186,8 @@ const created = computed(() => {
 })
 const createdTitle = ref<HTMLElement | null>(null)
 onMounted(() => createdTitle.value?.focus())
+// Like the save alert, it belongs to this visit: leaving the logger retires it.
+onBeforeUnmount(() => (newTeam.value = null))
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', onUnload)
   settleDiscard(false) // e.g. a sign-out redirect while the sheet is open

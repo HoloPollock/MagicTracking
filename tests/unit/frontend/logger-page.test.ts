@@ -128,6 +128,7 @@ describe('logger page', () => {
     expect(invite.text()).toContain('Nobody else is on Friday Testing yet.')
     expect(invite.get('a').attributes('href')).toBe(`${TEAM_ROUTE}/team`)
     first.wrapper.unmount()
+    expect(newTeam.value).toBeNull() // leaving the logger retires it, like the save alert
 
     // Another team's logger says nothing; nor does a team without invite rights get the prompt.
     const elsewhere = () => (newTeam.value = { teamId: 'another-team', name: 'Friday Testing' })
