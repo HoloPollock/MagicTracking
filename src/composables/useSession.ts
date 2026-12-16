@@ -81,11 +81,17 @@ export function loadSession(teamId: string): Promise<SessionStatus> {
   return request
 }
 
-/** `GET /teams`: the viewer's active teams, oldest membership first. Not cached: it is read rarely. */
+/**
+ * `GET /teams`: the viewer's active teams, oldest membership first, and the global flags. Not
+ * cached: it is read rarely.
+ */
+export function loadTeamList() {
+  return apiRequest('/teams', { schema: teamsResponseSchema, timeoutMs: BOOTSTRAP_TIMEOUT_MS })
+}
+
+/** Just the teams from `GET /teams`. */
 export async function loadTeams() {
-  return (
-    await apiRequest('/teams', { schema: teamsResponseSchema, timeoutMs: BOOTSTRAP_TIMEOUT_MS })
-  ).teams
+  return (await loadTeamList()).teams
 }
 
 /** Data held elsewhere that is private to the signed-in user, not to one team, registers its reset here. */

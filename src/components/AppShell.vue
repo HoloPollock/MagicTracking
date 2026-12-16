@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { signOut, useSession } from '../composables/useSession'
+import type { TeamsResponse } from '../../shared/contracts/teams'
+import { loadTeamList, signOut, useSession } from '../composables/useSession'
+import { writesPending } from '../lib/api'
 import NameSheet from './NameSheet.vue'
+import TeamSwitcher from './TeamSwitcher.vue'
 
 const primary = [
   { to: 'logger', label: 'Log', icon: 'i-log' },
@@ -52,6 +55,35 @@ async function closeName(saved?: string) {
   nameOpener?.focus()
 }
 
+// ---- The team switcher (mockup 441), behind `multiTeam` as `GET /teams` resolves it. The shell
+// remounts on every team switch (App shows "Loading your team…" meanwhile), so one read per mount.
+const teamList = shallowRef<TeamsResponse | null>(null)
+onMounted(async () => {
+  try {
+    teamList.value = await loadTeamList()
+  } catch {
+    // Without the list, the sidebar keeps the plain team name.
+  }
+})
+const multiTeam = computed(() => teamList.value?.flags.multiTeam ?? false)
+const currentTeam = computed(() => String(route.params.teamId))
+/** A switch waits for writes in flight, so the trigger is unavailable meanwhile (MULTI_TEAM §8). */
+const switchBlocked = computed(() => writesPending.value > 0)
+const switcherOpen = ref(false)
+let switcherOpener: HTMLElement | null = null
+function openSwitcher(fromMenu: boolean, event: MouseEvent) {
+  if (switchBlocked.value) return
+  switcherOpener = fromMenu ? moreButton.value : (event.currentTarget as HTMLElement)
+  moreOpen.value = false
+  switcherOpen.value = true
+}
+async function closeSwitcher() {
+  switcherOpen.value = false
+  await nextTick()
+  // A switch remounts the shell, so the old opener is gone and focus is App's to place.
+  if (switcherOpener?.isConnected) switcherOpener.focus()
+}
+
 const moreWrap = ref<HTMLElement | null>(null)
 const moreButton = ref<HTMLButtonElement | null>(null)
 
@@ -95,6 +127,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
     </symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
     <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
     <symbol id="i-tag" viewBox="0 0 24 24">
       <path d="M3 12V4h8l10 10-8 8z" />
       <circle cx="7.5" cy="8.5" r="1.5" />
@@ -103,7 +136,27 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
 
   <div class="shell">
     <nav class="sidebar" aria-label="Main">
-      <div class="sidebar__brand">
+      <template v-if="multiTeam && bootstrap">
+        <div class="sidebar__brand sidebar__brand--switch">MagicTracking</div>
+        <button
+          type="button"
+          class="name-entry team-switch"
+          aria-haspopup="dialog"
+          :aria-expanded="switcherOpen"
+          :aria-disabled="switchBlocked || undefined"
+          :aria-describedby="switchBlocked ? 'switch-wait-side' : undefined"
+          @click="openSwitcher(false, $event)"
+        >
+          <span class="name-entry__text"
+            ><span class="name-entry__label">Current team</span>{{ ' '
+            }}<span class="name-entry__name">{{ bootstrap.team.name }}</span></span
+          ><svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+        </button>
+        <p v-if="switchBlocked" id="switch-wait-side" class="mt-help switch-wait">
+          Wait for the save to finish to switch teams.
+        </p>
+      </template>
+      <div v-else class="sidebar__brand">
         MagicTracking<template v-if="bootstrap"
           ><span class="visually-hidden"> / </span
           ><span class="sidebar__team" :title="bootstrap.team.name">{{
@@ -202,6 +255,25 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
           >
         </button>
         <ul v-if="moreOpen" id="more-menu" class="more-menu">
+          <li v-if="multiTeam && bootstrap" class="more-menu__team">
+            <button
+              type="button"
+              class="name-entry team-switch"
+              aria-haspopup="dialog"
+              :aria-expanded="switcherOpen"
+              :aria-disabled="switchBlocked || undefined"
+              :aria-describedby="switchBlocked ? 'switch-wait-menu' : undefined"
+              @click="openSwitcher(true, $event)"
+            >
+              <span class="name-entry__text"
+                ><span class="name-entry__label">Current team</span>{{ ' '
+                }}<span class="name-entry__name">{{ bootstrap.team.name }}</span></span
+              ><svg class="icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+            </button>
+            <p v-if="switchBlocked" id="switch-wait-menu" class="mt-help switch-wait">
+              Wait for the save to finish to switch teams.
+            </p>
+          </li>
           <li>
             <RouterLink :to="{ name: 'team' }" class="sidebar__link" @click="closeMore(true)">
               <svg class="icon" aria-hidden="true"><use href="#i-team" /></svg>Team
@@ -239,6 +311,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
     </nav>
   </div>
   <NameSheet v-if="nameOpen" @close="closeName()" @saved="closeName" />
+  <TeamSwitcher
+    v-if="switcherOpen && teamList"
+    :teams="teamList.teams"
+    :current="currentTeam"
+    @close="closeSwitcher"
+  />
 </template>
 
 <style scoped>
@@ -380,6 +458,27 @@ main:focus {
   width: calc(100% + 2 * var(--mt-space-3));
   font-size: var(--mt-text-md);
 }
+/* The "Current team" switcher trigger (mockup 441 .tt-switch). */
+.sidebar > .team-switch {
+  margin-bottom: var(--mt-space-3);
+  border: var(--mt-border-width) solid var(--mt-color-border-strong);
+}
+.team-switch[aria-disabled='true'] {
+  background: var(--mt-color-surface-sunken);
+  cursor: default;
+}
+.team-switch[aria-disabled='true'] .name-entry__label,
+.team-switch[aria-disabled='true'] .name-entry__name {
+  color: var(--mt-color-text-subtle);
+}
+.switch-wait {
+  padding: 0 var(--mt-space-3) var(--mt-space-2);
+}
+.more-menu__team {
+  margin-bottom: var(--mt-space-2);
+  padding-bottom: var(--mt-space-2);
+  border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+}
 .name-saved {
   margin-bottom: var(--mt-space-4);
 }
@@ -430,6 +529,9 @@ main:focus {
   font-size: var(--mt-text-lg);
   line-height: var(--mt-leading-tight);
 }
+.sidebar__brand--switch {
+  padding-bottom: var(--mt-space-1);
+}
 .sidebar__team {
   display: block;
   overflow: hidden;
@@ -469,6 +571,10 @@ main:focus {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
+  }
+  .team-switch[aria-disabled='true'] .name-entry__label,
+  .team-switch[aria-disabled='true'] .name-entry__name {
+    color: GrayText;
   }
 }
 </style>

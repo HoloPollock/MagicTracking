@@ -1,6 +1,7 @@
 // Also imported here, not only by main.ts, so the bundler puts it in the shared chunk with the
 // contracts, ahead of them; an entry-only import would run after every chunk it imports (#240).
 import './zod-config'
+import { readonly, ref } from 'vue'
 import type { z } from 'zod'
 import { errorBodySchema, type ErrorCode, type FieldErrors } from '../../shared/contracts/errors'
 
@@ -77,6 +78,9 @@ export function teamPath(path: string, teamId = routeTeam()): string {
 }
 
 const writes = new Set<Promise<unknown>>()
+const pending = ref(0)
+/** How many writes are in flight: the team switcher is disabled while any is (MULTI_TEAM §8). */
+export const writesPending = readonly(pending)
 
 /** Resolves once every write in flight now has settled, whatever its outcome. */
 export function writesSettled(): Promise<unknown> {
@@ -103,7 +107,13 @@ export function apiRequest<S extends z.ZodType>(
   // A team switch waits for writes, so the user always sees whether one saved (MULTI_TEAM §8).
   if ((options.method ?? 'GET') !== 'GET') {
     writes.add(request)
-    void request.catch(() => undefined).finally(() => writes.delete(request))
+    pending.value = writes.size
+    void request
+      .catch(() => undefined)
+      .finally(() => {
+        writes.delete(request)
+        pending.value = writes.size
+      })
   }
   return request
 }
