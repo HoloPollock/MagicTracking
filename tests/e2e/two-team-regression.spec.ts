@@ -1,4 +1,5 @@
 import type { BrowserContext } from '@playwright/test'
+import { listArchetypesResponseSchema } from '../../shared/contracts/archetypes'
 import { bootstrapResponseSchema, type Role } from '../../shared/contracts/bootstrap'
 import { listDecksResponseSchema } from '../../shared/contracts/decks'
 import {
@@ -72,6 +73,7 @@ function team(teamId: string, key: 'a' | 'b', word: 'Alpha' | 'Bravo', role: Rol
   return {
     teamId,
     name: `${word} Club`,
+    key,
     word,
     role,
     archetypes: [own, opposing],
@@ -157,14 +159,14 @@ function answer(t: Team, method: string, path: string, query: URLSearchParams, b
         flags: FLAGS,
       })
     case 'GET /archetypes':
-      return { archetypes: t.archetypes }
+      return listArchetypesResponseSchema.parse({ archetypes: t.archetypes })
     case 'GET /members':
       return memberListResponseSchema.parse({ members })
     case 'GET /invites':
       return inviteListResponseSchema.parse({ invites: [] })
     case 'POST /invites':
       return createInviteResponseSchema.parse({
-        id: id(t.deck.id.slice(24, 25) + 'f0', 1),
+        id: id(t.key + 'f0', 1),
         creator: ME,
         status: 'active',
         expiresAt: null,
@@ -258,9 +260,11 @@ for (const [self, other] of [
       await expect(page.getByText(p.shows(self)).first()).toBeVisible()
       await expect(page.getByText(other.word), `${other.word} on ${suffix}`).toHaveCount(0)
     }
-    expect(
-      calls.every((c) => c.pathname === '/api/v1/teams' || c.pathname.includes(self.teamId)),
-    ).toBe(true)
+    const scoped = calls.filter((c) => c.pathname !== '/api/v1/teams')
+    expect(scoped.length).toBeGreaterThan(PAGES.length)
+    expect(scoped.filter((c) => !c.pathname.startsWith(`/api/v1/teams/${self.teamId}/`))).toEqual(
+      [],
+    )
   })
 }
 
@@ -285,16 +289,20 @@ test('one tab per team: each tab logs to its own team, with its own deck', async
 
   await logMatch(pageA, A)
   await logMatch(pageB, B)
-  await pageA.getByRole('link', { name: 'View match' }).waitFor()
   await logMatch(pageA, A)
 
   const saves = calls
     .filter((c) => c.method === 'POST' && c.pathname.endsWith('/matches'))
-    .map((c) => [c.page === pageA ? 'A' : 'B', c.pathname, (c.body as { deckId: string }).deckId])
+    .map((c) => {
+      const { deckId, opponent } = createMatchRequestSchema.parse(c.body)
+      const opponentId = opponent.kind === 'known' ? opponent.archetypeId : null
+      return [c.page === pageA ? 'A' : 'B', c.pathname, deckId, opponentId]
+    })
+  const save = (t: Team) => [`/api/v1/teams/${t.teamId}/matches`, t.deck.id, t.archetypes[1]!.id]
   expect(saves).toEqual([
-    ['A', `/api/v1/teams/${A.teamId}/matches`, A.deck.id],
-    ['B', `/api/v1/teams/${B.teamId}/matches`, B.deck.id],
-    ['A', `/api/v1/teams/${A.teamId}/matches`, A.deck.id],
+    ['A', ...save(A)],
+    ['B', ...save(B)],
+    ['A', ...save(A)],
   ])
   expect(await strays(pageA)).toEqual([])
   expect(await strays(pageB)).toEqual([])
@@ -322,7 +330,7 @@ test("invites and role changes go to the admin's team; a member's team has no ad
   ])
 
   await page.goto(`/t/${B.teamId}/team`)
-  await expect(page.getByText(B.teammate.displayName)).toBeVisible()
+  await expect(page.getByText(B.teammate.displayName).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Create invite link' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^(Change role for|Remove) / })).toHaveCount(0)
   const toB = calls.filter((c) => c.pathname.includes(B.teamId))
