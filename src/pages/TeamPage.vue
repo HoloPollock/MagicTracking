@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ROLE_LABEL } from '../lib/roles'
 import { computed, nextTick, ref } from 'vue'
 import type { Role } from '../../shared/contracts/bootstrap'
 import type { Invite, Member } from '../../shared/contracts/team'
@@ -15,15 +16,15 @@ const team = useTeam(canInvite)
 void team.load()
 
 const ROLES: { value: Role; label: string; sub: string }[] = [
-  { value: 'member', label: 'Member', sub: 'Logs matches and manages their own decks.' },
+  { value: 'member', label: ROLE_LABEL.member, sub: 'Logs matches and manages their own decks.' },
   {
     value: 'team_sharer',
-    label: 'Team sharer',
+    label: ROLE_LABEL.team_sharer,
     sub: 'Also creates and revokes their own invite links.',
   },
   {
     value: 'admin',
-    label: 'Admin',
+    label: ROLE_LABEL.admin,
     sub: 'Also changes roles, removes members, revokes any link, and manages archetypes.',
   },
 ]

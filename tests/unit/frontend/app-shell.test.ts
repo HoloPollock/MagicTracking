@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
 import { authClient } from '../../../src/lib/auth'
-import { bootstrapFixture, readySession } from './session-fixture'
+import { bootstrapFixture, readySession, TEAM_ROUTE, teamRoute } from './session-fixture'
 import { createAppRouter } from '../../../src/router'
 
 const admin = {
@@ -22,7 +22,7 @@ async function mountAt(
     vi.fn(async () => new Response(null, { status: 503 })),
   )
   const router = createAppRouter(createMemoryHistory())
-  await router.push(path)
+  await router.push(router.resolve(path).meta.bare ? path : teamRoute(path))
   await router.isReady()
   const wrapper = mount(App, {
     global: { plugins: [router] },
@@ -63,7 +63,7 @@ describe('app navigation shell', () => {
 
   it('shows Archetypes only to someone who can manage them, in both navs', async () => {
     const member = await mountAt('/')
-    expect(member.find('.sidebar a[href="/admin/archetypes"]').exists()).toBe(false)
+    expect(member.find(`.sidebar a[href="${TEAM_ROUTE}/admin/archetypes"]`).exists()).toBe(false)
     await member.get('button[aria-controls="more-menu"]').trigger('click')
     expect(
       member
@@ -73,7 +73,7 @@ describe('app navigation shell', () => {
     ).toEqual(['Team'])
 
     const owner = await mountAt('/', { session: admin })
-    expect(owner.find('.sidebar a[href="/admin/archetypes"]').exists()).toBe(true)
+    expect(owner.find(`.sidebar a[href="${TEAM_ROUTE}/admin/archetypes"]`).exists()).toBe(true)
   })
 
   it('shows the "Your name" entry at the foot of the sidebar, then Sign out', async () => {

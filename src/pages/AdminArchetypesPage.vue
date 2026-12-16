@@ -182,7 +182,7 @@ const sheetTitle = computed(() => {
           ><span>Ask an admin if two archetypes should be renamed or merged.</span>
         </div>
       </div>
-      <RouterLink class="mt-button mt-button--primary mt-button--block" to="/"
+      <RouterLink class="mt-button mt-button--primary mt-button--block" :to="{ name: 'logger' }"
         >Back to logging</RouterLink
       >
     </template>

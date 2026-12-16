@@ -183,7 +183,9 @@ async function retry() {
           <span class="mt-alert__title">{{ notice.title }}</span>
           <span v-if="notice.text"
             >{{ notice.text }}
-            <RouterLink v-if="notice.logLink" to="/">Log a match</RouterLink></span
+            <RouterLink v-if="notice.logLink" :to="{ name: 'logger' }"
+              >Log a match</RouterLink
+            ></span
           >
         </div>
         <button

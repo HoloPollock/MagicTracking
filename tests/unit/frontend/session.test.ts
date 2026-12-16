@@ -4,26 +4,50 @@ import { createMemoryHistory } from 'vue-router'
 import {
   BOOTSTRAP_TIMEOUT_MS,
   clearPrivateState,
+  LAST_TEAM_KEY,
   loadSession,
   onClearPrivateState,
+  onClearTeamState,
   resetSessionForTests,
+  sessionTeam,
   signOut,
   useSession,
 } from '../../../src/composables/useSession'
 import { authClient } from '../../../src/lib/auth'
-import { apiRequest } from '../../../src/lib/api'
+import { apiRequest, reportAuthFailure } from '../../../src/lib/api'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards, safeNextPath } from '../../../src/router/guards'
 import { z } from 'zod'
-import { bootstrapFixture as bootstrap } from './session-fixture'
+import {
+  bootstrapFixture as bootstrap,
+  API_PREFIX,
+  TEST_TEAM_ID,
+  teamRoute,
+} from './session-fixture'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const apiError = (status: number, code: string) =>
   json(status, { error: { code, message: 'x', requestId: 'req-1' } })
 
-function stubApi(route: (path: string) => Response) {
-  const fetch = vi.fn(async (url: string) => route(url.replace('/api/v1', '')))
+const TEAM_B = '00000000-0000-4000-8000-0000000000bb'
+const summary = (teamId: string, name: string) => ({
+  teamId,
+  name,
+  role: 'member' as const,
+  displayName: 'Sam',
+})
+/** `GET /teams` with these active teams, oldest membership first. */
+const teamsList = (...teams: ReturnType<typeof summary>[]) =>
+  json(200, { teams, flags: bootstrap.flags })
+const myTeams = () => teamsList(summary(TEST_TEAM_ID, 'Test Team'), summary(TEAM_B, 'Team B'))
+
+/** Routes on the endpoint path; `GET /teams` lists both test teams unless `route` answers it. */
+function stubApi(route: (path: string, url: string) => Response | undefined) {
+  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
+    const path = url.replace(API_PREFIX, '')
+    return route(path, url) ?? (path === '/teams' ? myTeams() : apiError(500, 'internal'))
+  })
   vi.stubGlobal('fetch', fetch)
   return fetch
 }
@@ -36,7 +60,10 @@ async function routerAt(path: string) {
   return router
 }
 
-beforeEach(() => resetSessionForTests())
+beforeEach(() => {
+  resetSessionForTests()
+  localStorage.clear()
+})
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -45,7 +72,7 @@ afterEach(() => {
 describe('session bootstrap', () => {
   it('makes one request for concurrent callers', async () => {
     const fetch = stubApi(() => json(200, bootstrap))
-    const [a, b] = await Promise.all([loadSession(), loadSession()])
+    const [a, b] = await Promise.all([loadSession(TEST_TEAM_ID), loadSession(TEST_TEAM_ID)])
 
     expect([a, b]).toEqual(['ready', 'ready'])
     expect(fetch).toHaveBeenCalledTimes(1)
@@ -62,38 +89,57 @@ describe('session bootstrap', () => {
       }),
     )
 
-    expect(await loadSession()).toBe('failed')
+    expect(await loadSession(TEST_TEAM_ID)).toBe('failed')
     expect(signal).toBeInstanceOf(AbortSignal) // the wrapper's timeout signal (tested in api.test.ts)
     expect(BOOTSTRAP_TIMEOUT_MS).toBeGreaterThan(0)
   })
 
   it('retries with a fresh request after a failed load', async () => {
     const fetch = stubApi(() => apiError(500, 'internal'))
-    expect(await loadSession()).toBe('failed')
-    expect(await loadSession()).toBe('failed')
+    expect(await loadSession(TEST_TEAM_ID)).toBe('failed')
+    expect(await loadSession(TEST_TEAM_ID)).toBe('failed')
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 })
 
 describe('route guards', () => {
-  it('lets a member through to a private page', async () => {
+  it('lets a member through to a team page', async () => {
     stubApi(() => json(200, bootstrap))
-    expect((await routerAt('/results')).currentRoute.value.name).toBe('results')
+    const route = (await routerAt(teamRoute('/results'))).currentRoute.value
+    expect(route.name).toBe('results')
+    expect(route.params.teamId).toBe(TEST_TEAM_ID)
+    expect(useSession().status.value).toBe('ready')
   })
 
   it('sends a signed-out visitor to login with a return path', async () => {
     stubApi(() => apiError(401, 'unauthenticated'))
-    const route = (await routerAt('/matches/abc?x=1')).currentRoute.value
+    const route = (await routerAt(teamRoute('/matches/abc?x=1'))).currentRoute.value
     expect(route.name).toBe('login')
-    expect(route.query.next).toBe('/matches/abc?x=1')
+    expect(route.query.next).toBe(teamRoute('/matches/abc?x=1'))
+  })
+
+  it('sends a signed-out visitor at / to login with a return path', async () => {
+    stubApi(() => apiError(401, 'unauthenticated'))
+    const route = (await routerAt('/')).currentRoute.value
+    expect(route.name).toBe('login')
+    expect(route.query.next).toBe('/')
+  })
+
+  it('sends a signed-in user with no active team to access-required', async () => {
+    stubApi((path) => (path === '/teams' ? teamsList() : undefined))
+    expect((await routerAt('/')).currentRoute.value.name).toBe('access-required')
   })
 
   it.each([
-    [403, 'access_removed'],
-    [403, 'forbidden'],
-  ])('sends a signed-in non-member (%i %s) to access-required', async (status, code) => {
+    [404, 'not_found', 'team-not-found'],
+    [403, 'access_removed', 'team-removed'],
+    [403, 'forbidden', 'team-removed'],
+  ])('keeps a team URL that answers %i %s in place, as %s', async (status, code, state) => {
     stubApi(() => apiError(status, code))
-    expect((await routerAt('/')).currentRoute.value.name).toBe('access-required')
+    const route = (await routerAt(teamRoute('/results'))).currentRoute.value
+    expect(route.name).toBe('results')
+    expect(useSession().status.value).toBe(state)
+    expect(useSession().bootstrap.value).toBeNull()
   })
 
   it.each(['/login', '/join#tok', '/access-required'])('%s needs no bootstrap', async (path) => {
@@ -115,6 +161,186 @@ describe('route guards', () => {
   })
 })
 
+describe('landing', () => {
+  it.each([
+    ['/', ''],
+    ['/log', ''],
+    ['/results?view=team', '/results?view=team'],
+    ['/matches/m1', '/matches/m1'],
+    ['/decks?new=1', '/decks?new=1'],
+    ['/team', '/team'],
+    ['/admin/archetypes', '/admin/archetypes'],
+  ])('sends %s to the last team used here when it is still active', async (from, to) => {
+    localStorage.setItem(LAST_TEAM_KEY, TEAM_B)
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(from)
+    expect(router.currentRoute.value.fullPath).toBe(`/t/${TEAM_B}${to}`)
+  })
+
+  it('ignores a stale last team and goes to the oldest active one', async () => {
+    localStorage.setItem(LAST_TEAM_KEY, '00000000-0000-4000-8000-0000000000cc')
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    expect((await routerAt('/results')).currentRoute.value.fullPath).toBe(teamRoute('/results'))
+  })
+
+  it('remembers the team of a page that loaded, and forgets it on sign-out', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    vi.spyOn(authClient, 'signOut').mockResolvedValue()
+    await routerAt(`/t/${TEAM_B}/decks`)
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEAM_B)
+    await signOut()
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBeNull()
+  })
+
+  it('shows "Try again" when the teams list fails to load', async () => {
+    stubApi((path) => (path === '/teams' ? apiError(500, 'internal') : undefined))
+    const router = await routerAt('/')
+    expect(router.currentRoute.value.fullPath).toBe('/')
+    expect(useSession().status.value).toBe('failed')
+  })
+})
+
+describe('switching teams', () => {
+  it('clears every team cache and loads the new team’s bootstrap', async () => {
+    const fetch = stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/results'))
+    const cleared = vi.fn()
+    onClearTeamState(cleared)
+
+    await router.push(`/t/${TEAM_B}/results`)
+    expect(cleared).toHaveBeenCalledOnce()
+    expect(fetch.mock.calls.at(-1)![0]).toBe(`/api/v1/teams/${TEAM_B}/bootstrap`)
+    expect(useSession().status.value).toBe('ready')
+  })
+
+  it('drops a bootstrap from the old team that answers after the switch', async () => {
+    const answers = new Map<string, (res: Response) => void>()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => new Promise<Response>((r) => answers.set(url, r))),
+    )
+    const old = loadSession(TEST_TEAM_ID)
+    const fresh = loadSession(TEAM_B)
+    // The new team answers first, so only the generation check keeps the old answer out.
+    answers.get(`/api/v1/teams/${TEAM_B}/bootstrap`)!(
+      json(200, { ...bootstrap, team: { name: 'Team B' } }),
+    )
+    await fresh
+    answers.get(`/api/v1/teams/${TEST_TEAM_ID}/bootstrap`)!(
+      json(200, { ...bootstrap, team: { name: 'Old team' } }),
+    )
+    await old
+    expect(useSession().bootstrap.value?.team.name).toBe('Team B')
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEAM_B)
+  })
+
+  it('waits for a write in flight before switching', async () => {
+    let answerWrite!: (res: Response) => void
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute())
+    const base = vi.mocked(fetch)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) =>
+        init?.method === 'POST' ? new Promise<Response>((r) => (answerWrite = r)) : base(url, init),
+      ),
+    )
+    const write = apiRequest('/matches', { method: 'POST', body: {}, schema: z.unknown() })
+    const cleared = vi.fn()
+    onClearTeamState(cleared)
+
+    const switching = router.push(`/t/${TEAM_B}`)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(router.currentRoute.value.params.teamId).toBe(TEST_TEAM_ID)
+    expect(cleared).not.toHaveBeenCalled()
+
+    answerWrite(json(201, {}))
+    await write
+    await switching
+    expect(router.currentRoute.value.params.teamId).toBe(TEAM_B)
+    expect(cleared).toHaveBeenCalledOnce()
+  })
+
+  // Every way to move: links push, "Try again" replaces, and the phone's Back goes through history.
+  it.each(['push', 'replace', 'back'] as const)(
+    'changes nothing when a switch waiting on a write is superseded by a move back (%s)',
+    async (how) => {
+      let answerWrite!: (res: Response) => void
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      const router = await routerAt(teamRoute())
+      await router.push(teamRoute('/results'))
+      const base = vi.mocked(fetch)
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string, init?: RequestInit) =>
+          init?.method === 'POST'
+            ? new Promise<Response>((r) => (answerWrite = r))
+            : base(url, init),
+        ),
+      )
+      const write = apiRequest('/matches', { method: 'POST', body: {}, schema: z.unknown() })
+      const cleared = vi.fn()
+      onClearTeamState(cleared)
+
+      const toB = router.push(`/t/${TEAM_B}`)
+      await new Promise((r) => setTimeout(r, 0))
+      if (how === 'back') router.back()
+      else await router[how](teamRoute())
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
+      answerWrite(json(201, {}))
+      await write
+      await toB
+      await new Promise((r) => setTimeout(r, 0))
+
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute())
+      expect(sessionTeam()).toBe(TEST_TEAM_ID)
+      expect(useSession().status.value).toBe('ready')
+      expect(useSession().bootstrap.value).not.toBeNull()
+      expect(cleared).not.toHaveBeenCalled()
+      expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
+      expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain(
+        `/api/v1/teams/${TEAM_B}/bootstrap`,
+      )
+    },
+  )
+
+  it('changes nothing when the move back is still held in a leave guard', async () => {
+    let answerWrite!: (res: Response) => void
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute())
+    const base = vi.mocked(fetch)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) =>
+        init?.method === 'POST' ? new Promise<Response>((r) => (answerWrite = r)) : base(url, init),
+      ),
+    )
+    const write = apiRequest('/matches', { method: 'POST', body: {}, schema: z.unknown() })
+    const cleared = vi.fn()
+    onClearTeamState(cleared)
+
+    const toB = router.push(`/t/${TEAM_B}`)
+    await new Promise((r) => setTimeout(r, 0))
+    // As a page asking before it is left: the move back waits there, before any global guard.
+    let leave!: (ok: boolean) => void
+    router.currentRoute.value.matched
+      .at(-1)!
+      .leaveGuards.add(() => new Promise<boolean>((r) => (leave = r)))
+    const back = router.push(teamRoute('/results'))
+    await new Promise((r) => setTimeout(r, 0))
+    answerWrite(json(201, {}))
+    await write
+    await toB
+    expect(sessionTeam()).toBe(TEST_TEAM_ID)
+    expect(cleared).not.toHaveBeenCalled()
+
+    leave(true)
+    await back
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/results'))
+    expect(useSession().bootstrap.value).not.toBeNull()
+  })
+})
+
 describe('after sign-out', () => {
   it('sends Back to a private page to login, not the cached first load', async () => {
     let signedIn = true
@@ -124,10 +350,10 @@ describe('after sign-out', () => {
     vi.spyOn(authClient, 'signOut').mockImplementation(async () => {
       signedIn = false
     })
-    const router = await routerAt('/results')
+    const router = await routerAt(teamRoute('/results'))
 
     await signOut()
-    await router.push('/decks')
+    await router.push(teamRoute('/decks'))
     expect(router.currentRoute.value.name).toBe('login')
     expect(fetch).toHaveBeenCalledTimes(2) // asked the server again
   })
@@ -138,7 +364,7 @@ describe('after sign-out', () => {
       'fetch',
       vi.fn(() => new Promise<Response>((r) => (answer = r))),
     )
-    const pending = loadSession()
+    const pending = loadSession(TEST_TEAM_ID)
 
     clearPrivateState('unauthenticated')
     answer(json(200, bootstrap))
@@ -154,9 +380,9 @@ describe('after sign-out', () => {
       'fetch',
       vi.fn(() => new Promise<Response>((r) => answers.push(r))),
     )
-    const old = loadSession()
+    const old = loadSession(TEST_TEAM_ID)
     clearPrivateState('unauthenticated')
-    const fresh = loadSession()
+    const fresh = loadSession(TEST_TEAM_ID)
 
     answers[0]!(apiError(500, 'internal')) // the stale one fails late
     answers[1]!(json(200, bootstrap))
@@ -168,32 +394,69 @@ describe('after sign-out', () => {
 
   it('sends a signed-in member away from login to the return path', async () => {
     stubApi(() => json(200, bootstrap))
-    const router = await routerAt('/')
-    await router.push('/login?next=/results')
-    expect(router.currentRoute.value.path).toBe('/results')
+    const router = await routerAt(teamRoute())
+    await router.push(`/login?next=${teamRoute('/results')}`)
+    expect(router.currentRoute.value.path).toBe(teamRoute('/results'))
   })
 })
 
 describe('losing the session later', () => {
-  it.each([
-    [403, 'access_removed', 'access-required', 'no-access'],
-    [401, 'unauthenticated', 'login', 'unauthenticated'],
-  ])('a %i %s clears private state and routes away', async (status, code, page, state) => {
+  it('a 401 unauthenticated clears private state and routes to login', async () => {
     let failNext = false
-    stubApi(() => (failNext ? apiError(status, code) : json(200, bootstrap)))
-    const router = await routerAt('/results')
+    stubApi(() => (failNext ? apiError(401, 'unauthenticated') : json(200, bootstrap)))
+    const router = await routerAt(teamRoute('/results'))
     const cleared = vi.fn()
     onClearPrivateState(cleared)
 
     failNext = true
-    await expect(apiRequest('/decks', { schema: z.unknown() })).rejects.toMatchObject({ code })
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe(page))
+    await expect(apiRequest('/decks', { schema: z.unknown() })).rejects.toMatchObject({
+      code: 'unauthenticated',
+    })
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
 
     expect(cleared).toHaveBeenCalledOnce()
     expect(useSession().bootstrap.value).toBeNull()
-    expect(useSession().status.value).toBe(state)
+    expect(useSession().status.value).toBe('unauthenticated')
 
-    await router.push('/results') // Back, or any link to a private page
-    expect(router.currentRoute.value.name).toBe(page)
+    await router.push(teamRoute('/results')) // Back, or any link to a private page
+    expect(router.currentRoute.value.name).toBe('login')
+  })
+
+  it('ignores a lost-access answer for the team before a switch', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    await routerAt(`/t/${TEAM_B}/results`)
+    reportAuthFailure('access_removed', TEST_TEAM_ID) // a late read from the old team
+    expect(useSession().status.value).toBe('ready')
+    reportAuthFailure('access_removed', TEAM_B)
+    expect(useSession().status.value).toBe('team-removed')
+  })
+
+  it('a 403 access_removed clears the team and shows its access-removed page in place', async () => {
+    let failNext = false
+    stubApi((path) =>
+      path === '/teams'
+        ? undefined
+        : failNext
+          ? apiError(403, 'access_removed')
+          : json(200, bootstrap),
+    )
+    const router = await routerAt(teamRoute('/results'))
+    const clearedTeam = vi.fn()
+    const clearedPrivate = vi.fn()
+    onClearTeamState(clearedTeam)
+    onClearPrivateState(clearedPrivate)
+
+    failNext = true
+    await expect(apiRequest('/decks', { schema: z.unknown() })).rejects.toMatchObject({
+      code: 'access_removed',
+    })
+    expect(clearedTeam).toHaveBeenCalledOnce()
+    expect(clearedPrivate).not.toHaveBeenCalled() // still signed in, other teams stay usable
+    expect(useSession().bootstrap.value).toBeNull()
+    expect(useSession().status.value).toBe('team-removed')
+    expect(router.currentRoute.value.name).toBe('results')
+
+    await router.push(teamRoute('/decks')) // any link inside the team asks the server again
+    expect(useSession().status.value).toBe('team-removed')
   })
 })

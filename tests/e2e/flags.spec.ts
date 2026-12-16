@@ -7,7 +7,7 @@ for (const example of [true, false]) {
   test(`the stubbed bootstrap can turn the example flag ${example ? 'on' : 'off'}`, async ({
     page,
   }) => {
-    const bootstrap = page.waitForResponse('**/api/v1/bootstrap')
+    const bootstrap = page.waitForResponse('**/api/v1/teams/*/bootstrap')
     await signedInLogger(page, 'member', { example })
     expect((await (await bootstrap).json()).flags).toEqual({ example, multiTeam: false })
   })

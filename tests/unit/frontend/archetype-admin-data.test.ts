@@ -7,6 +7,7 @@ import {
 import { useArchetypeAdmin } from '../../../src/composables/useArchetypeAdmin'
 import { loadCatalog, seedCatalog } from '../../../src/composables/useArchetypes'
 import { clearPrivateState } from '../../../src/composables/useSession'
+import { API_PREFIX } from './session-fixture'
 
 const uid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
 const row = (n: number, name: string): AdminArchetype => ({
@@ -42,14 +43,14 @@ const canonical = (a: AdminArchetype) => ({
 function stub(route: (method: string, path: string) => Response | undefined = () => undefined) {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    const path = url.replace('/api/v1', '')
+    const path = url.replace(API_PREFIX, '')
     return route(method, path) ?? json(200, { archetypes: LIST })
   })
   vi.stubGlobal('fetch', fetch)
   return fetch
 }
 const calls = (fetch: ReturnType<typeof stub>) =>
-  fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${u.replace('/api/v1', '')}`)
+  fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${u.replace(API_PREFIX, '')}`)
 
 afterEach(() => vi.unstubAllGlobals())
 

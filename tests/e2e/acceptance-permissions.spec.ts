@@ -16,6 +16,7 @@ import {
   opponentBox,
   options,
   signedInLogger,
+  endpointPath,
 } from './logger-stub'
 
 // M9 acceptance, permissions (PRODUCT_DESIGN §10 bullets 9–10, §4's capability table). The server
@@ -62,7 +63,7 @@ async function signedInAs(page: Page, role: Role) {
   await page.route('**/api/v1/**', (route) => {
     const request = route.request()
     const { pathname, searchParams } = new URL(request.url())
-    const path = pathname.replace('/api/v1', '')
+    const path = endpointPath(pathname)
     if (request.method() !== 'GET') return route.fallback()
     const found = [OWN_MATCH, THEIR_MATCH].find((m) => path === `/matches/${m.id}`)
     if (found) return route.fulfill({ json: found })

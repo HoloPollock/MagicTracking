@@ -47,7 +47,8 @@ function withTimeout(signal: AbortSignal | undefined, timeoutMs: number | undefi
 }
 
 type AuthFailureCode = 'unauthenticated' | 'access_removed'
-let authFailureHandler: ((code: AuthFailureCode) => void) | undefined
+/** `team` is the team a team-scoped request was for, so a late answer for another team is told apart. */
+let authFailureHandler: ((code: AuthFailureCode, team?: string) => void) | undefined
 
 /** Called whenever any request finds the session gone or team access removed. */
 export function setAuthFailureHandler(handler: typeof authFailureHandler) {
@@ -55,13 +56,37 @@ export function setAuthFailureHandler(handler: typeof authFailureHandler) {
 }
 
 /** Ends the session or team access the same way a failed request does (sign-in or access-required). */
-export function reportAuthFailure(code: AuthFailureCode) {
-  authFailureHandler?.(code)
+export function reportAuthFailure(code: AuthFailureCode, team?: string) {
+  authFailureHandler?.(code, team)
 }
 
-function fail(error: ApiError): never {
+let routeTeam: () => string | undefined = () => undefined
+
+/** Where team-scoped paths read the team from: the router installs the current route's `:teamId`. */
+export function setRouteTeam(source: typeof routeTeam) {
+  routeTeam = source
+}
+
+/**
+ * `/teams/<teamId><path>` for a team-scoped endpoint, with the team taken from the current route,
+ * never from module state, so a request can't go to another team than its page (MULTI_TEAM §8).
+ */
+export function teamPath(path: string, teamId = routeTeam()): string {
+  if (!teamId) throw new Error(`No team in the route for ${path}`)
+  return `/teams/${encodeURIComponent(teamId)}${path}`
+}
+
+const writes = new Set<Promise<unknown>>()
+
+/** Resolves once every write in flight now has settled, whatever its outcome. */
+export function writesSettled(): Promise<unknown> {
+  return Promise.allSettled([...writes])
+}
+
+function fail(error: ApiError, path: string): never {
   if (error.code === 'unauthenticated' || error.code === 'access_removed') {
-    reportAuthFailure(error.code)
+    const team = /^\/teams\/([^/?]+)\//.exec(path)?.[1]
+    reportAuthFailure(error.code, team && decodeURIComponent(team))
   }
   throw error
 }
@@ -70,7 +95,20 @@ const badResponse = (status: number) =>
   new ApiError(status, 'bad_response', 'The server sent an unexpected response. Try again.')
 
 /** Same-origin JSON request to `/api/v1<path>`. Throws ApiError on any failure except an abort. */
-export async function apiRequest<S extends z.ZodType>(
+export function apiRequest<S extends z.ZodType>(
+  path: string,
+  options: ApiRequestOptions<S>,
+): Promise<z.infer<S>> {
+  const request = send(path, options)
+  // A team switch waits for writes, so the user always sees whether one saved (MULTI_TEAM §8).
+  if ((options.method ?? 'GET') !== 'GET') {
+    writes.add(request)
+    void request.catch(() => undefined).finally(() => writes.delete(request))
+  }
+  return request
+}
+
+async function send<S extends z.ZodType>(
   path: string,
   { method = 'GET', body, schema, signal, timeoutMs }: ApiRequestOptions<S>,
 ): Promise<z.infer<S>> {
@@ -108,11 +146,11 @@ export async function apiRequest<S extends z.ZodType>(
     const parsed = errorBodySchema.safeParse(json)
     // An edge layer can answer an expired session with a non-API 401 page.
     if (!parsed.success && res.status === 401) {
-      fail(new ApiError(401, 'unauthenticated', 'Sign in to continue.'))
+      fail(new ApiError(401, 'unauthenticated', 'Sign in to continue.'), path)
     }
     if (!parsed.success) throw badResponse(res.status)
     const { code, message, requestId, fieldErrors } = parsed.data.error
-    fail(new ApiError(res.status, code, message, requestId, fieldErrors))
+    fail(new ApiError(res.status, code, message, requestId, fieldErrors), path)
   }
 
   const parsed = schema.safeParse(json)

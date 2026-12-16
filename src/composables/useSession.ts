@@ -4,42 +4,75 @@ import {
   updateNameResponseSchema,
   type BootstrapResponse,
 } from '../../shared/contracts/bootstrap'
-import { ApiError, apiRequest, reportAuthFailure } from '../lib/api'
+import { ApiError, apiRequest, reportAuthFailure, teamPath } from '../lib/api'
 import { authClient } from '../lib/auth'
+import { localStore } from '../lib/storage'
+import { teamsResponseSchema } from '../../shared/contracts/teams'
 
-/** `no-access`: signed in, but without an active team membership. */
-export type SessionStatus = 'loading' | 'ready' | 'unauthenticated' | 'no-access' | 'failed'
+/**
+ * `no-access`: signed in, but without an active team membership. `team-not-found` and
+ * `team-removed`: the route's team is not one of the viewer's (404) or the viewer was removed (403).
+ */
+export type SessionStatus =
+  | 'loading'
+  | 'ready'
+  | 'unauthenticated'
+  | 'no-access'
+  | 'team-not-found'
+  | 'team-removed'
+  | 'failed'
 
 const status = ref<SessionStatus>('loading')
 const bootstrap = shallowRef<BootstrapResponse | null>(null)
-const clearers = new Set<() => void>()
+const privateClearers = new Set<() => void>()
+const teamClearers = new Set<() => void>()
 let request: Promise<SessionStatus> | null = null
-// Bumped whenever private state is cleared, so a bootstrap that answers afterwards is ignored.
+/** The team the bootstrap (and every registered team cache) belongs to. */
+let team: string | null = null
+// Bumped whenever private or team state is cleared, so a bootstrap that answers afterwards is ignored.
 let generation = 0
 
 /** Long enough for a cold serverless start; a stalled load ends in the "Try again" state. */
 export const BOOTSTRAP_TIMEOUT_MS = 15_000
 
-/** Fetches the bootstrap once per page load; concurrent callers share the request. */
-export function loadSession(): Promise<SessionStatus> {
+/** The last team used on this device; only a landing hint, the server never reads it (MULTI_TEAM §2). */
+export const LAST_TEAM_KEY = 'mt:last-team'
+onClearPrivateState(() => localStore.removeByPrefix(LAST_TEAM_KEY))
+
+/** The team the loaded (or loading) bootstrap is for, or null before the first team page. */
+export function sessionTeam() {
+  return team
+}
+
+/**
+ * Fetches a team's bootstrap once; concurrent callers share the request. Another team than the
+ * loaded one first clears every team cache (MULTI_TEAM §8): the route guard waits for pending
+ * writes before calling this for a new team.
+ */
+export function loadSession(teamId: string): Promise<SessionStatus> {
+  if (teamId !== team) resetTeam(teamId, 'loading')
   const started = generation
-  request ??= apiRequest('/bootstrap', {
+  request ??= apiRequest(teamPath('/bootstrap', teamId), {
     schema: bootstrapResponseSchema,
     timeoutMs: BOOTSTRAP_TIMEOUT_MS,
   }).then(
     (data) => {
       if (started !== generation) return request ?? status.value // a newer load decides
       bootstrap.value = data
+      localStore.set(LAST_TEAM_KEY, teamId)
       return (status.value = 'ready')
     },
     (error: unknown) => {
       if (started !== generation) return request ?? status.value
-      if (error instanceof ApiError && error.code === 'unauthenticated') {
-        return (status.value = 'unauthenticated')
-      }
-      // The bootstrap needs no role, so a `forbidden` here can only mean no active membership.
-      if (error instanceof ApiError && ['access_removed', 'forbidden'].includes(error.code)) {
-        return (status.value = 'no-access')
+      if (error instanceof ApiError) {
+        if (error.code === 'unauthenticated') return (status.value = 'unauthenticated')
+        // Asked again on the next visit, so access restored meanwhile shows without a reload.
+        request = null
+        if (error.code === 'not_found') return (status.value = 'team-not-found')
+        // The bootstrap needs no role, so a `forbidden` here also means no active membership.
+        if (['access_removed', 'forbidden'].includes(error.code)) {
+          return (status.value = 'team-removed')
+        }
       }
       request = null // let "Try again" make a fresh request
       return (status.value = 'failed')
@@ -48,19 +81,52 @@ export function loadSession(): Promise<SessionStatus> {
   return request
 }
 
-/** Private data held elsewhere (caches, remembered values) registers its reset here. */
+/** `GET /teams`: the viewer's active teams, oldest membership first. Not cached: it is read rarely. */
+export async function loadTeams() {
+  return (
+    await apiRequest('/teams', { schema: teamsResponseSchema, timeoutMs: BOOTSTRAP_TIMEOUT_MS })
+  ).teams
+}
+
+/** Data held elsewhere that is private to the signed-in user, not to one team, registers its reset here. */
 export function onClearPrivateState(clear: () => void): () => void {
-  clearers.add(clear)
-  return () => clearers.delete(clear)
+  privateClearers.add(clear)
+  return () => privateClearers.delete(clear)
+}
+
+/** Caches holding one team's data register their reset here; it also runs on sign-out. */
+export function onClearTeamState(clear: () => void): () => void {
+  teamClearers.add(clear)
+  return () => teamClearers.delete(clear)
+}
+
+/** Drops the bootstrap and every team cache; late reads from the old team are ignored. */
+function resetTeam(next: string | null, nextStatus: SessionStatus) {
+  // Without a team, the caches were already cleared when the last one was dropped; the first team
+  // after a join keeps the logger's welcome.
+  const hadTeam = team !== null
+  generation++
+  request = null
+  bootstrap.value = null
+  team = next
+  status.value = nextStatus
+  if (hadTeam || next === null) for (const clear of teamClearers) clear()
 }
 
 /** Forgets everything private: on sign-out, a lost session, or lost team access. */
 export function clearPrivateState(next: 'unauthenticated' | 'no-access') {
-  generation++
-  request = null
-  bootstrap.value = null
-  status.value = next
-  for (const clear of clearers) clear()
+  resetTeam(null, next)
+  for (const clear of privateClearers) clear()
+}
+
+/** The viewer lost access to the current team mid-visit: show its access-removed page in place. */
+export function markTeamRemoved() {
+  if (team !== null) resetTeam(team, 'team-removed')
+}
+
+/** The landing redirect couldn't read the teams list: show "Try again". */
+export function markLandingFailed() {
+  resetTeam(null, 'failed')
 }
 
 /** Ends the session on the server, and forgets private data here even if that request fails. */
@@ -72,7 +138,8 @@ export async function signOut() {
 /** Re-runs the bootstrap after a failed load. */
 export function retrySession() {
   if (status.value === 'failed') status.value = 'loading'
-  return loadSession()
+  // Without a team (a failed landing), the guard re-runs the landing on the retried navigation.
+  return team ? loadSession(team) : Promise.resolve(status.value)
 }
 
 /**
@@ -83,8 +150,9 @@ export function retrySession() {
 export async function refreshSession() {
   const started = ++generation
   request = null
+  if (!team) return
   try {
-    const data = await apiRequest('/bootstrap', {
+    const data = await apiRequest(teamPath('/bootstrap', team), {
       schema: bootstrapResponseSchema,
       timeoutMs: BOOTSTRAP_TIMEOUT_MS,
     })
@@ -102,7 +170,7 @@ export async function refreshSession() {
  * place showing the viewer's name updates at once. Throws ApiError like any request.
  */
 export async function updateName(displayName: string) {
-  const viewer = await apiRequest('/me/name', {
+  const viewer = await apiRequest(teamPath('/me/name'), {
     method: 'PATCH',
     body: { displayName },
     schema: updateNameResponseSchema,
@@ -123,7 +191,8 @@ export function resetSessionForTests() {
   status.value = 'loading'
   bootstrap.value = null
   request = null
+  team = null
   generation++
   // Run the clearers rather than dropping them: modules register theirs once, at import.
-  for (const clear of clearers) clear()
+  for (const clear of [...teamClearers, ...privateClearers]) clear()
 }

@@ -6,7 +6,7 @@ import App from '../../../src/App.vue'
 import { useSession } from '../../../src/composables/useSession'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
-import { bootstrapFixture, readySession } from './session-fixture'
+import { bootstrapFixture, readySession, teamRoute } from './session-fixture'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -21,7 +21,7 @@ async function mountShell(answer: (init?: RequestInit) => Response | Promise<Res
   vi.stubGlobal('fetch', fetch)
   const router = createAppRouter(createMemoryHistory())
   installSessionGuards(router)
-  await router.push('/')
+  await router.push(teamRoute())
   const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
   const renames = () =>
     fetch.mock.calls
@@ -206,7 +206,9 @@ describe('"Your name"', () => {
     )
     await sidebarEntry(wrapper).trigger('click')
     await save(wrapper, 'Mina')
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('access-required'))
+    // The team's access-removed page replaces the app in place (MULTI_TEAM §2).
+    await vi.waitFor(() => expect(wrapper.text()).toContain("You're no longer on this team"))
+    expect(router.currentRoute.value.name).toBe('logger')
     expect(wrapper.text()).not.toContain("Couldn't save your name")
     expect(wrapper.text()).not.toContain('Name saved')
   })
@@ -225,7 +227,7 @@ describe('"Your name"', () => {
     await sidebarEntry(wrapper).trigger('click')
     await save(wrapper, 'Mina')
     expect(wrapper.find('main [aria-live] .name-saved').text()).toContain('Name saved')
-    await router.push('/decks')
+    await router.push(teamRoute('/decks'))
     await flushPromises()
     expect(wrapper.text()).not.toContain('Name saved')
   })

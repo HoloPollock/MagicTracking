@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from 'vue-router'
 import { FORMATS } from '../../shared/contracts/common'
 import type { Deck } from '../../shared/contracts/decks'
 import type { Match } from '../../shared/contracts/matches'
@@ -13,7 +13,7 @@ import { useMatchDraft } from '../composables/useMatchDraft'
 import { useDraftErrors, useOpponentCatalog } from '../composables/useMatchForm'
 import { seedCatalog } from '../composables/useArchetypes'
 import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
-import { useSession } from '../composables/useSession'
+import { loadTeams, useSession } from '../composables/useSession'
 import { useTeammates } from '../composables/useTeam'
 import { welcomeTeam } from '../composables/useWelcome'
 import { RESULT_WORDS, scoreGames } from '../lib/results'
@@ -105,14 +105,76 @@ async function onSubmit() {
   }
 }
 
+// ---- Another team with a started match: a sheet whose first focus is Keep logging (mockup 441).
+const discardDialog = ref<HTMLDialogElement | null>(null)
+const keepButton = ref<HTMLButtonElement | null>(null)
+/** The team being switched to, once the teams list names it. */
+const switchTo = ref<string | null>(null)
+/** Rendered only while asking, so no hidden dialog sits in the page. */
+const asking = ref(false)
+let answerDiscard: ((discard: boolean) => void) | null = null
+/** Counts asks, so a teams list answering late names only the team of the latest one. */
+let asks = 0
+
+function settleDiscard(discard: boolean) {
+  discardDialog.value?.close()
+  asking.value = false
+  answerDiscard?.(discard)
+  answerDiscard = null
+}
+async function askDiscard(teamId: string): Promise<boolean> {
+  settleDiscard(false) // a newer navigation replaces an unanswered one
+  switchTo.value = null
+  const ask = ++asks
+  loadTeams().then(
+    (teams) => {
+      if (ask === asks && asking.value)
+        switchTo.value = teams.find((t) => t.teamId === teamId)?.name ?? null
+    },
+    () => undefined, // the body still holds without the name
+  )
+  const answer = new Promise<boolean>((resolve) => (answerDiscard = resolve))
+  asking.value = true
+  await nextTick()
+  discardDialog.value?.showModal()
+  keepButton.value?.focus()
+  return answer
+}
+
+/** Every way the team changes (switcher, back/forward, an edited URL) asks before discarding. */
+async function onTeamChange(to: RouteLocationNormalized) {
+  // A save in flight decides first: wait until the draft itself has taken its answer.
+  if (draft.pending.value) {
+    await new Promise<void>((resolve) => {
+      const stop = watch(draft.pending, (pending) => {
+        if (pending) return
+        stop()
+        resolve()
+      })
+    })
+  }
+  return draft.isEmpty.value || askDiscard(String(to.params.teamId))
+}
+const otherTeam = (to: RouteLocationNormalized, from: RouteLocationNormalized) =>
+  typeof to.params.teamId === 'string' && to.params.teamId !== from.params.teamId
+
+onBeforeRouteUpdate((to, from) => !otherTeam(to, from) || onTeamChange(to))
+
 /** Leaving a non-empty draft asks first (FRONTEND_ARCHITECTURE §5). */
 const LEAVE = 'Leave without saving this match?'
-onBeforeRouteLeave(() => draft.isEmpty.value || window.confirm(LEAVE))
+onBeforeRouteLeave((to, from) => {
+  if (otherTeam(to, from)) return onTeamChange(to)
+  // A landing path only redirects into a team; the guard asks then, if it is another one.
+  return to.meta.landing || draft.isEmpty.value || window.confirm(LEAVE)
+})
 const onUnload = (event: BeforeUnloadEvent) => {
   if (!draft.isEmpty.value) event.preventDefault()
 }
 onMounted(() => window.addEventListener('beforeunload', onUnload))
-onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onUnload)
+  settleDiscard(false) // e.g. a sign-out redirect while the sheet is open
+})
 </script>
 
 <template>
@@ -141,7 +203,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
           <span>A deck is a name, a format and an archetype. No card list needed.</span>
         </div>
       </div>
-      <RouterLink to="/decks" class="mt-button mt-button--primary mt-button--block"
+      <RouterLink :to="{ name: 'decks' }" class="mt-button mt-button--primary mt-button--block"
         >Create a deck</RouterLink
       >
     </template>
@@ -159,11 +221,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
               >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format] }} · against teammate
               {{ saved.match.opponentMember.displayName }}</span
             ><span v-if="saved.match.opponentMember"
-              ><RouterLink :to="`/matches/${saved.match.id}`">View match</RouterLink></span
+              ><RouterLink :to="{ name: 'match', params: { id: saved.match.id } }"
+                >View match</RouterLink
+              ></span
             >
             <span v-else
               >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format] }} ·
-              <RouterLink :to="`/matches/${saved.match.id}`">View match</RouterLink></span
+              <RouterLink :to="{ name: 'match', params: { id: saved.match.id } }"
+                >View match</RouterLink
+              ></span
             >
           </div>
         </div>
@@ -241,5 +307,53 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
         {{ draft.pending.value ? 'Saving…' : draft.failed.value ? 'Try again' : 'Save match' }}
       </button>
     </template>
+    <dialog
+      v-if="asking"
+      ref="discardDialog"
+      class="mt-sheet"
+      role="alertdialog"
+      aria-labelledby="logger-discard-title"
+      aria-describedby="logger-discard-desc"
+      @cancel.prevent="settleDiscard(false)"
+    >
+      <div class="mt-sheet__header">
+        <h2 id="logger-discard-title" class="mt-sheet__title">Discard this match?</h2>
+      </div>
+      <div class="lg-discard">
+        <p id="logger-discard-desc">
+          You started logging a match for {{ bootstrap?.team.name }}.
+          {{ switchTo ? `Switching to ${switchTo}` : 'Switching teams' }} discards it.
+        </p>
+        <button
+          class="mt-button mt-button--danger mt-button--block"
+          type="button"
+          @click="settleDiscard(true)"
+        >
+          Discard and switch
+        </button>
+        <button
+          ref="keepButton"
+          class="mt-button mt-button--primary mt-button--block"
+          type="button"
+          @click="settleDiscard(false)"
+        >
+          Keep logging
+        </button>
+      </div>
+    </dialog>
   </form>
 </template>
+
+<style scoped>
+.lg-discard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-3);
+  padding: var(--mt-space-4);
+}
+/* The shared sheet (src/assets/sheet.css); this one's header has no close button. */
+.mt-sheet__header {
+  justify-content: normal;
+  padding: var(--mt-space-2) var(--mt-space-4);
+}
+</style>

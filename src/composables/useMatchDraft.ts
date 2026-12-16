@@ -14,7 +14,7 @@ import {
   type GameResult,
   type MatchOutcome,
 } from '../../shared/domain/match-result'
-import { ApiError, apiRequest } from '../lib/api'
+import { ApiError, apiRequest, teamPath } from '../lib/api'
 
 /** A stalled save must not hold the pending lock forever; a timeout ends as a retryable failure. */
 export const SAVE_TIMEOUT_MS = 15_000
@@ -195,7 +195,7 @@ export function useMatchDraft(editing?: ListedMatch) {
     submit(async (request) => {
       const payload = JSON.stringify(request)
       if (submission?.payload !== payload) submission = { payload, id: crypto.randomUUID() }
-      const match = await apiRequest('/matches', {
+      const match = await apiRequest(teamPath('/matches'), {
         method: 'POST',
         body: { ...request, idempotencyKey: submission.id },
         schema: matchSchema,
@@ -220,7 +220,7 @@ export function useMatchDraft(editing?: ListedMatch) {
   const saveEdit = (): Promise<ListedMatch | null> =>
     submit(({ opponent, result, note, opponentMember }) => {
       if (!editing) throw new Error('saveEdit needs a match to edit')
-      return apiRequest(`/matches/${encodeURIComponent(editing.id)}`, {
+      return apiRequest(teamPath(`/matches/${encodeURIComponent(editing.id)}`), {
         method: 'PATCH',
         // The deck can't change; a missing note or teammate clears it (editMatchRequestSchema).
         body: { opponent, result, note, opponentMember, version: editing.version },

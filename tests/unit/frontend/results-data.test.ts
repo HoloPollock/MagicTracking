@@ -8,6 +8,7 @@ import {
   useRecentMatches,
   useReport,
 } from '../../../src/composables/useResults'
+import { TEAM_API } from './session-fixture'
 
 /** A summary response, with the teammate-games count the server always sends. */
 const summary = (wins: number, losses: number, draws: number) => ({
@@ -89,8 +90,8 @@ describe('results summary', () => {
     filters.value = { view: 'my', format: 'modern' }
     await flushPromises()
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-      '/api/v1/reports/summary?',
-      '/api/v1/reports/summary?format=modern',
+      `${TEAM_API}/reports/summary?`,
+      `${TEAM_API}/reports/summary?format=modern`,
     ])
     pending[1]!(json(summary(6, 3, 1)))
     await flushPromises()
@@ -135,13 +136,13 @@ describe('recent matches', () => {
     expect(r.items.value.map((m) => m.id)).toEqual(['m1'])
 
     await r.loadMore()
-    expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/v1/matches?cursor=c1')
+    expect(fetch.mock.calls.at(-1)?.[0]).toBe(`${TEAM_API}/matches?cursor=c1`)
     expect(r.items.value.map((m) => m.id)).toEqual(['m1', 'm2'])
     expect(r.nextCursor.value).toBeNull()
 
     filters.value = { view: 'team' }
     await flushPromises()
-    expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/v1/matches?view=team')
+    expect(fetch.mock.calls.at(-1)?.[0]).toBe(`${TEAM_API}/matches?view=team`)
     expect(r.items.value.map((m) => m.id)).toEqual(['m1'])
     expect(r.nextCursor.value).toBe('c1')
     scope.stop()

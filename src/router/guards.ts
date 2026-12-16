@@ -1,6 +1,16 @@
 import type { Router } from 'vue-router'
-import { setAuthFailureHandler } from '../lib/api'
-import { clearPrivateState, loadSession, useSession } from '../composables/useSession'
+import { ApiError, setAuthFailureHandler, setRouteTeam, writesSettled } from '../lib/api'
+import { localStore } from '../lib/storage'
+import {
+  clearPrivateState,
+  LAST_TEAM_KEY,
+  loadSession,
+  loadTeams,
+  markLandingFailed,
+  markTeamRemoved,
+  sessionTeam,
+  useSession,
+} from '../composables/useSession'
 
 /** A return path from the query, only if it is local to this app. */
 export function safeNextPath(raw: unknown): string {
@@ -10,37 +20,78 @@ export function safeNextPath(raw: unknown): string {
 
 /**
  * Client guards are navigation feedback only; the server authorizes every request
- * (FRONTEND_ARCHITECTURE §3). Bare routes (login, join, access-required) are public.
+ * (FRONTEND_ARCHITECTURE §3). Bare routes (login, join, access-required) are public; a
+ * team route loads that team's bootstrap.
  */
 export function installSessionGuards(router: Router) {
   const { status: liveStatus } = useSession()
+  // Counts navigations from the moment they start (a newer one may still be held in a page's leave
+  // guard, which runs before any global guard), so a guard that resumes after one does nothing.
+  let navigations = 0
+  const { push, replace } = router
+  router.push = (to) => (navigations++, push(to))
+  router.replace = (to) => (navigations++, replace(to))
+  router.options.history.listen(() => navigations++) // back, forward, and router.go
+
+  setRouteTeam(() => {
+    const { teamId } = router.currentRoute.value.params
+    return typeof teamId === 'string' ? teamId : undefined
+  })
 
   router.beforeEach(async (to) => {
     // A signed-in member has no use for the sign-in screen.
     if (to.name === 'login' && liveStatus.value === 'ready') return safeNextPath(to.query.next)
-    if (to.meta.bare) return true
-    await loadSession()
-    // The live status, not the first load's: sign-out or a lost session may have changed it since.
-    const status = liveStatus.value
-    if (status === 'unauthenticated') return { name: 'login', query: { next: to.fullPath } }
-    if (status === 'no-access') return { name: 'access-required' }
-    return true // ready, or failed: App shows the retry state instead of the page
+    if (!to.meta.landing) return true
+    // `/` and the old unprefixed paths go to the last team used here if it is still an active
+    // one, else the oldest (MULTI_TEAM §2).
+    let teams
+    try {
+      teams = await loadTeams()
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'unauthenticated') {
+        return { name: 'login', query: { next: to.fullPath } }
+      }
+      markLandingFailed()
+      return true
+    }
+    const last = localStore.get(LAST_TEAM_KEY)
+    const team = teams.find((t) => t.teamId === last) ?? teams[0]
+    if (!team) return { name: 'access-required' }
+    const rest = to.path === '/' || to.path === '/log' ? '' : to.path
+    return { path: `/t/${encodeURIComponent(team.teamId)}${rest}`, query: to.query, hash: to.hash }
+  })
+
+  // After the pages' own leave guards, so a kept match draft switches nothing.
+  router.beforeResolve(async (to) => {
+    const { teamId } = to.params
+    if (typeof teamId !== 'string') return true
+    const nav = navigations
+    // A switch waits for writes in flight, so the user always sees whether one saved.
+    if (sessionTeam() !== null && sessionTeam() !== teamId) await writesSettled()
+    // vue-router drops a superseded navigation's result, but not this guard's side effects.
+    if (nav !== navigations) return false
+    await loadSession(teamId)
+    // The live status, not the load's: sign-out or a lost session may have changed it since.
+    if (liveStatus.value === 'unauthenticated')
+      return { name: 'login', query: { next: to.fullPath } }
+    return true // otherwise App shows the page, "Try again", or the team's failure page
   })
 
   router.afterEach((to) => {
     document.title = to.meta.title ? `${to.meta.title} · MagicTracking` : 'MagicTracking'
   })
 
-  setAuthFailureHandler((code) => {
+  setAuthFailureHandler((code, team) => {
     // Only a session that was working; the bootstrap's own failure goes through the guard.
     if (liveStatus.value !== 'ready') return
+    // A late answer for the team before a switch says nothing about this one.
+    if (code === 'access_removed' && team && team !== sessionTeam()) return
     const { fullPath } = router.currentRoute.value
     if (code === 'unauthenticated') {
       clearPrivateState('unauthenticated')
       void router.push({ name: 'login', query: { next: fullPath } })
     } else {
-      clearPrivateState('no-access')
-      void router.push({ name: 'access-required' })
+      markTeamRemoved() // App shows this team's access-removed page in place
     }
   })
 }

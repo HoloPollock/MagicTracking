@@ -2,6 +2,7 @@ import { effectScope, nextTick, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ListedMatch } from '../../../shared/contracts/matches'
 import { useMatch } from '../../../src/composables/useMatch'
+import { TEAM_API } from './session-fixture'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -42,7 +43,7 @@ describe('useMatch', () => {
     await flush()
     expect(m.status.value).toBe('ready')
     expect(m.match.value?.id).toBe('x1')
-    expect(fetch.mock.calls[0]![0]).toBe('/api/v1/matches/x1')
+    expect(fetch.mock.calls[0]![0]).toBe(`${TEAM_API}/matches/x1`)
   })
 
   it('treats a 404 as not found and anything else as a failure', async () => {
@@ -73,7 +74,7 @@ describe('useMatch', () => {
     const m = run(() => id.value)
     id.value = 'x2'
     await flush()
-    answers['/api/v1/matches/x2']!(json(200, match('x2')))
+    answers[`${TEAM_API}/matches/x2`]!(json(200, match('x2')))
     await flush()
     expect(m.match.value?.id).toBe('x2')
   })

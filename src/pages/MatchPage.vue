@@ -19,9 +19,13 @@ watch(
   (teammate) => teammate && void roster.load(),
 )
 
-/** Back goes to the results page the user came from, filters included, or plain /results. */
+/** Back goes to this team's results page the user came from, filters included, or plain results. */
 const back = router.options.history.state.back
-const resultsPath = typeof back === 'string' && /^\/results(\?|$)/.test(back) ? back : '/results'
+const plainResults = router.resolve({ name: 'results' }).fullPath
+const resultsPath =
+  typeof back === 'string' && (back === plainResults || back.startsWith(`${plainResults}?`))
+    ? back
+    : plainResults
 
 // Times in the viewer's locale and time zone (mockup 71).
 const full = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppShell from './components/AppShell.vue'
 import AlertBox from './components/AlertBox.vue'
 import AuthLayout from './components/AuthLayout.vue'
+import TeamUnavailablePage from './pages/TeamUnavailablePage.vue'
 import { retrySession, useSession } from './composables/useSession'
 
 const route = useRoute()
@@ -14,7 +15,9 @@ const { status } = useSession()
 const gate = computed(() => {
   if (route.matched.length === 0) return 'loading'
   if (route.meta.bare) return null
-  if (status.value === 'ready') return null
+  // A landing path is never a page: the guard is still on its way into a team.
+  if (status.value === 'ready' && !route.meta.landing) return null
+  if (status.value === 'team-not-found' || status.value === 'team-removed') return status.value
   // Signed out or lost access: show loading, not the app, while the guard redirects.
   return status.value === 'failed' ? 'failed' : 'loading'
 })
@@ -29,7 +32,15 @@ async function retry() {
 
 <template>
   <a class="mt-skip-link" href="#main">Skip to content</a>
-  <main v-if="gate" id="main" tabindex="-1">
+  <main
+    v-if="gate === 'team-not-found' || gate === 'team-removed'"
+    id="main"
+    :key="String(route.params.teamId)"
+    tabindex="-1"
+  >
+    <TeamUnavailablePage :removed="gate === 'team-removed'" />
+  </main>
+  <main v-else-if="gate" id="main" tabindex="-1">
     <AuthLayout>
       <h1 class="mt-sr-only">
         {{ gate === 'loading' ? 'Loading your team' : "Couldn't load MagicTracking" }}
@@ -52,6 +63,14 @@ async function retry() {
     <RouterView />
   </main>
   <AppShell v-else>
-    <RouterView />
+    <!-- Another team is another page: nothing on screen survives a switch (MULTI_TEAM §8). -->
+    <RouterView :key="String(route.params.teamId)" />
   </AppShell>
 </template>
+
+<style scoped>
+/* Focus lands here only to restart reading order (skip link, replaced page); not a control. */
+main:focus {
+  outline: none;
+}
+</style>

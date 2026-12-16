@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { listedMatchSchema } from '../../../shared/contracts/matches'
 import { SAVE_TIMEOUT_MS, useMatchDraft } from '../../../src/composables/useMatchDraft'
+import { TEAM_API } from './session-fixture'
 
 const pioneer = { id: 'd1', format: 'pioneer' as const }
 const modern = { id: 'd2', format: 'modern' as const }
@@ -347,7 +348,7 @@ describe('useMatchDraft: edit mode', () => {
     const saved = await draft.saveEdit()
     expect(saved?.version).toBe(5)
     const [url, init] = fetch.mock.calls[0]!
-    expect(url).toBe('/api/v1/matches/m1')
+    expect(url).toBe(`${TEAM_API}/matches/m1`)
     expect(init.method).toBe('PATCH')
     expect(JSON.parse(String(init.body))).toEqual({
       opponent: { kind: 'known', archetypeId: 'a1' },

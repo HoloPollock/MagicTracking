@@ -7,7 +7,13 @@ import type { Deck } from '../../../shared/contracts/decks'
 import { loadSession, resetSessionForTests } from '../../../src/composables/useSession'
 import { welcomeTeam } from '../../../src/composables/useWelcome'
 import LoggerPage from '../../../src/pages/LoggerPage.vue'
-import { bootstrapFixture } from './session-fixture'
+import {
+  bootstrapFixture,
+  TEST_TEAM_ID,
+  teamRoute,
+  teamTestRoutes,
+  TEAM_ROUTE,
+} from './session-fixture'
 
 const deck: Deck = {
   id: 'd1',
@@ -54,15 +60,12 @@ async function setup(
         : onOther(url),
   )
   vi.stubGlobal('fetch', fetch)
-  await loadSession()
+  await loadSession(TEST_TEAM_ID)
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [
-      { path: '/', component: LoggerPage },
-      { path: '/:p(.*)*', component: { template: '<p>elsewhere</p>' } },
-    ],
+    routes: teamTestRoutes({ logger: LoggerPage }),
   })
-  await router.push('/')
+  await router.push(teamRoute())
   const wrapper = mount(
     { template: '<RouterView />' },
     { global: { plugins: [router] }, attachTo: document.body },
@@ -95,7 +98,7 @@ describe('logger page', () => {
   it('asks for a first deck when there are none, with no Save button', async () => {
     const { wrapper } = await setup({ decks: [] })
     expect(wrapper.text()).toContain('Add a deck to start logging')
-    expect(wrapper.get('a[href="/decks"]').text()).toBe('Create a deck')
+    expect(wrapper.get(`a[href="${TEAM_ROUTE}/decks"]`).text()).toBe('Create a deck')
     expect(wrapper.find('button[type="submit"]').exists()).toBe(false)
   })
 
@@ -345,9 +348,9 @@ describe('logger page', () => {
 
   it('leaves an empty draft without asking', async () => {
     const { router } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
-    await router.push('/results')
+    await router.push(teamRoute('/results'))
     expect(confirm).not.toHaveBeenCalled()
-    expect(router.currentRoute.value.path).toBe('/results')
+    expect(router.currentRoute.value.path).toBe(teamRoute('/results'))
   })
 
   it('creates an archetype inline for the deck’s format and selects it', async () => {
@@ -432,9 +435,131 @@ describe('logger page', () => {
     const { router, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
     await button('Win').trigger('click')
     confirm.mockReturnValue(false)
-    await router.push('/results')
+    await router.push(teamRoute('/results'))
     expect(confirm).toHaveBeenCalledWith('Leave without saving this match?')
-    expect(router.currentRoute.value.path).toBe('/')
+    expect(router.currentRoute.value.path).toBe(teamRoute())
+  })
+})
+
+describe('logger page: switching teams', () => {
+  const TEAM_B = '00000000-0000-4000-8000-0000000000bb'
+  const teams = () =>
+    json(200, {
+      teams: [
+        { teamId: TEST_TEAM_ID, name: 'Test Team', role: 'member', displayName: 'Sam' },
+        { teamId: TEAM_B, name: 'Friday Testing', role: 'member', displayName: 'Sam' },
+      ],
+      flags: bootstrapFixture.flags,
+    })
+  const discard = () => document.querySelector<HTMLDialogElement>('dialog[role="alertdialog"]')!
+  const asking = () => document.querySelector('dialog[role="alertdialog"]') !== null
+  const sheetButton = (text: string) =>
+    [...discard().querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!
+
+  it.each([`/t/${TEAM_B}`, `/t/${TEAM_B}/results`])(
+    'asks before a started match is discarded by going to %s, and Keep logging stays',
+    async (to) => {
+      const { router, button } = await setup(
+        { decks: [deck], rememberedDeckId: 'd1' },
+        undefined,
+        (url) => (url === '/api/v1/teams' ? teams() : new Response(null, { status: 204 })),
+      )
+      await button('Win').trigger('click')
+      const navigation = router.push(to)
+      await flushPromises()
+
+      expect(discard().open).toBe(true)
+      expect(discard().querySelector('h2')!.textContent).toBe('Discard this match?')
+      expect(discard().querySelector('p')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+        'You started logging a match for Test Team. Switching to Friday Testing discards it.',
+      )
+      expect(document.activeElement?.textContent?.trim()).toBe('Keep logging')
+      expect(confirm).not.toHaveBeenCalled()
+
+      sheetButton('Keep logging').click()
+      await navigation
+      expect(router.currentRoute.value.params.teamId).toBe(TEST_TEAM_ID)
+      expect(asking()).toBe(false)
+    },
+  )
+
+  it('names the team of the latest ask when an older teams list answers last', async () => {
+    const TEAM_C = '00000000-0000-4000-8000-0000000000cc'
+    const lists: ((res: Response) => void)[] = []
+    const { router, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      undefined,
+      (url) =>
+        url === '/api/v1/teams'
+          ? new Promise<Response>((r) => lists.push(r))
+          : new Response(null, { status: 204 }),
+    )
+    await button('Win').trigger('click')
+    void router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    void router.push(`/t/${TEAM_C}`)
+    await flushPromises()
+    const both = json(200, {
+      teams: [
+        { teamId: TEAM_B, name: 'Friday Testing', role: 'member', displayName: 'Sam' },
+        { teamId: TEAM_C, name: 'Team C', role: 'member', displayName: 'Sam' },
+      ],
+      flags: bootstrapFixture.flags,
+    })
+    lists[1]!(both.clone())
+    await flushPromises()
+    lists[0]!(both)
+    await flushPromises()
+    expect(discard().querySelector('p')!.textContent).toContain('Switching to Team C')
+  })
+
+  it('switches after Discard and switch', async () => {
+    const { router, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    await button('Win').trigger('click')
+    const navigation = router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    sheetButton('Discard and switch').click()
+    await navigation
+    expect(router.currentRoute.value.params.teamId).toBe(TEAM_B)
+  })
+
+  it('treats Escape as Keep logging', async () => {
+    const { router, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    await button('Win').trigger('click')
+    const navigation = router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    discard().dispatchEvent(new Event('cancel', { cancelable: true }))
+    await navigation
+    expect(router.currentRoute.value.params.teamId).toBe(TEST_TEAM_ID)
+  })
+
+  it('switches at once with an empty draft', async () => {
+    const { router } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    await router.push(`/t/${TEAM_B}/results`)
+    expect(router.currentRoute.value.params.teamId).toBe(TEAM_B)
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('lets a save in flight finish first, then switches without asking once it saved', async () => {
+    let answer!: (res: Response) => void
+    const { wrapper, router, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      () => new Promise<Response>((r) => (answer = r)),
+    )
+    await button("Don't know?").trigger('click')
+    await button('Win').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const navigation = router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    expect(router.currentRoute.value.params.teamId).toBe(TEST_TEAM_ID)
+    expect(asking()).toBe(false)
+
+    answer(json(201, savedMatch))
+    await navigation
+    expect(router.currentRoute.value.params.teamId).toBe(TEAM_B)
+    expect(asking()).toBe(false)
   })
 })
 

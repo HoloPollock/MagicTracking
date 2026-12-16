@@ -5,6 +5,7 @@ import { effectScope } from 'vue'
 import TeammatePicker from '../../../src/components/logger/TeammatePicker.vue'
 import { useTeammates } from '../../../src/composables/useTeam'
 import { clearPrivateState, resetSessionForTests } from '../../../src/composables/useSession'
+import './session-fixture' // team-scoped paths read the test team
 
 const priya = { membershipId: 'p2', displayName: 'Priya Nair' }
 const sam = { membershipId: 'p4', displayName: 'Sam Okafor' }

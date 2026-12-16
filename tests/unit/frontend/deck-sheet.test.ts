@@ -6,7 +6,14 @@ import type { Archetype } from '../../../shared/contracts/archetypes'
 import type { TeamDeck } from '../../../shared/contracts/decks'
 import { CONNECTION_TEXT, SERVER_TEXT } from '../../../src/lib/errorText'
 import DecksPage from '../../../src/pages/DecksPage.vue'
-import { bootstrapFixture, readySession } from './session-fixture'
+import {
+  bootstrapFixture,
+  readySession,
+  API_PREFIX,
+  teamRoute,
+  teamTestRoutes,
+  TEAM_ROUTE,
+} from './session-fixture'
 
 const me = bootstrapFixture.viewer.membershipId
 const deck = (id: string, over: Partial<TeamDeck> = {}): TeamDeck => ({
@@ -52,7 +59,7 @@ async function setup(url: string, list: TeamDeck[], route: Route = () => undefin
   await readySession() // also clears the archetype catalogs from the last test
   const fetch = vi.fn(async (u: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    const path = u.replace('/api/v1', '')
+    const path = u.replace(API_PREFIX, '')
     const body = init?.body ? JSON.parse(init.body as string) : undefined
     const answer = route(method, path, body)
     if (answer) return answer
@@ -64,12 +71,9 @@ async function setup(url: string, list: TeamDeck[], route: Route = () => undefin
   vi.stubGlobal('fetch', fetch)
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [
-      { path: '/decks', component: DecksPage },
-      { path: '/', component: { template: '<p>logger</p>' } },
-    ],
+    routes: teamTestRoutes({ decks: DecksPage }),
   })
-  await router.push(url)
+  await router.push(teamRoute(url))
   const wrapper = mount(
     { template: '<RouterView />' },
     { global: { plugins: [router] }, attachTo: document.body },
@@ -77,7 +81,7 @@ async function setup(url: string, list: TeamDeck[], route: Route = () => undefin
   await flushPromises()
   const calls = () =>
     fetch.mock.calls
-      .map(([u, i]) => `${i?.method ?? 'GET'} ${u.replace('/api/v1', '')}`)
+      .map(([u, i]) => `${i?.method ?? 'GET'} ${u.replace(API_PREFIX, '')}`)
       .filter((c) => !c.startsWith('GET /archetypes'))
   return { wrapper, router, fetch, calls }
 }
@@ -166,7 +170,7 @@ describe('deck sheet: create', () => {
     expect(router.currentRoute.value.query).toEqual({})
     expect(sheet()).toBeNull()
     expect(wrapper.text()).toContain('Deck created: Boros Convoke')
-    expect(wrapper.find('[role="status"] a[href="/"]').text()).toBe('Log a match')
+    expect(wrapper.find(`[role="status"] a[href="${TEAM_ROUTE}"]`).text()).toBe('Log a match')
     expect(document.activeElement?.textContent?.trim()).toBe('New deck')
   })
 
@@ -483,7 +487,7 @@ describe('deck sheet: closing', () => {
 
   it('asks before Back throws away unsaved changes', async () => {
     const { wrapper, router } = await setup('/decks', [deck('1')])
-    await router.push('/decks?edit=1')
+    await router.push(teamRoute('/decks?edit=1'))
     await flushPromises()
     await wrapper.get('#deck-name').setValue('Changed')
     router.back()
