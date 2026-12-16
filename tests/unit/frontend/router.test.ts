@@ -20,6 +20,7 @@ const expected: Array<[path: string, name: string]> = [
   ['/login', 'login'],
   ['/join', 'join'],
   ['/access-required', 'access-required'],
+  ['/teams/new', 'create-team'],
   ['/privacy', 'privacy'],
 ]
 const allRoutes = (list: RouteRecordRaw[]): RouteRecordRaw[] =>
