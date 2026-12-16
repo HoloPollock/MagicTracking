@@ -2,8 +2,8 @@ import { getRouterParam, type H3Event } from 'nitro/h3'
 import { getCurrentUser } from '../auth'
 import { resolveMembership } from '../policies/membership'
 
-/** The `:teamId` of a `/api/v1/teams/:teamId/…` route; null on an old unprefixed route. */
-export const pathTeamId = (event: H3Event) => getRouterParam(event, 'teamId') ?? null
+/** The `:teamId` of a `/api/v1/teams/:teamId/…` route; '' (no team: `not_found`) elsewhere. */
+export const pathTeamId = (event: H3Event) => getRouterParam(event, 'teamId') ?? ''
 
 /**
  * The signed-in member and the database, for a team-scoped route: 401 without a session, then

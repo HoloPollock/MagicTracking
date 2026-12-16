@@ -155,7 +155,7 @@ describe('eraseMember', () => {
       status: 'removed',
     })
     // The other members are untouched.
-    expect(await code(resolveMembership(db, { id: admin.userId }, null))).toBe('resolved')
+    expect(await code(resolveMembership(db, { id: admin.userId }, admin.teamId))).toBe('resolved')
 
     // An admin cannot restore an erased member: there is no sign-in left.
     expect(await code(updateMember(db, admin, player.membershipId, { status: 'active' }))).toBe(
@@ -175,7 +175,7 @@ describe('eraseMember', () => {
     )
     await db.execute(sql`INSERT INTO account (id, account_id, provider_id, user_id)
       VALUES (${randomUUID()}, ${subject}, 'google', ${again})`)
-    expect(await code(resolveMembership(db, { id: again }, null))).toBe('access_removed')
+    expect(await code(resolveMembership(db, { id: again }, admin.teamId))).toBe('not_found')
   })
 
   it('a second run changes nothing and says so', async () => {

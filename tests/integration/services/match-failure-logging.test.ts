@@ -16,8 +16,8 @@ import {
   it,
   vi,
 } from 'vitest'
-import createMatchRoute from '../../../server/api/v1/matches.post'
-import editMatchRoute from '../../../server/api/v1/matches/[id].patch'
+import createMatchRoute from '../../../server/api/v1/teams/[teamId]/matches.post'
+import editMatchRoute from '../../../server/api/v1/teams/[teamId]/matches/[id].patch'
 import errorHandler from '../../../server/utils/error-handler'
 import requestIdMiddleware from '../../../server/utils/request-id-middleware'
 import { dropDatabase } from '../db/drop-database'
@@ -103,8 +103,8 @@ const app = new H3({
     errorHandler(error, event, { defaultHandler: () => ({}) }),
 })
   .use(requestIdMiddleware)
-  .post('/api/v1/matches', createMatchRoute)
-  .patch('/api/v1/matches/:id', editMatchRoute)
+  .post('/api/v1/teams/:teamId/matches', createMatchRoute)
+  .patch('/api/v1/teams/:teamId/matches/:id', editMatchRoute)
 
 // Everything written during a request: every console level, and raw stdout and stderr. Each
 // non-string argument is inspected in full, so a logged object or error can't hide what it holds.
@@ -155,7 +155,7 @@ async function expectRedactedFailure(res: Response, idempotencyKey?: string) {
 describe('a failed match save logs no note or query parameter (#264)', () => {
   it('POST /matches', async () => {
     const idempotencyKey = randomUUID()
-    const res = await send('POST', '/api/v1/matches', {
+    const res = await send('POST', `/api/v1/teams/${ids.team}/matches`, {
       deckId: ids.deck,
       opponent: { kind: 'unknown' },
       result: { mode: 'games', games: ['W', 'W'] },
@@ -166,7 +166,7 @@ describe('a failed match save logs no note or query parameter (#264)', () => {
   })
 
   it('PATCH /matches/:id', async () => {
-    const res = await send('PATCH', `/api/v1/matches/${matchId}`, {
+    const res = await send('PATCH', `/api/v1/teams/${ids.team}/matches/${matchId}`, {
       opponent: { kind: 'unknown' },
       result: { mode: 'match_only', outcome: 'L' },
       note: `edited ${NOTE}`,

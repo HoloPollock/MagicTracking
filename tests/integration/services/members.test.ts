@@ -143,7 +143,7 @@ describe('updateMember', () => {
       `validation_failed:${LAST_ADMIN}`,
     )
     // The demoted admin has lost authority at once.
-    const b = await resolveMembership(db, { id: v.b!.userId }, null)
+    const b = await resolveMembership(db, { id: v.b!.userId }, v.b!.teamId)
     expect(await code(updateMember(db, b, v.a!.membershipId, { status: 'removed' }))).toBe(
       'forbidden',
     )
@@ -209,7 +209,7 @@ describe('updateMember', () => {
     expect(removed.removedAt).not.toBeNull()
     expect(await sessions(s.userId)).toBe(0)
     expect(await sessions(v.admin!.userId)).toBe(1)
-    expect(await code(resolveMembership(db, { id: s.userId }, null))).toBe('access_removed')
+    expect(await code(resolveMembership(db, { id: s.userId }, s.teamId))).toBe('access_removed')
     expect(await isRevoked(link)).toBe(true)
 
     const matches = await listMatches(
@@ -260,7 +260,9 @@ describe('updateMember', () => {
     await db.execute(sql`UPDATE membership SET role = 'admin' WHERE id = ${v.gone!.membershipId}`)
     const restored = await updateMember(db, v.admin!, v.gone!.membershipId, { status: 'active' })
     expect(restored).toMatchObject({ status: 'active', role: 'member', removedAt: null })
-    expect((await resolveMembership(db, { id: v.gone!.userId }, null)).role).toBe('member')
+    expect((await resolveMembership(db, { id: v.gone!.userId }, v.gone!.teamId)).role).toBe(
+      'member',
+    )
     const same = await updateMember(db, v.admin!, v.member!.membershipId, { status: 'active' })
     expect(same).toMatchObject({ status: 'active', role: 'member', removedAt: null })
   })

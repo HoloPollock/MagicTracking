@@ -133,7 +133,7 @@ async function resolveOpponentMember(
 export async function createMatch(
   db: NodePgDatabase,
   user: { id: string } | null,
-  teamId: string | null,
+  teamId: string,
   input: CreateMatchRequest,
 ): Promise<Match> {
   const { idempotencyKey, ...request } = input
