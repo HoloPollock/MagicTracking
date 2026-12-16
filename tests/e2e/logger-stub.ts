@@ -11,6 +11,10 @@ import {
 import { createMatchRequestSchema, matchSchema } from '../../shared/contracts/matches'
 import { memberListResponseSchema } from '../../shared/contracts/team'
 import type { FlagKey } from '../../shared/flags'
+import { teamsResponseSchema } from '../../shared/contracts/teams'
+
+/** The one team the stubbed player belongs to; `/` lands on `/t/<it>`. */
+export const E2E_TEAM_ID = '00000000-0000-4000-8000-00000000e2e0'
 
 // A signed-in member's logger with the API stubbed: previews have no real sign-in
 // (docs/LEARNINGS.md), so the M9 acceptance specs test the shipped app's client side. Stubs and
@@ -83,8 +87,19 @@ export async function signedInLogger(
   await page.route('**/api/v1/**', (route) => {
     const request = route.request()
     const { pathname, searchParams } = new URL(request.url())
-    const path = pathname.replace('/api/v1', '')
+    // Team-scoped endpoints live under /teams/:teamId (MULTI_TEAM §8); route on the endpoint alone.
+    const path = pathname.replace(/^\/api\/v1(?:\/teams\/[^/]+(?=\/))?/, '')
     const body = (request.postDataJSON() ?? {}) as Body
+    if (path === '/teams') {
+      return route.fulfill({
+        json: teamsResponseSchema.parse({
+          teams: [
+            { teamId: E2E_TEAM_ID, name: 'Team Thursday', role, displayName: ME.displayName },
+          ],
+          flags: { example: false, multiTeam: false, ...flags },
+        }),
+      })
+    }
     if (path === '/bootstrap') {
       return route.fulfill({
         json: bootstrapResponseSchema.parse({
