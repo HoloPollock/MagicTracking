@@ -308,9 +308,50 @@ Feature flags are the only way to dark-launch (spike #260, BACKEND_ARCHITECTURE 
 
 - **Where it runs:** agents' sandboxes can't reach Neon's database hosts, so the command runs in GitHub Actions, like the first-admin bootstrap: **Actions → Set feature flag → Run workflow** (`.github/workflows/set-flag.yml`, owner-only file; #285). Pick the flag, on or off, and the scope (with an id for team or member). The job resolves the `dev` connection string from the Neon API (masked), runs the command, and prints the flag rows (key, scope, on/off) after the change. It shares the `db-migrations` concurrency group.
 - **`dev` (previews and staging):** standing approval; synthetic data only.
-- **Production** (after go-live only, on a verified owner request): the workflow targets only `dev` today. Add a `main` target that requires a typed confirmation and the `production` GitHub environment, as `migrate.yml` does (owner-only file; tracked on #233).
+- **Production** (only on a verified owner request, above): run the workflow with target **`main`** and type exactly `set flag production` in the **confirm** field (#491). The job runs in the `production` GitHub environment and refuses to start without the typed confirmation. Post the workflow run link and the `bootstrap` result on the owner's issue. From an agent session: `gh api -X POST repos/HoloPollock/MagicTracking/actions/workflows/set-flag.yml/dispatches -f ref=main -f 'inputs[target]=main' -f 'inputs[confirm]=set flag production' -f 'inputs[key]=<key>' -f 'inputs[value]=on' -f 'inputs[scope]=global'` (add `-f 'inputs[id]=<id>'` for `team` or `membership`).
 - **Rehearsed** on `dev`, 2026-12-07: `example` on globally ([run](https://github.com/HoloPollock/MagicTracking/actions/runs/47927806704), row shows `t`), then off ([run](https://github.com/HoloPollock/MagicTracking/actions/runs/47928012390), row shows `f`).
+- **Rehearsed in production**, 2026-12-17 (#460, owner-approved [option a](https://github.com/HoloPollock/MagicTracking/issues/460#issuecomment-7804305793)): `example` on globally ([run](https://github.com/HoloPollock/MagicTracking/actions/runs/50041892833), row shows `t`), then off about a minute later ([run](https://github.com/HoloPollock/MagicTracking/actions/runs/50042118602), row shows `f`). `example` guards only a test route that production never serves, so no viewer saw a change. Agent sessions can't sign in, so they can't read `bootstrap` themselves: the rows the workflow prints are what `bootstrap` reads on the next request (integration test `bootstrap.test.ts`).
 - **Check the result:** the workflow's last step lists the rows. On the app, a signed-in viewer's `GET /api/v1/bootstrap` shows `flags.<key>` as `true` or `false`; a route guarded with `requireFlag` answers 404 while the flag is off for that viewer.
+
+## Flag policy
+
+Owner-approved on spike [#381](https://github.com/HoloPollock/MagicTracking/issues/381#issuecomment-7658785680) (2026-12-15) and agents/README.md §6b. After go-live, a half-built or risky feature merges switched off, and only the owner turns it on in production.
+
+**Needs a flag:**
+
+- a new screen, route or navigation entry;
+- a change to what is saved or how saving works (new or changed fields, validation, conflict handling, deletes);
+- a change to permissions or who can see what;
+- a feature delivered over several PRs (the flag stays off until the last one merges).
+
+**No flag:**
+
+- copy and wording, styles, and layout fixes that keep behaviour;
+- bug fixes that restore specified behaviour;
+- refactors, tests, logging, docs, ops and CI;
+- backend-only work that no released screen calls yet. The route still uses `requireFlag` if it will be called from a flagged screen.
+
+**A flag doesn't replace expand-then-contract migrations.** A flag can't hide a migration: schema changes stay backward compatible (expand, then contract), and the app must work with the flag off on the new schema. Additive migrations follow the [migration release step](#migration-release-step) as today.
+
+| Step                  | Who                                                                            | What                                                                                                                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Decide                | Planner                                                                        | The ticket says `Flag: <key>` or `Flag: none (reason)`, using the rule above.                                                                                                                                                                 |
+| Add                   | Dev (the lane that owns the screen; backend adds the key if it owns the route) | Add `<key>` to `FLAGS` in `shared/flags.ts` with a description and the ticket number. Guard the server route with `requireFlag` and the UI with `useFlag`. Off by default, because there's no row.                                            |
+| Test                  | Dev, then QA                                                                   | Tests cover **both** states: off means the entry point is hidden and the route returns 404; on means the feature works. For a manual preview check, Ops turns the flag on for one synthetic membership on `dev` (standing approval).          |
+| Turn on in production | Owner asks, Ops runs                                                           | A verified owner comment (README §4) naming the flag, on or off, and the scope. Suggested order: the owner's own membership, then the team, then global. Ops posts the workflow run and the `bootstrap` result.                               |
+| Watch                 | Ops                                                                            | The [daily production check](#daily-production-check) covers error rate and slow routes of the guarded routes for 7 days after a flag goes on, reported in the `board` issue. To turn it off, the owner asks and Ops runs it, with no deploy. |
+| Retire                | Planner opens a ticket; Dev removes the code; Ops prunes rows                  | 7 days after global-on with no regressions: remove the `requireFlag`/`useFlag` checks and the key, then prune rows on `dev`, then production ([Retire a flag](#retire-a-flag)).                                                               |
+| Limit                 | Planner                                                                        | At most **3** live flags at once. A new one waits until one retires, so flags don't pile up as dead branches.                                                                                                                                 |
+
+## Daily production check
+
+Once a day, Ops checks production and posts the result as one comment on the `board` issue (#10):
+
+- The latest production deployment is `READY`, and its commit.
+- `https://mtgmatchtracking.net/api/v1/health` and `/api/v1/health/db` answer 200 (note the migration hash); an unknown `/api/*` path answers JSON 404; deep links such as `/t/<id>/log` answer 200; signed-out API calls answer 401 JSON with `private, no-store`.
+- The `purge-expired` schedule ran (see [Scheduled jobs](#scheduled-jobs)).
+- Error rate and slow routes for the last 24 h ([Observability](#observability)).
+- **Guarded routes of any flag turned on in the last 7 days: error rate and slow routes**, reported in the `board` issue (see [Flag policy](#flag-policy)).
 
 ## Retire a flag
 
