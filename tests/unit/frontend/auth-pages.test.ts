@@ -436,6 +436,34 @@ describe('join: redeeming the invite', () => {
     expect(wrapper.text()).not.toContain('Welcome to')
   })
 
+  it('neither checks the invite nor redirects when the page unmounts while clearing the token', async () => {
+    const fetch = api({
+      '/invites/preview': valid,
+      '/bootstrap': () => json(200, bootstrapFixture),
+    })
+    const router = createAppRouter(createMemoryHistory())
+    installSessionGuards(router)
+    const realReplace = router.replace.bind(router)
+    let clearToken!: () => void
+    const replace = vi
+      .spyOn(router, 'replace')
+      .mockImplementation((to) =>
+        typeof to === 'object' && 'name' in to && to.name === 'join'
+          ? new Promise((resolve) => (clearToken = () => resolve(realReplace(to))))
+          : realReplace(to),
+      )
+    const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+    await router.push(`/join#${TOKEN}`)
+    await vi.waitFor(() => expect(clearToken).toBeDefined())
+
+    wrapper.unmount()
+    clearToken()
+    await flushPromises()
+
+    expect(fetch.mock.calls.some(([u]) => u.includes('/invites/preview'))).toBe(false)
+    expect(replace).not.toHaveBeenCalledWith('/')
+  })
+
   it('shows the removed-access screen and does not restore access', async () => {
     const { router } = await returnFromProvider(() =>
       json(200, { outcome: 'access_removed', teamName: 'Team Thursday' }),
