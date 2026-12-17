@@ -48,7 +48,11 @@ const joinFailed = ref(false)
 const heading = ref<HTMLHeadingElement | null>(null)
 const joinButton = ref<HTMLButtonElement | null>(null)
 let request: AbortController | null = null
-onBeforeUnmount(() => request?.abort())
+let unmounted = false
+onBeforeUnmount(() => {
+  unmounted = true
+  request?.abort()
+})
 
 async function check() {
   if (missing.value || request) return
@@ -81,6 +85,7 @@ async function whoIsHere() {
     (error: unknown) =>
       error instanceof ApiError && error.code === 'unauthenticated' ? 'unauthenticated' : 'failed',
   )
+  if (unmounted) return // left while the teams loaded: no redirect off the page the user chose
   if (session === 'ready') {
     token = ''
     await router.replace('/')
@@ -212,6 +217,7 @@ onBeforeRouteUpdate((to) => {
 onMounted(async () => {
   // Wait for the replace (it resets the title), but check even if the navigation fails.
   if (route.hash) await router.replace({ name: 'join' }).catch(() => {})
+  if (unmounted) return // left mid-replace: no check or redirect on the page the user chose
   if (returning.value) await whoIsHere()
   else await check()
 })
