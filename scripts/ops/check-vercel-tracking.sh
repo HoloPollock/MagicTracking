@@ -29,6 +29,17 @@ if ! drains=$(api "/v1/drains?teamId=$team"); then
   exit 2
 fi
 
+# A 200 with a body we don't recognise must not pass as clean: the project body must be this
+# project, and the drains body an array or an object with a drains array.
+if ! jq -e --arg p "$project" 'type == "object" and (.id == $p or .name == $p)' <<<"$p" >/dev/null 2>&1; then
+  echo "ERROR the Vercel API answer for project $project is not that project" >&2
+  exit 2
+fi
+if ! jq -e 'type == "array" or (type == "object" and (.drains | type) == "array")' <<<"$drains" >/dev/null 2>&1; then
+  echo "ERROR the Vercel API answer for log drains is not a list of drains" >&2
+  exit 2
+fi
+
 # Web Analytics: never enabled, or disabled at or after it was last enabled.
 wa=$(jq -r '.webAnalytics // {} | [(.enabledAt // 0), (.disabledAt // 0)] | @tsv' <<<"$p")
 read -r wa_on wa_off <<<"$wa"
@@ -41,7 +52,7 @@ si_on=$(jq -r '.speedInsights.enabledAt // 0' <<<"$p")
 [ "$si_on" = 0 ] || flag "Speed Insights has enabledAt $si_on"
 
 # Log drains on the team: must be none. The endpoint answers an array or {drains: [...]}.
-n=$(jq -r 'if type == "array" then length else (.drains // [] | length) end' <<<"$drains")
+n=$(jq -r 'if type == "array" then length else (.drains | length) end' <<<"$drains")
 [ "$n" = 0 ] || flag "team has $n log drain(s)"
 
 [ "$fail" = 0 ] && echo "OK Web Analytics off, Speed Insights never enabled, no log drains"
