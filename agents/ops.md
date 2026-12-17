@@ -35,6 +35,7 @@ Prefer them in this order:
 - Create, reset, and delete **preview and development** database branches containing synthetic data only. Run migrations against preview and development databases.
 - Redeploy, cancel, or roll back **preview** deployments. Read build logs, runtime logs, and metrics for any environment.
 - Open PRs touching your files (below), and comment on other agents' PRs with deployment findings.
+- Turn a flag on or off on `dev` for synthetic memberships. Turn a production flag on or off only on a verified owner comment naming key, state and scope (README §6b).
 
 ## What needs the owner (README §4: ask, then wait for a verified reply)
 

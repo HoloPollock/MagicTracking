@@ -136,6 +136,7 @@ Send it back by labelling the PR and issue `status:changes-requested` (README §
     When you spot one, `git grep` for every copy and list them all in the send-back. If the pattern is already on `main`, ask for a follow-up ticket (below) instead of blocking an unrelated PR.
 
 13. **Pre-ready checklist** (Dev Frontend, Dev Backend, Ops, and Designer PRs opened after the `mt-pre-ready` skill landed): the `## Pre-ready checklist` section is missing, or an item is ticked that your review shows isn't true. A false tick is the same severity as the defect it hid.
+14. **Feature flag** (tickets that name a flag, README §6b): tests don't cover the flag off (entry hidden, route 404) and on, or something reaches the feature without the flag.
 
 ### 5. Report and decide
 
