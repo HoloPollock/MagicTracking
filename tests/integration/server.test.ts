@@ -241,6 +241,21 @@ describe('built server', () => {
       expect(await errorCode(res)).toBe('access_removed')
     })
 
+    it('GET /api/v1/access is gone: an active member gets the unknown-route 404 (#482)', async () => {
+      const { userId, cookie } = await signIn()
+      await pool.query('INSERT INTO team (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+        teamId,
+        'Bootstrap e2e',
+      ])
+      await pool.query(
+        `INSERT INTO membership (team_id, user_id, display_name) VALUES ($1, $2, 'Test Member')`,
+        [teamId, userId],
+      )
+      const res = await fetch(`${base}/api/v1/access`, { headers: { cookie } })
+      expect(res.status).toBe(404)
+      expect(await errorCode(res)).toBe('not_found')
+    })
+
     it('team-path 401, 404, and 403 carry a request ID and are not logged as unhandled (#476)', async () => {
       const stranger = await signIn()
       const removed = await signIn()
@@ -1385,19 +1400,6 @@ describe('built server', () => {
         expect(res.headers.get('location')).toBe(`/login?error=${code}`)
       },
     )
-
-    it('GET /api/v1/access needs a session, then reports no access for a new user', async () => {
-      expect((await fetch(`${base}/api/v1/access`)).status).toBe(401)
-      const signIn = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
-      const cookie = signIn.headers
-        .getSetCookie()
-        .map((c) => c.split(';')[0])
-        .join('; ')
-      const res = await fetch(`${base}/api/v1/access`, { headers: { cookie } })
-      expect(res.status).toBe(200)
-      expect(res.headers.get('cache-control')).toBe('private, no-store')
-      expect(await res.json()).toEqual({ access: 'none', teamName: null })
-    })
 
     it('GET /api/v1/teams lists no teams for a new user; POST is a 404 while multiTeam is off (#454)', async () => {
       const send = (method: string, cookie = '') =>

@@ -19,17 +19,6 @@ export type SignInError = z.infer<typeof signInErrorSchema>
 /** Where Better Auth sends OAuth failures; the server maps them to `/login?error=<code>`. */
 export const SIGN_IN_ERROR_PATH = '/api/v1/sign-in-error'
 
-/**
- * `GET /api/v1/access` for a signed-in user (401 without a session). `removed`: they had access
- * and an admin removed it, and `teamName` is that team. `none`: never a member, `teamName` null.
- */
-export const accessResponseSchema = z.discriminatedUnion('access', [
-  z.strictObject({ access: z.literal('active'), teamName: z.string() }),
-  z.strictObject({ access: z.literal('removed'), teamName: z.string() }),
-  z.strictObject({ access: z.literal('none'), teamName: z.null() }),
-])
-export type AccessResponse = z.infer<typeof accessResponseSchema>
-
 /** Invite tokens are random base64url strings of this length range. */
 export const INVITE_TOKEN_MIN = 32
 export const INVITE_TOKEN_MAX = 128

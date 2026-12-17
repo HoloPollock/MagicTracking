@@ -118,7 +118,7 @@ Outside §10: `tests/e2e/csp.spec.ts` (no CSP violation on public, signed-in, an
   - `src/pages/ResultsPage.vue:126`: an active player filter shows as "One player" rather than the player's name until the player comparison loads names (#160 part 2).
 - **Large pages.** `src/pages/TeamPage.vue`, `src/pages/AdminArchetypesPage.vue`, and `src/pages/DecksPage.vue`, the three largest frontend files, keep their sheets and view logic in the page. There is no team folder under `src/components/`. Data and rules sit in their composables, but they are the first candidates to split if they grow.
 - **No sign-in in e2e** outside staging (#147), so the acceptance specs stub the API (see Test map).
-- **`/access-required`** doesn't show mockup 17's "Signed in with <provider>" line, because `GET /access` doesn't return the provider (no ticket yet).
+- **`/access-required`** doesn't show mockup 17's "Signed in with <provider>" line, because `GET /teams` doesn't return the provider (no ticket yet).
 - **`sessionStorage` is not behind `src/lib/storage.ts`.** It is used directly in `src/lib/auth.ts`, which is itself the auth adapter and tolerates blocked storage.
 - **One team per session.** The client shows the bootstrap's single membership; there is no team switcher (see Server, Known limits).
 - **Refresh, not realtime.** Another member's change appears when a page is revisited or reloaded.
@@ -235,7 +235,6 @@ Every route file under `server/api/` (`git ls-files server/api`, 35 files). Path
 | any    | `/api/**` (no other match) | anyone; answers a JSON `404 not_found`, never `index.html`                            | `server/api/[...].ts`                         |
 | any    | `/api/auth/**`             | anyone; only sign-in/social, callback/:provider, get-session, sign-out; else JSON 404 | `server/api/auth/[...].ts`                    |
 | POST   | `/api/auth/test-sign-in`   | test mode only, else 404                                                              | `server/api/auth/test-sign-in.post.ts`        |
-| GET    | `/access`                  | signed in                                                                             | `server/api/v1/access.get.ts`                 |
 | GET    | `/archetypes`              | member (`view=admin` needs admin)                                                     | `server/api/v1/archetypes.get.ts`             |
 | POST   | `/archetypes`              | member                                                                                | `server/api/v1/archetypes.post.ts`            |
 | PATCH  | `/archetypes/:id`          | admin                                                                                 | `server/api/v1/archetypes/[id].patch.ts`      |
@@ -363,7 +362,7 @@ From the Security Auditor's summary for main `335f48a` ([#107 comment](https://g
 For the owner to decide. Each item is a place where BACKEND_ARCHITECTURE.md no longer matches what shipped.
 
 1. **Status line and §1 packaging.** The header says nothing is implemented, and §1 leaves packaging open. P0 shipped on the `nitro` 3 release candidate through its Vite plugin (#32), with routes in `server/api/` because a root `api/` folder gets built twice by Vercel (#62, #65). Proposed: mark the doc as describing the implemented P0 and record the packaging choice.
-2. **§8 API: routes not in the outline.** Add `GET /access`, `POST /invites/preview`, and `GET /sign-in-error` (#109, #128); `GET /health` and `GET /health/db` (#32, #117); `GET /cron/purge-expired` (#274); and the test-mode-only `POST /api/auth/test-sign-in` (#105) and `GET /test-flag` (#294). Also note the JSON 404 catch-all and that `/api/auth/**` allows only four paths.
+2. **§8 API: routes not in the outline.** Add `POST /invites/preview` and `GET /sign-in-error` (#109, #128; `GET /access` was removed in #482); `GET /health` and `GET /health/db` (#32, #117); `GET /cron/purge-expired` (#274); and the test-mode-only `POST /api/auth/test-sign-in` (#105) and `GET /test-flag` (#294). Also note the JSON 404 catch-all and that `/api/auth/**` allows only four paths.
 3. **§8 errors: the code list.** List the twelve shipped codes and statuses from `shared/contracts/errors.ts` (#19), including `in_use`, `rate_limited`, and `unavailable`, which §8 doesn't name.
 4. **§6 invite redemption step 2.** The "short-lived server-managed join state" is a signed HTTP-only cookie holding the invite ID, not a server-side row (`server/utils/join-state.ts`, #210, #217).
 5. **§6 removed members.** §6 calls "removed members aren't reactivated by a link; an admin restores them" a policy to confirm. It shipped that way (#201). Proposed: record it as decided.

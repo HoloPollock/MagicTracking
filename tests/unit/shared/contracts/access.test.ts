@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   INVITE_TOKEN_MAX,
   INVITE_TOKEN_MIN,
-  accessResponseSchema,
   invitePreviewRequestSchema,
   invitePreviewResponseSchema,
   joinRequestSchema,
@@ -30,16 +29,6 @@ describe('pre-access contracts (#109)', () => {
     for (const raw of ['invalid_code', 'state_not_found', 'sam@example.test', '', null]) {
       expect(toSignInError(raw)).toBe('sign_in_failed')
     }
-  })
-
-  it('access: valid examples parse; extra keys and mismatched team names are rejected', () => {
-    ok(accessResponseSchema, { access: 'active', teamName: 'Test Team' })
-    ok(accessResponseSchema, { access: 'removed', teamName: 'Test Team' })
-    ok(accessResponseSchema, { access: 'none', teamName: null })
-    bad(accessResponseSchema, { access: 'none', teamName: 'Test Team' })
-    bad(accessResponseSchema, { access: 'removed', teamName: null })
-    bad(accessResponseSchema, { access: 'banned', teamName: null })
-    bad(accessResponseSchema, { access: 'removed', teamName: 'T', removedBy: 'm1' })
   })
 
   it('invite preview request: a length-capped token and nothing else', () => {
