@@ -85,6 +85,7 @@ async function whoIsHere() {
     (error: unknown) =>
       error instanceof ApiError && error.code === 'unauthenticated' ? 'unauthenticated' : 'failed',
   )
+  if (unmounted) return // left while the teams loaded: no redirect off the page the user chose
   if (session === 'ready') {
     token = ''
     await router.replace('/')

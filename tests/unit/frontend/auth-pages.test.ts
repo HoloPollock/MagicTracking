@@ -464,6 +464,23 @@ describe('join: redeeming the invite', () => {
     expect(replace).not.toHaveBeenCalledWith('/')
   })
 
+  it('does not redirect a member who leaves the page while their teams are loading', async () => {
+    let answer!: (r: Response) => void
+    api({
+      '/invites/preview': valid,
+      '/teams': () => new Promise<Response>((r) => (answer = r)) as unknown as Response,
+    })
+    const { wrapper, router } = await mountAt(`/join#${TOKEN}`)
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    const replace = vi.spyOn(router, 'replace')
+
+    wrapper.unmount()
+    answer(myTeams())
+    await flushPromises()
+
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it('shows the removed-access screen and does not restore access', async () => {
     const { router } = await returnFromProvider(() =>
       json(200, { outcome: 'access_removed', teamName: 'Team Thursday' }),
