@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
@@ -37,10 +37,14 @@ async function mountAt(path: string) {
   await router.push(path)
   await router.isReady()
   // Lazy routes resolve their component during navigation, so the view is ready here.
-  return mount(App, { global: { plugins: [router] } })
+  const wrapper = mount(App, { global: { plugins: [router] } })
+  // Let mount-time requests (e.g. /join's preview after its replace) hit the stub, not the real fetch.
+  await flushPromises()
+  return wrapper
 }
 
 afterEach(() => vi.unstubAllGlobals())
+enableAutoUnmount(afterEach)
 
 describe('app router', () => {
   it.each(expected)('resolves %s to the %s route', (path, name) => {
