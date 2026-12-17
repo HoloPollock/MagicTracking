@@ -26,11 +26,18 @@ external_tags='<(script|link)[^>]+(src|href)="(https?:)?//[^"]+"'
 # 1. Runtime dependencies against tracking, analytics and error-tracker SDKs.
 #    devDependencies are never shipped, so dev tools such as @sentry/cli are not flagged.
 deny='^(@vercel/(analytics|speed-insights)|@sentry/.*|posthog-.*|@segment/.*|mixpanel.*|@amplitude/.*|react-ga.*|vue-gtag.*|@datadog/browser-.*|dd-trace|logrocket|@fullstory/.*|@bugsnag/.*|hotjar.*|@hotjar/.*|plausible-tracker|@newrelic/.*|newrelic|@highlight-run/.*|@rollbar/.*|rollbar|@microsoft/applicationinsights-.*)$'
-jq -r '.dependencies // {} | keys[]' "$root/package.json" | grep -E "$deny" |
-  sed 's/$/ (tracking SDK in dependencies)/' | flag_each 'dependency: ' && fail=1
+if deps=$(jq -r '.dependencies // {} | keys[]' "$root/package.json"); then
+  grep -E "$deny" <<<"$deps" | sed 's/$/ (tracking SDK in dependencies)/' | flag_each 'dependency: ' && fail=1
+else
+  flag "could not read dependencies from $root/package.json"
+fi
 
 # 2. index.html: every <script src> and <link href> must be same-origin.
-grep -oE "$external_tags" "$root/index.html" | flag_each 'index.html external: ' && fail=1
+if [ -f "$root/index.html" ]; then
+  grep -oE "$external_tags" "$root/index.html" | flag_each 'index.html external: ' && fail=1
+else
+  flag "$root/index.html not found"
+fi
 
 # 3. Built client assets: known tracker endpoints. Only the client (.output/public) is scanned;
 #    OAuth provider hosts live in .output/server. A list, not "any host", because the bundle
@@ -62,7 +69,11 @@ if [ -n "$url" ]; then
     flag "live $url/ did not answer"
   else
     csp_check "live $url" "$(grep -i '^content-security-policy:' <<<"$headers" | head -1 | cut -d' ' -f2- | tr -d '\r')"
-    curl -fsS "$url/" | grep -oE "$external_tags" | flag_each 'live HTML external: ' && fail=1
+    if body=$(curl -fsS "$url/"); then
+      grep -oE "$external_tags" <<<"$body" | flag_each 'live HTML external: ' && fail=1
+    else
+      flag "live $url/ HTML could not be fetched"
+    fi
   fi
 fi
 
