@@ -60,6 +60,7 @@ For UI that relies on SVG, filters, or newer CSS, look at the WebKit result befo
 - **Accessibility:** keyboard-only logging works, controls have labels, focus is visible, and Win/Loss/Draw is not conveyed by colour alone.
 - Browser side effects such as `localStorage` and navigation go behind small adapters.
 - **Reuse before writing:** before adding a helper, regex, or validation, search `shared/`, `src/lib/`, and the existing dependencies (Zod, Vue, the standard library). Validation rules come from the `shared/contracts` schemas, not hand-written checks. Logic needed in two components or composables lives once, in a shared place. QA greps for copies (qa.md gate 12).
+- **Feature flags:** if the ticket names a flag, add it to `shared/flags.ts` in the first PR, guard every entry point (`useFlag` / `requireFlag`), and test both states (README §6b).
 
 ## Waiting on the backend
 

@@ -170,6 +170,10 @@ The repository enables the [Ponytail](https://github.com/DietrichGebert/ponytail
 
 If the plugin's skills are not available in your session, read `skills/ponytail/SKILL.md` and `skills/ponytail-review/SKILL.md` from github.com/DietrichGebert/ponytail at commit `ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10` and follow them by hand. Say so in the PR.
 
+## 6b. Feature flags (after go-live)
+
+A change ships behind a feature flag (`shared/flags.ts`, off by default) if it adds a screen, route or nav entry; changes what is saved or how saving works; changes permissions; or is one of several PRs for one feature. Copy, styles, bug fixes, refactors, tests, logging, docs, ops and CI don't. Every ticket states `Flag: <key>` or `Flag: none (<reason>)`. Tests cover the flag both off (entry hidden, route 404) and on. Only the owner turns a production flag on or off, through a verified comment (§4), and Ops runs it. A flag is retired 7 days after it goes on for everyone with no regressions. At most 3 flags are live at once. A flag never replaces a backward-compatible migration.
+
 ## 7. Definitions
 
 **Ready.** The ticket has a goal, spec references, a QA-verifiable checklist, one lane, closed dependencies, and a merged mockup if it has UI. It needs no owner decision.

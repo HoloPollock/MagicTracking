@@ -34,6 +34,7 @@ Use the [ticket template](../.github/ISSUE_TEMPLATE/ticket.md). Rules:
 - **Size:** S (≤ 2 hours) or M (≤ half a day of agent time). Split anything larger.
 - **Out of scope:** list nearby things that must not be built, especially P0.5/P1 items and extra logging fields (PRODUCT_DESIGN §10, last bullet).
 - **Labels:** `release:*`, `type:*`, `lane:*`, and the status label. Add `Depends on #N` lines and set `status:blocked` if any dependency is open.
+- **Flag:** `Flag: <key>` or `Flag: none (<reason>)`, per README §6b. Open the retire ticket when Ops reports 7 clean days.
 - If the spec is ambiguous or contradicts itself, do not guess. Open a `type:spike`, or ask the owner with options and a recommendation.
 
 ## Boundaries
