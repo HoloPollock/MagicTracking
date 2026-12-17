@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
@@ -44,6 +44,7 @@ async function mountAt(path: string) {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+enableAutoUnmount(afterEach)
 
 describe('app router', () => {
   it.each(expected)('resolves %s to the %s route', (path, name) => {
