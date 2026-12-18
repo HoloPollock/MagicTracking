@@ -83,7 +83,7 @@ Keep your own conversation for decisions and use subagents for the bulk reading 
 
 - A read-only reviewer that reads the diff and the code it touches and returns the risk level, suspected defects, and any hand-written or duplicated code from gate 12, in at most 30 lines.
 - For UI PRs, a checker that takes and compares the screenshots and runs the axe scan, and returns the differences and violations.
-- **Trial until 2026-12-18:** two agents from the `pr-review-toolkit` plugin, run as subagents on the PR's diff, each asked for at most 20 lines:
+- Two agents from the `pr-review-toolkit` plugin, run as subagents on the PR's diff, each asked for at most 20 lines:
   - `pr-review-toolkit:pr-test-analyzer` on Dev Frontend and Dev Backend PRs: tests that wouldn't fail if the code broke, and untested branches and error paths.
   - `pr-review-toolkit:silent-failure-hunter` on Ops script PRs, and on backend PRs that add or change error handling, catch blocks, or fallbacks: errors that are swallowed, or failures treated as success.
 
@@ -122,7 +122,6 @@ Send it back by labelling the PR and issue `status:changes-requested` (README §
    - Secrets, `.env`, real personal data, or logging of tokens, cookies, or notes.
    - Code that calls cloud services or deploys.
 9. **Summary:** the PR body does not open with the plain-language `## Summary` (README §6), the summary is full of jargon, or it no longer matches what the PR actually does. This is a quick fix, so you may edit the PR body yourself and note it in your review instead of sending the PR back.
-   During the code-review trial (until 2026-12-18; dev-backend.md and ops.md), a PR touching `scripts/ops/**`, `server/auth/**`, or `db/migrations/**`, or deleting cloud data, also needs a `## Code review` section. If it's missing, send the PR back.
 10. **Ponytail** (developer PRs):
     - The `## Ponytail review` section is missing.
     - Or a "simplification" removed something README §6a protects: validation, error handling, security, accessibility, tests, idempotency, or spec behaviour.
