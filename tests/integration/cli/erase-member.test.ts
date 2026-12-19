@@ -321,6 +321,8 @@ describe('eraseMember', () => {
   it('erases an already-removed admin even if no active admin is left', async () => {
     const t = await newTeam()
     const m = await join(t, await newUser(), 'admin', 'Removed admin')
+    // Removal keeps the last-deck preference (#514), so a removed member is who still has one.
+    await prefer(m)
     await db.execute(
       sql`UPDATE membership SET status = 'removed', removed_at = now() - interval '1 day' WHERE id = ${m.membershipId}`,
     )
@@ -328,6 +330,7 @@ describe('eraseMember', () => {
       sql`SELECT removed_at FROM membership WHERE id = ${m.membershipId}`,
     )
     expect((await eraseMember(db, m.membershipId)).status).toBe('erased')
+    expect(await preferences(m)).toBe(0)
     // The original removal time is kept.
     expect(await one(sql`SELECT removed_at FROM membership WHERE id = ${m.membershipId}`)).toEqual({
       removed_at,
