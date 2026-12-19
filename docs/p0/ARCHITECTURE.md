@@ -196,7 +196,7 @@ They match only path and method, so they apply in every environment, and the `42
 
 ### Observability
 
-The app logs one JSON line per API request that fails (5xx) or takes at least 1000 ms. Each line has the request ID, method, path, status, duration, and the error and Postgres codes, and never bodies, headers, query strings, or messages (#244). Every `/api/**` response carries `x-request-id`. Ops reads errors and slow routes through the Vercel connector. Runtime logs are kept for 1 day (Pro plan, no Observability Plus), the minimum the privacy page promises. Web Analytics, Speed Insights, and log drains are all off (#91, #265). [Runbook → Observability](../ops/RUNBOOK.md#observability).
+The app logs one JSON line per API request that fails (5xx) or takes at least 1000 ms. Each line has the request ID, method, path, status, duration, and the error and Postgres codes, and never bodies, headers, query strings, or messages (#244). Every `/api/**` response carries `x-request-id`. Ops reads errors and slow routes through the Vercel connector. Vercel keeps runtime logs for up to 30 days: the team's Observability Plus stays on by the owner's decision (#512). Web Analytics, Speed Insights, and log drains are all off (#91, #265). [Runbook → Observability](../ops/RUNBOOK.md#observability).
 
 **Differs from §10.** §10 lists "route timings" and "save/report failure rates". Only slow (≥ 1000 ms) and failed requests are logged, so fast successful requests leave no line. Per-route latency comes from the Vercel dashboard, and failure rates from grouped runtime errors, not from app metrics (#244, #250).
 
@@ -219,7 +219,7 @@ For the owner to decide, numbered after the list below. The overall packaging an
 10. **§10 staging.** Record staging as a Vercel custom environment on `magictracking-staging.vercel.app`, with its own OAuth clients and the `dev` database (#147).
 11. **§10 migrations.** Name the release step: the `Migrate database` GitHub workflow, automatic on `dev`, manual on production with a typed confirmation and the `production` environment, serialized with every other database workflow (#101).
 12. **§10 recovery.** Record the Neon Launch plan with a 7-day restore window and rehearsals on `dev` (#233, #324).
-13. **§10 observability.** Say failed and slow requests are logged, with 1-day retention and no analytics or drains (#244, #265), instead of route timings and failure-rate metrics.
+13. **§10 observability.** Say failed and slow requests are logged, kept by Vercel for up to 30 days (Observability Plus, the owner's decision on #512), with no analytics or drains (#244, #265), instead of route timings and failure-rate metrics.
 14. **§10 scheduled work and headers.** Add the daily `purge-expired` schedule (#266) and the `vercel.json` security headers and CSP (#238), which §10 doesn't mention.
 
 ## Server
