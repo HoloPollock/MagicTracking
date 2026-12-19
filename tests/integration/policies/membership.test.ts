@@ -4,7 +4,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bootstrapFirstAdmin } from '../../../server/cli/first-admin'
+import { FirstAdminRefused, bootstrapFirstAdmin } from '../../../server/cli/first-admin'
 import { MEMBER_NAME_MAX, TEAM_NAME_MAX } from '../../../shared/contracts/common'
 import { account, user } from '../../../server/db/schema/auth'
 import { membership, team } from '../../../server/db/schema/team'
@@ -176,6 +176,8 @@ describe('first-admin bootstrap (on its own fresh database: it refuses once any 
       teamName: 'Y',
     })
     await expect(attempt).rejects.toThrow(/Sign in once first/)
+    // The CLI prints only this class's messages (#499).
+    await expect(attempt).rejects.toBeInstanceOf(FirstAdminRefused)
     expect((await fresh.execute(sql`SELECT count(*)::int AS n FROM team`)).rows[0]).toEqual({
       n: 0,
     })
@@ -189,9 +191,11 @@ describe('first-admin bootstrap (on its own fresh database: it refuses once any 
       { displayName: '   ', teamName: 'Team' },
       { displayName: 'Owner', teamName: '' },
     ]) {
-      await expect(bootstrapFirstAdmin(fresh, { ...input, ...names })).rejects.toThrow(
+      const attempt = bootstrapFirstAdmin(fresh, { ...input, ...names })
+      await expect(attempt).rejects.toThrow(
         `Display name must be 1–${MEMBER_NAME_MAX} characters and team name 1–${TEAM_NAME_MAX}`,
       )
+      await expect(attempt).rejects.toBeInstanceOf(FirstAdminRefused)
     }
     expect((await fresh.execute(sql`SELECT count(*)::int AS n FROM team`)).rows[0]).toEqual({
       n: 0,
@@ -219,7 +223,9 @@ describe('first-admin bootstrap (on its own fresh database: it refuses once any 
     await expect(bootstrapFirstAdmin(fresh, { ...input, accountId: randomUUID() })).rejects.toThrow(
       /already has members/,
     )
-    await expect(bootstrapFirstAdmin(fresh, input)).rejects.toThrow(/already has members/)
+    const second = bootstrapFirstAdmin(fresh, input)
+    await expect(second).rejects.toThrow(/already has members/)
+    await expect(second).rejects.toBeInstanceOf(FirstAdminRefused)
     expect(await fresh.select().from(membership)).toHaveLength(1)
     expect((await fresh.execute(sql`SELECT count(*)::int AS n FROM team`)).rows[0]).toEqual({
       n: 1,
