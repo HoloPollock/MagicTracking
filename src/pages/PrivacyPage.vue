@@ -120,15 +120,15 @@ import AuthLayout from '../components/AuthLayout.vue'
         </li>
         <li><strong>Invite links:</strong> deleted 30 days after they expire or are revoked.</li>
         <li>
-          <strong>Match saves:</strong> we keep a copy of each save, note included, for 24 hours, so
-          a save that's sent twice is only logged once.
+          <strong>Match saves:</strong> we keep a copy of each save, without its note, for 24 hours,
+          so a save that's sent twice is only logged once.
         </li>
         <li>
           <strong>Technical logs:</strong> Vercel keeps logs of requests to the app, which can
           include your IP address and browser, for fixing problems, for 1 day. Our own logs record
           errors and slow requests, not who made them.
         </li>
-        <li><strong>Backups:</strong> the database keeps a restore history for 6 hours.</li>
+        <li><strong>Backups:</strong> the database keeps a restore history for 7 days.</li>
       </ul>
     </section>
 
@@ -152,7 +152,7 @@ import AuthLayout from '../components/AuthLayout.vue'
       <p>
         Want a match or its note gone too? Delete or edit your own matches in the app before you
         ask. If you're your team's only admin, make someone else an admin first. Copies in the
-        restore history are gone within 6 hours. If you sign in again later, you start with no team
+        restore history are gone within 7 days. If you sign in again later, you start with no team
         and need a new invite.
       </p>
     </section>
