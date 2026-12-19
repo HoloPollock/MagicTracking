@@ -74,6 +74,17 @@ async function play(m: Member, outcomes: ('W' | 'L' | 'D')[]) {
   }
 }
 
+const prefer = (m: Member) =>
+  db.execute(
+    sql`INSERT INTO member_preference (membership_id, team_id) VALUES (${m.membershipId}, ${m.teamId})`,
+  )
+const preferences = (...ms: Member[]) =>
+  count(sql`SELECT count(*)::int AS n FROM member_preference
+    WHERE membership_id IN (${sql.join(
+      ms.map((m) => sql`${m.membershipId}`),
+      sql`, `,
+    )})`)
+
 const code = (p: Promise<unknown>) =>
   p.then(
     () => 'resolved',
@@ -102,7 +113,14 @@ afterAll(async () => {
     )
     await db.execute(sql`DELETE FROM idempotency_record WHERE actor_membership_id IN
       (SELECT id FROM membership WHERE team_id = ${t})`)
-    for (const table of ['match', 'deck', 'archetype', 'invite', 'membership']) {
+    for (const table of [
+      'match',
+      'member_preference',
+      'deck',
+      'archetype',
+      'invite',
+      'membership',
+    ]) {
       await db.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE team_id = ${t}`)
     }
     await db.execute(sql`DELETE FROM team WHERE id = ${t}`)
@@ -185,6 +203,22 @@ describe('eraseMember', () => {
     expect(await code(resolveMembership(db, { id: again }, admin.teamId))).toBe('not_found')
   })
 
+  it("deletes the erased member's last-deck preference in every team, and nobody else's (#514)", async () => {
+    const playerId = await newUser()
+    const t1 = await newTeam()
+    const t2 = await newTeam()
+    const admin = await join(t1, await newUser(), 'admin', 'Admin')
+    await join(t2, await newUser(), 'admin', 'Other admin')
+    const player = await join(t1, playerId, 'member', 'Real Name')
+    const elsewhere = await join(t2, playerId, 'member', 'Real Name too')
+    for (const m of [admin, player, elsewhere]) await prefer(m)
+
+    // Named by one membership; the other team's row goes too.
+    expect(await eraseMember(db, player.membershipId)).toMatchObject({ status: 'erased' })
+    expect(await preferences(player, elsewhere)).toBe(0)
+    expect(await preferences(admin)).toBe(1)
+  })
+
   it("the next purge deletes the erased member's retry records, and only old ones (#502)", async () => {
     const t = await newTeam()
     const admin = await join(t, await newUser(), 'admin', 'Admin')
@@ -233,6 +267,7 @@ describe('eraseMember', () => {
     // A team where the user is the only member stays unmarked when the erase is refused.
     const solo = await newTeam()
     await join(solo, userId, 'admin', 'Solo admin')
+    await prefer(member)
     await expect(eraseMember(db, member.membershipId)).rejects.toThrow(
       `Refusing: membership ${admin.membershipId} is the last active admin of team ${t}, which has other active members. Make one of them admin first.`,
     )
@@ -245,6 +280,7 @@ describe('eraseMember', () => {
       await count(sql`SELECT count(*)::int AS n FROM team
         WHERE id IN (${t}, ${t2}, ${solo}) AND emptied_at IS NOT NULL`),
     ).toBe(0)
+    expect(await preferences(member)).toBe(1)
 
     // With a second active admin it goes ahead, and the team isn't emptied.
     await join(t, await newUser(), 'admin', 'Second admin')
@@ -285,6 +321,8 @@ describe('eraseMember', () => {
   it('erases an already-removed admin even if no active admin is left', async () => {
     const t = await newTeam()
     const m = await join(t, await newUser(), 'admin', 'Removed admin')
+    // Removal keeps the last-deck preference (#514), so a removed member is who still has one.
+    await prefer(m)
     await db.execute(
       sql`UPDATE membership SET status = 'removed', removed_at = now() - interval '1 day' WHERE id = ${m.membershipId}`,
     )
@@ -292,6 +330,7 @@ describe('eraseMember', () => {
       sql`SELECT removed_at FROM membership WHERE id = ${m.membershipId}`,
     )
     expect((await eraseMember(db, m.membershipId)).status).toBe('erased')
+    expect(await preferences(m)).toBe(0)
     // The original removal time is kept.
     expect(await one(sql`SELECT removed_at FROM membership WHERE id = ${m.membershipId}`)).toEqual({
       removed_at,

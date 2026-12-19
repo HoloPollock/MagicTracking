@@ -77,7 +77,14 @@ afterAll(async () => {
     await db.execute(
       sql`DELETE FROM game WHERE match_id IN (SELECT id FROM match WHERE team_id = ${t})`,
     )
-    for (const table of ['match', 'deck', 'archetype', 'invite', 'membership']) {
+    for (const table of [
+      'match',
+      'member_preference',
+      'deck',
+      'archetype',
+      'invite',
+      'membership',
+    ]) {
       await db.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE team_id = ${t}`)
     }
     await db.execute(sql`DELETE FROM team WHERE id = ${t}`)
@@ -266,6 +273,21 @@ describe('updateMember', () => {
     )
     const same = await updateMember(db, v.admin!, v.member!.membershipId, { status: 'active' })
     expect(same).toMatchObject({ status: 'active', role: 'member', removedAt: null })
+  })
+
+  it('removing and restoring a member keeps their last-deck preference (#514)', async () => {
+    const v = await setup({ admin: 'admin', member: 'member' })
+    const { membershipId, teamId } = v.member!
+    await db.execute(
+      sql`INSERT INTO member_preference (membership_id, team_id) VALUES (${membershipId}, ${teamId})`,
+    )
+    const kept = async () =>
+      (await db.execute(sql`SELECT 1 FROM member_preference WHERE membership_id = ${membershipId}`))
+        .rowCount
+    await updateMember(db, v.admin!, membershipId, { status: 'removed' })
+    expect(await kept()).toBe(1)
+    await updateMember(db, v.admin!, membershipId, { status: 'active' })
+    expect(await kept()).toBe(1)
   })
 })
 

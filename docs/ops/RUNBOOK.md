@@ -71,6 +71,37 @@ No secret ever uses a `VITE_` prefix.
 
 **Why Preview has no `BETTER_AUTH_URL`** (#107 `better-auth-url-prod`, checked 2026-12-08). Every preview has its own hostname, so one fixed value would be wrong for all of them, and Better Auth would reject requests from the real host as an untrusted origin. With it unset, Better Auth uses the request's host, which on a preview is the deployment's own `*.vercel.app` name behind Vercel Authentication. Previews also have no OAuth client variables (Google and Discord are scoped to staging and Production only) and no `AUTH_TEST_MODE`, so nobody can sign in on a preview, and no callback or error redirect can be sent elsewhere. Auth is tested on staging, which sets it.
 
+### Rotating `AUTH_EMAIL_HMAC_KEY`
+
+**When:** only after a suspected leak of the key. There is no schedule (owner decision, 2026-12-19, [#514](https://github.com/HoloPollock/MagicTracking/issues/514), option 2A). The key lives only in Vercel's sensitive variables and is never shown, and a rotation has a cost (the gap below), so rotating on a calendar adds work without removing a real risk.
+
+**What the key does.** A member's verified provider email is stored only as a keyed hash (HMAC-SHA256 of the lowercased email). Its one job is the same-email check: someone who signed up with Google and then tries Discord with the same email is refused instead of getting a second identity.
+
+**Who:** Ops, with the owner's go-ahead for that rotation (README §4), as for any secret change. Production, staging, and Preview each hold their own value, so rotate the environment whose key may have leaked, or all three if unsure.
+
+**Steps** (written from the pinned CLI's help and the rollback commands above; **not rehearsed**, because no rotation has happened):
+
+1. For each environment being rotated (`production`, `staging`, `preview`), generate the new key and pipe it straight to Vercel, never to the screen or a file:
+
+   ```bash
+   openssl rand -base64 48 | tr -d '\n' | bunx vercel@68.2.0 env update AUTH_EMAIL_HMAC_KEY \
+     --environment <environment> --sensitive --yes \
+     --project magictracking --scope goodbyte --token proxyinjected
+   ```
+
+   Run it once per environment, so each keeps a different value. The server refuses to start with a key shorter than 32 characters; this one is 64.
+
+2. Check the entries by name and scope only: `bunx vercel@68.2.0 env ls --project magictracking --scope goodbyte --token proxyinjected` (without `--json`, which prints readable values) still lists one `AUTH_EMAIL_HMAC_KEY` per environment, just updated. Never pull or print the value.
+3. Redeploy, because a running deployment keeps the old value: `bunx vercel@68.2.0 redeploy <current production deployment url> --environment production --scope goodbyte --token proxyinjected`, and the latest `main` deployment with `--environment staging` for staging. Previews pick the new key up on their next build.
+4. Check that `/api/v1/health` and `/api/v1/health/db` return 200 on each redeployed environment and that `get_runtime_errors` shows no new 5xx, then ask the owner to sign in once on production.
+5. Record the date, the environments, and the reason here and on the issue that reported the leak. Never record a key.
+
+**What keeps working:** sign-in and sessions. A returning member is found by provider and provider account, not by email, and the stored hash is never rewritten at sign-in. Sessions are signed with `BETTER_AUTH_SECRET`, a different secret, so nobody is signed out.
+
+**The known gap:** stored hashes stay under the old key. The readable email is never stored, so they can't be recomputed. After a rotation, the same-email check no longer covers accounts created before it: a second provider with the same email creates a separate, empty user (no team, needs an invite) instead of being refused. Accounts are never linked, so nobody gains access to anything; the cost is a possible duplicate identity. A rotation also doesn't protect a copy of the `user` table already taken along with the old key, only later ones.
+
+**Not built:** re-hashing a member's email with the current key at their next sign-in (#514 option 2B) would close the gap over time. It can be added later without losing anything, because the old hashes stay valid as stored values. If it is built, these steps gain "end all sessions".
+
 ## Database wiring
 
 | Item              | Value                                                                                                                                                                                                                                           |
