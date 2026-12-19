@@ -1,0 +1,45 @@
+{
+ "run_id": "2026-12-19-run-3",
+ "repo": "HoloPollock/MagicTracking",
+ "target": "<target>",
+ "source_ref": {
+  "commit": "f7657d35aa13b0eb50bc622a5b988c786517549c",
+  "branch": "origin/main",
+  "dirty": false
+ },
+ "profile": "quick",
+ "scope_paths": [
+  "."
+ ],
+ "budget": {
+  "max_agent_invocations": 25,
+  "spent": 21
+ },
+ "execution_policy": "sandboxed-source-and-local-only",
+ "selected_companions": [
+  "WEB-PROTOCOL-AND-AUTH.md",
+  "DATA-ISOLATION-AND-LIFECYCLE.md",
+  "SUPPLY-CHAIN-AND-RELEASE.md",
+  "CLIENT-SIDE.md",
+  "CLOUD-AND-DEPLOYMENT.md"
+ ],
+ "prior_runs": [
+  "~/security-audit-skill/MagicTracking/run-1 (2026-12-05-run-1 @ 926451c)",
+  "~/security-audit-skill/MagicTracking/run-2 (2026-12-09-run-2 @ 7b01cf6)"
+ ],
+ "shared_file_owners": {
+  "run-metadata.json": "parent",
+  "architecture.md": "parent",
+  "coverage-ledger.json": "parent",
+  "findings.json": "parent",
+  "REPORT.md": "parent",
+  "FINDINGS-DETAIL.md": "parent",
+  "NEEDS-VALIDATION.md": "parent"
+ },
+ "trigger": "Scheduled weekly audit (Saturday)",
+ "budget_plan": "4 recon (spent) + 14 hunters (one per unit, all units assigned; priority order: prior-deferred units, then new multi-team surfaces, then changed-source units) + 1 final critic (quick) reserved + validation reserve 6 = 25.",
+ "run_status": "complete",
+ "local_execution": "unavailable: node_modules absent (installing forbidden); read-only mounts and disk/memory limits unproven. All checks source-only.",
+ "final_critic": "crit-final: 3 missing units accepted and deferred (quick_profile_final_critic); 0 reassign_ids; 0 resolved prior leads.",
+ "validation": "ver-ciops: needs_validation (carried fingerprint, re-derived from changed source); ver-teams: rejected. Quick profile: Phase 3 and Phase 5 merged."
+}

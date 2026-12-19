@@ -1,0 +1,122 @@
+[
+ {
+  "verdict": "needs_validation",
+  "fingerprint": "ci-neon-key-dispatch-workflows-lack-main-ref-guard",
+  "title": "Neon-key dispatch workflows lack an in-file main ref guard",
+  "description": "migrate.yml, bootstrap-admin.yml and set-flag.yml are workflow_dispatch workflows that check out the dispatched ref and execute repo code (bun install, drizzle-kit, bun CLIs) in a job that resolves a DATABASE_URL from secrets.NEON_API_KEY, including for target main (production). Unlike erase-member.yml (line 42) and neon-integration.yml (line 22), they have no job-level github.ref == refs/heads/main condition. A user with write access could dispatch a branch whose modified code or workflow file runs with the key if the hosted environment deployment-branch policy does not restrict it. The typed production confirmations are in the same job, so a modified branch could remove them. Source cannot show the hosted policy; an owner observation of 2026-12-08 says production and preview-dev allow only main, which is unverified here.",
+  "claimed_root_cause": "Protection of the environment-only NEON_API_KEY and production database against dispatched-branch code depends solely on hosted GitHub environment deployment-branch rules; three of five Neon-key workflows omit the in-file ref guard that the other two carry.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": ".github/workflows/set-flag.yml",
+    "line": 8,
+    "scope": "on.workflow_dispatch",
+    "description": "A user with write access can dispatch from any branch; the job has no ref condition."
+   },
+   {
+    "kind": "propagation",
+    "file": ".github/workflows/set-flag.yml",
+    "line": 56,
+    "scope": "jobs.set-flag.environment",
+    "description": "Environment production or preview-dev is chosen from inputs.target; secrets.NEON_API_KEY is released only if the hosted environment policy allows the ref."
+   },
+   {
+    "kind": "propagation",
+    "file": ".github/workflows/set-flag.yml",
+    "line": 70,
+    "scope": "checkout and bun install",
+    "description": "Checks out the dispatched ref and runs bun install --frozen-lockfile (line 75) on its package.json and lockfile."
+   },
+   {
+    "kind": "sink",
+    "file": ".github/workflows/set-flag.yml",
+    "line": 95,
+    "scope": "Run set-flag",
+    "description": "Runs branch-controlled server/cli/set-flag.run.ts (lines 95, 97, 99) with DATABASE_URL for dev or production. Same shape in migrate.yml:70 (bunx drizzle-kit migrate) and bootstrap-admin.yml:89 (bun run admin:bootstrap)."
+   }
+  ],
+  "evidence": [
+   {
+    "file": ".github/workflows/erase-member.yml",
+    "line": 42,
+    "description": "Sibling job carries if: github.ref == 'refs/heads/main'."
+   },
+   {
+    "file": ".github/workflows/neon-integration.yml",
+    "line": 22,
+    "description": "Sibling job carries the same guard; header line 4 says the key is environment-locked."
+   },
+   {
+    "file": ".github/workflows/migrate.yml",
+    "line": 39,
+    "description": "No ref guard; production environment is chosen from inputs.target, and the typed confirm (lines 43-51) is in the same job."
+   },
+   {
+    "file": ".github/workflows/bootstrap-admin.yml",
+    "line": 45,
+    "description": "No ref guard; production environment is chosen from inputs.target."
+   }
+  ],
+  "blockers": [
+   "GitHub environment deployment-branch policies for production and preview-dev, and whether NEON_API_KEY exists only as an environment secret rather than a repository or organization secret, are hosted settings not visible in source. The owner observation of 2026-12-08 says both allow only main; it cannot be re-observed here and no local execution is available."
+  ],
+  "validation_plan": {
+   "deployment": "Owner checks Settings > Environments for production and preview-dev: Deployment branches must be Selected branches with only main (no wildcard patterns), and NEON_API_KEY must exist only as an environment secret, not a repository or organization secret. Read-only settings inspection only; do not dispatch any workflow from a non-main branch. If the policy is not main-only, add if: github.ref == 'refs/heads/main' to the jobs in migrate.yml, bootstrap-admin.yml and set-flag.yml, matching erase-member.yml."
+  }
+ },
+ {
+  "verdict": "rejected",
+  "fingerprint": "teams-leave-sole-admin-races-join-adminless-team",
+  "title": "Sole admin leaving while an invite join commits can leave a team with a member and no admin",
+  "description": "Claimed: leaveTeam sees only the leaver and skips the last-admin check, while a concurrent redeemInvite commits a new member the leave's membership read cannot see, leaving an active member and no admin.",
+  "claimed_root_cause": "redeemInvite inserts membership without locking the team row that leaveTeam uses as its serialization point. leaveTeam's active-member read is a single FOR UPDATE statement, so a row inserted by a concurrent committed join can be invisible to it.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "server/api/v1/teams/[teamId]/me.delete.ts",
+    "line": 10,
+    "scope": "DELETE /teams/:teamId/me",
+    "description": "Sole admin calls leaveTeam."
+   },
+   {
+    "kind": "propagation",
+    "file": "server/services/teams.ts",
+    "line": 103,
+    "scope": "leaveTeam",
+    "description": "Takes SELECT ... FOR UPDATE on the team row; this conflicts with the FOR KEY SHARE lock any membership INSERT takes on the referenced team row."
+   },
+   {
+    "kind": "propagation",
+    "file": "server/services/access.ts",
+    "line": 96,
+    "scope": "redeemInvite",
+    "description": "Inserts the membership row; the team_id foreign key (restrict) makes this insert take FOR KEY SHARE on the team row, so it implicitly synchronizes with leaveTeam's team lock."
+   },
+   {
+    "kind": "sink",
+    "file": "server/services/teams.ts",
+    "line": 113,
+    "scope": "leaveTeam",
+    "description": "othersRemain is computed from the membership read that follows the team lock."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "server/db/schema/team.ts",
+    "line": 47,
+    "description": "membership.team_id references team.id (onDelete restrict); the FK check locks the parent team row FOR KEY SHARE, which conflicts with FOR UPDATE."
+   },
+   {
+    "file": "server/services/teams.ts",
+    "line": 104,
+    "description": "The membership FOR UPDATE select is a separate statement issued after the team lock is held; under default READ COMMITTED it takes a fresh snapshot per statement, so a join that committed before the team lock was granted is visible."
+   },
+   {
+    "file": "server/services/access.ts",
+    "line": 44,
+    "description": "Interleaving where the join share-locks the creator membership first and leave then holds the team lock makes the join's insert wait on the team lock while leave waits on the creator row: a deadlock that Postgres aborts for one side, not a committed join invisible to leave. No isolation level override exists in server/."
+   }
+  ],
+  "reason": "Refuted from source and documented PostgreSQL semantics. Both transactions are READ COMMITTED (no isolation override in server/). Case A: the join's insert (FOR KEY SHARE on the team row via the FK) happens before leave's team FOR UPDATE: leave blocks until the join commits, then its next statement takes a new snapshot and sees the joiner, so othersRemain=true and the last-admin guard runs. Case B: leave takes the team FOR UPDATE first: the join's insert blocks on that lock until leave commits, so the join cannot commit while leave's membership query waits. Then the join inserts into a team whose admin has been removed. That is the outcome the code comment calls a harmless stale emptied_at; whether that outcome is adminless is a distinct, narrower ordering that the candidate did not claim, and checkInvite's FOR SHARE on the creator membership row conflicts with leave's FOR UPDATE on that row, so the join would either validate the creator before leave removed them (then deadlock-abort) or after (invite revoked via revokeInvitesBy/creator status removed, returning revoked). The claimed interleaving, a join commit invisible to leave, cannot occur. No trust boundary is crossed either: the only actor is the admin racing their own invite, an availability/ops state."
+ }
+]

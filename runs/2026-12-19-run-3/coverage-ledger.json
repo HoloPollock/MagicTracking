@@ -1,0 +1,2475 @@
+[
+ {
+  "coverage_id": ".github%2Fworkflows%2Fchecks.yml%23pull_request%3A%20checks%2C%20rules%2C%20webkit%2C%20qa-ready-relay%2C%20qa-dispatch::qa-dispatch.yml%23workflow_run%20head_repository%20check%20%2B%20QA_ROUTINE_TOKEN::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Chained%20vulnerabilities%20and%20trust%20boundaries",
+  "canonical_refs": {
+   "surface": ".github/workflows/checks.yml#pull_request: checks, rules, webkit, qa-ready-relay, qa-dispatch",
+   "boundary": "qa-dispatch.yml#workflow_run head_repository check + QA_ROUTINE_TOKEN",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries"
+  },
+  "surface": "Public-repo PR workflows",
+  "boundary": "Fork or same-repo PR to secrets, routine, and rule checks",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Chained vulnerabilities and trust boundaries",
+  "starting_paths": [
+   ".github/workflows/checks.yml",
+   ".github/workflows/rules.yml",
+   ".github/workflows/webkit.yml",
+   ".github/workflows/qa-ready-relay.yml",
+   ".github/workflows/qa-dispatch.yml",
+   "scripts/agents/pr-rules.sh",
+   "scripts/agents/webkit-shots.mjs",
+   "scripts/ops/red-before-green.sh",
+   "scripts/ops/check-workflow-inputs.sh",
+   "package.json",
+   "bun.lock",
+   ".claude/settings.json"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+  "selected_companion_blocks": [
+   "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+   "SUPPLY-CHAIN-AND-RELEASE.md#Dependency and build-input attack classes",
+   "SUPPLY-CHAIN-AND-RELEASE.md#CI and automation attack classes",
+   "SUPPLY-CHAIN-AND-RELEASE.md#Universal moves",
+   "SUPPLY-CHAIN-AND-RELEASE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Release and update attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "prior_covered_changed_source",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunt-cipr",
+  "reviewed_paths": [
+   ".claude/settings.json",
+   ".github/workflows/checks.yml",
+   ".github/workflows/qa-dispatch.yml",
+   ".github/workflows/qa-ready-relay.yml",
+   ".github/workflows/rules.yml",
+   ".github/workflows/webkit.yml",
+   "package.json",
+   "scripts/agents/pr-rules.sh",
+   "scripts/agents/webkit-shots.mjs",
+   "scripts/ops/check-workflow-inputs.sh",
+   "scripts/ops/red-before-green.sh"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-cipr",
+    "reviewed_paths": [
+     ".github/workflows/checks.yml",
+     ".github/workflows/rules.yml",
+     ".github/workflows/webkit.yml",
+     ".github/workflows/qa-ready-relay.yml"
+    ],
+    "invariant": "Fork or same-repo PR code never runs with secrets or write tokens in pull_request workflows",
+    "method": "source",
+    "result": "All use pull_request (not _target), permissions contents:read or {}, no secrets referenced. Postgres service uses trust auth on a CI-local container only. PR-controlled values (HEAD_REF, PR_BODY, labels) pass via env, not interpolated into shell.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-cipr",
+    "reviewed_paths": [
+     ".github/workflows/qa-dispatch.yml",
+     ".github/workflows/qa-ready-relay.yml"
+    ],
+    "invariant": "QA_ROUTINE_TOKEN is reachable only from main-defined workflow_run for same-repo PRs, with no PR-controlled text in the request",
+    "method": "source",
+    "result": "workflow_run file runs from default branch, no checkout, head_repository.full_name must equal github.repository, event must be pull_request. PR is validated numeric before use; the payload is a fixed string. A same-repo writer can edit the relay, but can also add the label, so no boundary is crossed. Environment restriction to main is hosted, not source-visible.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-cipr",
+    "reviewed_paths": [
+     "scripts/agents/pr-rules.sh",
+     "scripts/agents/webkit-shots.mjs",
+     "scripts/ops/red-before-green.sh",
+     "scripts/ops/check-workflow-inputs.sh",
+     "package.json",
+     ".claude/settings.json"
+    ],
+    "invariant": "Scripts run in PR workflows or by operators do not give an untrusted PR a secret or merge authority",
+    "method": "source",
+    "result": "pr-rules.sh runs with no secrets; editability by the PR is the known limitation and the check is advisory. webkit dispatch input is restricted to a design/mockups/*.html glob (dispatchers need write access), and no secrets are present. Lockfile is frozen; ponytail marketplace ref is pinned to a SHA and only affects agent sessions. red-before-green and check-workflow-inputs are not wired into secret-bearing jobs.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "assignment_notes": "checks.yml and qa-ready-relay.yml changed; new scripts/ops/*. Keep to a lower-trust principal crossing a boundary: fork PR or same-repo branch reaching a secret, the routine token, or write permissions. pr-rules.sh being editable by the PR it checks is a known rule-check limitation unless it reaches a secret or merge authority.",
+  "hardening_notes": [
+   "webkit.yml workflow_dispatch case glob design/mockups/*.html lets * match / and .., so design/mockups/../../x.html would pass the allowlist; dispatchers need write access and no secrets are present, so it is hardening only.",
+   "qa-dispatch.yml relies on the routines environment being restricted to main (hosted setting); consider confirming it in the repo settings.",
+   "Actions are pinned by tag, not SHA (checkout@v7, setup-bun@v2, upload-artifact@v4); no secrets are present in the PR workflows, so this is low risk."
+  ],
+  "verifier_decisions": [],
+  "uncovered_reported": []
+ },
+ {
+  "coverage_id": ".github%2Fworkflows%2Fmigrate.yml%23workflow_dispatch%20%2B%20push%3A%20migrate%2C%20erase-member%2C%20bootstrap-admin%2C%20set-flag%2C%20neon-integration::GitHub%20environments%20production%2Fpreview-dev%23NEON_API_KEY::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Chained%20vulnerabilities%20and%20trust%20boundaries",
+  "canonical_refs": {
+   "surface": ".github/workflows/migrate.yml#workflow_dispatch + push: migrate, erase-member, bootstrap-admin, set-flag, neon-integration",
+   "boundary": "GitHub environments production/preview-dev#NEON_API_KEY",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries"
+  },
+  "surface": "Privileged database workflows",
+  "boundary": "write-access user or branch code to production database credentials",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Chained vulnerabilities and trust boundaries",
+  "starting_paths": [
+   ".github/workflows/migrate.yml",
+   ".github/workflows/erase-member.yml",
+   ".github/workflows/bootstrap-admin.yml",
+   ".github/workflows/set-flag.yml",
+   ".github/workflows/neon-integration.yml",
+   "scripts/ops/check-workflow-inputs.sh",
+   "docs/harness/ARCHITECTURE.md",
+   "docs/ops/RUNBOOK.md",
+   "server/cli/set-flag.run.ts",
+   "server/cli/first-admin.run.ts"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+  "selected_companion_blocks": [
+   "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+   "SUPPLY-CHAIN-AND-RELEASE.md#CI and automation attack classes",
+   "SUPPLY-CHAIN-AND-RELEASE.md#Universal moves",
+   "SUPPLY-CHAIN-AND-RELEASE.md#Validation rules",
+   "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+   "CLOUD-AND-DEPLOYMENT.md#Configuration and secret lifecycle attack classes",
+   "CLOUD-AND-DEPLOYMENT.md#Universal moves",
+   "CLOUD-AND-DEPLOYMENT.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Dependency and build-input attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Release and update attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Workload identity and IAM attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Ingress, network, and control-plane attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Container and orchestration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Managed storage, events, and edge attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "prior_needs_validation",
+  "attempts": [],
+  "wave": 1,
+  "status": "candidate",
+  "agent_id": "hunt-ciops",
+  "reviewed_paths": [
+   ".github/workflows/bootstrap-admin.yml",
+   ".github/workflows/erase-member.yml",
+   ".github/workflows/migrate.yml",
+   ".github/workflows/neon-integration.yml",
+   ".github/workflows/set-flag.yml",
+   "scripts/ops/check-workflow-inputs.sh",
+   "server/cli/set-flag.run.ts"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-ciops",
+    "reviewed_paths": [
+     ".github/workflows/migrate.yml",
+     ".github/workflows/bootstrap-admin.yml",
+     ".github/workflows/set-flag.yml",
+     ".github/workflows/erase-member.yml",
+     ".github/workflows/neon-integration.yml"
+    ],
+    "invariant": "Dispatched workflows holding NEON_API_KEY run only main-branch code",
+    "method": "source",
+    "result": "erase-member and neon-integration have job-level github.ref==refs/heads/main. migrate, bootstrap-admin, set-flag have none; they check out the dispatched ref and run bun install, bunx drizzle-kit, bun run admin:bootstrap and set-flag.run.ts from it. Only hosted environment branch policy can stop this.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-ciops",
+    "reviewed_paths": [
+     ".github/workflows/erase-member.yml",
+     ".github/workflows/bootstrap-admin.yml",
+     ".github/workflows/set-flag.yml",
+     ".github/workflows/migrate.yml",
+     "scripts/ops/check-workflow-inputs.sh",
+     "server/cli/set-flag.run.ts"
+    ],
+    "invariant": "Workflow inputs do not reach shell or SQL as code",
+    "method": "source",
+    "result": "Inputs pass via env vars and are quoted. erase-member passes names to psql with -v and :'x' quoting; ids come from the DB. PROVIDER is allowlisted and choice inputs are enumerated. Typed confirms are compared as strings. No injection found.",
+    "artifact": null
+   },
+   {
+    "agent_id": "ver-ciops",
+    "reviewed_paths": [
+     ".github/workflows/migrate.yml",
+     ".github/workflows/bootstrap-admin.yml",
+     ".github/workflows/set-flag.yml",
+     ".github/workflows/erase-member.yml",
+     ".github/workflows/neon-integration.yml"
+    ],
+    "invariant": "Dispatched workflows holding NEON_API_KEY run only main-branch code",
+    "method": "source",
+    "result": "Independent re-read: migrate, bootstrap-admin and set-flag have no job-level main ref guard and run dispatched-ref code with the key; erase-member:42 and neon-integration:22 carry the guard. The deciding control is the hosted environment branch policy, so the record stays needs_validation.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [
+   "ci-neon-key-dispatch-workflows-lack-main-ref-guard"
+  ],
+  "unresolved": [],
+  "assignment_notes": "Prior needs_validation lead with fingerprint ci-neon-key-dispatch-workflows-lack-main-ref-guard; bootstrap-admin.yml and set-flag.yml changed (production targets), so re-derive it from current source and reuse that exact fingerprint if the root cause still stands (it is NOT excluded). Owner evidence recorded 2026-12-08 says both environments allow only main and the key is an environment-only secret; that is hosted configuration, not source. Also check input handling in run: steps and SQL interpolation in erase-member.yml.",
+  "hardening_notes": [
+   "Add if: github.ref == 'refs/heads/main' to migrate.yml (dispatch), bootstrap-admin.yml and set-flag.yml jobs to match erase-member and neon-integration.",
+   "migrate.yml and set-flag.yml append DATABASE_URL to GITHUB_ENV, so all later steps incl. bun install lifecycle code see it; scope per step where possible."
+  ],
+  "verifier_decisions": [
+   {
+    "verifier": "ver-ciops",
+    "fingerprint": "ci-neon-key-dispatch-workflows-lack-main-ref-guard",
+    "decision": "needs_validation"
+   }
+  ],
+  "uncovered_reported": []
+ },
+ {
+  "coverage_id": "scripts%2Fops%2Fprune-preview-branches.sh%23operator%20and%20agent%20shell%20scripts::scripts%2Fagents%2Fusage.sh%23operator%20credentials%20in%20agent%20shells::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Chained%20vulnerabilities%20and%20trust%20boundaries",
+  "canonical_refs": {
+   "surface": "scripts/ops/prune-preview-branches.sh#operator and agent shell scripts",
+   "boundary": "scripts/agents/usage.sh#operator credentials in agent shells",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries"
+  },
+  "surface": "Operator and agent shell scripts",
+  "boundary": "agent or operator shell with Neon key, gh token or Claude credentials to destructive or leaking actions",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Chained vulnerabilities and trust boundaries",
+  "starting_paths": [
+   "scripts/ops/prune-preview-branches.sh",
+   "scripts/ops/check-vercel-tracking.sh",
+   "scripts/ops/check-no-tracking.sh",
+   "scripts/agents/setup-labels.sh",
+   "scripts/agents/usage.sh"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+  "selected_companion_blocks": [
+   "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+   "SUPPLY-CHAIN-AND-RELEASE.md#CI and automation attack classes",
+   "SUPPLY-CHAIN-AND-RELEASE.md#Universal moves",
+   "SUPPLY-CHAIN-AND-RELEASE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Release and update attack classes",
+    "reason": "No release or update artifact on these scripts."
+   },
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "deferred",
+  "agent_id": null,
+  "reviewed_paths": [],
+  "local_checks": [],
+  "result_fingerprints": [],
+  "unresolved": [
+   "quick_profile_final_critic: Only pr-rules.sh, webkit-shots.mjs, red-before-green.sh and check-workflow-inputs.sh were reviewed. prune-preview-branches.sh deletes Neon branches by name match with an operator key; the other scripts are unexamined."
+  ],
+  "assignment_notes": "Added by the final critic (crit-final).",
+  "hardening_notes": [],
+  "verifier_decisions": []
+ },
+ {
+  "coverage_id": "server%2Fapi%2Fauth%2F%5B...%5D.ts%23%2Fapi%2Fauth%2F%2A%20allowlist%20%2B%20test-sign-in%20%2B%20GET%20%2Fapi%2Fv1%2Ftest-flag::server%2Fauth%2Fauth.ts%23createAuth%2FisTestModeEnabled::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+  "canonical_refs": {
+   "surface": "server/api/auth/[...].ts#/api/auth/* allowlist + test-sign-in + GET /api/v1/test-flag",
+   "boundary": "server/auth/auth.ts#createAuth/isTestModeEnabled",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Access control"
+  },
+  "surface": "Sign-in, session and test-mode routes",
+  "boundary": "anonymous to session; anonymous to test-only routes",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Access control",
+  "starting_paths": [
+   "server/api/auth/[...].ts",
+   "server/api/auth/test-sign-in.post.ts",
+   "server/api/v1/test-flag.get.ts",
+   "server/auth/auth.ts",
+   "server/auth/index.ts",
+   "server/auth/login-data.ts",
+   "src/lib/auth.ts",
+   "db/migrations/0002_auth_minimal_data.sql"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+  "selected_companion_blocks": [
+   "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+   "WEB-PROTOCOL-AND-AUTH.md#Browser-session attack classes",
+   "WEB-PROTOCOL-AND-AUTH.md#Federated-identity attack classes",
+   "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+   "WEB-PROTOCOL-AND-AUTH.md#Validation rules",
+   "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+   "CLOUD-AND-DEPLOYMENT.md#Configuration and secret lifecycle attack classes",
+   "CLOUD-AND-DEPLOYMENT.md#Universal moves",
+   "CLOUD-AND-DEPLOYMENT.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#HTTP framing and cache attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#MFA, passkey, and account-transition attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#API-key and mTLS attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Workload identity and IAM attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Ingress, network, and control-plane attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Container and orchestration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Managed storage, events, and edge attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "prior_covered_changed_source",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunt-auth",
+  "reviewed_paths": [
+   "db/migrations/0002_auth_minimal_data.sql",
+   "server/api/auth/[...].ts",
+   "server/api/auth/test-sign-in.post.ts",
+   "server/api/v1/test-flag.get.ts",
+   "server/auth/auth.ts",
+   "server/auth/index.ts",
+   "server/auth/login-data.ts",
+   "src/lib/auth.ts"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-auth",
+    "reviewed_paths": [
+     "server/api/auth/[...].ts"
+    ],
+    "invariant": "Only sign-in/social, callback, get-session and sign-out reach Better Auth",
+    "method": "source",
+    "result": "Anchored regex on url.pathname; encoded, trailing-slash or extra-segment paths fail and get the JSON 404. Disallowed Better Auth routes (update-user, link-social) are unreachable. Internal Better Auth origin/state checks are not source-visible.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-auth",
+    "reviewed_paths": [
+     "server/api/auth/test-sign-in.post.ts",
+     "server/api/v1/test-flag.get.ts",
+     "server/auth/auth.ts",
+     "server/auth/index.ts"
+    ],
+    "invariant": "Test-mode sign-in and test-flag are unreachable in production or Vercel deployments",
+    "method": "source",
+    "result": "Both routes throw 404 unless AUTH_TEST_MODE==='1', NODE_ENV!=='production' and VERCEL_ENV is unset. testUtils is registered only under the same gate. test-flag still runs session and resolveMembership before requireFlag. No bypass found. Whether Vercel sets VERCEL_ENV is a hosted fact.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-auth",
+    "reviewed_paths": [
+     "server/auth/auth.ts",
+     "server/auth/login-data.ts",
+     "db/migrations/0002_auth_minimal_data.sql",
+     "src/lib/auth.ts"
+    ],
+    "invariant": "No account linking, passwords or provider tokens; identity bound to provider; secure session cookies",
+    "method": "source",
+    "result": "Linking and email/password are disabled. Email is an HMAC hash only when the provider says verified, otherwise a per-provider-subject address, so there is no takeover by unverified email. DB CHECK constraints back the blanked tokens. Cookies are Secure except on local http, with HttpOnly and SameSite=Lax. The client only posts to same-origin endpoints.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "assignment_notes": "auth.ts and test-flag changed since run 2. Better Auth library source is unavailable: anything that depends on its internal behaviour is needs_validation only if a concrete boundary result is at stake.",
+  "hardening_notes": [
+   "Same-origin middleware does not cover /api/auth; CSRF on sign-out and sign-in/social relies on Better Auth's own origin check and SameSite=Lax, which cannot be read locally. Add a regression test that a cross-origin POST to /api/auth/sign-out is rejected.",
+   "The test-mode gate depends on VERCEL_ENV being set by the host; consider also requiring a non-https BETTER_AUTH_URL."
+  ],
+  "verifier_decisions": [],
+  "uncovered_reported": []
+ },
+ {
+  "coverage_id": "server%2Fapi%2Fv1%2Fcron%2Fpurge-expired.get.ts%23GET%20%2Fapi%2Fv1%2Fcron%2Fpurge-expired::server%2Futils%2Fcron-auth.ts%23requireCronSecret::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+  "canonical_refs": {
+   "surface": "server/api/v1/cron/purge-expired.get.ts#GET /api/v1/cron/purge-expired",
+   "boundary": "server/utils/cron-auth.ts#requireCronSecret",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Access control"
+  },
+  "surface": "Scheduled purge",
+  "boundary": "anonymous to purge; purge to live team data",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Access control",
+  "starting_paths": [
+   "server/api/v1/cron/purge-expired.get.ts",
+   "server/utils/cron-auth.ts",
+   "server/services/purge.ts",
+   "server/services/teams.ts",
+   "vercel.json",
+   "db/migrations/0008_team_multi_groundwork.sql"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+  "selected_companion_blocks": [
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules",
+   "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+   "CLOUD-AND-DEPLOYMENT.md#Configuration and secret lifecycle attack classes",
+   "CLOUD-AND-DEPLOYMENT.md#Universal moves",
+   "CLOUD-AND-DEPLOYMENT.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Export, backup, restore, and migration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Workload identity and IAM attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Ingress, network, and control-plane attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Container and orchestration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Managed storage, events, and edge attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "prior_covered_changed_source",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunt-cron",
+  "reviewed_paths": [
+   "db/migrations/0008_team_multi_groundwork.sql",
+   "server/api/v1/cron/purge-expired.get.ts",
+   "server/db/schema/catalog.ts",
+   "server/db/schema/flags.ts",
+   "server/db/schema/matches.ts",
+   "server/db/schema/team.ts",
+   "server/services/members.ts",
+   "server/services/purge.ts",
+   "server/services/teams.ts",
+   "server/utils/cron-auth.ts",
+   "vercel.json"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-cron",
+    "reviewed_paths": [
+     "server/api/v1/cron/purge-expired.get.ts",
+     "server/utils/cron-auth.ts",
+     "vercel.json"
+    ],
+    "invariant": "Only the scheduler with CRON_SECRET can trigger purge; unset secret never runs open",
+    "method": "source",
+    "result": "Handler calls requireCronSecret first. Empty or unset secret gives 503. Both sides are sha256-hashed and compared with timingSafeEqual; a missing header gives 401. No fallback path. The route logs counts only.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-cron",
+    "reviewed_paths": [
+     "server/services/purge.ts",
+     "server/services/teams.ts",
+     "server/services/members.ts",
+     "server/db/schema/team.ts"
+    ],
+    "invariant": "Purge never deletes a team that has an active member",
+    "method": "source",
+    "result": "Team is selected FOR UPDATE with emptied_at < cutoff, then active members are re-checked inside the transaction before any delete. Join and membership inserts wait on the team row lock via FK. Stale emptied_at is harmless: removal always leaves an admin or resets emptied_at via leave or erase. Restore needs an active admin.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-cron",
+    "reviewed_paths": [
+     "server/services/purge.ts",
+     "db/migrations/0008_team_multi_groundwork.sql",
+     "server/db/schema/catalog.ts",
+     "server/db/schema/matches.ts",
+     "server/db/schema/flags.ts",
+     "server/db/schema/team.ts"
+    ],
+    "invariant": "Delete order satisfies FKs and tenant scope; 0008 SET NULL column list is safe",
+    "method": "source",
+    "result": "All team-scoped tables are covered, with idempotency, preferences, matches, decks, archetypes, invites, memberships, flags and team deleted in FK order. Every delete is team-scoped, so no cross-team rows are touched. A deep archetype merge chain could fail the delete, but the failure is counted and the transaction rolled back, so no security impact. The deck SET NULL list clears only last_deck_id, as intended.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "assignment_notes": "purge.ts changed: emptied-team hard delete. Check the active-member recheck under lock, delete order vs FKs and the hand-written SET NULL column list in 0008, and whether any member action can make purge delete a team that has members again.",
+  "hardening_notes": [
+   "purge.ts deletes non-canonical archetypes in one statement; if merges can ever chain deeper than one level, per-row RESTRICT could fail the team purge (counted as emptiedTeamFailures, retried daily). Confirm merge flattens canonicalId.",
+   "Stale team.emptied_at after a racing join is not cleared; safe today only because purge re-checks active members under the team lock."
+  ],
+  "verifier_decisions": [],
+  "uncovered_reported": []
+ },
+ {
+  "coverage_id": "server%2Fapi%2Fv1%2Fhealth%2Fdb.get.ts%23GET%20health%2C%20health%2Fdb%2C%20sign-in-error%20%2B%20PATCH%20me%2Fpreferences::server%2Futils%2Fviewer.ts%23requireViewer%20%28preferences%29%20%2F%20public%20health::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+  "canonical_refs": {
+   "surface": "server/api/v1/health/db.get.ts#GET health, health/db, sign-in-error + PATCH me/preferences",
+   "boundary": "server/utils/viewer.ts#requireViewer (preferences) / public health",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Access control"
+  },
+  "surface": "Public health and sign-in-error routes, member preferences",
+  "boundary": "anonymous to internals; member to another member's or team's preference row",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Access control",
+  "starting_paths": [
+   "server/api/v1/health.get.ts",
+   "server/api/v1/health/db.get.ts",
+   "server/db/health.ts",
+   "server/api/v1/sign-in-error.get.ts",
+   "server/api/v1/teams/[teamId]/me/preferences.patch.ts",
+   "server/services/bootstrap.ts",
+   "server/services/decks.ts",
+   "db/migrations/0008_team_multi_groundwork.sql"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+  "selected_companion_blocks": [
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Export, backup, restore, and migration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "prior_deferred",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunt-public",
+  "reviewed_paths": [
+   "db/migrations/0008_team_multi_groundwork.sql",
+   "server/api/v1/health.get.ts",
+   "server/api/v1/health/db.get.ts",
+   "server/api/v1/sign-in-error.get.ts",
+   "server/api/v1/teams/[teamId]/me/preferences.patch.ts",
+   "server/auth/sign-in-error.ts",
+   "server/db/health.ts",
+   "server/services/bootstrap.ts",
+   "server/services/decks.ts",
+   "server/utils/viewer.ts"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-public",
+    "reviewed_paths": [
+     "server/api/v1/health.get.ts",
+     "server/api/v1/health/db.get.ts",
+     "server/db/health.ts"
+    ],
+    "invariant": "Anonymous health routes disclose no tenant data or internals",
+    "method": "source",
+    "result": "health returns static ok; health/db returns only latest migration hash and time. Failures map to generic 503 with the reason category logged only. No tenant data or driver messages are exposed.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-public",
+    "reviewed_paths": [
+     "server/api/v1/sign-in-error.get.ts",
+     "server/auth/sign-in-error.ts"
+    ],
+    "invariant": "sign-in-error redirect target is closed",
+    "method": "source",
+    "result": "Location is the fixed path /login?error= plus one of two constant codes from toSignInError. The query value is never reflected, so there is no open redirect or injection.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-public",
+    "reviewed_paths": [
+     "server/api/v1/teams/[teamId]/me/preferences.patch.ts",
+     "server/utils/viewer.ts",
+     "server/services/decks.ts",
+     "server/services/bootstrap.ts",
+     "db/migrations/0008_team_multi_groundwork.sql"
+    ],
+    "invariant": "lastDeckId cannot reference another member's or team's deck",
+    "method": "source",
+    "result": "requireViewer resolves membership per request. setLastDeck selects the deck by id, viewer teamId, owner membership and not archived, with FOR SHARE. The preference row uses viewer ids. The 0008 composite FKs and team_id trigger enforce same-team at the DB. Bootstrap reads only the viewer's own decks.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "assignment_notes": "Deferred by the run 2 final critic. Check what health/db discloses, sign-in-error redirect closure, and whether lastDeckId can point at another team's or member's deck (0008 composite FK and trigger).",
+  "hardening_notes": [
+   "member_preference deck FK enforces only same-team; same-owner is enforced in the service and bootstrap filter, which is sufficient today."
+  ],
+  "verifier_decisions": [],
+  "uncovered_reported": []
+ },
+ {
+  "coverage_id": "server%2Fapi%2Fv1%2Finvites%2Fpreview.post.ts%23POST%20%2Fapi%2Fv1%2Finvites%2Fpreview%20%2B%20POST%20%2Fapi%2Fv1%2Fjoin::server%2Futils%2Fjoin-state.ts%23mt_join%20HMAC%20cookie%20%2B%20server%2Fservices%2Faccess.ts%23checkInvite%2FredeemInvite::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Business%20logic",
+  "canonical_refs": {
+   "surface": "server/api/v1/invites/preview.post.ts#POST /api/v1/invites/preview + POST /api/v1/join",
+   "boundary": "server/utils/join-state.ts#mt_join HMAC cookie + server/services/access.ts#checkInvite/redeemInvite",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Business logic"
+  },
+  "surface": "Invite preview and join",
+  "boundary": "anonymous or signed-in outsider to membership or to a stronger role",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Business logic",
+  "starting_paths": [
+   "server/api/v1/invites/preview.post.ts",
+   "server/api/v1/join.post.ts",
+   "server/utils/join-state.ts",
+   "server/services/access.ts",
+   "server/services/invites.ts",
+   "shared/contracts/access.ts"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+  "selected_companion_blocks": [
+   "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+   "WEB-PROTOCOL-AND-AUTH.md#Browser-session attack classes",
+   "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+   "WEB-PROTOCOL-AND-AUTH.md#Validation rules",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#HTTP framing and cache attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Federated-identity attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#MFA, passkey, and account-transition attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#API-key and mTLS attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Export, backup, restore, and migration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "prior_covered_changed_source",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunt-join",
+  "reviewed_paths": [
+   "server/api/v1/invites/preview.post.ts",
+   "server/api/v1/join.post.ts",
+   "server/services/access.ts",
+   "server/services/invites.ts",
+   "server/services/teams.ts",
+   "server/utils/join-state.ts",
+   "shared/contracts/access.ts"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-join",
+    "reviewed_paths": [
+     "server/services/access.ts",
+     "server/services/teams.ts",
+     "server/services/invites.ts"
+    ],
+    "invariant": "Invite validity tracks creator authority, revocation, expiry; removed members and emptied teams cannot be re-entered",
+    "method": "source",
+    "result": "checkInvite joins the creator's live membership (same team) and requires active status and sharer/admin role, so demote, remove, leave and erase revoke links. Leave also calls revokeInvitesBy. Removed members get access_removed, with no reactivation. An emptied team has no active creator, so its invites are revoked. FOR SHARE locks serialize joins against leave and demotion.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-join",
+    "reviewed_paths": [
+     "server/utils/join-state.ts",
+     "server/api/v1/join.post.ts",
+     "server/api/v1/invites/preview.post.ts",
+     "shared/contracts/access.ts"
+    ],
+    "invariant": "mt_join cookie is unforgeable, expiring, scoped, and grants only member role",
+    "method": "source",
+    "result": "The cookie is an HMAC-SHA256 over a prefixed payload, compared with timingSafeEqual and a length check. It expires after 600 s, is httpOnly and SameSite=Lax, and is scoped to path /api/v1/join. Join requires a session and a strict body, and the server derives team and role; the insert always uses role member. The cookie is cleared after any outcome. It is not bound to a user: another account on the same browser could redeem it within 10 minutes.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "assignment_notes": "access.ts changed (multi-team). Check invite revocation on creator demote/remove/leave/erase, removed member cannot rejoin, join into an emptied team, cookie binding and replay.",
+  "hardening_notes": [
+   "mt_join cookie is not bound to a user or session; a different account signing in on the same browser within 600 s redeems the pending invite. Same-browser only and low impact; optionally bind a hash of the user id at join time or clear the cookie on sign-out.",
+   "Cookie replay is not one-time: the signed cookie can be replayed within 600 s if exfiltrated, but it is httpOnly and path-scoped, and the invite is revalidated each time."
+  ],
+  "verifier_decisions": [],
+  "uncovered_reported": []
+ },
+ {
+  "coverage_id": "server%2Fapi%2Fv1%2Fteams%2F%5BteamId%5D%2Farchetypes.post.ts%23archetypes%20%2B%20POST%2CGET%2CDELETE%20invites::server%2Fservices%2Farchetypes.ts%23assertAdmin%20%2B%20server%2Fservices%2Finvites.ts%23canInvite::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+  "canonical_refs": {
+   "surface": "server/api/v1/teams/[teamId]/archetypes.post.ts#archetypes + POST,GET,DELETE invites",
+   "boundary": "server/services/archetypes.ts#assertAdmin + server/services/invites.ts#canInvite",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Access control"
+  },
+  "surface": "Archetype and invite management routes",
+  "boundary": "member/sharer to admin-only archetype and invite actions; team to team",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Access control",
+  "starting_paths": [
+   "server/api/v1/teams/[teamId]/archetypes.get.ts",
+   "server/api/v1/teams/[teamId]/archetypes.post.ts",
+   "server/api/v1/teams/[teamId]/archetypes/[id].patch.ts",
+   "server/api/v1/teams/[teamId]/archetypes/[id]/merge.post.ts",
+   "server/api/v1/teams/[teamId]/invites.get.ts",
+   "server/api/v1/teams/[teamId]/invites.post.ts",
+   "server/api/v1/teams/[teamId]/invites/[id].delete.ts",
+   "server/services/archetypes.ts",
+   "server/services/invites.ts",
+   "server/policies/permissions.ts",
+   "shared/contracts"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+  "selected_companion_blocks": [
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Export, backup, restore, and migration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "prior_deferred",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunt-archinv",
+  "reviewed_paths": [
+   "server/api/v1/teams/[teamId]/archetypes.get.ts",
+   "server/api/v1/teams/[teamId]/archetypes.post.ts",
+   "server/api/v1/teams/[teamId]/archetypes/[id].patch.ts",
+   "server/api/v1/teams/[teamId]/archetypes/[id]/merge.post.ts",
+   "server/api/v1/teams/[teamId]/invites.get.ts",
+   "server/api/v1/teams/[teamId]/invites.post.ts",
+   "server/api/v1/teams/[teamId]/invites/[id].delete.ts",
+   "server/policies/permissions.ts",
+   "server/services/archetypes.ts",
+   "server/services/invites.ts",
+   "server/utils/viewer.ts",
+   "shared/contracts/archetypes.ts",
+   "shared/contracts/team.ts"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-archinv",
+    "reviewed_paths": [
+     "server/services/archetypes.ts",
+     "server/policies/permissions.ts",
+     "server/api/v1/teams/[teamId]/archetypes.get.ts",
+     "server/api/v1/teams/[teamId]/archetypes/[id].patch.ts",
+     "server/api/v1/teams/[teamId]/archetypes/[id]/merge.post.ts",
+     "server/api/v1/teams/[teamId]/archetypes.post.ts",
+     "shared/contracts/archetypes.ts"
+    ],
+    "invariant": "Archetype rename, merge and admin catalog are admin-only, team-scoped, same-format",
+    "method": "source",
+    "result": "assertAdmin runs first in admin view, rename and merge. All queries and locks filter teamId=viewer.teamId, so cross-team ids give 404. Merge enforces format match, canonical source and target, and no self-merge. getQuery reads only format and view through a strict Zod schema.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-archinv",
+    "reviewed_paths": [
+     "server/services/invites.ts",
+     "server/api/v1/teams/[teamId]/invites.get.ts",
+     "server/api/v1/teams/[teamId]/invites.post.ts",
+     "server/api/v1/teams/[teamId]/invites/[id].delete.ts",
+     "server/policies/permissions.ts",
+     "shared/contracts/team.ts",
+     "server/utils/viewer.ts"
+    ],
+    "invariant": "Only sharers and admins manage invites; a sharer sees and revokes only own links; no token or hash is returned after creation",
+    "method": "source",
+    "result": "assertCanInvite gates list, create and revoke. Lists are team-scoped and creator-filtered for non-admins. Revoke looks up by id and teamId, then canRevokeInvite compares the creator. The select never includes tokenHash. The raw token appears only in the create response. The role comes from a per-request DB membership.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "assignment_notes": "Deferred in runs 1-2 (run 2 critic reassign). Routes moved under teams/[teamId] since. Check admin-only rename/merge, merge across teams or formats, sharer may revoke only own invites, invite list never returns token or hash, raw getQuery in archetypes.get.",
+  "hardening_notes": [
+   "revokeInvite's UPDATE filters only by invite.id, not teamId; safe now because the preceding team-scoped SELECT gates it, but adding teamId would be defense in depth.",
+   "POST /archetypes lets any member create unlimited archetypes per team; this is by design (canCreateArchetype) and is availability-only."
+  ],
+  "verifier_decisions": [],
+  "uncovered_reported": []
+ },
+ {
+  "coverage_id": "server%2Fapi%2Fv1%2Fteams%2F%5BteamId%5D%2Fmatches.post.ts%23matches%2C%20decks%20writes%2C%20match%20list%2C%20reports%2C%20teammate%20opponent::server%2Fservices%2Fmatches.ts%23lockOwnMatch%2FlockOwnDeck%2FresolveOpponentMember%20%2B%20server%2Fdb%2Fqueries%2Ffiltered-matches.ts%23team%20predicate::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+  "canonical_refs": {
+   "surface": "server/api/v1/teams/[teamId]/matches.post.ts#matches, decks writes, match list, reports, teammate opponent",
+   "boundary": "server/services/matches.ts#lockOwnMatch/lockOwnDeck/resolveOpponentMember + server/db/queries/filtered-matches.ts#team predicate",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Access control"
+  },
+  "surface": "Match, deck and report routes",
+  "boundary": "member to another member's records; team to team",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Access control",
+  "starting_paths": [
+   "server/api/v1/teams/[teamId]/matches.post.ts",
+   "server/api/v1/teams/[teamId]/matches.get.ts",
+   "server/api/v1/teams/[teamId]/matches/[id].get.ts",
+   "server/api/v1/teams/[teamId]/matches/[id].patch.ts",
+   "server/api/v1/teams/[teamId]/matches/[id].delete.ts",
+   "server/api/v1/teams/[teamId]/decks.post.ts",
+   "server/api/v1/teams/[teamId]/decks/[id].patch.ts",
+   "server/api/v1/teams/[teamId]/decks/[id].delete.ts",
+   "server/api/v1/teams/[teamId]/reports/summary.get.ts",
+   "server/api/v1/teams/[teamId]/reports/matchups.get.ts",
+   "server/api/v1/teams/[teamId]/reports/players.get.ts",
+   "server/services/matches.ts",
+   "server/services/match-list.ts",
+   "server/services/decks.ts",
+   "server/services/reports.ts",
+   "server/db/queries/filtered-matches.ts",
+   "shared/domain/teammate-opponent.ts",
+   "shared/contracts/matches.ts",
+   "shared/contracts/reports.ts",
+   "db/migrations/0007_match_opponent_member.sql"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+  "selected_companion_blocks": [
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Export, backup, restore, and migration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "prior_covered_changed_source",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunt-matches",
+  "reviewed_paths": [
+   "db/migrations/0007_match_opponent_member.sql",
+   "server/api/v1/teams/[teamId]/matches.get.ts",
+   "server/api/v1/teams/[teamId]/matches/[id].get.ts",
+   "server/api/v1/teams/[teamId]/reports/matchups.get.ts",
+   "server/api/v1/teams/[teamId]/reports/players.get.ts",
+   "server/api/v1/teams/[teamId]/reports/summary.get.ts",
+   "server/db/queries/filtered-matches.ts",
+   "server/policies/permissions.ts",
+   "server/services/decks.ts",
+   "server/services/match-list.ts",
+   "server/services/matches.ts",
+   "server/services/reports.ts",
+   "shared/domain/teammate-opponent.ts"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-matches",
+    "reviewed_paths": [
+     "server/services/matches.ts",
+     "server/services/decks.ts",
+     "server/policies/permissions.ts",
+     "shared/domain/teammate-opponent.ts",
+     "db/migrations/0007_match_opponent_member.sql"
+    ],
+    "invariant": "Writes are own-only, team-scoped; teammate opponent is an active same-team member, not self",
+    "method": "source",
+    "result": "lockOwnMatch/lockOwnDeck filter id AND teamId, FOR UPDATE, canManageOwn. resolveOpponentMember filters membership id AND viewer team, FOR SHARE, rejects self and non-active unless already stored. Migration 0007 adds composite FK (id, team_id). No bypass found.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-matches",
+    "reviewed_paths": [
+     "server/services/matches.ts"
+    ],
+    "invariant": "Idempotent replay scoped to actor and team, no cross-actor disclosure",
+    "method": "source",
+    "result": "Advisory lock and record lookup keyed by viewer.membershipId (team-specific) + operation + key; membership resolved first in the transaction. Replay reads note and teammate live from the match row. Hash mismatch gives 409. No cross-member or cross-team replay.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-matches",
+    "reviewed_paths": [
+     "server/services/match-list.ts",
+     "server/db/queries/filtered-matches.ts",
+     "server/services/reports.ts",
+     "server/api/v1/teams/[teamId]/matches.get.ts",
+     "server/api/v1/teams/[teamId]/reports/summary.get.ts",
+     "server/api/v1/teams/[teamId]/reports/matchups.get.ts",
+     "server/api/v1/teams/[teamId]/reports/players.get.ts",
+     "server/api/v1/teams/[teamId]/matches/[id].get.ts"
+    ],
+    "invariant": "Lists, reports, cursor and filters never cross teams; teammate games disclose only to same team",
+    "method": "source",
+    "result": "filteredMatches always applies eq(match.teamId); every filter id (player, deck, archetypes) is validated against the viewer team. loadMatches re-applies teamId. Cursor holds only (loggedAt,id), narrows inside the team-scoped subquery, no filter binding needed. Report joins use ids from team-scoped rows.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "assignment_notes": "Changed since run 2 (multi-team, teammate opponent, reports). Trace teammate opponent end to end: opponentMember must be an active member of the same team, composite FK, what a teammate-opponent match discloses in lists and reports (includeTeammateGames), idempotent replay scope, cursor binding.",
+  "hardening_notes": [
+   "Cursor is not bound to filters or viewer, but it only narrows a team-scoped query, so there is no impact.",
+   "idempotency_record is scoped by actor membership id; confirm a FK/cascade exists so erased-member rows are purged (not reviewed, lifecycle unit)."
+  ],
+  "verifier_decisions": [],
+  "uncovered_reported": []
+ },
+ {
+  "coverage_id": "server%2Fapi%2Fv1%2Fteams%2F%5BteamId%5D%2Fmembers%2F%5Bid%5D.patch.ts%23PATCH%20members%2F%3Aid%20%2B%20PATCH%20me%2Fname%20%2B%20erase-member%20and%20first-admin%20CLIs::server%2Fpolicies%2Fpermissions.ts%23canChangeAdmin%2Flast-admin%20%2B%20server%2Fservices%2Fmembers.ts::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+  "canonical_refs": {
+   "surface": "server/api/v1/teams/[teamId]/members/[id].patch.ts#PATCH members/:id + PATCH me/name + erase-member and first-admin CLIs",
+   "boundary": "server/policies/permissions.ts#canChangeAdmin/last-admin + server/services/members.ts",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Access control"
+  },
+  "surface": "Roster management and operator CLIs",
+  "boundary": "member to admin; admin of team A to members of team B; operator CLI misuse",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Access control",
+  "starting_paths": [
+   "server/api/v1/teams/[teamId]/members/[id].patch.ts",
+   "server/api/v1/teams/[teamId]/members/index.get.ts",
+   "server/api/v1/teams/[teamId]/me/name.patch.ts",
+   "server/services/members.ts",
+   "server/policies/permissions.ts",
+   "server/cli/erase-member.ts",
+   "server/cli/erase-member.run.ts",
+   "server/cli/first-admin.ts",
+   "server/cli/first-admin.run.ts",
+   "db/migrations/0004_erase_member_identity.sql"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+  "selected_companion_blocks": [
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Export, backup, restore, and migration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "prior_covered_changed_source",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunt-members",
+  "reviewed_paths": [
+   "db/migrations/0004_erase_member_identity.sql",
+   "server/api/v1/teams/[teamId]/me/name.patch.ts",
+   "server/api/v1/teams/[teamId]/members/[id].patch.ts",
+   "server/api/v1/teams/[teamId]/members/index.get.ts",
+   "server/cli/erase-member.run.ts",
+   "server/cli/erase-member.ts",
+   "server/cli/first-admin.run.ts",
+   "server/cli/first-admin.ts",
+   "server/policies/permissions.ts",
+   "server/services/members.ts",
+   "server/services/teams.ts",
+   "shared/contracts/team.ts"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-members",
+    "reviewed_paths": [
+     "server/services/members.ts",
+     "server/policies/permissions.ts",
+     "server/api/v1/teams/[teamId]/members/[id].patch.ts",
+     "shared/contracts/team.ts"
+    ],
+    "invariant": "Only an active admin of the path team can change roles, remove or restore; target is team-scoped; last active admin is preserved under concurrency",
+    "method": "source",
+    "result": "canManageMembers pre-check, then in-transaction FOR UPDATE on target plus all active admins filtered by teamId; viewer re-verified as active admin; canChangeAdmin applied to demote and remove. Strict-union body blocks mixed fields. No cross-team or last-admin bypass found.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-members",
+    "reviewed_paths": [
+     "server/services/members.ts",
+     "server/services/teams.ts"
+    ],
+    "invariant": "Removal revokes sessions only when no other active membership remains; restore re-authorizes safely",
+    "method": "source",
+    "result": "Session delete checks other active memberships after the update; every request re-resolves membership, so removal in this team takes effect immediately. Restore resets role to member and refuses erased members (null userId). Unlocked read race is benign. Leave and removal are indistinguishable, so an admin can restore a member who left (hardening).",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-members",
+    "reviewed_paths": [
+     "server/cli/erase-member.ts",
+     "server/cli/erase-member.run.ts",
+     "db/migrations/0004_erase_member_identity.sql"
+    ],
+    "invariant": "Erase across several teams keeps last-admin guard, revokes sessions and invites, and is concurrency-safe",
+    "method": "source",
+    "result": "Locks user, then teams, then memberships in id order, matching leaveTeam. Per active membership it checks other active members and canChangeAdmin, and marks emptied teams. It removes all memberships, revokes invites, deletes sessions, accounts and the user (FK set null). Argument is validated and only IDs are printed. No gap found.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-members",
+    "reviewed_paths": [
+     "server/cli/first-admin.ts",
+     "server/cli/first-admin.run.ts",
+     "server/api/v1/teams/[teamId]/me/name.patch.ts",
+     "server/api/v1/teams/[teamId]/members/index.get.ts"
+    ],
+    "invariant": "Bootstrap is operator-only and cannot be abused; self-rename and roster list are bound to the caller's own active membership and team",
+    "method": "source",
+    "result": "first-admin is a CLI, not routed, and takes a table lock and refuses when any membership exists. renameSelf updates by viewer.membershipId with active status. listMembers filters by viewer.teamId and omits emails and user ids.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "assignment_notes": "members.ts, erase-member and first-admin changed. Check session deletion on removal with multiple memberships, restore of a member who left, last-admin guard under concurrency across update/leave/erase, erase across several teams.",
+  "hardening_notes": [
+   "An admin can restore a member who voluntarily left via DELETE /me, since leave and removal both write status removed with no distinguishing marker. This is low impact because the member rejoins as plain member and can leave again.",
+   "first-admin refuses once any membership exists. Under multi-team this means bootstrap is permanently blocked after the first team, which is an availability or operations note and not a security issue."
+  ],
+  "verifier_decisions": [],
+  "uncovered_reported": []
+ },
+ {
+  "coverage_id": "server%2Fapi%2Fv1%2Fteams.post.ts%23POST%2CGET%20%2Fteams%20%2B%20DELETE%20teams%2F%3AteamId%2Fme::server%2Fservices%2Fteams.ts%23createTeam%20cap%20%2B%20leaveTeam%20last-admin::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Business%20logic",
+  "canonical_refs": {
+   "surface": "server/api/v1/teams.post.ts#POST,GET /teams + DELETE teams/:teamId/me",
+   "boundary": "server/services/teams.ts#createTeam cap + leaveTeam last-admin",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Business logic"
+  },
+  "surface": "Team create, list and leave",
+  "boundary": "signed-in user to unbounded teams, to another team's state, or to leaving a team adminless",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Business logic",
+  "starting_paths": [
+   "server/api/v1/teams.get.ts",
+   "server/api/v1/teams.post.ts",
+   "server/api/v1/teams/[teamId]/me.delete.ts",
+   "server/services/teams.ts",
+   "server/services/access.ts",
+   "shared/contracts/teams.ts",
+   "shared/contracts/access.ts",
+   "server/db/schema/team.ts",
+   "db/migrations/0008_team_multi_groundwork.sql"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+  "selected_companion_blocks": [
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Export, backup, restore, and migration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "candidate",
+  "agent_id": "hunt-teams",
+  "reviewed_paths": [
+   "server/api/v1/teams.get.ts",
+   "server/api/v1/teams.post.ts",
+   "server/api/v1/teams/[teamId]/me.delete.ts",
+   "server/db/schema/team.ts",
+   "server/policies/permissions.ts",
+   "server/services/access.ts",
+   "server/services/members.ts",
+   "server/services/teams.ts"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-teams",
+    "reviewed_paths": [
+     "server/api/v1/teams.post.ts",
+     "server/services/teams.ts",
+     "server/db/schema/team.ts"
+    ],
+    "invariant": "Team-create cap holds under concurrency; flag gate and server-derived creator",
+    "method": "source",
+    "result": "createTeam locks the caller's user row FOR UPDATE before counting active created teams, so one user's creates serialize. createdByUserId and admin role are server-set; the multiTeam flag is checked before the body is read. Cap counts only active memberships, so create/leave cycles are possible by design.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-teams",
+    "reviewed_paths": [
+     "server/services/teams.ts",
+     "server/api/v1/teams.get.ts"
+    ],
+    "invariant": "listTeams and removedFrom disclose only the caller's own rows, name only",
+    "method": "source",
+    "result": "Both queries filter membership.userId = caller. removedFrom returns only the team name and only when no active membership exists. No cross-team data.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-teams",
+    "reviewed_paths": [
+     "server/services/teams.ts",
+     "server/policies/permissions.ts",
+     "server/services/members.ts",
+     "server/api/v1/teams/[teamId]/me.delete.ts"
+    ],
+    "invariant": "leaveTeam keeps the last-admin guard against concurrent demote, remove and leave",
+    "method": "source",
+    "result": "Leave locks team, then active memberships in id order; canChangeAdmin runs on the locked rows. It serializes with demote and remove, which lock admin rows. One gap: it does not serialize with a concurrent join (candidate).",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-teams",
+    "reviewed_paths": [
+     "server/services/access.ts",
+     "server/services/teams.ts"
+    ],
+    "invariant": "Join racing the sole member's leave cannot leave a team with no admin",
+    "method": "source",
+    "result": "redeemInvite share-locks the invite and creator membership but not the team row, then inserts a member. A sole-admin leave takes its member list in one statement and may not see the uncommitted joiner, so it passes othersRemain=false. The result is an active member and no admin.",
+    "artifact": null
+   },
+   {
+    "agent_id": "ver-teams",
+    "reviewed_paths": [
+     "server/services/teams.ts",
+     "server/services/access.ts",
+     "server/db/schema/team.ts",
+     "server/api/v1/teams/[teamId]/me.delete.ts"
+    ],
+    "invariant": "A join cannot commit invisibly to a concurrent sole-admin leave",
+    "method": "source",
+    "result": "Refuted: the membership insert takes FOR KEY SHARE on the team row through its foreign key, which conflicts with leaveTeam's FOR UPDATE on that row; under READ COMMITTED the leave's later membership read sees a join that committed first, and a join that comes second waits for the leave. Record rejected.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [
+   "teams-leave-sole-admin-races-join-adminless-team"
+  ],
+  "unresolved": [],
+  "assignment_notes": "New surface. Check create cap under concurrency (user row lock), flag gate, removedFrom is name-only and only the caller's rows, leave last-admin guard vs concurrent demote/remove, emptied_at and rejoin by a live invite before purge.",
+  "hardening_notes": [
+   "createTeam counts only active created teams, so create then leave cycles add unbounded emptied team rows until the 30-day purge. Availability only, and rate limits are deployment-level.",
+   "POST /teams has the flag gate before body parsing, which is fine. GET /teams is not flag-gated, which is intended."
+  ],
+  "verifier_decisions": [
+   {
+    "verifier": "ver-teams",
+    "fingerprint": "teams-leave-sole-admin-races-join-adminless-team",
+    "decision": "rejected"
+   }
+  ],
+  "uncovered_reported": []
+ },
+ {
+  "coverage_id": "server%2Fauth%2Fauth.ts%23sign-in%2Fsocial%20callbackURL%20%2B%20trustedOrigins::server%2Fapi%2Fauth%2F%5B...%5D.ts%23allowlist%20without%20same-origin%20middleware::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+  "canonical_refs": {
+   "surface": "server/auth/auth.ts#sign-in/social callbackURL + trustedOrigins",
+   "boundary": "server/api/auth/[...].ts#allowlist without same-origin middleware",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Access control"
+  },
+  "surface": "OAuth redirect target and callback flow",
+  "boundary": "anonymous or cross-site caller to OAuth redirect target and state/callback flow",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Access control",
+  "starting_paths": [
+   "server/auth/auth.ts",
+   "server/api/auth/[...].ts",
+   "src/lib/auth.ts",
+   "src/router/guards.ts",
+   "src/components/ProviderButtons.vue",
+   "server/api/v1/sign-in-error.get.ts"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+  "selected_companion_blocks": [
+   "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+   "WEB-PROTOCOL-AND-AUTH.md#Browser-session attack classes",
+   "WEB-PROTOCOL-AND-AUTH.md#Federated-identity attack classes",
+   "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+   "WEB-PROTOCOL-AND-AUTH.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#MFA, passkey, and account-transition attack classes",
+    "reason": "No MFA or passkeys; passwords disabled."
+   },
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#API-key and mTLS attack classes",
+    "reason": "No API-key or mTLS surface."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "deferred",
+  "agent_id": null,
+  "reviewed_paths": [],
+  "local_checks": [],
+  "result_fingerprints": [],
+  "unresolved": [
+   "quick_profile_final_critic: The client unit left the server-side callbackURL check to the auth unit, whose checks do not mention callbackURL or trustedOrigins; auth.ts sets none. Server-side handling of a caller-supplied callbackURL on sign-in/social is unexamined (Better Auth source is not available locally)."
+  ],
+  "assignment_notes": "Added by the final critic (crit-final).",
+  "hardening_notes": [],
+  "verifier_decisions": []
+ },
+ {
+  "coverage_id": "server%2Fdb%2Ftls.ts%23withVerifiedTls%20%2B%20db%2Fseed%2Fseed.ts%23assertSeedAllowed::server%2Fdb%2Fclient.ts%23DATABASE_URL%20TLS%20verification%20%2B%20seed%20target%20guard::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Cryptography%20and%20secrets",
+  "canonical_refs": {
+   "surface": "server/db/tls.ts#withVerifiedTls + db/seed/seed.ts#assertSeedAllowed",
+   "boundary": "server/db/client.ts#DATABASE_URL TLS verification + seed target guard",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Cryptography and secrets"
+  },
+  "surface": "Database client TLS and seed guard",
+  "boundary": "operator or branch code to production or wrong-database writes; app to Neon TLS verification",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Cryptography and secrets",
+  "starting_paths": [
+   "server/db/tls.ts",
+   "server/db/client.ts",
+   "db/seed/seed.ts",
+   "db/seed/run.ts",
+   "db/seed/data.ts",
+   ".github/workflows/migrate.yml",
+   ".github/workflows/erase-member.yml",
+   "package.json"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Cryptography and secrets",
+  "selected_companion_blocks": [
+   "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+   "CLOUD-AND-DEPLOYMENT.md#Configuration and secret lifecycle attack classes",
+   "CLOUD-AND-DEPLOYMENT.md#Universal moves",
+   "CLOUD-AND-DEPLOYMENT.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Container and orchestration attack classes",
+    "reason": "No containers in source."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Export, backup, restore, and migration attack classes",
+    "reason": "Seed guard only, not backup or export."
+   },
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "deferred",
+  "agent_id": null,
+  "reviewed_paths": [],
+  "local_checks": [],
+  "result_fingerprints": [],
+  "unresolved": [
+   "quick_profile_final_critic: No unit lists tls.ts, client.ts or the db/seed files in reviewed_paths. The sslmode rewrite, the seed host and SEED_TARGET guard, and the seed steps in secret-bearing workflows were not reviewed this run."
+  ],
+  "assignment_notes": "Added by the final critic (crit-final).",
+  "hardening_notes": [],
+  "verifier_decisions": []
+ },
+ {
+  "coverage_id": "server%2Fservices%2Fflags.ts%23readFlags%2FrequireFlag%20%2B%20set-flag%20CLI::shared%2Fdomain%2Fresolve-flags.ts%23scope%20resolution::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Feature%20abuse%20and%20data%20leakage",
+  "canonical_refs": {
+   "surface": "server/services/flags.ts#readFlags/requireFlag + set-flag CLI",
+   "boundary": "shared/domain/resolve-flags.ts#scope resolution",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Feature abuse and data leakage"
+  },
+  "surface": "Feature flags",
+  "boundary": "member or outsider to flag-gated features or other scopes' flag state",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Feature abuse and data leakage",
+  "starting_paths": [
+   "server/services/flags.ts",
+   "shared/domain/resolve-flags.ts",
+   "shared/flags.ts",
+   "server/cli/set-flag.ts",
+   "server/cli/set-flag.run.ts",
+   "server/api/v1/teams.post.ts",
+   "server/api/v1/teams/[teamId]/me.delete.ts",
+   "server/api/v1/teams/[teamId]/bootstrap.get.ts",
+   "server/services/bootstrap.ts"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+  "selected_companion_blocks": [
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Export, backup, restore, and migration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "prior_covered_changed_source",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunt-flags",
+  "reviewed_paths": [
+   "server/api/v1/join.post.ts",
+   "server/api/v1/teams.get.ts",
+   "server/api/v1/teams.post.ts",
+   "server/api/v1/teams/[teamId]/me.delete.ts",
+   "server/api/v1/test-flag.get.ts",
+   "server/cli/set-flag.run.ts",
+   "server/cli/set-flag.ts",
+   "server/db/schema/flags.ts",
+   "server/services/access.ts",
+   "server/services/bootstrap.ts",
+   "server/services/flags.ts",
+   "server/services/teams.ts",
+   "shared/domain/resolve-flags.ts"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-flags",
+    "reviewed_paths": [
+     "server/services/flags.ts",
+     "shared/domain/resolve-flags.ts",
+     "server/db/schema/flags.ts"
+    ],
+    "invariant": "A viewer reads only own membership, own team and global flag rows; null viewer gets global only",
+    "method": "source",
+    "result": "Query filters membershipId/teamId from the server-resolved viewer or scope=global. resolveFlags precedence is membership, team, global, off. NULLS NOT DISTINCT unique plus scope CHECK prevent duplicate or mixed rows. Other scopes' state is not returned.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-flags",
+    "reviewed_paths": [
+     "server/api/v1/teams.post.ts",
+     "server/api/v1/teams/[teamId]/me.delete.ts",
+     "server/api/v1/teams.get.ts",
+     "server/api/v1/test-flag.get.ts",
+     "server/services/bootstrap.ts",
+     "server/services/teams.ts"
+    ],
+    "invariant": "Every multiTeam-gated route calls requireFlag with the correct scope, before side effects",
+    "method": "source",
+    "result": "POST /teams uses requireFlag(null) (global) after auth and before body parse or createTeam. DELETE me uses the resolved viewer. GET /teams and bootstrap only report flags. Failure is a 404 same as unknown route; a DB error fails closed.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-flags",
+    "reviewed_paths": [
+     "server/cli/set-flag.ts",
+     "server/cli/set-flag.run.ts",
+     "server/api/v1/join.post.ts",
+     "server/services/access.ts"
+    ],
+    "invariant": "Flag writes are operator-only and validated; ungated join cannot bypass the flag",
+    "method": "source",
+    "result": "set-flag is a CLI outside server/api, key allowlisted, target ids validated and existence-checked, output IDs only. POST /join is ungated by design (docs/teams/MULTI_TEAM.md:144); it grants only member role through a valid invite and does not create teams.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "assignment_notes": "flags.ts and resolve-flags changed; multiTeam flag now gates team create and leave. Check which scope applies to a user with no membership, and every route that must be flag-gated.",
+  "hardening_notes": [
+   "POST /join and bootstrap are not flag-gated, so with multiTeam off a user holding a valid invite can hold a second team membership while DELETE me returns 404 (leave blocked). This follows the documented design and crosses no boundary.",
+   "test-flag.get.ts resolves membership from a query teamId outside team-path middleware; it is test-mode gated and owned by a peer unit."
+  ],
+  "verifier_decisions": [],
+  "uncovered_reported": []
+ },
+ {
+  "coverage_id": "server%2Futils%2Fteam-path-middleware.ts%23%2Fapi%2Fv1%2Fteams%2F%3AteamId%20path%20parsing::server%2Fpolicies%2Fmembership.ts%23resolveMembership%20%2B%20server%2Futils%2Fviewer.ts%23requireViewer::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+  "canonical_refs": {
+   "surface": "server/utils/team-path-middleware.ts#/api/v1/teams/:teamId path parsing",
+   "boundary": "server/policies/membership.ts#resolveMembership + server/utils/viewer.ts#requireViewer",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Access control"
+  },
+  "surface": "Team path resolution for every team route",
+  "boundary": "signed-in user to a team they are not an active member of",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Access control",
+  "starting_paths": [
+   "server/utils/team-path-middleware.ts",
+   "server/policies/membership.ts",
+   "server/utils/viewer.ts",
+   "vite.config.ts",
+   "server/api/v1/teams",
+   "server/api/[...].ts",
+   "server/api/v1/test-flag.get.ts",
+   "tests/unit/server/api/route-scope.test.ts"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+  "selected_companion_blocks": [
+   "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+   "WEB-PROTOCOL-AND-AUTH.md#HTTP framing and cache attack classes",
+   "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+   "WEB-PROTOCOL-AND-AUTH.md#Validation rules",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Browser-session attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Federated-identity attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#MFA, passkey, and account-transition attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#API-key and mTLS attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Export, backup, restore, and migration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "new",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunt-teampath",
+  "reviewed_paths": [
+   "server/api/[...].ts",
+   "server/api/v1/teams/[teamId]",
+   "server/api/v1/test-flag.get.ts",
+   "server/policies/membership.ts",
+   "server/services/matches.ts",
+   "server/utils/team-path-middleware.ts",
+   "server/utils/viewer.ts",
+   "shared/contracts/common.ts",
+   "tests/unit/server/api/route-scope.test.ts",
+   "vite.config.ts"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-teampath",
+    "reviewed_paths": [
+     "server/utils/team-path-middleware.ts",
+     "server/policies/membership.ts",
+     "server/utils/viewer.ts",
+     "shared/contracts/common.ts",
+     "vite.config.ts"
+    ],
+    "invariant": "Middleware regex and router param agree on teamId; non-members cannot pass resolveMembership",
+    "method": "source",
+    "result": "Middleware regex [^/]+ on raw pathname; handler uses getRouterParam. Both feed resolveMembership, which requires z.guid and filters userId AND teamId. Encoded slash, percent-encoding, empty segment (teams//x) all fail isPathId -> 404 in handler, so a skipped middleware is still safe.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-teampath",
+    "reviewed_paths": [
+     "server/api/v1/teams/[teamId]",
+     "server/services/matches.ts",
+     "server/api/v1/test-flag.get.ts",
+     "tests/unit/server/api/route-scope.test.ts",
+     "server/api/[...].ts"
+    ],
+    "invariant": "Every handler under teams/[teamId] resolves membership and scopes by viewer.teamId, not body/query ids",
+    "method": "source",
+    "result": "All 25 handlers call requireViewer, except matches.post, which resolves membership inside its transaction (createMatch) and scopes by viewer.teamId. No handler reads a team id from body or query. test-flag takes ?teamId but uses resolveMembership and an env gate. route-scope test pins unscoped routes.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "assignment_notes": "New surface. Two parsers of one path: middleware regex vs router param (encoded slashes, case, trailing segments, double slashes, percent-encoded ids). Every handler under teams/[teamId] must itself call requireViewer (or resolve in-transaction) and must scope by viewer.teamId, never by a body or query id. List any handler that does not.",
+  "hardening_notes": [
+   "Middleware skips teams//... (empty segment); safe only because every handler re-resolves membership. Handler-level resolve is load-bearing; the middleware is not a sole control.",
+   "Nitro/rou3 decoding of params was not verified locally (no node_modules); both parsers feed isPathId, so any divergence fails closed."
+  ],
+  "verifier_decisions": [],
+  "uncovered_reported": []
+ },
+ {
+  "coverage_id": "src%2Fpages%2FJoinPage.vue%23%2Fjoin%20fragment%20token%20%2B%20client%20navigation::vercel.json%23CSP%20and%20Referrer-Policy%20headers::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Feature%20abuse%20and%20data%20leakage",
+  "canonical_refs": {
+   "surface": "src/pages/JoinPage.vue#/join fragment token + client navigation",
+   "boundary": "vercel.json#CSP and Referrer-Policy headers",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Feature abuse and data leakage"
+  },
+  "surface": "SPA join fragment, navigation, storage and header claims",
+  "boundary": "cross-site or link holder to invite token, redirect target, or stored team state",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Feature abuse and data leakage",
+  "starting_paths": [
+   "src/pages/JoinPage.vue",
+   "src/router/index.ts",
+   "src/router/guards.ts",
+   "src/pages/LoginPage.vue",
+   "src/lib/auth.ts",
+   "src/lib/storage.ts",
+   "src/composables/useTeam.ts",
+   "src/pages/CreateTeamPage.vue",
+   "src/pages/TeamUnavailablePage.vue",
+   "vercel.json"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Feature abuse and data leakage",
+  "selected_companion_blocks": [
+   "CLIENT-SIDE.md#Core discipline",
+   "CLIENT-SIDE.md#Service-worker and browser-storage attack classes",
+   "CLIENT-SIDE.md#UI-redress and navigation attack classes",
+   "CLIENT-SIDE.md#Universal moves",
+   "CLIENT-SIDE.md#Validation rules",
+   "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+   "CLOUD-AND-DEPLOYMENT.md#Configuration and secret lifecycle attack classes",
+   "CLOUD-AND-DEPLOYMENT.md#Universal moves",
+   "CLOUD-AND-DEPLOYMENT.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#DOM and object-state attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Cross-origin messaging and network attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Cross-site information leak classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Workload identity and IAM attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Ingress, network, and control-plane attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Container and orchestration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Managed storage, events, and edge attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "prior_deferred",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunt-client",
+  "reviewed_paths": [
+   "src/components/ProviderButtons.vue",
+   "src/composables/useSession.ts",
+   "src/lib/auth.ts",
+   "src/lib/storage.ts",
+   "src/pages/CreateTeamPage.vue",
+   "src/pages/JoinPage.vue",
+   "src/pages/LoginPage.vue",
+   "src/router/guards.ts",
+   "src/router/index.ts",
+   "vercel.json"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-client",
+    "reviewed_paths": [
+     "src/pages/JoinPage.vue",
+     "src/router/index.ts"
+    ],
+    "invariant": "Invite token in /join#fragment stays out of URL/history, requests, storage and rendering",
+    "method": "source",
+    "result": "Token is held only in a component variable. onMounted and onBeforeRouteUpdate call router.replace to drop the hash, so no extra history entry. It is sent only in POST bodies and never rendered or stored. The legacy /join/:legacy path redirects without reading the token. Referrer-Policy is no-referrer. Source-only; deployed behaviour is not asserted.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-client",
+    "reviewed_paths": [
+     "src/router/guards.ts",
+     "src/pages/LoginPage.vue",
+     "src/components/ProviderButtons.vue",
+     "src/lib/auth.ts"
+    ],
+    "invariant": "Client-controlled next/callbackURL and redirect targets cannot leave the origin or inject schemes",
+    "method": "source",
+    "result": "safeNextPath accepts only a single leading slash and rejects //, backslash and control characters. It feeds both the router redirect and the OAuth callbackURL. The OAuth provider URL comes from the same-origin server response. The landing redirect uses encodeURIComponent on a server-supplied teamId. The server-side callbackURL check is owned by the auth unit.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-client",
+    "reviewed_paths": [
+     "src/lib/storage.ts",
+     "src/composables/useSession.ts",
+     "src/pages/CreateTeamPage.vue",
+     "src/lib/auth.ts"
+    ],
+    "invariant": "Browser storage holds no tokens, and stale mt:last-team or joining state cannot grant access or leak across accounts",
+    "method": "source",
+    "result": "localStorage holds only the mt:last-team id as a landing hint. It is matched against the server's team list, and the server re-authorizes. clearPrivateState removes it on sign-out or lost session. sessionStorage holds only the provider name and the team name for the join round trip, with no token.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-client",
+    "reviewed_paths": [
+     "vercel.json"
+    ],
+    "invariant": "vercel.json header claims match the SPA's needs and actually restrict framing, referrer and script sources",
+    "method": "source",
+    "result": "The catch-all /(.*) sets CSP with self-only scripts, frame-ancestors none, form-action self and object-src none. It also sets XFO DENY, nosniff and Referrer-Policy no-referrer. The SPA uses no inline script or v-html. Deployed delivery is unverified, and it is not a finding.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "assignment_notes": "Deferred by the run 2 final critic. Check token removal from URL/history, legacy redirects preserving hash, safeNextPath as OAuth callbackURL, mt:last-team redirect, and that header claims in vercel.json match what the SPA needs. Do not assume deployed header behaviour.",
+  "hardening_notes": [
+   "vercel.json CSP has style-src 'self' only, so any inline style attributes or injected style tags would be blocked. Not a security issue; confirm the build output is free of them.",
+   "vercel.json sets no HSTS or COOP header. HSTS may come from the platform, so it is deployment-owned and unverified from source.",
+   "The legacy /join/:legacy redirect keeps the original path in the initial request line and in server logs, because the token travels in the path for old-format links. Only pre-#159 links are affected, and the token is dropped unread client-side."
+  ],
+  "verifier_decisions": [],
+  "uncovered_reported": []
+ },
+ {
+  "coverage_id": "vite.config.ts%23Nitro%20middleware%20registration%20%2B%20server%2Futils%2Fvalidate.ts%20%2B%20error%20handling::server%2Futils%2Fsame-origin-middleware.ts%23non-GET%20%2Fapi%2Fv1%20%2B%20db%2Fmigrations%23constraints::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Chained%20vulnerabilities%20and%20trust%20boundaries",
+  "canonical_refs": {
+   "surface": "vite.config.ts#Nitro middleware registration + server/utils/validate.ts + error handling",
+   "boundary": "server/utils/same-origin-middleware.ts#non-GET /api/v1 + db/migrations#constraints",
+   "subsystem": "profile/quick/all-in-scope-subsystems",
+   "attack_class": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries"
+  },
+  "surface": "Request pipeline: same-origin, body validation, error handling, logging, schema constraints",
+  "boundary": "cross-site caller or member to mutation, to oversized or malformed input, or to leaked internals in errors and logs",
+  "subsystem": "All in-scope subsystems (quick profile)",
+  "attack_class": "Chained vulnerabilities and trust boundaries",
+  "starting_paths": [
+   "vite.config.ts",
+   "server/utils/same-origin-middleware.ts",
+   "server/utils/same-origin.ts",
+   "server/utils/validate.ts",
+   "server/utils/error-handler.ts",
+   "server/utils/errors.ts",
+   "server/utils/request-id-middleware.ts",
+   "server/utils/request-id.ts",
+   "db/migrations/0007_match_opponent_member.sql",
+   "db/migrations/0008_team_multi_groundwork.sql",
+   "server/db/schema",
+   "tests/integration/log-redaction.test.ts"
+  ],
+  "ordinary_attack_class_block": "ATTACK-CLASSES.md#Chained vulnerabilities and trust boundaries",
+  "selected_companion_blocks": [
+   "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+   "WEB-PROTOCOL-AND-AUTH.md#HTTP framing and cache attack classes",
+   "WEB-PROTOCOL-AND-AUTH.md#Browser-session attack classes",
+   "WEB-PROTOCOL-AND-AUTH.md#Universal moves",
+   "WEB-PROTOCOL-AND-AUTH.md#Validation rules",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Derived-data and disclosure attack classes",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+   "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+  ],
+  "excluded_blocks": [
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#Federated-identity attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#MFA, passkey, and account-transition attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "WEB-PROTOCOL-AND-AUTH.md#API-key and mTLS attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Tenant and object-isolation attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Export, backup, restore, and migration attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "DATA-ISOLATION-AND-LIFECYCLE.md#Deletion, revocation, and lifecycle attack classes",
+    "reason": "No such sub-boundary on this unit's source path."
+   },
+   {
+    "block": "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLIENT-SIDE.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+    "reason": "Not selected for this unit: its boundary is covered by the selected blocks; other units own that domain."
+   },
+   {
+    "block": "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md#Core discipline",
+    "reason": "Only per-request caps are source-visible; rate limits are deploy-level; live stress is forbidden."
+   },
+   {
+    "block": "AI-AND-LLM.md#Core discipline",
+    "reason": "No model or tool surfaces in source."
+   },
+   {
+    "block": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+    "reason": "No desktop, mobile or local IPC surface."
+   },
+   {
+    "block": "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+    "reason": "TypeScript only; no native code in source."
+   },
+   {
+    "block": "PROTOCOLS-RPC-AND-MESSAGING.md#Core discipline",
+    "reason": "HTTP JSON only; no RPC or broker."
+   }
+  ],
+  "prior_status": "prior_covered_changed_source",
+  "attempts": [],
+  "wave": 1,
+  "status": "covered",
+  "agent_id": "hunt-pipeline",
+  "reviewed_paths": [
+   "db/migrations/0007_match_opponent_member.sql",
+   "db/migrations/0008_team_multi_groundwork.sql",
+   "server/api/v1/cron/purge-expired.get.ts",
+   "server/auth/auth.ts",
+   "server/db/health.ts",
+   "server/db/schema/matches.ts",
+   "server/db/schema/team.ts",
+   "server/utils/error-handler.ts",
+   "server/utils/errors.ts",
+   "server/utils/request-id-middleware.ts",
+   "server/utils/same-origin-middleware.ts",
+   "server/utils/same-origin.ts",
+   "server/utils/validate.ts",
+   "vite.config.ts"
+  ],
+  "local_checks": [
+   {
+    "agent_id": "hunt-pipeline",
+    "reviewed_paths": [
+     "vite.config.ts",
+     "server/utils/same-origin-middleware.ts",
+     "server/utils/same-origin.ts"
+    ],
+    "invariant": "Every non-GET/HEAD/OPTIONS /api/v1 request must carry app Origin or Sec-Fetch-Site same-origin; no method-override or path bypass",
+    "method": "source",
+    "result": "Middleware covers /api/v1/** and fails closed on missing BETTER_AUTH_URL; Origin 'null' mismatches. No method-override handling found in server/src. No GET handler performs writes (grep). Ordering precedes team-path middleware.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-pipeline",
+    "reviewed_paths": [
+     "server/utils/validate.ts",
+     "server/utils/error-handler.ts",
+     "server/utils/errors.ts"
+    ],
+    "invariant": "Bodies are JSON-only and size-capped; errors expose only AppError messages and field paths, never values or internals",
+    "method": "source",
+    "result": "Content-type regex gate, streamed byte cap with cancel, Zod errors name path and code only; non-AppError becomes generic internal. Content-Length NaN only skips the early check; the stream cap still applies.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-pipeline",
+    "reviewed_paths": [
+     "server/utils/request-id-middleware.ts",
+     "server/auth/auth.ts",
+     "server/db/health.ts",
+     "server/api/v1/cron/purge-expired.get.ts"
+    ],
+    "invariant": "No log site emits error messages, bodies, headers or query strings",
+    "method": "source",
+    "result": "Request log has requestId, method, pathname, status, duration, error class and code (code regex-validated; messages used only as map keys). Auth logger passes message only; health/db logs a reason code; cron logs counts. No leak found.",
+    "artifact": null
+   },
+   {
+    "agent_id": "hunt-pipeline",
+    "reviewed_paths": [
+     "db/migrations/0007_match_opponent_member.sql",
+     "db/migrations/0008_team_multi_groundwork.sql",
+     "server/db/schema/matches.ts",
+     "server/db/schema/team.ts"
+    ],
+    "invariant": "Migrations 0007-0008 constraints match the schema and keep rows in the same team",
+    "method": "source",
+    "result": "match_opponent_member_fk and member_preference/deck composite FKs target existing unique keys (membership_id_team_uq 0001, deck_id_team_uq 0008). Trigger derives preference team_id from membership. Schema matches migrations.",
+    "artifact": null
+   }
+  ],
+  "result_fingerprints": [],
+  "unresolved": [],
+  "assignment_notes": "Changed: request-id-middleware logging (#516), migrations 0007-0008. Check no log site emits e.message, bodies, headers or query strings; state-changing GETs; same-origin bypass via method override or path variants; 0008 constraints match schema.",
+  "hardening_notes": [
+   "Content-Length parsing in readLimitedText: a non-numeric header gives NaN and skips the early reject; the streamed cap still enforces the limit, so no impact.",
+   "Logged path includes the teamId UUID; it is an identifier, not a secret."
+  ],
+  "verifier_decisions": [],
+  "uncovered_reported": []
+ }
+]
