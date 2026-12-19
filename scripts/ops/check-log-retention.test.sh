@@ -11,7 +11,8 @@ trap 'rm -rf "$tmp"' EXIT
 bad=0
 
 # The stub answers by source ($1) and window: a --since within the last two days is "recent".
-# STUB_<SOURCE>_<WINDOW> is a record count, "error" (exit 1), "partial" (a summary with an excluded
+# STUB_<SOURCE>_<WINDOW> is a record count, "error" (exit 1 after printing the token to stderr, as
+# a careless CLI might), "cleanfail" (a clean empty answer, then exit 1), "partial" (a summary with an excluded
 # interval), "nosummary" (a record and no summary line), "contradict" (a record, then a summary
 # that says 0), "twosummaries" (1 then 0), or "nointervals" (a summary without excludedIntervals).
 # It appends "<source> <since> <until>" to $STUB_RECORD for every read.
@@ -34,7 +35,14 @@ var="STUB_$(tr '[:lower:]' '[:upper:]' <<<"$source")_$window"
 answer=${!var:-0}
 echo "Fetching logs..." # the CLI prints non-JSON lines too
 case $answer in
-  error) exit 1 ;;
+  error)
+    echo "Error: token $VERCEL_TOKEN was refused" >&2
+    exit 1
+    ;;
+  cleanfail)
+    echo '{"type":"summary","recordsReturned":0,"excludedIntervals":[]}'
+    exit 1
+    ;;
   nosummary) echo '{"type":"log","data":{}}' ;;
   contradict)
     echo '{"type":"log","data":{}}'
@@ -79,6 +87,14 @@ case_ 2 "no recent request records" STUB_REQUESTS_RECENT=0
 case_ 2 "the old read errors" STUB_REQUESTS_OLD=error
 case_ 2 "the old read is partial" STUB_RUNTIME_OLD=partial
 case_ 2 "the answer has no summary" STUB_REQUESTS_OLD=nosummary
+case_ 2 "the control read errors" STUB_RUNTIME_RECENT=error
+case_ 2 "the control read is partial" STUB_REQUESTS_RECENT=partial
+case_ 2 "the control read has no summary" STUB_RUNTIME_RECENT=nosummary
+case_ 2 "a clean empty answer from a command that failed" STUB_RUNTIME_OLD=cleanfail
+case_ 2 "the same on the control read" STUB_REQUESTS_RECENT=cleanfail
+case_ 1 "a proven old record stays a failure when the next read errors" STUB_RUNTIME_OLD=1 STUB_REQUESTS_OLD=error
+case_ 1 "and when the next control read is empty" STUB_RUNTIME_OLD=1 STUB_REQUESTS_RECENT=0
+case_ 1 "and when the next control read errors" STUB_RUNTIME_OLD=1 STUB_REQUESTS_RECENT=error
 case_ 2 "no token" VERCEL_TOKEN=
 case_ 2 "a figure Vercel can't be asked about" RETENTION_DAYS=31
 case_ 2 "a figure that is not a number" RETENTION_DAYS=1d
@@ -120,5 +136,15 @@ windows_() { # $1 = days, $2 = name, rest = environment for the check
 windows_ 30 "the default asks for the last 24 hours and days 31 to 32"
 windows_ 7 "a 7-day figure asks for days 8 to 9" RETENTION_DAYS=7
 windows_ 1 "a 1-day figure asks for days 2 to 3" RETENTION_DAYS=1
+
+# A failed read shows the command's own error, with the token blanked out.
+shown=$(env VERCEL_TOKEN=s3cret-value VERCEL_LOGS_CMD="$tmp/logs" STUB_RECORD="$tmp/record" STUB_RUNTIME_RECENT=error \
+  bash "$here/check-log-retention.sh" 2>&1)
+if grep -q 'token <token> was refused' <<<"$shown" && ! grep -q 's3cret' <<<"$shown"; then
+  echo "ok   a failed read shows the command's error without the token"
+else
+  echo "FAIL a failed read shows the command's error without the token"
+  bad=1
+fi
 
 exit "$bad"

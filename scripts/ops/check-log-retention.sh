@@ -12,7 +12,10 @@
 #   old:    from RETENTION_DAYS+2 days ago (plus an hour) to RETENTION_DAYS+1 days ago. It must be empty.
 # Limits: Vercel refuses a window that starts more than 32 days ago, so at the default this sees
 # days 31 to 32 only, and a RETENTION_DAYS above 30 can't be checked. The extra day is slack for
-# Vercel's own deletion schedule. The token is only passed to the CLI, never printed.
+# Vercel's own deletion schedule. The token is only passed to the CLI; when a read fails, the CLI's
+# last error lines are shown with the token blanked out.
+# Exit: 0 nothing old came back; 1 a FAIL line was printed (even if a later read then failed);
+# 2 the check couldn't tell.
 set -uo pipefail
 if [ -z "${VERCEL_TOKEN:-}" ]; then
   echo "ERROR VERCEL_TOKEN is not set: this check needs Ops' Vercel API credential." >&2
@@ -43,13 +46,22 @@ old_until=$(iso $((now - (days + 1) * 86400)))
 recent_since=$(iso $((now - 86400)))
 recent_until=$(iso "$now")
 
+err=$(mktemp)
+trap 'rm -f "$err"' EXIT
+fail=0
+# Stops on a read that can't be trusted. A FAIL already printed is proven, so it keeps exit 1.
+stop() { [ "$fail" = 1 ] && exit 1 || exit 2; }
+
 # Prints how many records the window returned (at most 1 is asked for). Exit 2 unless the answer is
 # one complete read: exactly one summary line, a whole count that matches the record lines, and an
 # empty list of excluded intervals. An error, a partial or a contradictory answer is not "empty".
 count() { # $1 = source, $2 = since, $3 = until
   local out n
-  if ! out=$($logs "$1" --since "$2" --until "$3" --limit 1 --json 2>/dev/null); then
+  if ! out=$($logs "$1" --since "$2" --until "$3" --limit 1 --json 2>"$err"); then
     echo "ERROR could not read $1 logs from $2 to $3" >&2
+    local why
+    why=$(tail -n 5 "$err")
+    [ -n "$why" ] && echo "${why//"$token"/<token>}" >&2
     return 2
   fi
   n=$(grep '^{' <<<"$out" | jq -rs '
@@ -57,7 +69,7 @@ count() { # $1 = source, $2 = since, $3 = until
     | map(select(.type == "summary"))
     | if length == 1 and (.[0].recordsReturned | type) == "number"
         and .[0].recordsReturned == $records and .[0].excludedIntervals == []
-      then $records else empty end' 2>/dev/null)
+      then $records else empty end')
   if [ -z "$n" ]; then
     echo "ERROR the answer for $1 logs from $2 to $3 has no complete summary" >&2
     return 2
@@ -65,14 +77,13 @@ count() { # $1 = source, $2 = since, $3 = until
   echo "$n"
 }
 
-fail=0
 for source in runtime requests; do
-  recent=$(count "$source" "$recent_since" "$recent_until") || exit 2
+  recent=$(count "$source" "$recent_since" "$recent_until") || stop
   if [ "$recent" = 0 ]; then
     echo "ERROR no $source records in the last 24 hours, so an empty old window would prove nothing" >&2
-    exit 2
+    stop
   fi
-  old=$(count "$source" "$old_since" "$old_until") || exit 2
+  old=$(count "$source" "$old_since" "$old_until") || stop
   if [ "$old" != 0 ]; then
     echo "FAIL $source records older than $days days are still readable ($old_since to $old_until)"
     fail=1
