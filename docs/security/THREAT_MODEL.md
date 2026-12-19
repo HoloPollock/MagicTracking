@@ -56,7 +56,7 @@ anonymous internet caller · author of a PR from a fork of the public repo · si
 - Outsider interactions on GitHub are limited to collaborators until 2027-01-11; agent intake from outsiders reopens then (#107, owner answer in its comments).
 - `.github/workflows/migrate.yml`, `.github/workflows/bootstrap-admin.yml`, and `.github/workflows/set-flag.yml` have no in-file `main` guard and rely on the environment branch policy (#107).
 - Migrations and the workflows' `psql` calls connect with the raw `DATABASE_URL`, without the `verify-full` rewrite (`drizzle.config.ts`; `docs/p0/ARCHITECTURE.md`, no ticket yet).
-- Vercel's own request logs are kept 1 day (`docs/ops/RUNBOOK.md`, "Observability"); they are assumed to hold IP address and browser (#108).
+- Vercel's own request logs are kept up to 30 days, because Observability Plus stays on by the owner's decision (#512; `docs/ops/RUNBOOK.md`, "Observability"); they are assumed to hold IP address and browser (#108).
 
 ## Open questions
 
