@@ -26,6 +26,17 @@ test('/privacy loads directly with no session and makes no API request', async (
   await expect(
     page.getByText("keep your decks, matches and notes, so your teammates' results still add up."),
   ).toBeVisible()
+  // Retention facts (#513): toHaveText matches the whole line with whitespace collapsed.
+  const item = page.getByRole('listitem')
+  await expect(item.filter({ hasText: 'Match saves:' })).toHaveText(
+    "Match saves: we keep a copy of each save, without its note, for 24 hours, so a save that's sent twice is only logged once.",
+  )
+  await expect(item.filter({ hasText: 'Backups:' })).toHaveText(
+    'Backups: the database keeps a restore history for 7 days.',
+  )
+  await expect(
+    page.getByText('Copies in the restore history are gone within 7 days.'),
+  ).toBeVisible()
 
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()
