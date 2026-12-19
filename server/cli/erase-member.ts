@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { isPathId } from '../../shared/contracts/common'
 import { account, session, user } from '../db/schema/auth'
+import { memberPreference } from '../db/schema/catalog'
 import { membership, team } from '../db/schema/team'
 import { canChangeAdmin, type Role } from '../policies/permissions'
 import { revokeInvitesBy } from '../services/members'
@@ -82,6 +83,14 @@ export async function eraseMember(db: NodePgDatabase, membershipId: string): Pro
     const own = rows.filter((r) => r.userId === userId)
     // A concurrent erasure got there first.
     if (own.length === 0) return { status: 'already_erased' }
+    // Their own data, not team history: erasure deletes it, removal keeps it (#514).
+    // Before the refusal check on purpose: its test then proves a failed erase rolls this back.
+    await tx.delete(memberPreference).where(
+      inArray(
+        memberPreference.membershipId,
+        own.map((m) => m.id),
+      ),
+    )
     const emptiedTeamIds: string[] = []
     for (const m of own.filter((r) => r.status === 'active')) {
       const others = rows.filter(
