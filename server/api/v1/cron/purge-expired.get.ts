@@ -12,6 +12,7 @@ export default defineHandler(async (event) => {
   const { db } = await import('../../../db/client')
   const counts = await purgeExpired(db, new Date())
   // One line so Ops can see the schedule ran (#297): the request ID and counts only, no row data.
+  // eslint-disable-next-line no-console -- in tests/integration/log-redaction.test.ts
   console.info(
     JSON.stringify({ msg: 'purge expired', requestId: event.context.requestId, ...counts }),
   )

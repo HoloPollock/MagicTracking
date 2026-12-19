@@ -47,6 +47,11 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   {
+    // Every server log line is a deliberate exception, covered by tests/integration/log-redaction.test.ts (#500).
+    files: ['server/**/*.ts'],
+    rules: { 'no-console': 'error' },
+  },
+  {
     files: ['**/*.vue'],
     languageOptions: { parserOptions: { parser: tseslint.parser } },
   },

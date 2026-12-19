@@ -66,6 +66,7 @@ export async function readDatabaseHealth(
       migration: { id: latest.hash, createdAt: new Date(Number(latest.created_at)).toISOString() },
     }
   } catch (cause) {
+    // eslint-disable-next-line no-console -- in tests/integration/log-redaction.test.ts
     console.warn(`[health/db] unavailable reason=${reasonFor(cause)}`)
     throw new AppError('unavailable', 'The database is not reachable.', { cause })
   } finally {
