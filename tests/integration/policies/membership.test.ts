@@ -191,12 +191,11 @@ describe('first-admin bootstrap (on its own fresh database: it refuses once any 
       { displayName: '   ', teamName: 'Team' },
       { displayName: 'Owner', teamName: '' },
     ]) {
-      await expect(bootstrapFirstAdmin(fresh, { ...input, ...names })).rejects.toThrow(
+      const attempt = bootstrapFirstAdmin(fresh, { ...input, ...names })
+      await expect(attempt).rejects.toThrow(
         `Display name must be 1–${MEMBER_NAME_MAX} characters and team name 1–${TEAM_NAME_MAX}`,
       )
-      await expect(bootstrapFirstAdmin(fresh, { ...input, ...names })).rejects.toBeInstanceOf(
-        FirstAdminRefused,
-      )
+      await expect(attempt).rejects.toBeInstanceOf(FirstAdminRefused)
     }
     expect((await fresh.execute(sql`SELECT count(*)::int AS n FROM team`)).rows[0]).toEqual({
       n: 0,
@@ -224,8 +223,9 @@ describe('first-admin bootstrap (on its own fresh database: it refuses once any 
     await expect(bootstrapFirstAdmin(fresh, { ...input, accountId: randomUUID() })).rejects.toThrow(
       /already has members/,
     )
-    await expect(bootstrapFirstAdmin(fresh, input)).rejects.toThrow(/already has members/)
-    await expect(bootstrapFirstAdmin(fresh, input)).rejects.toBeInstanceOf(FirstAdminRefused)
+    const second = bootstrapFirstAdmin(fresh, input)
+    await expect(second).rejects.toThrow(/already has members/)
+    await expect(second).rejects.toBeInstanceOf(FirstAdminRefused)
     expect(await fresh.select().from(membership)).toHaveLength(1)
     expect((await fresh.execute(sql`SELECT count(*)::int AS n FROM team`)).rows[0]).toEqual({
       n: 1,
