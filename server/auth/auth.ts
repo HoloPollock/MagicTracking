@@ -123,9 +123,14 @@ export function createAuth(
     // OAuth failures go through SIGN_IN_ERROR_PATH, which redirects to `/login?error=<code>` with
     // only the closed codes from shared/contracts/access.ts (#109), e.g. `provider_conflict` when
     // the same verified email already belongs to the other provider.
-    onAPIError: { errorURL: `${env.BETTER_AUTH_URL ?? ''}${SIGN_IN_ERROR_PATH}` },
+    // `throw`: an unexpected error (a database failure) leaves Better Auth instead of being printed
+    // in full by its router, query parameters included; our request log names it by class and
+    // code only (#500). Its own error responses are unchanged; a 500 among them no longer adds an
+    // `[auth] INTERNAL_SERVER_ERROR` line, and the request log still records it.
+    onAPIError: { errorURL: `${env.BETTER_AUTH_URL ?? ''}${SIGN_IN_ERROR_PATH}`, throw: true },
     // Message only: never log the extra arguments, which can hold profiles or tokens (#79 item 5).
     logger: {
+      // eslint-disable-next-line no-console -- in tests/integration/log-redaction.test.ts
       log: (level, message) => console[level === 'debug' ? 'log' : level](`[auth] ${message}`),
     },
     plugins: isTestModeEnabled(env) ? [testUtils()] : [],

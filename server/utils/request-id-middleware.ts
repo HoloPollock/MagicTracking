@@ -70,7 +70,9 @@ function logRequest(
     durationMs: Math.round(durationMs),
     ...error,
   })
+  // eslint-disable-next-line no-console -- in tests/integration/log-redaction.test.ts
   if (status >= 500) console.error(line)
+  // eslint-disable-next-line no-console -- in tests/integration/log-redaction.test.ts
   else console.warn(line)
 }
 
