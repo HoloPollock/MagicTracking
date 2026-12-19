@@ -266,10 +266,13 @@ The first admin is created by an operator, never by the first visitor (BACKEND_A
 2. GitHub **Actions → Bootstrap first admin (staging) → Run workflow** (`.github/workflows/bootstrap-admin.yml`). Pick the provider, type the display name and team name.
 3. The workflow resolves the `dev` branch connection string from the Neon API (masked), checks there is exactly one account for that provider, and runs the command with that account's id. Neither the connection string nor the account id is printed.
 4. Sign in again on staging: the admin now reaches the app.
+5. **Delete the workflow run** (the run page → **⋯ → Delete workflow run**) when the names typed were a real person's or team's, so its inputs and log don't stay in Actions. The repository is public, so anyone signed in to GitHub can read a run's log.
+
+**The typed names must not reach the log (#508).** GitHub prints a step's `env:` block before the step's script runs, so a name passed as `${{ inputs.display_name }}` is shown in clear text even if that step masks it. Until the owner applies the #508 workflow diff (see the [owner to-do list](#owner-to-do-list)), this workflow still prints both names, so step 5 is the only protection. `bash scripts/ops/check-workflow-inputs.sh` fails while any workflow passes `display_name`, `team_name`, or the erase workflow's `confirm` through a `${{ }}` expression, or declares those inputs without masking them in the first step of the job. Run it after any change under `.github/workflows/`; it prints `OK …` and exits 0 when clean.
 
 Agents' sandboxes can't reach Neon's database hosts, so this runs in GitHub Actions, like migrations. It shares the `db-migrations` concurrency group, so it never overlaps a migration.
 
-**Production** (done 2026-12-12, at go-live: the owner): the same workflow has a `main` target (#398) that requires a typed confirmation (`bootstrap production`) and the `production` GitHub environment, as `migrate.yml` does. The owner signed in once on `https://mtgmatchtracking.net`, then ran it ([run 48977753877](https://github.com/HoloPollock/MagicTracking/actions/runs/48977753877)). A second run refuses, because a membership now exists.
+**Production** (done 2026-12-12, at go-live: the owner): the same workflow has a `main` target (#398) that requires a typed confirmation (`bootstrap production`) and the `production` GitHub environment, as `migrate.yml` does. The owner signed in once on `https://mtgmatchtracking.net`, then ran it (run 48977753877; its log showed the typed names, so the owner deletes it, #508). A second run refuses, because a membership now exists.
 
 ## Account deletion requests
 
@@ -282,7 +285,7 @@ Agents' sandboxes can't reach Neon's database hosts, and this deletes production
    - The requester names their team, their display name in the app, and the provider they sign in with (Google or Discord).
    - The team's admin confirms, outside the app, that this person is the one behind that display name. If the requester is the only admin, they first make someone else admin (the CLI refuses otherwise), and that admin confirms.
    - If anything doesn't match, don't delete; reply asking for the missing detail.
-3. **Run it:** GitHub **Actions → Erase member → Run workflow** on `main`, target `production`, the team name and display name exactly as the app shows them, and `confirm` typed as `erase <team name> / <display name>`. The workflow masks both names in its log, finds exactly one membership with a sign-in for that team and name (or stops, changing nothing), and runs the command.
+3. **Run it:** GitHub **Actions → Erase member → Run workflow** on `main`, target `production`, the team name and display name exactly as the app shows them, and `confirm` typed as `erase <team name> / <display name>`. The workflow masks both names in its log (only from its first script onward until the #508 diff is applied: before that, the first step's header shows them once, which is why step 5 matters), finds exactly one membership with a sign-in for that team and name (or stops, changing nothing), and runs the command.
 4. **Confirm the result** in the run's summary: before and after counts of the member's user, account, and session rows; "memberships still linked to a sign-in: 0"; the membership now shows `Former member | removed`; and "totals unchanged: yes". The run fails if any of these don't hold.
 5. **Delete the workflow run** (the run page → **⋯ → Delete workflow run**), so its inputs don't stay in Actions.
 6. **Reply** to the requester: "Your MagicTracking sign-in has been deleted. Your past matches stay in your team's history as "Former member". If you sign in again, you'll need a new invite." Then delete the request message if it's no longer needed.
@@ -352,6 +355,7 @@ Once a day, Ops checks production and posts the result as one comment on the `bo
 - The `purge-expired` schedule ran (see [Scheduled jobs](#scheduled-jobs)).
 - Error rate and slow routes for the last 24 h ([Observability](#observability)).
 - **Guarded routes of any flag turned on in the last 7 days: error rate and slow routes**, reported in the `board` issue (see [Flag policy](#flag-policy)).
+- **No typed names in workflow logs** (#508): `bash scripts/ops/check-workflow-inputs.sh` on an up-to-date `main` (see [First admin bootstrap](#first-admin-bootstrap)). On a `FAIL` line, post it in that day's `board` comment and give the owner the fix as a diff; the workflows are owner-only files.
 - **No third-party tracking** (#496, spike #379), from the repository root on an up-to-date `main`:
   - `bash scripts/ops/check-no-tracking.sh . https://mtgmatchtracking.net` checks runtime dependencies against a tracker denylist, external `<script>`/`<link>` tags in `index.html` and the served `/`, tracker endpoints in `.output/public` (run `bun run build` first to include it; skipped otherwise), and that CSP `script-src` and `connect-src` are exactly `'self'` in `vercel.json` and on the live header.
   - `VERCEL_TOKEN=proxy-injected bash scripts/ops/check-vercel-tracking.sh` reads the project's Web Analytics and Speed Insights state and the team's log drains through the Vercel API (the proxy injects the token; it is never printed) and compares them with [Observability](#observability): Web Analytics disabled after it was enabled, Speed Insights never enabled, no drains. Exit 2 means it couldn't read the API (no credential or an API error), not that the check passed.
@@ -389,5 +393,6 @@ After a flag has been on for everyone and nobody wants it off again (spike #260)
 - [x] Production domains attached and verified on Vercel DNS: `mtgmatchtracking.net` (canonical) and `www.mtgmatchtracking.net` (308 to it) (owner, 2026-12-08, #233).
 - [x] Add the **Erase member** workflow from #265 (owner, #327 and #328); rehearsal green on 2026-12-08.
 - [x] Go-live approved (owner, 2026-12-12, #306).
-- [x] Production first admin bootstrapped (owner, 2026-12-12): `main` target added to `bootstrap-admin.yml` (#398), then [run 48977753877](https://github.com/HoloPollock/MagicTracking/actions/runs/48977753877) succeeded.
+- [x] Production first admin bootstrapped (owner, 2026-12-12): `main` target added to `bootstrap-admin.yml` (#398), then run 48977753877 succeeded.
 - [ ] Choose how to make "migrate production before it serves new code" automatic, and apply that change to `.github/workflows/migrate.yml` (owner-only; options and diff in the #442 PR).
+- [ ] Delete `Bootstrap first admin` runs 48977753877 and 47583265831 (their public logs show the typed names), and apply the workflow diff from #508 to `bootstrap-admin.yml`, `erase-member.yml`, and `set-flag.yml` (owner-only files), so typed names and ids are masked before any step can print them.
