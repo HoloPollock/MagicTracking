@@ -9,6 +9,7 @@ import { EraseRefused, eraseMember, FORMER_MEMBER } from '../../../server/cli/er
 import { match } from '../../../server/db/schema/matches'
 import { resolveMembership, type ResolvedMembership } from '../../../server/policies/membership'
 import { listMembers, updateMember } from '../../../server/services/members'
+import { IDEMPOTENCY_TTL_MS, purgeExpired } from '../../../server/services/purge'
 import { readPlayers, readSummary } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
 import { databaseUrl } from '../db/test-database'
@@ -99,6 +100,8 @@ afterAll(async () => {
     await db.execute(
       sql`DELETE FROM game WHERE match_id IN (SELECT id FROM match WHERE team_id = ${t})`,
     )
+    await db.execute(sql`DELETE FROM idempotency_record WHERE actor_membership_id IN
+      (SELECT id FROM membership WHERE team_id = ${t})`)
     for (const table of ['match', 'deck', 'archetype', 'invite', 'membership']) {
       await db.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE team_id = ${t}`)
     }
@@ -137,6 +140,9 @@ describe('eraseMember', () => {
     expect(await count(sql`SELECT count(*)::int AS n FROM "user" WHERE id = ${playerId}`)).toBe(0)
     expect(
       await count(sql`SELECT count(*)::int AS n FROM account WHERE account_id = ${subject}`),
+    ).toBe(0)
+    expect(
+      await count(sql`SELECT count(*)::int AS n FROM session WHERE user_id = ${playerId}`),
     ).toBe(0)
     for (const m of [player, elsewhere]) {
       expect(
@@ -177,6 +183,32 @@ describe('eraseMember', () => {
     await db.execute(sql`INSERT INTO account (id, account_id, provider_id, user_id)
       VALUES (${randomUUID()}, ${subject}, 'google', ${again})`)
     expect(await code(resolveMembership(db, { id: again }, admin.teamId))).toBe('not_found')
+  })
+
+  it("the next purge deletes the erased member's retry records, and only old ones (#502)", async () => {
+    const t = await newTeam()
+    const admin = await join(t, await newUser(), 'admin', 'Admin')
+    const gone = await join(t, await newUser(), 'member', 'Gone')
+    const now = new Date()
+    const record = (m: Member, createdAt: Date) =>
+      db.execute(sql`INSERT INTO idempotency_record
+        (actor_membership_id, operation, key, request_hash, response, created_at)
+        VALUES (${m.membershipId}, 'create_match', ${randomUUID()}, 'hash',
+          ${JSON.stringify({ notes: 'Synthetic note: beat Real Name' })}::jsonb, ${createdAt.toISOString()})`)
+    const records = (m: Member) =>
+      count(sql`SELECT count(*)::int AS n FROM idempotency_record
+        WHERE actor_membership_id = ${m.membershipId}`)
+    // Just past 24 hours for the erased member, just under for the other.
+    await record(gone, new Date(now.getTime() - IDEMPOTENCY_TTL_MS - 1000))
+    await record(admin, new Date(now.getTime() - IDEMPOTENCY_TTL_MS + 60_000))
+
+    await eraseMember(db, gone.membershipId)
+    // Erasure leaves the record to the daily purge (#380: the accepted path).
+    expect(await records(gone)).toBe(1)
+    await purgeExpired(db, now)
+
+    expect(await records(gone)).toBe(0)
+    expect(await records(admin)).toBe(1)
   })
 
   it('a second run changes nothing and says so', async () => {
