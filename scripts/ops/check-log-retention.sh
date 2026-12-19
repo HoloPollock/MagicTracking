@@ -19,8 +19,8 @@ if [ -z "${VERCEL_TOKEN:-}" ]; then
   exit 2
 fi
 days=${RETENTION_DAYS:-30}
-case $days in '' | *[!0-9]*) days=0 ;; esac
-if [ "$days" -lt 1 ] || [ "$days" -gt 30 ]; then
+# One or two digits with no leading zero: bash would read 030 as octal and overflow on a long number.
+if ! [[ $days =~ ^[1-9][0-9]?$ ]] || [ "$days" -gt 30 ]; then
   echo "ERROR RETENTION_DAYS must be a whole number from 1 to 30 (Vercel refuses windows that start more than 32 days ago)" >&2
   exit 2
 fi
@@ -28,9 +28,11 @@ project=${VERCEL_PROJECT:-magictracking}
 scope=${VERCEL_SCOPE:-goodbyte}
 
 # The CLI refuses a token containing "-", so the proxy placeholder goes in without it.
+token=$VERCEL_TOKEN
+[ "$token" = proxy-injected ] && token=proxyinjected
 vercel_logs() {
   VERCEL_TELEMETRY_DISABLED=1 bunx vercel@68.2.0 logs "$@" \
-    --token "${VERCEL_TOKEN//-/}" --scope "$scope" --project "$project"
+    --token "$token" --scope "$scope" --project "$project"
 }
 logs=${VERCEL_LOGS_CMD:-vercel_logs}
 
@@ -41,8 +43,9 @@ old_until=$(iso $((now - (days + 1) * 86400)))
 recent_since=$(iso $((now - 86400)))
 recent_until=$(iso "$now")
 
-# Prints how many records the window returned (at most 1 is asked for). Exit 2 unless the answer
-# ends in the CLI's summary line for a complete read: an error or a partial answer is not "empty".
+# Prints how many records the window returned (at most 1 is asked for). Exit 2 unless the answer is
+# one complete read: exactly one summary line, a whole count that matches the record lines, and an
+# empty list of excluded intervals. An error, a partial or a contradictory answer is not "empty".
 count() { # $1 = source, $2 = since, $3 = until
   local out n
   if ! out=$($logs "$1" --since "$2" --until "$3" --limit 1 --json 2>/dev/null); then
@@ -50,9 +53,11 @@ count() { # $1 = source, $2 = since, $3 = until
     return 2
   fi
   n=$(grep '^{' <<<"$out" | jq -rs '
-    map(select(.type == "summary")) | last
-    | if . != null and (.recordsReturned | type) == "number" and ((.excludedIntervals // []) | length) == 0
-      then .recordsReturned else empty end' 2>/dev/null)
+    (map(select(.type != "summary")) | length) as $records
+    | map(select(.type == "summary"))
+    | if length == 1 and (.[0].recordsReturned | type) == "number"
+        and .[0].recordsReturned == $records and .[0].excludedIntervals == []
+      then $records else empty end' 2>/dev/null)
   if [ -z "$n" ]; then
     echo "ERROR the answer for $1 logs from $2 to $3 has no complete summary" >&2
     return 2
