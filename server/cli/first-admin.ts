@@ -19,6 +19,9 @@ import { membership, team } from '../db/schema/team'
  * expected identity instead of making the first visitor an admin.
  */
 
+/** The CLI's own refusals: safe to print (no row values). Any other error is printed generically. */
+export class FirstAdminRefused extends Error {}
+
 export type FirstAdminInput = {
   providerId: 'google' | 'discord'
   accountId: string
@@ -31,7 +34,7 @@ export async function bootstrapFirstAdmin(db: NodePgDatabase, input: FirstAdminI
   const displayName = memberNameSchema.safeParse(input.displayName)
   const teamName = teamNameSchema.safeParse(input.teamName)
   if (!displayName.success || !teamName.success) {
-    throw new Error(
+    throw new FirstAdminRefused(
       `Display name must be 1–${MEMBER_NAME_MAX} characters and team name 1–${TEAM_NAME_MAX}, after trimming.`,
     )
   }
@@ -40,14 +43,16 @@ export async function bootstrapFirstAdmin(db: NodePgDatabase, input: FirstAdminI
     // Serialize concurrent bootstraps so two operators cannot both pass the "no members" check.
     await tx.execute(sql`LOCK TABLE membership IN SHARE ROW EXCLUSIVE MODE`)
     const [existing] = await tx.select({ id: membership.id }).from(membership).limit(1)
-    if (existing) throw new Error('Refusing: the team already has members. Bootstrap runs once.')
+    if (existing) {
+      throw new FirstAdminRefused('Refusing: the team already has members. Bootstrap runs once.')
+    }
 
     const [identity] = await tx
       .select({ userId: account.userId })
       .from(account)
       .where(and(eq(account.providerId, input.providerId), eq(account.accountId, input.accountId)))
     if (!identity) {
-      throw new Error(
+      throw new FirstAdminRefused(
         `No ${input.providerId} sign-in found for that account id. Sign in once first.`,
       )
     }
