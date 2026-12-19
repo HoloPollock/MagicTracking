@@ -1,5 +1,4 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { inspect } from 'node:util'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { H3, type HTTPError, type HTTPEvent } from 'nitro/h3'
@@ -11,6 +10,7 @@ import { readDatabaseHealth } from '../../server/db/health'
 import errorHandler from '../../server/utils/error-handler'
 import requestIdMiddleware, { SLOW_REQUEST_MS } from '../../server/utils/request-id-middleware'
 import { runCli } from '../unit/server/cli/run-cli'
+import { captureOutput } from './capture-output'
 import { databaseUrl } from './db/test-database'
 
 /*
@@ -81,24 +81,9 @@ async function refusingWrites<T>(table: string, run: () => T | Promise<T>) {
   }
 }
 
-// Everything written during a test: every console level, and raw stdout and stderr. Each
-// non-string argument is inspected in full, so a logged object or error can't hide what it holds.
+// Everything written during a test (capture-output.ts).
 let output: string[] = []
-function capture() {
-  const record = (...args: unknown[]) =>
-    void output.push(
-      args.map((a) => (typeof a === 'string' ? a : inspect(a, { depth: 10 }))).join(' '),
-    )
-  for (const level of ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const) {
-    vi.spyOn(console, level).mockImplementation(record)
-  }
-  for (const stream of [process.stdout, process.stderr]) {
-    vi.spyOn(stream, 'write').mockImplementation((chunk: unknown) => {
-      record(chunk instanceof Uint8Array ? Buffer.from(chunk).toString() : chunk)
-      return true
-    })
-  }
-}
+const capture = () => captureOutput(output)
 beforeEach(() => {
   output = []
   capture()

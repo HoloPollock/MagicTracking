@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { inspect } from 'node:util'
 import { sql } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { H3, type HTTPError, type HTTPEvent } from 'nitro/h3'
@@ -9,6 +8,7 @@ import createMatchRoute from '../../../server/api/v1/teams/[teamId]/matches.post
 import editMatchRoute from '../../../server/api/v1/teams/[teamId]/matches/[id].patch'
 import errorHandler from '../../../server/utils/error-handler'
 import requestIdMiddleware from '../../../server/utils/request-id-middleware'
+import { captureOutput } from '../capture-output'
 import { databaseUrl } from '../db/test-database'
 
 /*
@@ -84,22 +84,11 @@ const app = new H3({
   .post('/api/v1/teams/:teamId/matches', createMatchRoute)
   .patch('/api/v1/teams/:teamId/matches/:id', editMatchRoute)
 
-// Everything written during a request: every console level, and raw stdout and stderr. Each
-// non-string argument is inspected in full, so a logged object or error can't hide what it holds.
+// Everything written during a request (capture-output.ts).
 let output: string[] = []
 beforeEach(() => {
   output = []
-  const record = (...args: unknown[]) =>
-    output.push(args.map((a) => (typeof a === 'string' ? a : inspect(a, { depth: 10 }))).join(' '))
-  for (const level of ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const) {
-    vi.spyOn(console, level).mockImplementation(record)
-  }
-  for (const stream of [process.stdout, process.stderr]) {
-    vi.spyOn(stream, 'write').mockImplementation((chunk: unknown) => {
-      record(chunk instanceof Uint8Array ? Buffer.from(chunk).toString() : chunk)
-      return true
-    })
-  }
+  captureOutput(output)
 })
 afterEach(() => vi.restoreAllMocks())
 

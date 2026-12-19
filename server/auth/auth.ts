@@ -125,7 +125,8 @@ export function createAuth(
     // the same verified email already belongs to the other provider.
     // `throw`: an unexpected error (a database failure) leaves Better Auth instead of being printed
     // in full by its router, query parameters included; our request log names it by class and
-    // code only (#500).
+    // code only (#500). Its own error responses are unchanged; a 500 among them no longer adds an
+    // `[auth] INTERNAL_SERVER_ERROR` line, and the request log still records it.
     onAPIError: { errorURL: `${env.BETTER_AUTH_URL ?? ''}${SIGN_IN_ERROR_PATH}`, throw: true },
     // Message only: never log the extra arguments, which can hold profiles or tokens (#79 item 5).
     logger: {
