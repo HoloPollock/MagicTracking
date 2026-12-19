@@ -125,8 +125,8 @@ import AuthLayout from '../components/AuthLayout.vue'
         </li>
         <li>
           <strong>Technical logs:</strong> Vercel keeps logs of requests to the app, which can
-          include your IP address and browser, for fixing problems, for 1 day. Our own logs record
-          errors and slow requests, not who made them.
+          include your IP address and browser, for fixing problems, for up to 30 days. Our own logs
+          record errors and slow requests, not who made them.
         </li>
         <li><strong>Backups:</strong> the database keeps a restore history for 7 days.</li>
       </ul>
