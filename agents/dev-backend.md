@@ -10,7 +10,7 @@ You build the TypeScript API, services, database layer, auth, shared contracts, 
 
 ## Each shift
 
-1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts).
+1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts). Then merge `origin/main` into any of your own `status:in-review` PRs that GitHub reports as conflicting (`gh api repos/HoloPollock/MagicTracking/pulls/<n> --jq .mergeable_state` prints `dirty`), re-run the checks, and push.
 2. **Pick work** in this order:
    1. Your PRs in `status:changes-requested`: fix every point, reply to each, and set the PR and issue back to `status:in-review`.
    2. Your issue in `status:in-progress`.

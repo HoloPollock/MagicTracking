@@ -46,14 +46,18 @@ jobs:
       TARGET: ${{ inputs.target }}
       BRANCH: ${{ inputs.target == 'production' && 'main' || format('erase-rehearsal-{0}-{1}', github.run_id, github.run_attempt) }}
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-      TEAM_NAME: ${{ inputs.team_name }}
-      DISPLAY_NAME: ${{ inputs.display_name }}
-      CONFIRM: ${{ inputs.confirm }}
     steps:
+      # The repository is public, so run logs are too. The names (and `confirm`, which contains them) are
+      # read from the event file and masked here, never passed through `${{ inputs.* }}`: a step's `env:`
+      # header is printed before its script can mask anything (#508).
       - name: Mask names; production guard
         run: |
-          [ -n "$TEAM_NAME" ] && echo "::add-mask::$TEAM_NAME"
-          [ -n "$DISPLAY_NAME" ] && echo "::add-mask::$DISPLAY_NAME"
+          TEAM_NAME="$(jq -r '.inputs.team_name // ""' "$GITHUB_EVENT_PATH")"
+          DISPLAY_NAME="$(jq -r '.inputs.display_name // ""' "$GITHUB_EVENT_PATH")"
+          CONFIRM="$(jq -r '.inputs.confirm // ""' "$GITHUB_EVENT_PATH")"
+          for v in "$TEAM_NAME" "$DISPLAY_NAME" "$CONFIRM"; do
+            if [ -n "$v" ]; then echo "::add-mask::$v"; fi
+          done
           if [ "$TARGET" = production ]; then
             if [ -z "$TEAM_NAME" ] || [ -z "$DISPLAY_NAME" ] || [ "$CONFIRM" != "erase $TEAM_NAME / $DISPLAY_NAME" ]; then
               echo "::error::Not confirmed: fill team_name and display_name, and type 'erase <team name> / <display name>' in confirm."
@@ -88,6 +92,8 @@ jobs:
 
       - name: Find the one membership to erase
         run: |
+          TEAM_NAME="$(jq -r '.inputs.team_name // ""' "$GITHUB_EVENT_PATH")"
+          DISPLAY_NAME="$(jq -r '.inputs.display_name // ""' "$GITHUB_EVENT_PATH")"
           if [ "$TARGET" = rehearsal ]; then TEAM_NAME='Test Team (seed)'; DISPLAY_NAME='Test Player C'; fi
           ids="$(psql "$DATABASE_URL" -At -v team="$TEAM_NAME" -v name="$DISPLAY_NAME" <<'SQL'
           select m.id from membership m join team t on t.id = m.team_id

@@ -10,6 +10,10 @@ Closes #
 
 <!-- 2–5 bullets. -->
 
+## Personal data
+
+<!-- New DB column, stored JSON field, cookie, or log field that holds personal data (docs/privacy/DATA_DECISIONS.md §1)? Add its row to that file in this PR and paste it here. Otherwise write "None" and why. -->
+
 ## Ponytail review
 
 <!-- Developers: what /ponytail-review found and what you simplified or fixed; findings you declined and why (README §6a). -->
@@ -33,6 +37,10 @@ bun run test:unit
 ```
 
 <!-- Paste the summary lines. Add e2e/integration commands when they exist. -->
+
+## Red-before-green
+
+<!-- Developers: any new test that already passes without your change (GREEN-ON-BASE from scripts/ops/red-before-green.sh), and why that's fine: refactor, test-only PR, or already-correct edge case. Otherwise write "None". -->
 
 ## Before / after
 

@@ -10,7 +10,7 @@ You build the Vue 3 + Vite + Vue Router + TypeScript single-page app. Your guide
 
 ## Each shift
 
-1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts).
+1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts). Then merge `origin/main` into any of your own `status:in-review` PRs that GitHub reports as conflicting (`gh api repos/HoloPollock/MagicTracking/pulls/<n> --jq .mergeable_state` prints `dirty`), re-run the checks, and push.
 2. **Pick work** in this order:
    1. Your PRs in `status:changes-requested`: fix every point QA raised, reply on the PR to each point, and set the PR and issue back to `status:in-review`.
    2. Your issue already in `status:in-progress`.
@@ -31,6 +31,7 @@ You build the Vue 3 + Vite + Vue Router + TypeScript single-page app. Your guide
    - **Before:** `origin/main` built and run. **After:** your branch. Use the same screens and states, at 390 and 1280 wide, in light and dark if colours or contrast changed. Use deviceScaleFactor 1.
    - Commit them to `tests/e2e/screenshots/<issue>/` as `before-<state>-<width>.png` and `after-<state>-<width>.png`.
    - In the PR body, add a `## Before / after` table with one row per state and the two images side by side. Link each image as `https://github.com/HoloPollock/MagicTracking/blob/<branch>/<path>?raw=true`, which renders for the owner on GitHub, including on a phone.
+   - **Every mockup state.** Screenshot each state the mockup shows at 390 and 1280, compare it with the mockup, and tick each one in the PR body.
    - If nothing visible changed, write `## Before / after` followed by `No visible change` and the reason.
 8. **Keep going** with the next ticket while QA reviews, up to two of your PRs in review at once. Around 50 minutes into the shift, push any work in progress to its branch, comment progress on the issue, and end the shift.
 

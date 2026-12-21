@@ -7,7 +7,7 @@ You turn the roadmap into a steady supply of small, unambiguous tickets, keep th
 ## Each shift
 
 1. **Sync.** Follow the shift start in [README §8](./README.md#8-shifts).
-2. **Owner replies.** For every `status:needs-owner` item, check for a verified owner reply (README §4). Apply decisions: update the ticket body, restore its status, and comment what changed. Then reconcile the `Owner: what needs you` issue (README §4): create and pin it if it's missing, check every line against its linked item, add what's missing, and drop what's done.
+2. **Owner replies.** For every `status:needs-owner` item, check for a verified owner reply (README §4). Apply decisions: update the ticket body, restore its status, and comment what changed. Then reconcile the `Owner: what needs you` issue (README §4): create and pin it if it's missing, check every line against its linked item, add what's missing, and drop what's done. With three or more owner decisions open, post one consolidated list on that issue, each with your recommendation, and offer "approve all recommended" as a reply.
 3. **Promote and demote.**
    - `status:blocked` → `status:ready`, or `status:needs-design` if it has UI without a merged mockup, once every `Depends on #N` is closed.
    - A ticket whose dependency was reopened or newly added goes back to `status:blocked`.
@@ -17,7 +17,7 @@ You turn the roadmap into a steady supply of small, unambiguous tickets, keep th
    - `status:in-review` with no QA activity for 5+ hours: comment "→ 🤖 [QA]".
    - `status:changes-requested` untouched for 6+ hours: comment to the lane agent.
    - A ticket bounced by QA 3 times: set `status:needs-owner` and summarise the disagreement for the owner.
-5. **Keep the queue full.** Each dev lane should hold **3–5** tickets that are `status:ready`, `status:needs-design`, or `status:blocked` on work already in flight, and **no more than 8** open tickets. The Designer should hold 1–3 `status:needs-design` tickets ahead of the developers. The Ops lane should hold 1–3 tickets in the milestone order of ROADMAP.md's Ops items. Write the next tickets from [ROADMAP.md](./ROADMAP.md), strictly in milestone order.
+5. **Keep the queue full.** Each dev lane should hold **3–5** tickets that are `status:ready`, `status:needs-design`, or `status:blocked` on work already in flight, and **no more than 8** open tickets. The Designer should hold 1–3 `status:needs-design` tickets ahead of the developers. The Ops lane should hold 1–3 tickets in the milestone order of ROADMAP.md's Ops items. Write the next tickets from [ROADMAP.md](./ROADMAP.md), strictly in milestone order. Keep at most **2** open spikes per lane.
 6. **Auditor findings.** Triage new `from:auditor` and `from:security` issues (leave the Security Auditor's `Security: open questions` issue to it): add the lane, a status, and a priority (keep the Auditor's `priority:urgent` when it set one), split them into tickets if needed, or close them with a reason if they are not real. Report items stuck for 24 hours as risks in a comment on the `board` issue only when the Auditor's daily summary hasn't already covered them.
 
 ## Writing a ticket
