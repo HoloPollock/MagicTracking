@@ -41,11 +41,21 @@ env:
 
 jobs:
   bootstrap:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: ${{ inputs.target == 'main' && 'production' || 'preview-dev' }}
     env:
       TARGET: ${{ inputs.target }}
     steps:
+      # The repository is public, so run logs are too. Mask the typed names before any step can print
+      # them, and never pass them through `${{ inputs.* }}` (a step's `env:` header is printed) (#508).
+      - name: Mask the typed names
+        run: |
+          for k in display_name team_name; do
+            v="$(jq -r --arg k "$k" '.inputs[$k] // ""' "$GITHUB_EVENT_PATH")"
+            if [ -n "$v" ]; then echo "::add-mask::$v"; fi
+          done
+
       - name: Production guard (typed confirmation)
         if: env.TARGET == 'main'
         env:
@@ -75,9 +85,9 @@ jobs:
       - name: Bootstrap the only account for the chosen provider
         env:
           PROVIDER: ${{ inputs.provider }}
-          DISPLAY_NAME: ${{ inputs.display_name }}
-          TEAM_NAME: ${{ inputs.team_name }}
         run: |
+          DISPLAY_NAME="$(jq -r '.inputs.display_name // ""' "$GITHUB_EVENT_PATH")"
+          TEAM_NAME="$(jq -r '.inputs.team_name // ""' "$GITHUB_EVENT_PATH")"
           case "$PROVIDER" in google|discord) ;; *) echo "::error::bad provider"; exit 1 ;; esac
           n="$(psql "$DATABASE_URL" -At -c "select count(*) from account where provider_id = '$PROVIDER'")"
           if [ "$n" != "1" ]; then

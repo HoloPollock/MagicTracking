@@ -52,11 +52,19 @@ env:
 
 jobs:
   set-flag:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: ${{ inputs.target == 'main' && 'production' || 'preview-dev' }}
     env:
       TARGET: ${{ inputs.target }}
     steps:
+      # Public repository, public run logs: mask the typed team or membership id before any step can
+      # print it, and never pass it through `${{ inputs.* }}` (#508).
+      - name: Mask the typed id
+        run: |
+          v="$(jq -r '.inputs.id // ""' "$GITHUB_EVENT_PATH")"
+          if [ -n "$v" ]; then echo "::add-mask::$v"; fi
+
       - name: Production guard (typed confirmation)
         if: env.TARGET == 'main'
         env:
@@ -89,8 +97,8 @@ jobs:
           KEY: ${{ inputs.key }}
           VALUE: ${{ inputs.value }}
           SCOPE: ${{ inputs.scope }}
-          ID: ${{ inputs.id }}
         run: |
+          ID="$(jq -r '.inputs.id // ""' "$GITHUB_EVENT_PATH")"
           if [ "$ACTION" = prune ]; then
             bun server/cli/set-flag.run.ts --prune
           elif [ "$SCOPE" = global ]; then
