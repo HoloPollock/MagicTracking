@@ -30,3 +30,21 @@ jobs:
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
         run: bash scripts/agents/pr-rules.sh
+      # actionlint also runs the runner's shellcheck on each `run:` script; warnings and errors only, not style.
+      - name: Lint workflows when they change
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SHELLCHECK_OPTS: --severity=warning
+        run: |
+          if git diff --quiet "$BASE_SHA...$HEAD_SHA" -- .github/workflows; then
+            echo "No workflow changes."
+            exit 0
+          fi
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint_1.7.12_linux_amd64.tar.gz" | sha256sum -c
+          tar -xzf actionlint_1.7.12_linux_amd64.tar.gz actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint" -color

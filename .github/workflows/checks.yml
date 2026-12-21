@@ -35,3 +35,9 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check
       - run: bun run test:unit
+      # Typed names and ids must never reach a public run log (#508).
+      - run: bash scripts/ops/check-workflow-inputs.sh
+      # Built first, so the check also scans the client bundle for tracker URLs (#379).
+      - run: bun run build
+      - name: No third-party tracking
+        run: bash scripts/ops/check-no-tracking.sh .
