@@ -68,7 +68,7 @@ bun run test:unit
 
 Then run your designed cases:
 
-- **Automated suites:** e2e and integration once they exist. Check that the new tests actually fail when the behaviour breaks: briefly break the code locally and confirm a test goes red.
+- **Automated suites:** e2e and integration once they exist. Check that the new tests actually fail without the change: run `bash scripts/ops/red-before-green.sh HEAD $(git merge-base origin/main HEAD)` on your checkout. Each `GREEN-ON-BASE` test must be listed with an accepted reason in the PR's `## Red-before-green` section (refactor, test-only PR, or already-correct edge case). Otherwise send the PR back. For integration tests (not covered by the script), keep the old method: briefly break the code and confirm a test goes red. Paste the script's last line in your review.
 - **API:** call the endpoints and check the status, the error code, and that the response matches its `shared/contracts` shape. Check the server-derived fields and team scoping.
 - **Database** (PRs touching `db/`, migrations, connection or pooling code): load `neon:neon-postgres` and check the change against it and BACKEND_ARCHITECTURE §4: pooled connection for requests, unpooled only for migrations, no per-request pools, and additive migrations (a destructive or backward-incompatible one needs `status:needs-owner`). Run the migration on a fresh local database, and re-run it to confirm it is safe. Once previews exist, also run the API cases against the PR's preview deployment, which has its own Neon branch with synthetic data (`docs/ops/RUNBOOK.md`). You have no Neon key and never connect to the production database.
 - **Authorization and security:** run the decision-table cases. Confirm there is no data from other teams or owners and no database errors in responses. Confirm cookies, tokens, and notes are not logged, and notes are rendered as text.
@@ -121,6 +121,8 @@ Send it back by labelling the PR and issue `status:changes-requested` (README §
    - Unpinned versions or an unexplained `bun.lock` change.
    - Secrets, `.env`, real personal data, or logging of tokens, cookies, or notes.
    - Code that calls cloud services or deploys.
+   - `## Personal data` says None, but the diff adds a schema column, cookie, or `console.*` call holding personal data.
+   - A new principal, boundary, entry route, cookie, or secret without an update to `docs/security/THREAT_MODEL.md`.
 9. **Summary:** the PR body does not open with the plain-language `## Summary` (README §6), the summary is full of jargon, or it no longer matches what the PR actually does. This is a quick fix, so you may edit the PR body yourself and note it in your review instead of sending the PR back.
 10. **Ponytail** (developer PRs):
     - The `## Ponytail review` section is missing.

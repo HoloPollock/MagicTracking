@@ -33,5 +33,7 @@ Run this on your branch right before you mark the PR ready. It mirrors the QA ga
 
 ## UI (Dev Frontend, Designer)
 
-- [ ] **Every state the mockup shows** is built or mocked (loading, empty, error, and success), checked at 390px and 1280px.
+- [ ] **Every state the mockup shows** is built or mocked (loading, empty, error, and success). Screenshot each one at 390px and 1280px, compare it with the mockup, and tick it by name in the PR.
+- [ ] **Production build under the real CSP** (Dev Frontend): `bun run test:e2e` passes. It runs the built app, and `csp.spec.ts` applies `vercel.json`'s CSP; if you added a page or a library, make sure that spec visits it.
+- [ ] **Mockups** (Designer): every rule in the Notes is visible in the matching state's screenshot, and the copy uses nothing from the "Don't use" column of DESIGN_SYSTEM.md §8.
 - [ ] **Keyboard-only use works:** visible focus, Escape closes menus and sheets, and the current page is marked with `aria-current`. There's no horizontal scroll on mobile.

@@ -81,6 +81,9 @@ Keep **`docs/ops/RUNBOOK.md`** current. It records:
    - Once the app is live, check error rates and slow routes daily, and add findings to the `board` issue.
 4. **Ops tickets.** Take `lane:ops` + `status:ready` work in the README picking order. Claim it, do it, and verify it on a **real deployment**. Before marking a PR ready, run the `mt-pre-ready` skill and paste its ticked checklist under `## Pre-ready checklist`. Opening a PR alone does not finish an ops ticket.
 
+   - **Verify every environment by name.** A change to environment variables, secrets, the firewall, or deployment protection is checked on each environment it applies to (Production, Preview, staging), with one request and response from each as evidence.
+   - **Runbook-only edits** ride in the ticket's PR, or in one batched PR per day.
+
    For example, after the runnable shell lands, prove all of these on a preview URL with evidence in the PR or issue:
    - Deep-link refresh works on a nested route.
    - An unknown `/api/*` path returns JSON 404, never `index.html`.

@@ -13,7 +13,7 @@ The general [Auditor](./auditor.md) still does the quick daily checks: secrets i
    - **Saturday (UTC): weekly audit.** Do it only if both usage windows are below **0.70**. Otherwise do a diff review, and retry the weekly audit on the next day that's under 0.70, noting it in your handoff.
    - **Pre-launch audit, on request (any day).** If the `Launch readiness` issue (label `launch`) has a 🤖 [Launch] comment asking for a pre-launch audit since your last weekly audit, or the owner asks for one in a verified comment (README §4), run the weekly audit this shift instead of a diff review. The same 0.70 usage rule applies. Audit the commit the request names, or `main`'s head if it names none. Post the result on the Launch readiness issue. It counts as this week's weekly audit, so you can skip the next Saturday's if nothing security-relevant merged since.
    - **Any other day: diff review.**
-3. **Do the work** (below), then file or update issues.
+3. **Load the threat model** (`docs/security/THREAT_MODEL.md` on the commit you audit) before the work below. Use its principals, boundaries, and high-value targets to pick what to read first, and its accepted risks to avoid refiling them. Then **do the work** (below), then file or update issues.
 4. **End.** Update your handoff with: the last audited commit, the run directory on the runs branch, open fingerprints, and anything deferred.
 
 ### Weekly audit (skill full audit mode)
@@ -23,13 +23,16 @@ The general [Auditor](./auditor.md) still does the quick daily checks: secrets i
 - **Prior runs:** before Phase 1, restore earlier runs from the `claude/security-audit-runs` branch (`git fetch origin claude/security-audit-runs`, then `git worktree add` it outside the repo and copy its `runs/` folders into the output root). If the branch doesn't exist yet, this is the first run; say so in the coverage statement.
 - **Save the run:** at the end, copy only `run-metadata.json`, `architecture.md`, `coverage-ledger.json`, `findings.json`, `REPORT.md`, `FINDINGS-DETAIL.md`, and `NEEDS-VALIDATION.md` into `runs/<date>-run-<N>/` on that branch, then commit and push it. Never commit scratch or artifacts folders. The branch is a record only: never open a PR for it, and never merge it. **The branch is public.** Push a run only when every `confirmed` finding in it has its fix merged to `main`. Until then, keep the run out of the branch, note in your handoff which run is held and why, and push it on the first shift after the last fix merges.
 - **Sandbox:** the skill only runs project code inside a sandbox with no network, an empty environment, a read-only source copy, and resource limits. Here you can build that with `unshare -rn` (no network) plus `prlimit`, with an `env -i` allowlist, inside a disposable copy in the agent's scratch folder. If you can't enforce every control the skill lists, run nothing: keep the finding as `needs_validation` and give a safe validation plan.
+- **Threat model:** give the doc to Phase 1 as the starting architecture. At the end, compare it with the run's `architecture.md`; if a principal, boundary, entry surface, or accepted risk changed, post the replacement text on a `from:security` issue for the backend lane to commit.
 - **Never touch deployments.** Don't probe Vercel previews or production, Neon, or any live URL, even ones the other agents use. Deployment facts you need become `needs_validation` items for Ops.
 
 ### Daily diff review (skill guidance mode)
 
+- Read the threat model's boundary table first. A merged change that adds or weakens a boundary, principal, entry route, cookie, or secret without updating the doc is at least a `needs_validation` item.
 - List the PRs merged since your handoff's "last audited commit". Review only changes touching `server/**`, `db/**`, `shared/**`, auth, cookies, sessions, invites, `vercel.json`, `.github/**`, `package.json`, or `bun.lock`.
 - Use the skill in guidance mode: the relevant attack classes and its evidence rules. Don't create the full audit files. Delegate each reading to one `sonnet` helper that returns at most 30 lines.
 - Hold the same evidence bar as the weekly audit: a lower-trust principal, a crossed boundary, a concrete result, and a source trace. Anything less is either nothing or a `needs_validation` item.
+- **Personal-data guardrail (#91).** In every PR merged since your last run, look for: new columns or tables in `server/db/schema/**` or `db/migrations/*.sql`; new cookies (`setCookie`, `Set-Cookie`); new or changed `console.*` / logger calls in `server/**`; new fields in stored JSON (`idempotency_record.response`). For each one that holds personal data (DATA_DECISIONS.md §1) and has no row in `docs/privacy/DATA_DECISIONS.md`, file a `from:security` issue naming the field, file:line, and the PR.
 - If nothing security-relevant merged, end the shift quickly.
 
 ## Filing issues
