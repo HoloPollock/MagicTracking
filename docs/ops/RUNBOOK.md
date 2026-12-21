@@ -239,33 +239,37 @@ One schedule, declared in `vercel.json` under `schedules` (Vercel Schedules, a `
 
 Migrations never run from a build or a request handler. They run only in the GitHub Actions workflow **Migrate database** (`.github/workflows/migrate.yml`), one run at a time (`concurrency: db-migrations`), with `bunx drizzle-kit migrate` over the **direct** connection string, resolved from the Neon API in the job and masked.
 
-1. **`dev` (previews and staging):** runs automatically on every push to `main` that changes `db/migrations/**`. Ops can also run it by hand: Actions → Migrate database → Run workflow → target `dev`.
-2. **Check:** the run's summary lists the applied migrations, migration file hashes, tables, and (for `dev`) the seed row counts. Then `/api/v1/health/db` on staging returns 200 with the newest migration id.
-3. **`main` (production), only after go-live approval:** Run workflow → target `main`, with `confirm` typed exactly `migrate production`. It runs in the `production` GitHub environment. Then check `/api/v1/health/db` on production. Destructive or non-backward-compatible production migrations need a separate owner approval (agents/ops.md).
+1. **On every push to `main`:** the `production-status` job asks production's database which migrations it hasn't applied. If there are none, nothing runs.
+2. **`dev` first (previews and staging):** if production has something pending, the `migrate` job applies it to `dev`. Its summary lists the applied migrations, migration file hashes, tables, and the seed row counts. Then `/api/v1/health/db` on staging returns 200 with the newest migration id. Ops can also run it by hand: Actions → Migrate database → Run workflow → target `dev`.
+3. **Production:** the `production-release` job then applies additive migrations to production by itself. It holds anything else for owner approval (below).
 4. Comment the result on the PR that added the migration.
 
 First production migration: 2026-12-12 ([run 48971028177](https://github.com/HoloPollock/MagicTracking/actions/runs/48971028177)); production's `/api/v1/health/db` has returned 200 since.
 
 ### Releasing a change with a migration
 
-Vercel deploys every push to `main` to production in about a minute, but the production migration runs only when someone dispatches Migrate database. Until the migration runs, production serves code that expects a schema it doesn't have yet. On 2026-12-14 that window lasted about 87 minutes (`0007_match_opponent_member`, [#428](https://github.com/HoloPollock/MagicTracking/issues/428#issuecomment-7711973481), [#442](https://github.com/HoloPollock/MagicTracking/issues/442)).
+Production must have a migration before it serves the code that needs it. On 2026-12-14 it didn't for about 87 minutes (`0007_match_opponent_member`, [#428](https://github.com/HoloPollock/MagicTracking/issues/428#issuecomment-7711973481), [#442](https://github.com/HoloPollock/MagicTracking/issues/442)). Two parts keep the order now:
 
-**The order:**
+- The **`production-release`** job (`migrate.yml`) passes only when production has every migration on that commit.
+- A Vercel **Deployment Check** on that job keeps the production domains on the old deployment until it passes. **Until the owner adds it** (to-do list below), the migration still runs by itself, but the new code can be live for a minute or two before it.
 
-1. Migrate production (step 3 above).
-2. Check production's `/api/v1/health/db`: `migration.id` must equal `sha256sum db/migrations/<newest>.sql` on `main`.
-3. Only then may production serve code that reads or writes the new schema.
+**What runs by itself:** new tables, types, and plain indexes, new columns that are nullable or have a default, and foreign keys on new columns (`scripts/ops/pending-migrations.ts`). Everything else is held, for example drops, renames, type changes, `NOT NULL`, data updates, and new checks or unique rules on existing tables, because the code that is still live might not cope with it.
 
-**How Ops keeps that order today** (no automation yet; the owner-only part is proposed in [#442](https://github.com/HoloPollock/MagicTracking/issues/442)):
+**When a release is held** (`production-release` is red on `main`, and the log names the migration): every later merge is held too, so handle it first.
 
-- **Migration first, code second.** When a ticket needs a migration, ask the Planner to split it so the migration (plus anything that only writes to the new column if it's present) merges in its own PR, before the PR whose code depends on it. Ops runs the production migration after the first merge. The second PR's QA review should check that production's `/api/v1/health/db` already shows the new hash.
-- **Every shift:** list merges since the last shift that changed `db/migrations/**` (`git log --since=<handoff time> --format='%h %cI %s' origin/main -- db/migrations`). If one isn't on production yet, run the production migration before anything else in the shift.
-- **If a dependent deploy reached production first** and errors (`get_runtime_errors`): run the production migration straight away (about 1 minute). If the migration fails, roll production back to the previous deployment (Rollback below, it counts as undoing a broken deploy), tell the owner on the `board` issue, and fix forward.
+1. Read the migration. Ask the owner for approval (agents/ops.md), saying what could break while the old code is still live.
+2. After a verified approval: Actions → Migrate database → Run workflow → target `main`, with `confirm` typed exactly `migrate production`.
+3. On the newest `main` commit's run, choose **Re-run failed jobs**. `production-release` asks the database again, passes, and Vercel releases that deployment.
+4. Check that production's `/api/v1/health/db` `migration.id` equals `sha256sum db/migrations/<newest>.sql` on `main`.
+
+- **The job failed for another reason** (Neon or GitHub unavailable, or the migration itself failed): Drizzle applies all pending migrations in one transaction, so a failure leaves production as it was. Fix the cause and re-run the failed jobs.
+- **"Still not applied":** the migration's journal time is older than one already applied, and Drizzle skips those. The backend lane regenerates it with a new time.
+- **Emergency only:** **Force Promote** on the Vercel deployment skips the check. Use it only when the job can't run and nothing is pending on production.
 
 **How to spot a gap after the fact:**
 
 1. Production deployment time for the commit: `list_deployments` with `target: production` (or `bunx vercel@68.2.0 ls magictracking --environment production …`), and the `created` time of the first deployment whose commit includes the migration's PR.
-2. Migration run time: `gh api 'repos/HoloPollock/MagicTracking/actions/workflows/migrate.yml/runs?event=workflow_dispatch' --jq '.workflow_runs[] | [.id, .created_at, .conclusion] | @tsv'`, and the run's summary shows the Neon branch (`main` = production).
+2. Migration run time: `gh api 'repos/HoloPollock/MagicTracking/actions/workflows/migrate.yml/runs?per_page=50' --jq '.workflow_runs[] | [.id, .created_at, .conclusion] | @tsv'`, and the run's `production-release` job (or, for a manual run, its target `main`) is the production one.
 3. The gap is the deployment time to the migration run's finish time. If the code needs the new schema, check runtime logs over that window (`get_runtime_logs`, level error) and report the window and its impact on the PR that added the migration.
 
 ### Neon integration tests
@@ -449,5 +453,5 @@ After a flag has been on for everyone and nobody wants it off again (spike #260)
 - [x] Add the **Erase member** workflow from #265 (owner, #327 and #328); rehearsal green on 2026-12-08.
 - [x] Go-live approved (owner, 2026-12-12, #306).
 - [x] Production first admin bootstrapped (owner, 2026-12-12): `main` target added to `bootstrap-admin.yml` (#398), then run 48977753877 succeeded.
-- [ ] Choose how to make "migrate production before it serves new code" automatic, and apply that change to `.github/workflows/migrate.yml` (owner-only; options and diff in the #442 PR).
+- [ ] Make Vercel wait for the production migration (#442), once `production-release` has run on `main`: Vercel → goodbyte → magictracking → Settings → Build and Deployment → **Deployment Checks** → **Add Checks** → **GitHub** → `production-release`. Ops confirms it on the next merge and removes the "Until the owner adds it" note above.
 - [ ] Delete `Bootstrap first admin` runs 48977753877 and 47583265831 (their public logs show the typed names), and apply the workflow diff from PR #510 (in its description) to `bootstrap-admin.yml`, `erase-member.yml`, and `set-flag.yml` (owner-only files), so typed names and ids are masked before any step can print them.

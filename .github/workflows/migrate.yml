@@ -1,16 +1,17 @@
-# Database migrations: the single serialized release step (BACKEND_ARCHITECTURE §10, agents/ops.md).
-# - Push to main that changes db/migrations/** → migrates the synthetic `dev` Neon branch (previews branch from it).
+# Database migrations: the single serialized release step (BACKEND_ARCHITECTURE §10, agents/ops.md, #442).
+# - Every push to main asks production which migrations it hasn't applied yet. If there are any, they run on the
+#   synthetic `dev` Neon branch (previews branch from it), then on production. A migration that isn't clearly
+#   additive (scripts/ops/pending-migrations.ts) stops there for the owner's approval and a manual run.
+#   Vercel's Deployment Check on `production-release` keeps production on the old code until that job passes.
 # - Manual run (Actions → Migrate database → Run workflow) → choose `dev` or `main`.
 #   `main` is production: it runs in the `production` environment (deployments from `main` only) and needs the
-#   `confirm` input typed exactly as `migrate production`. GitHub offers no required reviewer on this private repo.
-#   Production migrations need the owner's go-live approval first (agents/ops.md).
+#   `confirm` input typed exactly as `migrate production`.
 # Migrations never run from a build or a request handler.
 name: Migrate database
 
 on:
   push:
     branches: [main]
-    paths: ['db/migrations/**']
   workflow_dispatch:
     inputs:
       target:
@@ -25,6 +26,7 @@ on:
 
 concurrency:
   group: db-migrations
+  queue: max # the default cancels a run that is already waiting (#442)
   cancel-in-progress: false
 
 permissions:
@@ -34,8 +36,39 @@ env:
   NEON_PROJECT_ID: snowy-glade-83479529
 
 jobs:
+  # What is production missing? Asked of the database, not of this push's diff, so a migration can't be
+  # missed because an earlier run failed or was cancelled.
+  production-status:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      deployment: false
+    outputs:
+      pending: ${{ steps.pending.outputs.pending }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g neon@9.12.0
+      - name: List pending migrations
+        id: pending
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          url="$(neon connection-string main --project-id "$NEON_PROJECT_ID" --api-key "$NEON_API_KEY")"
+          echo "::add-mask::$url"
+          applied="$(psql "$url" -At -c 'select created_at from drizzle.__drizzle_migrations')"
+          state="$(node scripts/ops/pending-migrations.ts <<<"$applied")"
+          echo "$state" | tee -a "$GITHUB_OUTPUT"
+
+  # On push: `dev`, and only when production has something pending. By hand: the chosen branch.
   migrate:
-    if: github.ref == 'refs/heads/main'
+    needs: [production-status]
+    if: >-
+      always() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || needs.production-status.outputs.pending != '')
     runs-on: ubuntu-latest
     environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.target == 'main') && 'production' || 'preview-dev' }}
     env:
@@ -98,3 +131,67 @@ jobs:
             union all select 'matches', count(*) from match, t where team_id = t.id
             union all select 'games', count(*) from game join match on match.id = game.match_id, t where match.team_id = t.id
           " | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+
+  # Vercel's Deployment Check matches this job by name: keep the name. It must fail, never be skipped,
+  # when something is wrong, so it runs even if the jobs above failed.
+  production-release:
+    needs: [production-status, migrate]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      deployment: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g neon@9.12.0
+
+      - name: Resolve connection string (masked, never printed)
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          url="$(neon connection-string main --project-id "$NEON_PROJECT_ID" --api-key "$NEON_API_KEY")"
+          echo "::add-mask::$url"
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+
+      # Asked again, so re-running only this job after a manual migration passes.
+      - name: Gate
+        id: gate
+        env:
+          DEV_RESULT: ${{ needs.migrate.result }}
+        run: |
+          applied="$(psql "$DATABASE_URL" -At -c 'select created_at from drizzle.__drizzle_migrations')"
+          state="$(node scripts/ops/pending-migrations.ts <<<"$applied")"
+          grep -q '^pending=' <<<"$state" # no answer is not "nothing pending"
+          echo "$state" | tee -a "$GITHUB_OUTPUT"
+          pending="$(sed -n 's/^pending=//p' <<<"$state")"
+          review="$(sed -n 's/^review=//p' <<<"$state")"
+          if [ -z "$pending" ]; then
+            echo "Production has every migration on this commit."
+          elif [ -n "$review" ]; then
+            echo "::error::Release held: $review may not suit the code that is live now. Get the owner's approval, run Migrate database by hand with target main, then re-run this job (docs/ops/RUNBOOK.md)."
+            exit 1
+          elif [ "$DEV_RESULT" != success ]; then
+            echo "::error::Release held: migrating dev first gave '$DEV_RESULT'. Production is unchanged."
+            exit 1
+          fi
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.gate.outputs.pending != ''
+      - run: bun install --frozen-lockfile
+        if: steps.gate.outputs.pending != ''
+      - name: Migrate production, then check nothing is left
+        if: steps.gate.outputs.pending != ''
+        run: |
+          bunx drizzle-kit migrate
+          applied="$(psql "$DATABASE_URL" -At -c 'select created_at from drizzle.__drizzle_migrations')"
+          state="$(node scripts/ops/pending-migrations.ts <<<"$applied")"
+          grep -q '^pending=' <<<"$state"
+          left="$(sed -n 's/^pending=//p' <<<"$state")"
+          if [ -n "$left" ]; then
+            echo "::error::Still not applied: $left. Drizzle skips a migration older than the newest applied one."
+            exit 1
+          fi
+          echo "Production migrated." | tee -a "$GITHUB_STEP_SUMMARY"
