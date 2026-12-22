@@ -147,4 +147,47 @@ else
   bad=1
 fi
 
+# Input the check can't use must stop it before any log read: exit 2, nothing read, no FAIL line, and
+# no part of the token shown. The error must name the problem ($2). The stub would answer with old records, so a missing guard shows up.
+stops_() { # $1 = name, $2 = words the error must contain, rest = environment for the check
+  local name=$1 says=$2 out got
+  shift 2
+  : > "$tmp/record"
+  rm -f "$tmp/date-calls"
+  out=$(env VERCEL_TOKEN=s3cret VERCEL_LOGS_CMD="$tmp/logs" STUB_RECORD="$tmp/record" \
+    STUB_RUNTIME_RECENT=1 STUB_RUNTIME_OLD=1 STUB_REQUESTS_RECENT=1 STUB_REQUESTS_OLD=1 "$@" \
+    bash "$here/check-log-retention.sh" 2>&1)
+  got=$?
+  if [ "$got" = 2 ] && [ ! -s "$tmp/record" ] && grep -q "^ERROR.*$says" <<<"$out" && ! grep -qE '^FAIL|s3cret' <<<"$out"; then
+    echo "ok   $name (exit $got, nothing read)"
+  else
+    echo "FAIL $name: expected exit 2, no read and an error about \"$says\", got exit $got and $(wc -l < "$tmp/record") reads"
+    bad=1
+  fi
+}
+stops_ "a token with a trailing newline" "contains whitespace" VERCEL_TOKEN=$'s3cret\n'
+stops_ "a token with a space inside" "contains whitespace" VERCEL_TOKEN="s3cret two"
+
+# A stand-in for `date` that breaks only call number $STUB_DATE_CALL: "fail" prints the right answer
+# but exits 1, "empty" prints nothing and exits 0.
+mkdir "$tmp/bin"
+cat > "$tmp/bin/date" << STUB
+#!/usr/bin/env bash
+echo x >> "$tmp/date-calls"
+if [ "\$(wc -l < "$tmp/date-calls")" = "\$STUB_DATE_CALL" ]; then
+  [ "\$STUB_DATE_HOW" = empty ] && exit 0
+  "$(command -v date)" "\$@"
+  exit 1
+fi
+exec "$(command -v date)" "\$@"
+STUB
+chmod +x "$tmp/bin/date"
+call=0
+for what in "current time" "start of the old window" "end of the old window" "start of the recent window" "end of the recent window"; do
+  call=$((call + 1))
+  for how in fail empty; do
+    stops_ "date for the $what: $how" "$what" PATH="$tmp/bin:$PATH" STUB_DATE_CALL=$call STUB_DATE_HOW=$how
+  done
+done
+
 exit "$bad"
