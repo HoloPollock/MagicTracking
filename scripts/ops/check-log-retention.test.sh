@@ -148,7 +148,8 @@ else
 fi
 
 # Input the check can't use must stop it before any log read: exit 2, nothing read, no FAIL line, and
-# no part of the token shown. The error must name the problem ($2). The stub would answer with old records, so a missing guard shows up.
+# no part of the token shown. The error must name the problem ($2). The stub would answer with old
+# records, so a missing guard shows up.
 stops_() { # $1 = name, $2 = words the error must contain, rest = environment for the check
   local name=$1 says=$2 out got
   shift 2
