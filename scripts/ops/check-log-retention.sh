@@ -21,6 +21,11 @@ if [ -z "${VERCEL_TOKEN:-}" ]; then
   echo "ERROR VERCEL_TOKEN is not set: this check needs Ops' Vercel API credential." >&2
   exit 2
 fi
+# The CLI may quote only part of such a token in an error, which the blanking in count() would miss.
+if [[ $VERCEL_TOKEN =~ [[:space:]] ]]; then
+  echo "ERROR VERCEL_TOKEN contains whitespace (a trailing newline?): remove it and run again" >&2
+  exit 2
+fi
 days=${RETENTION_DAYS:-30}
 # One or two digits with no leading zero: bash would read 030 as octal and overflow on a long number.
 if ! [[ $days =~ ^[1-9][0-9]?$ ]] || [ "$days" -gt 30 ]; then
@@ -39,12 +44,20 @@ vercel_logs() {
 }
 logs=${VERCEL_LOGS_CMD:-vercel_logs}
 
-now=$(date -u +%s)
-iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
-old_since=$(iso $((now - (days + 2) * 86400 + 3600)))
-old_until=$(iso $((now - (days + 1) * 86400)))
-recent_since=$(iso $((now - 86400)))
-recent_until=$(iso "$now")
+# Without every date the windows mean nothing: an empty `now` would still give dates around 1970.
+no_dates() {
+  echo "ERROR could not work out the $1 with date, so there is no window to ask about" >&2
+  exit 2
+}
+iso() {
+  local out
+  out=$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ) && [ -n "$out" ] && echo "$out"
+}
+now=$(date -u +%s) && [ -n "$now" ] || no_dates "current time"
+old_since=$(iso $((now - (days + 2) * 86400 + 3600))) || no_dates "start of the old window"
+old_until=$(iso $((now - (days + 1) * 86400))) || no_dates "end of the old window"
+recent_since=$(iso $((now - 86400))) || no_dates "start of the recent window"
+recent_until=$(iso "$now") || no_dates "end of the recent window"
 
 err=$(mktemp)
 trap 'rm -f "$err"' EXIT
