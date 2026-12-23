@@ -3,7 +3,7 @@ import { effectScope } from 'vue'
 import type { TeamDeck } from '../../../shared/contracts/decks'
 import { useDecks } from '../../../src/composables/useDecks'
 import { SAVE_TIMEOUT_MS } from '../../../src/composables/useMatchDraft'
-import { API_PREFIX, TEAM_API } from './session-fixture'
+import { stallRequests, API_PREFIX, TEAM_API } from './session-fixture'
 
 const me = 'm-me'
 const deck = (id: string, owner: string, archivedAt: string | null = null): TeamDeck => ({
@@ -185,23 +185,16 @@ describe('decks data: a write the server never answers (#568)', () => {
   ]
 
   it.each(writes)('%s: gives up at the save timeout, then refreshes the list', async (_, run) => {
-    const expiry = new AbortController()
-    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) =>
-      ms === SAVE_TIMEOUT_MS ? expiry.signal : new AbortController().signal,
-    )
+    const { silent, expire } = stallRequests(SAVE_TIMEOUT_MS)
     const reads = vi.fn(() => json(200, { decks: [deck('d9', me)] }))
     const fetch = vi.fn((_url: string, init?: RequestInit) =>
-      (init?.method ?? 'GET') === 'GET'
-        ? Promise.resolve(reads())
-        : new Promise<Response>((_resolve, reject) => {
-            init!.signal?.addEventListener('abort', () => reject(init!.signal!.reason))
-          }),
+      (init?.method ?? 'GET') === 'GET' ? Promise.resolve(reads()) : silent(init),
     )
     vi.stubGlobal('fetch', fetch)
     const d = useDecks(() => me)
     const result = run(d)
     expect(fetch).toHaveBeenCalledOnce()
-    expiry.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+    expire()
     expect(await result).toMatchObject({ ok: false, error: { code: 'network_error' } })
     expect(d.unanswered.value).not.toBeNull()
     await vi.waitFor(() => expect(d.own.value.map((x) => x.id)).toEqual(['d9']))

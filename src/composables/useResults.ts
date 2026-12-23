@@ -5,10 +5,9 @@ import type { Archetype } from '../../shared/contracts/archetypes'
 import { FORMATS, type Format } from '../../shared/contracts/common'
 import { matchListResponseSchema, type ListedMatch } from '../../shared/contracts/matches'
 import { reportFiltersSchema, type ReportFilters } from '../../shared/contracts/reports'
-import { ApiError, apiRequest, teamPath } from '../lib/api'
+import { ApiError, apiRequest, LOAD_TIMEOUT_MS, teamPath } from '../lib/api'
 import { loadCatalog } from './useArchetypes'
 
-export const LOAD_TIMEOUT_MS = 15_000
 const FILTER_KEYS = Object.keys(reportFiltersSchema.shape) as (keyof ReportFilters)[]
 
 /**

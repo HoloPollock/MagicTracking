@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createArchetype, loadCatalog, seedCatalog } from '../../../src/composables/useArchetypes'
 import { SAVE_TIMEOUT_MS } from '../../../src/composables/useMatchDraft'
 import { clearPrivateState } from '../../../src/composables/useSession'
-import { API_PREFIX, TEAM_API } from './session-fixture'
+import { LOAD_TIMEOUT_MS } from '../../../src/lib/api'
+import { API_PREFIX, stallRequests, TEAM_API } from './session-fixture'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -14,7 +15,10 @@ function stub(route: (method: string, path: string) => Response) {
   vi.stubGlobal('fetch', fetch)
   return fetch
 }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe('archetype catalogs', () => {
   const arch = (id: string, displayName: string) => ({
@@ -91,6 +95,20 @@ describe('archetype catalogs', () => {
     expect((await loadCatalog('modern')).map((a) => a.id)).toEqual(['m1'])
   })
 
+  it('gives up on a load the server never answers, and asks again next time (#574)', async () => {
+    clearPrivateState('unauthenticated')
+    const { silent, expire } = stallRequests(LOAD_TIMEOUT_MS)
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => silent(init))
+    const waiting = Promise.allSettled([loadCatalog('modern'), loadCatalog('modern')])
+    expire()
+    const timedOut = { status: 'rejected', reason: { code: 'network_error' } }
+    expect(await waiting).toMatchObject([timedOut, timedOut])
+
+    const fetch = stub(() => json(200, { archetypes: [arch('m1', 'Murktide')] }))
+    expect((await loadCatalog('modern')).map((a) => a.id)).toEqual(['m1'])
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+
   it('keeps a load that finishes after sign-out out of the cache', async () => {
     clearPrivateState('unauthenticated')
     let answer!: (r: Response) => void
@@ -117,18 +135,9 @@ describe('archetype catalogs', () => {
 })
 
 it('gives up on a create the server never answers (#568)', async () => {
-  const expiry = new AbortController()
-  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(expiry.signal)
-  vi.stubGlobal(
-    'fetch',
-    (_url: string, init: RequestInit) =>
-      new Promise((_resolve, reject) => {
-        init.signal?.addEventListener('abort', () => reject(init.signal!.reason))
-      }),
-  )
+  const { silent, expire } = stallRequests(SAVE_TIMEOUT_MS)
+  vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => silent(init))
   const result = createArchetype('modern', 'Murktide')
-  expect(timeout).toHaveBeenCalledExactlyOnceWith(SAVE_TIMEOUT_MS)
-  expiry.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+  expire()
   await expect(result).rejects.toMatchObject({ code: 'network_error' })
-  timeout.mockRestore()
 })

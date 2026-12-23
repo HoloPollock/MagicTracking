@@ -49,6 +49,28 @@ export function withFlags(flags: Partial<BootstrapResponse['flags']>) {
   return readySession({ flags: { ...bootstrapFixture.flags, ...flags } })
 }
 
+/**
+ * A server that never answers: `silent` is the fetch, which rejects only when its signal aborts,
+ * and `expire` runs out every request limit of `ms` set so far. Restore with `vi.restoreAllMocks`.
+ */
+export function stallRequests(ms: number) {
+  const limits: AbortController[] = []
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((limit) => {
+    const controller = new AbortController()
+    if (limit === ms) limits.push(controller)
+    return controller.signal
+  })
+  return {
+    silent: (init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason as Error))
+      }),
+    expire: () => {
+      for (const c of limits) c.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+    },
+  }
+}
+
 const elsewhere = { template: '<p>elsewhere</p>' }
 
 /** The app's team route names, for mounting a page with a router of its own; the rest are stubs. */
