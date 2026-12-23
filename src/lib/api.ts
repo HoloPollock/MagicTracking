@@ -5,6 +5,9 @@ import { readonly, ref } from 'vue'
 import type { z } from 'zod'
 import { errorBodySchema, type ErrorCode, type FieldErrors } from '../../shared/contracts/errors'
 
+/** How long a page waits for data before it shows its failure message. */
+export const LOAD_TIMEOUT_MS = 15_000
+
 /** Client-side failures that never came from the API's error format. */
 export type ClientErrorCode = 'network_error' | 'bad_response'
 

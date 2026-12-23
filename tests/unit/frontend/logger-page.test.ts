@@ -6,9 +6,11 @@ import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import type { Deck } from '../../../shared/contracts/decks'
 import { loadSession, resetSessionForTests } from '../../../src/composables/useSession'
 import { newTeam, welcomeTeam } from '../../../src/composables/useWelcome'
+import { LOAD_TIMEOUT_MS } from '../../../src/lib/api'
 import LoggerPage from '../../../src/pages/LoggerPage.vue'
 import {
   bootstrapFixture,
+  stallRequests,
   TEST_TEAM_ID,
   teamRoute,
   teamTestRoutes,
@@ -47,7 +49,7 @@ const json = (status: number, body: unknown) =>
 async function setup(
   boot: Partial<BootstrapResponse>,
   onSave: () => Response | Promise<Response> = () => json(201, savedMatch),
-  onOther: (url: string) => Response | Promise<Response> = () =>
+  onOther: (url: string, init?: RequestInit) => Response | Promise<Response> = () =>
     new Response(null, { status: 204 }),
   /** Runs after the session reset, before the page mounts. */
   before: () => void = () => undefined,
@@ -55,12 +57,12 @@ async function setup(
   resetSessionForTests()
   localStorage.clear()
   before()
-  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
+  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) =>
     url.endsWith('/bootstrap')
       ? json(200, { ...bootstrapFixture, ...boot })
       : url.endsWith('/matches')
         ? onSave()
-        : onOther(url),
+        : onOther(url, init),
   )
   vi.stubGlobal('fetch', fetch)
   await loadSession(TEST_TEAM_ID)
@@ -334,6 +336,23 @@ describe('logger page', () => {
     expect(wrapper.text()).not.toContain("Couldn't load the archetypes")
   })
 
+  it('says so when the archetypes never load, and keeps what was entered (#574)', async () => {
+    const { silent, expire } = stallRequests(LOAD_TIMEOUT_MS)
+    const { wrapper, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      undefined,
+      (_url, init) => silent(init),
+    )
+    await button('Add note').trigger('click')
+    await wrapper.get('textarea').setValue('Kept a slow hand')
+    expect(wrapper.text()).not.toContain("Couldn't load the archetypes")
+    expire()
+    await flushPromises()
+    expect(wrapper.text()).toContain("Couldn't load the archetypes")
+    expect(wrapper.get('textarea').element.value).toBe('Kept a slow hand')
+    expect(wrapper.get('button.mt-deck-picker').text()).toContain('Rakdos Midrange')
+  })
+
   it('shows a server deck error on the deck, focuses it, and retries with the same key', async () => {
     let calls = 0
     const { wrapper, button, fetch } = await setup({ decks: [deck], rememberedDeckId: 'd1' }, () =>
@@ -417,6 +436,125 @@ describe('logger page', () => {
       displayName: 'Mono Green',
     })
     expect(wrapper.get('.mt-selection').text()).toBe('Mono Green')
+  })
+
+  /**
+   * Creates "Rhinos" while the archetype list never answers. A `held` create waits for
+   * `finishCreate`, which gives it `answer`.
+   */
+  async function createRhinos(held: boolean, answer?: () => Response) {
+    const { silent, expire } = stallRequests(LOAD_TIMEOUT_MS)
+    const rhinos = { id: 'a9', format: 'pioneer', displayName: 'Rhinos', canonicalId: 'a9' }
+    const created = answer ?? (() => json(201, { archetype: rhinos, created: true }))
+    let release = () => {}
+    const page = await setup({ decks: [deck], rememberedDeckId: 'd1' }, undefined, (url, init) => {
+      if (url.includes('/archetypes?')) return silent(init)
+      if (!url.endsWith('/archetypes')) return new Response(null, { status: 204 })
+      return held ? new Promise((resolve) => (release = () => resolve(created()))) : created()
+    })
+    const input = page.wrapper.get('input[role="combobox"]')
+    await input.setValue('Rhinos')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    const finishCreate = async () => {
+      release()
+      await flushPromises()
+    }
+    const listTimesOut = async () => {
+      expire()
+      await flushPromises()
+    }
+    return { ...page, finishCreate, listTimesOut }
+  }
+
+  it('selects a created archetype without waiting for a list that never loads (#574)', async () => {
+    const { wrapper, listTimesOut } = await createRhinos(false)
+    expect(wrapper.get('.mt-selection').text()).toBe('Rhinos')
+    await listTimesOut()
+    expect(wrapper.get('.mt-selection').text()).toBe('Rhinos')
+    expect(wrapper.text()).not.toContain("Couldn't create the archetype")
+  })
+
+  it('offers a created archetype from then on, but never under another format', async () => {
+    const arch = (id: string, format: string, displayName: string) => ({
+      id,
+      format,
+      displayName,
+      canonicalId: id,
+    })
+    const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
+    let pioneerList!: (r: Response) => void
+    const created = ['Rhinos', 'Scapeshift']
+    const { wrapper } = await setup(
+      { decks: [deck, modern], rememberedDeckId: 'd1' },
+      undefined,
+      (url, init) =>
+        init?.method === 'POST'
+          ? json(201, {
+              archetype: arch(`a${created.length}`, 'pioneer', created.shift()!),
+              created: true,
+            })
+          : url.includes('format=pioneer')
+            ? new Promise<Response>((r) => (pioneerList = r))
+            : json(200, { archetypes: [arch('m1', 'modern', 'Boros Energy')] }),
+    )
+    const choose = async (name: string) => {
+      await wrapper.get('button.mt-deck-picker').trigger('click')
+      const option = wrapper.findAll('[role="option"]').find((o) => o.text().includes(name))!
+      await option.trigger('click')
+      await flushPromises()
+    }
+    const offered = async () => {
+      await wrapper.get('input[role="combobox"]').setValue('')
+      return wrapper.findAll('#opp-list [role="option"]').map((o) => o.text())
+    }
+    const createNew = async (name: string) => {
+      const input = wrapper.get('input[role="combobox"]')
+      await input.setValue(name)
+      await input.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+    }
+    await createNew('Rhinos')
+    await choose('Murktide')
+    pioneerList(json(200, { archetypes: [arch('a2', 'pioneer', 'Rhinos')] })) // late
+    await flushPromises()
+    expect(await offered()).toEqual(['Boros Energy'])
+
+    await choose('Rakdos Midrange') // Pioneer's list is loaded now
+    await createNew('Scapeshift')
+    await wrapper.get('[aria-label="Clear opponent"]').trigger('click')
+    expect(await offered()).toEqual(['Rhinos', 'Scapeshift'])
+  })
+
+  it('selects an archetype created late when nothing else was chosen', async () => {
+    const { wrapper, finishCreate } = await createRhinos(true)
+    expect(wrapper.find('.mt-selection').exists()).toBe(false)
+    await finishCreate()
+    expect(wrapper.get('.mt-selection').text()).toBe('Rhinos')
+  })
+
+  it('keeps Unknown when it was chosen while a create waited (#574)', async () => {
+    const { wrapper, button, finishCreate } = await createRhinos(true)
+    await button("Don't know?").trigger('click')
+    await finishCreate()
+    expect(wrapper.get('.mt-selection').text()).toBe('Unknown archetype')
+  })
+
+  it.each([
+    ['saves', undefined],
+    ['fails', () => json(500, {})],
+  ])('leaves the next match alone when a create %s after a save (#574)', async (_, answer) => {
+    const { wrapper, button, fetch, finishCreate } = await createRhinos(true, answer)
+    await button("Don't know?").trigger('click')
+    for (const r of ['Win', 'Win']) await button(r).trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const save = fetch.mock.calls.find(([url]) => url.endsWith('/matches'))!
+    expect(JSON.parse(save[1]!.body as string).opponent).toEqual({ kind: 'unknown' })
+    expect(wrapper.find('.mt-selection').exists()).toBe(false)
+    await finishCreate()
+    expect(wrapper.find('.mt-selection').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain("Couldn't create the archetype")
   })
 
   it('keeps the typed name and explains when creating fails', async () => {

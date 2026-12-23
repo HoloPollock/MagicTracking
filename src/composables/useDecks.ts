@@ -8,10 +8,8 @@ import {
   type EditDeckRequest,
   type TeamDeck,
 } from '../../shared/contracts/decks'
-import { ApiError, apiRequest, mayHaveSaved, teamPath } from '../lib/api'
+import { ApiError, apiRequest, LOAD_TIMEOUT_MS, mayHaveSaved, teamPath } from '../lib/api'
 import { SAVE_TIMEOUT_MS } from './useMatchDraft'
-
-const LOAD_TIMEOUT_MS = 15_000
 
 export type WriteResult = { ok: true; deck?: Deck } | { ok: false; error: ApiError }
 

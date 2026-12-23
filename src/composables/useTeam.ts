@@ -11,9 +11,15 @@ import {
   type Member,
   type UpdateMemberRequest,
 } from '../../shared/contracts/team'
-import { ApiError, apiRequest, mayHaveSaved, reportAuthFailure, teamPath } from '../lib/api'
+import {
+  ApiError,
+  apiRequest,
+  mayHaveSaved,
+  reportAuthFailure,
+  teamPath,
+  LOAD_TIMEOUT_MS,
+} from '../lib/api'
 import { SAVE_TIMEOUT_MS } from './useMatchDraft'
-import { LOAD_TIMEOUT_MS } from './useResults'
 import { localStore } from '../lib/storage'
 import {
   forgetTeam,
