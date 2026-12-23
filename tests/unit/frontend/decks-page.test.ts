@@ -147,6 +147,37 @@ describe('decks page', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
+  it('blames the connection, not a stale deck, when the next unarchive is lost (#579)', async () => {
+    const archivedAt = '2026-12-01T00:00:00Z'
+    const answers = [
+      () => json(409, { error: { code: 'stale_edit', message: 'x', requestId: 'r' } }),
+      () => {
+        throw new TypeError('Failed to fetch')
+      },
+    ]
+    const { wrapper } = await setup((init) =>
+      init?.method === 'PATCH'
+        ? answers.shift()!()
+        : json(200, { decks: [deck('2', { archivedAt }), deck('3', { archivedAt })] }),
+    )
+    await wrapper.get('button.mt-disclosure').trigger('click')
+    await wrapper.get('[aria-label="Unarchive Deck 2"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('“Deck 2” changed somewhere else')
+    expect(wrapper.get('[role="alert"] button').text()).toContain('Reload')
+
+    await wrapper.get('[aria-label="Unarchive Deck 3"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain(CONNECTION_TEXT)
+    expect(wrapper.get('[role="alert"]').text()).not.toContain('changed somewhere else')
+  })
+
+  it('leaves focus alone on a plain visit', async () => {
+    const { wrapper } = await setup([deck('2', { archivedAt: '2026-12-01T00:00:00Z' })])
+    expect(wrapper.find('button.mt-disclosure').exists()).toBe(true) // the list has loaded
+    expect(document.activeElement).toBe(document.body)
+  })
+
   it('shows the fixed server text, never the raw message, when unarchiving fails', async () => {
     const archived = deck('2', { archivedAt: '2026-12-01T00:00:00Z', version: 4 })
     const { wrapper } = await setup((init) =>
