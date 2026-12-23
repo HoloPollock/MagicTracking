@@ -29,7 +29,7 @@ test('Back to another format closes an open merge dialog', async ({ page }) => {
   await page.goto('/admin/archetypes')
   await page.getByRole('radio', { name: 'Pioneer' }).click()
   await expect(page.getByRole('rowheader', { name: 'pioneer deck 1' })).toBeVisible()
-  const more = page.getByRole('button', { name: 'More' }) // the phone's menu
+  const more = page.getByRole('button', { name: /^More/ }) // the phone's menu
   if (await more.isVisible()) await more.click()
   await page.getByRole('link', { name: 'Archetypes' }).click()
   await page.getByRole('button', { name: 'Merge modern deck 1 into another archetype' }).click()

@@ -84,9 +84,7 @@ watch(archetypes, async () => {
 })
 /** Back can change the format under an open dialog; a save still waiting keeps its dialog for the answer. */
 watch(format, () => {
-  if (!sheet.value) return
-  opener = null // its row belongs to the old format, so focus goes to the heading
-  close()
+  if (sheet.value) close()
 })
 /** The open dialog's own format, which is the page's except after a save that waited through Back. */
 const sheetFormatLabel = computed(() => FORMATS[sheet.value?.archetype.format ?? format.value])
