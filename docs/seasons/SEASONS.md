@@ -67,13 +67,14 @@ For a match that falls in no season (a gap, or before the first season):
 
 No season is stored on a match, so every report works out the season when it is opened.
 
-| Admin's change          | What happens                                                                                             | Example                                                                                 |
-| ----------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Changes dates (or zone) | Matches regroup at once, past ones included. A change that would overlap is refused                      | Spring's first day moves to 8 March: matches from 1–7 March move from Spring to Winter  |
-| Renames                 | Only the label changes. Saved links keep working                                                         | "Spring" becomes "Spring RCQ": same matches, same totals                                |
-| Deletes                 | The season goes; its matches stay. They join the earlier season if that one is open, otherwise no season | Deleting Spring: Winter runs through 31 May, so March and April matches count in Winter |
+| Admin's change                   | What happens                                                                                             | Example                                                                                            |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Adds one that starts in the past | Matches already logged from that day on move into it                                                     | Adding Spring on 5 March with first day 1 March: matches from 1–5 March move from Winter to Spring |
+| Changes dates (or zone)          | Matches regroup at once, past ones included. A change that would overlap is refused                      | Spring's first day moves to 8 March: matches from 1–7 March move from Spring to Winter             |
+| Renames                          | Only the label changes. Saved links keep working                                                         | On 10 April "Spring" becomes "Spring RCQ": still 1 March to 30 April, same totals                  |
+| Deletes                          | The season goes; its matches stay. They join the earlier season if that one is open, otherwise no season | Deleting Spring: Winter runs through 31 May, so March and April matches count in Winter            |
 
-- **A. Allow all three, with a confirmation for date changes and deletion (recommended).** A mistake is easy to undo: put the dates back, or add the season again with the same dates, and the totals return exactly.
+- **A. Allow all three, with a confirmation when dates change, a season is deleted, or a new one starts in the past (recommended).** A mistake is easy to undo: put the dates back, or add the season again with the same dates, and the totals return exactly.
 - B. Lock a season once it has ended. Reports from a finished season could never move, but a typo in its dates could never be fixed either.
 
 **Recommendation: A.** The confirmation says that results will regroup and that no matches are deleted. A saved link to a deleted season says the season no longer exists and offers All seasons.
@@ -121,7 +122,7 @@ ALTER TABLE "team" ADD COLUMN "time_zone" text;
 
 - **The last day is worked out, not copied.** A season's real last day is the earlier of `ends_on` and the day before the next season in that team and format (`least(ends_on, lead(starts_on) OVER (PARTITION BY team_id, format ORDER BY starts_on) - 1)`). Starting a season therefore never edits the previous one, and deleting it reopens the previous one.
 - **Empty teams:** the purge (`server/services/purge.ts`, MULTI_TEAM §5a) must delete the team's seasons before the team, or the foreign key makes the whole cleanup fail for that team.
-- **Personal data:** the table holds no member id. The name is text an admin types, so it needs a row in `docs/privacy/DATA_DECISIONS.md` in the same PR.
+- **Personal data:** the table holds no member id. The season name is text an admin types, and the team's timezone starts from an admin's browser, so it hints at where they are. Both need a row in `docs/privacy/DATA_DECISIONS.md` in the same PR.
 
 ### Two admins saving at once
 
@@ -150,14 +151,14 @@ All under `/api/v1/teams/:teamId`, all behind `requireFlag('seasons')`. Membersh
 
 ### Report filter
 
-`season=<id>` joins the shared report filters, so the summary, matchups, players, and recent matches all follow it from one place (`server/db/queries/filtered-matches.ts`). It adds the season's format and this condition:
+`season=<id>` joins the shared report filters, so the summary, matchups, players, and recent matches all follow it from one place (`server/db/queries/filtered-matches.ts`). It adds the season's format and the condition below. A season sent with a different `format` therefore matches nothing, as a deck from another format does today; Results never sends that, because changing or clearing the format drops the season.
 
 ```sql
 (match.logged_at AT TIME ZONE team.time_zone)::date BETWEEN season.starts_on AND <worked-out last day, if any>
 ```
 
 - Turning the match's time into a local date is always exact. The reverse, turning a season's date into a moment, is ambiguous in zones that change their clocks at midnight, such as Havana.
-- This can't use an index on `logged_at`, which is fine because every report already reads all of the team's matching rows. Revisit it only if a measured report is slow.
+- This can't use an index on `logged_at`, which is fine at a team's size: the summary, matchups, and players already read every matching row, and the paged recent list would at worst walk past the newer ones. Revisit it only if a measured report is slow.
 - With the flag off, a request that sends `season` gets a 404. Requests without it are unchanged.
 
 ### What was tested
@@ -175,6 +176,6 @@ Everything is behind the `seasons` flag, declared in ticket 1.
 3. **BE (S): season report filter.** Tests: both sides of midnight in Vancouver, both New York clock changes, a gap, before the first season, all four reports agreeing, another team's season id, flag off. Needs 1.
 4. **Design (M): season management and the Results filter.** Includes no seasons, the first season with its timezone, a gap, a season with no matches, the overlap message, the confirmations, and a deleted season's link. Needs these decisions only.
 5. **FE (M): season management for admins.** Needs 2 and 4.
-6. **FE (M): season filter on Results.** The filter in the URL and report keys, and the starting choice from decision 5. Needs 2, 3, and 4.
+6. **FE (M): season filter on Results.** The filter in the URL and report keys, and the starting choice from decision 5. Changing format drops the season, and so does the flag being off, so an old link still opens. Needs 2, 3, and 4.
 
 The Neon timezone check goes on the Ops ticket that turns the flag on for staging (M14).
