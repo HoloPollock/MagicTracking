@@ -253,7 +253,7 @@ Production must have a migration before it serves the code that needs it. On 202
 - The **`production-release`** job (`migrate.yml`) passes only when production has every migration on that commit.
 - A Vercel **Deployment Check** on that job keeps the production domains on the old deployment until it passes. **Until the owner adds it** (to-do list below), the migration still runs by itself, but the new code can be live for a minute or two before it.
 
-**What runs by itself:** new tables, types, and plain indexes, new columns that are nullable or have a default, and foreign keys on new columns (`scripts/ops/pending-migrations.ts`). Everything else is held, for example drops, renames, type changes, `NOT NULL`, data updates, and new checks or unique rules on existing tables, because the code that is still live might not cope with it.
+**What runs by itself:** new tables, types, and plain indexes, new columns that are nullable or have a default, and foreign keys on new columns (`scripts/ops/pending-migrations.ts`). Everything else is held, for example drops, renames, type changes, `NOT NULL`, data updates, new checks or unique rules on existing tables, anything with `IF NOT EXISTS`, and several actions in one `ALTER TABLE`, because the code that is still live might not cope with it.
 
 **When a release is held** (`production-release` is red on `main`, and the log names the migration): every later merge is held too, so handle it first.
 
