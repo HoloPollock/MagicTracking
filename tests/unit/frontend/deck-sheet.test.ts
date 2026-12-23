@@ -173,6 +173,7 @@ describe('deck sheet: create', () => {
       name: 'Boros Convoke',
       format: 'pioneer',
       archetypeId: 'p2',
+      idempotencyKey: expect.any(String),
     })
     expect(calls().slice(-2)).toEqual(['POST /decks', 'GET /decks'])
     expect(router.currentRoute.value.query).toEqual({})

@@ -87,15 +87,34 @@ export function useDecks(viewerMembershipId: () => string) {
     }
   }
 
-  const create = (body: CreateDeckRequest) =>
-    write(() =>
-      apiRequest(teamPath('/decks'), {
-        method: 'POST',
-        body,
-        schema: deckSchema,
-        timeoutMs: SAVE_TIMEOUT_MS,
-      }),
-    )
+  /** The last create that failed: the same contents again reuse its key, so the server makes one deck. */
+  let submission: { payload: string; id: string } | null = null
+  async function create(body: Omit<CreateDeckRequest, 'idempotencyKey'>) {
+    const payload = JSON.stringify(body)
+    const retry = submission?.payload === payload ? submission : null
+    const send = () => {
+      submission = { payload, id: crypto.randomUUID() }
+      return post(body, submission.id)
+    }
+    const res = await write(async () => {
+      if (!retry) return send()
+      const deck = await post(body, retry.id).catch((error: unknown) => {
+        if (error instanceof ApiError && error.code === 'not_found') return null
+        throw error
+      })
+      // The first try did save, and that deck has since been deleted or renamed: this is a new one.
+      return deck?.name === body.name ? deck : send()
+    })
+    if (res.ok) submission = null
+    return res
+  }
+  const post = (body: CreateDeckRequest, idempotencyKey: string) =>
+    apiRequest(teamPath('/decks'), {
+      method: 'POST',
+      body: { ...body, idempotencyKey },
+      schema: deckSchema,
+      timeoutMs: SAVE_TIMEOUT_MS,
+    })
   const edit = (deck: Pick<Deck, 'id'>, body: EditDeckRequest) =>
     write(() =>
       apiRequest(teamPath(`/decks/${deck.id}`), {
