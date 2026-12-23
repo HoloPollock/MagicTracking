@@ -23,9 +23,12 @@ import {
 } from '../../../server/services/decks'
 import { createMatch } from '../../../server/services/matches'
 import { AppError } from '../../../server/utils/errors'
+import { hashRequest } from '../../../server/services/idempotency'
+import { failAtCommit } from '../db/fail-at-commit'
 import { databaseUrl } from '../db/test-database'
 
-const pool = new pg.Pool({ connectionString: databaseUrl, max: 4 })
+// The timeout turns a query that waits for a connection its own transaction holds into an error.
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 4, connectionTimeoutMillis: 4000 })
 const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const id = () => randomUUID()
@@ -250,7 +253,13 @@ describe('createDeck with an idempotency key (#575)', () => {
     const { id: deckId } = await createDeck(db, me, req)
     const rows = await records(req.idempotencyKey)
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ actorMembershipId: m.me, response: { id: deckId } })
+    const { idempotencyKey, ...hashed } = req
+    expect(rows[0]).toMatchObject({
+      actorMembershipId: m.me,
+      key: idempotencyKey,
+      requestHash: hashRequest(hashed),
+      response: { id: deckId },
+    })
     expect(JSON.stringify(rows)).not.toContain(req.name)
   })
 
@@ -328,23 +337,22 @@ describe('createDeck with an idempotency key (#575)', () => {
     expect(await records(idempotencyKey)).toEqual([])
   })
 
-  it('a deck insert and its record roll back together', async () => {
-    const req = request()
-    await db.execute(
-      sql.raw(`
-      CREATE FUNCTION fail_record_${run}() RETURNS trigger LANGUAGE plpgsql AS
-        $$ BEGIN RAISE EXCEPTION 'forced'; END $$;
-      CREATE TRIGGER fail_record_${run} BEFORE INSERT ON idempotency_record
-        FOR EACH ROW WHEN (NEW.key = '${req.idempotencyKey}')
-        EXECUTE FUNCTION fail_record_${run}();`),
-    )
-    try {
-      await expect(createDeck(db, me, req)).rejects.toThrow()
-      expect(await decksNamed(req.name)).toBe(0)
-    } finally {
-      await db.execute(sql.raw(`DROP FUNCTION fail_record_${run}() CASCADE`))
-    }
-  })
+  it.each(['deck', 'idempotency_record'] as const)(
+    'a create whose %s row fails at commit leaves neither a deck nor a record',
+    async (table) => {
+      const req = request()
+      const row = {
+        deck: `NEW.name = '${req.name}'`,
+        idempotency_record: `NEW.key = '${req.idempotencyKey}'`,
+      }
+      await failAtCommit(db, table, row[table], async () => {
+        const error = await caught(createDeck(db, me, req))
+        expect(await records(req.idempotencyKey), 'retry record left behind').toEqual([])
+        expect(await decksNamed(req.name), 'deck left behind').toBe(0)
+        expect(error?.message).toContain('Failed query: commit')
+      })
+    },
+  )
 })
 
 describe('patchDeck', () => {
