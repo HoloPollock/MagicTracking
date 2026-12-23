@@ -82,6 +82,14 @@ watch(archetypes, async () => {
   await nextTick()
   ;(focused?.isConnected ? focused : heading.value)?.focus()
 })
+/** Back can change the format under an open dialog; a save still waiting keeps its dialog for the answer. */
+watch(format, () => {
+  if (!sheet.value) return
+  opener = null // its row belongs to the old format, so focus goes to the heading
+  close()
+})
+/** The open dialog's own format, which is the page's except after a save that waited through Back. */
+const sheetFormatLabel = computed(() => FORMATS[sheet.value?.archetype.format ?? format.value])
 /** A second Esc closes a native dialog even when cancel is prevented: reopen while saving. */
 function onNativeClose() {
   if (!pending.value) {
@@ -123,14 +131,14 @@ const duplicate = computed(() => {
   if (s?.kind !== 'rename') return undefined
   const name = normalizeArchetypeName(s.name)
   const same = (x: { displayName: string }) => normalizeArchetypeName(x.displayName) === name
-  return archetypes.value.find((a) => a.id !== s.archetype.id && (same(a) || a.aliases.some(same)))
+  return admin.targetsFor(s.archetype).find((a) => same(a) || a.aliases.some(same))
 })
 const renameError = computed(() => {
   const s = sheet.value
   if (s?.kind !== 'rename' || !problem.value) return undefined
   if (problem.value === ARCHETYPE_NAME_TAKEN) {
     const name = duplicate.value?.displayName ?? s.name.trim()
-    return `${formatLabel.value} already has an archetype called “${name}”. Merge them instead.`
+    return `${sheetFormatLabel.value} already has an archetype called “${name}”. Merge them instead.`
   }
   if (problem.value === 'invalid') return `Enter a name of up to ${ARCHETYPE_NAME_MAX} characters.`
   return "Couldn't save the name. Check your connection, then try again."
@@ -150,7 +158,7 @@ const targets = computed(() => {
 function chooseTarget(id: string) {
   const s = sheet.value
   if (s?.kind !== 'merge') return
-  s.target = archetypes.value.find((a) => a.id === id) ?? null
+  s.target = admin.targetsFor(s.archetype).find((a) => a.id === id) ?? null
   problem.value = null
 }
 const mergeError = computed(() => {
@@ -159,7 +167,7 @@ const mergeError = computed(() => {
   const target = s.target?.displayName ?? 'That archetype'
   switch (problem.value) {
     case ARCHETYPE_MERGE_FORMAT_MISMATCH:
-      return `“${target}” is in another format. You can only merge archetypes in the same format (${formatLabel.value}).`
+      return `“${target}” is in another format. You can only merge archetypes in the same format (${sheetFormatLabel.value}).`
     case ARCHETYPE_MERGE_SELF:
       return "An archetype can't be merged into itself. Choose another archetype."
     case ARCHETYPE_MERGE_TARGET_ALIAS:
@@ -179,7 +187,7 @@ async function merge() {
   const result = await admin.merge(s.archetype, target).finally(() => (pending.value = false))
   if (!result.ok) return void (problem.value = result.problem)
   close()
-  notice.value = target.displayName
+  if (s.archetype.format === format.value) notice.value = target.displayName
 }
 
 const sheetTitle = computed(() => {
@@ -399,7 +407,7 @@ const sheetTitle = computed(() => {
         <div v-else class="aa-form">
           <OpponentPicker
             :archetypes="targets"
-            :format-label="formatLabel"
+            :format-label="sheetFormatLabel"
             :value="
               sheet.target
                 ? {
@@ -418,8 +426,8 @@ const sheetTitle = computed(() => {
             @clear="chooseTarget('')"
           >
             <p class="mt-help">
-              Only {{ formatLabel }} archetypes are listed. Archetypes in different formats can't be
-              merged.
+              Only {{ sheetFormatLabel }} archetypes are listed. Archetypes in different formats
+              can't be merged.
             </p>
           </OpponentPicker>
           <template v-if="sheet.target">

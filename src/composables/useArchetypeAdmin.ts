@@ -80,10 +80,11 @@ export function useArchetypeAdmin(format: () => Format) {
 
   /** `savedBefore` reads the list: whether a write refused as not found is one an earlier try saved. */
   async function write(
+    /** The archetype's format, not the page's: Back can change that before or while this waits. */
+    written: Format,
     send: () => Promise<unknown>,
     savedBefore?: () => boolean,
   ): Promise<ArchetypeWriteResult> {
-    const written = format() // Back can change the format while this waits
     try {
       await send()
     } catch (error) {
@@ -109,8 +110,8 @@ export function useArchetypeAdmin(format: () => Format) {
   const path = (archetype: Pick<AdminArchetype, 'id'>) =>
     teamPath(`/archetypes/${encodeURIComponent(archetype.id)}`)
 
-  const rename = (archetype: Pick<AdminArchetype, 'id'>, displayName: string) =>
-    write(() =>
+  const rename = (archetype: Pick<AdminArchetype, 'id' | 'format'>, displayName: string) =>
+    write(archetype.format, () =>
       apiRequest(path(archetype), {
         method: 'PATCH',
         body: { displayName },
@@ -119,8 +120,12 @@ export function useArchetypeAdmin(format: () => Format) {
       }),
     )
 
-  const merge = (source: Pick<AdminArchetype, 'id'>, target: Pick<AdminArchetype, 'id'>) =>
+  const merge = (
+    source: Pick<AdminArchetype, 'id' | 'format'>,
+    target: Pick<AdminArchetype, 'id'>,
+  ) =>
     write(
+      source.format,
       () =>
         apiRequest(`${path(source)}/merge`, {
           method: 'POST',
@@ -135,9 +140,9 @@ export function useArchetypeAdmin(format: () => Format) {
         ),
     )
 
-  /** Merge targets: the other canonical archetypes in this format (the list holds only those). */
-  const targetsFor = (source: Pick<AdminArchetype, 'id'>) =>
-    archetypes.value.filter((a) => a.id !== source.id)
+  /** Merge targets: the other canonical archetypes in the source's format, which Back can take off screen. */
+  const targetsFor = (source: Pick<AdminArchetype, 'id' | 'format'>) =>
+    archetypes.value.filter((a) => a.id !== source.id && a.format === source.format)
 
   return { archetypes, status, stale, load, rename, merge, targetsFor }
 }
