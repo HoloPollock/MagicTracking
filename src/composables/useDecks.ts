@@ -9,6 +9,7 @@ import {
   type TeamDeck,
 } from '../../shared/contracts/decks'
 import { ApiError, apiRequest, teamPath } from '../lib/api'
+import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 
 const LOAD_TIMEOUT_MS = 15_000
 
@@ -23,6 +24,11 @@ export function useDecks(viewerMembershipId: () => string) {
   const status = ref<'loading' | 'ready' | 'failed'>('loading')
   /** Set when a write was based on an old version (409 `stale_edit`): the page offers a reload. */
   const stale = ref(false)
+  /**
+   * Set when a write got no usable answer, so it may have saved, until a load shows whether it did.
+   * Sending a create again before then could make a second deck.
+   */
+  const unanswered = shallowRef<ApiError | null>(null)
   let current: AbortController | null = null
 
   const mine = (d: TeamDeck) => d.owner.membershipId === viewerMembershipId()
@@ -49,6 +55,7 @@ export function useDecks(viewerMembershipId: () => string) {
       decks.value = res.decks
       status.value = 'ready'
       stale.value = false
+      unanswered.value = null
     } catch (error) {
       if (controller.signal.aborted) return
       if (!(error instanceof ApiError)) throw error
@@ -64,15 +71,31 @@ export function useDecks(viewerMembershipId: () => string) {
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
       if (error.code === 'stale_edit') stale.value = true
+      if (error.code === 'network_error' || error.code === 'bad_response') {
+        unanswered.value = error
+        void load()
+      }
       return { ok: false, error }
     }
   }
 
   const create = (body: CreateDeckRequest) =>
-    write(() => apiRequest(teamPath('/decks'), { method: 'POST', body, schema: deckSchema }))
+    write(() =>
+      apiRequest(teamPath('/decks'), {
+        method: 'POST',
+        body,
+        schema: deckSchema,
+        timeoutMs: SAVE_TIMEOUT_MS,
+      }),
+    )
   const edit = (deck: Pick<Deck, 'id'>, body: EditDeckRequest) =>
     write(() =>
-      apiRequest(teamPath(`/decks/${deck.id}`), { method: 'PATCH', body, schema: deckSchema }),
+      apiRequest(teamPath(`/decks/${deck.id}`), {
+        method: 'PATCH',
+        body,
+        schema: deckSchema,
+        timeoutMs: SAVE_TIMEOUT_MS,
+      }),
     )
   const setArchived = (deck: Pick<Deck, 'id' | 'version'>, archived: boolean) =>
     write(() =>
@@ -80,14 +103,32 @@ export function useDecks(viewerMembershipId: () => string) {
         method: 'PATCH',
         body: { archived, version: deck.version },
         schema: deckSchema,
+        timeoutMs: SAVE_TIMEOUT_MS,
       }),
     )
   /** A deck with matches is refused (409, field `id` code `deck_has_matches`): archive instead. */
   const remove = (deck: Pick<Deck, 'id'>) =>
     write(async () => {
-      await apiRequest(teamPath(`/decks/${deck.id}`), { method: 'DELETE', schema: z.undefined() })
+      await apiRequest(teamPath(`/decks/${deck.id}`), {
+        method: 'DELETE',
+        schema: z.undefined(),
+        timeoutMs: SAVE_TIMEOUT_MS,
+      })
       return undefined
     })
 
-  return { decks, status, stale, own, ownArchived, team, load, create, edit, setArchived, remove }
+  return {
+    decks,
+    status,
+    stale,
+    unanswered,
+    own,
+    ownArchived,
+    team,
+    load,
+    create,
+    edit,
+    setArchived,
+    remove,
+  }
 }

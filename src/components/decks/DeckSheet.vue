@@ -205,6 +205,16 @@ async function onActionFailure(error: ApiError) {
   if (!stale.value && !invalid.value.length) saveButton.value?.focus()
 }
 
+/** Creates the deck, unless an earlier unanswered create did: then null, with the name's error set. */
+async function createOnce() {
+  const { unanswered, load, create } = props.decks
+  if (unanswered.value) {
+    await load()
+    if (unanswered.value) return { ok: false as const, error: unanswered.value }
+    if (!form.validate()) return null
+  }
+  return create(form.toCreateRequest())
+}
 async function save() {
   if (saving.value || stale.value) return
   failure.value = null
@@ -212,10 +222,9 @@ async function save() {
   if (!form.validate()) return focusFirstInvalid()
   showSummary.value = false
   startSaving()
-  const res = props.deck
-    ? await props.decks.edit(props.deck, form.toEditRequest())
-    : await props.decks.create(form.toCreateRequest())
+  const res = await (props.deck ? props.decks.edit(props.deck, form.toEditRequest()) : createOnce())
   saving.value = false
+  if (!res) return focusFirstInvalid()
   if (res.ok) return emit('done', { kind: editing ? 'saved' : 'created', deck: res.deck! })
   saveFailed.value = !res.error.fieldErrors && res.error.code !== 'stale_edit'
   await onActionFailure(res.error)

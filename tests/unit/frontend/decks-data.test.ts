@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TeamDeck } from '../../../shared/contracts/decks'
 import { useDecks } from '../../../src/composables/useDecks'
+import { SAVE_TIMEOUT_MS } from '../../../src/composables/useMatchDraft'
 import { API_PREFIX, TEAM_API } from './session-fixture'
 
 const me = 'm-me'
@@ -142,5 +143,44 @@ describe('decks data', () => {
     await second
     await first
     expect(d.own.value.map((x) => x.id)).toEqual(['new'])
+  })
+})
+
+describe('decks data: a write the server never answers (#568)', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  type Decks = ReturnType<typeof useDecks>
+  const target = { id: 'd1', version: 2 }
+  const body = { name: 'X', archetypeId: 'a1' }
+  const writes: [name: string, run: (d: Decks) => Promise<unknown>][] = [
+    ['create', (d) => d.create({ ...body, format: 'pioneer' })],
+    ['edit', (d) => d.edit(target, { ...body, version: 2 })],
+    ['archive', (d) => d.setArchived(target, true)],
+    ['unarchive', (d) => d.setArchived(target, false)],
+    ['delete', (d) => d.remove(target)],
+  ]
+
+  it.each(writes)('%s: gives up at the save timeout, then refreshes the list', async (_, run) => {
+    const expiry = new AbortController()
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) =>
+      ms === SAVE_TIMEOUT_MS ? expiry.signal : new AbortController().signal,
+    )
+    const reads = vi.fn(() => json(200, { decks: [deck('d9', me)] }))
+    const fetch = vi.fn((_url: string, init?: RequestInit) =>
+      (init?.method ?? 'GET') === 'GET'
+        ? Promise.resolve(reads())
+        : new Promise<Response>((_resolve, reject) => {
+            init!.signal?.addEventListener('abort', () => reject(init!.signal!.reason))
+          }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const d = useDecks(() => me)
+    const result = run(d)
+    expect(fetch).toHaveBeenCalledOnce()
+    expiry.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+    expect(await result).toMatchObject({ ok: false, error: { code: 'network_error' } })
+    expect(d.unanswered.value).not.toBeNull()
+    await vi.waitFor(() => expect(d.own.value.map((x) => x.id)).toEqual(['d9']))
+    expect(d.unanswered.value).toBeNull()
   })
 })

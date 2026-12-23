@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createArchetype, loadCatalog, seedCatalog } from '../../../src/composables/useArchetypes'
+import { SAVE_TIMEOUT_MS } from '../../../src/composables/useMatchDraft'
 import { clearPrivateState } from '../../../src/composables/useSession'
 import { API_PREFIX, TEAM_API } from './session-fixture'
 
@@ -113,4 +114,21 @@ describe('archetype catalogs', () => {
     await loadCatalog('standard')
     expect(fetch).toHaveBeenCalledOnce()
   })
+})
+
+it('gives up on a create the server never answers (#568)', async () => {
+  const expiry = new AbortController()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(expiry.signal)
+  vi.stubGlobal(
+    'fetch',
+    (_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(init.signal!.reason))
+      }),
+  )
+  const result = createArchetype('modern', 'Murktide')
+  expect(timeout).toHaveBeenCalledExactlyOnceWith(SAVE_TIMEOUT_MS)
+  expiry.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+  await expect(result).rejects.toMatchObject({ code: 'network_error' })
+  timeout.mockRestore()
 })

@@ -524,3 +524,94 @@ describe('deck sheet: closing', () => {
     expect(document.activeElement?.textContent?.trim()).toBe('Try again')
   })
 })
+
+describe('deck sheet: a save whose answer was lost (#568)', () => {
+  const alertText = () => document.querySelector('[role="alert"]')?.textContent ?? ''
+  const nameValue = () => document.querySelector<HTMLInputElement>('#deck-name')?.value
+
+  /**
+   * A create whose first answer is lost; `saves` says whether the server made the deck. The list
+   * can't be read while `state.offline`.
+   */
+  async function lostCreate(saves: boolean, offline = false) {
+    const list: TeamDeck[] = []
+    const state = { offline: false }
+    let lose = true
+    const page = await setup('/decks?new=1', list, (m, path) => {
+      if (m === 'GET' && path === '/decks' && state.offline) throw new TypeError('offline')
+      if (m !== 'POST') return undefined
+      const made = deck('d9', { name: 'Mono-Red' })
+      if (!lose || saves) list.push(made)
+      if (!lose) return json(201, saved(made))
+      lose = false
+      state.offline = offline
+      throw new TypeError('Failed to fetch')
+    })
+    await page.wrapper.get('#deck-name').setValue('Mono-Red')
+    await byText('Pioneer')!.click()
+    await flushPromises()
+    await chooseArchetype(page.wrapper, 'rak', 'Rakdos Midrange')
+    const submit = async () => {
+      await page.wrapper.get('form.dk-form').trigger('submit')
+      await flushPromises()
+    }
+    await submit()
+    expect(alertText()).toContain(`Your entry is still here. ${CONNECTION_TEXT}`)
+    expect(nameValue()).toBe('Mono-Red')
+    expect(byText('Try again')).toBeTruthy()
+    const posts = () => page.calls().filter((c) => c === 'POST /decks').length
+    return { ...page, state, submit, posts }
+  }
+  const DUPLICATE = 'You already have a deck called “Mono-Red”. Choose another name.'
+
+  it('sends no second create when the deck was saved, and names the duplicate', async () => {
+    const { submit, posts } = await lostCreate(true)
+    await submit()
+    expect(posts()).toBe(1)
+    expect(form().textContent).toContain(DUPLICATE)
+    expect(document.activeElement?.id).toBe('deck-name')
+  })
+
+  it('creates the deck on Try again when it was not saved', async () => {
+    const { submit, posts, wrapper } = await lostCreate(false)
+    await submit()
+    expect(posts()).toBe(2)
+    expect(sheet()).toBeNull()
+    expect(wrapper.text()).toContain('Deck created: Mono-Red')
+  })
+
+  it('sends nothing until the list shows whether the deck was saved', async () => {
+    const { submit, posts, state } = await lostCreate(true, true)
+    await submit()
+    expect(posts()).toBe(1)
+    expect(alertText()).toContain(CONNECTION_TEXT)
+    expect(nameValue()).toBe('Mono-Red')
+    expect(byText('Try again')).toBeTruthy()
+
+    state.offline = false
+    await submit()
+    expect(posts()).toBe(1)
+    expect(form().textContent).toContain(DUPLICATE)
+    expect(document.activeElement?.id).toBe('deck-name')
+  })
+
+  it('drops a deleted deck from the list behind the sheet, which can be closed', async () => {
+    const list = [deck('d1'), deck('d2')]
+    const { wrapper } = await setup('/decks?edit=d1', list, (m) => {
+      if (m !== 'DELETE') return undefined
+      list.shift()
+      throw new TypeError('Failed to fetch')
+    })
+    byText('Delete deck')!.click()
+    await flushPromises()
+    byText('Delete deck', document.querySelector('[role="alertdialog"]')!)!.click()
+    await flushPromises()
+    expect(alertText()).toContain(CONNECTION_TEXT)
+    expect(sheet()?.hasAttribute('open')).toBe(true)
+    await wrapper.get('[aria-label="Close"]').trigger('click')
+    await flushPromises()
+    expect(sheet()).toBeNull()
+    expect(wrapper.find('[data-deck-id="d1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-deck-id="d2"]').exists()).toBe(true)
+  })
+})

@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { TeamDeck } from '../../../shared/contracts/decks'
-import { SERVER_TEXT } from '../../../src/lib/errorText'
+import { CONNECTION_TEXT, SERVER_TEXT } from '../../../src/lib/errorText'
 import DecksPage from '../../../src/pages/DecksPage.vue'
 import {
   bootstrapFixture,
@@ -205,5 +205,35 @@ describe('decks page', () => {
     await flushPromises()
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(wrapper.get('#h-own').text()).toBe('My decks · 1 active')
+  })
+})
+
+describe('decks page: an unarchive whose answer was lost (#568)', () => {
+  const archivedAt = '2026-12-01T00:00:00Z'
+  async function lostUnarchive(saves: boolean) {
+    let list = [deck('1'), deck('2', { archivedAt })]
+    const { wrapper } = await setup((init) => {
+      if (init?.method !== 'PATCH') return json(200, { decks: list })
+      if (saves) list = [deck('1'), deck('2')]
+      throw new TypeError('Failed to fetch')
+    })
+    await wrapper.get('button.mt-disclosure').trigger('click')
+    const button = wrapper.get<HTMLButtonElement>('[aria-label="Unarchive Deck 2"]')
+    button.element.focus()
+    await button.trigger('click')
+    await flushPromises()
+    return wrapper
+  }
+
+  it('drops the failure and keeps focus once the list shows the deck as active', async () => {
+    const wrapper = await lostUnarchive(true)
+    expect(wrapper.find('[data-deck-id="2"]').exists()).toBe(true)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(document.activeElement?.textContent).toContain('My decks')
+  })
+
+  it('keeps the failure while the deck is still archived', async () => {
+    const wrapper = await lostUnarchive(false)
+    expect(wrapper.get('[role="alert"]').text()).toContain(CONNECTION_TEXT)
   })
 })

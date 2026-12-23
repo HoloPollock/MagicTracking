@@ -39,6 +39,7 @@ const disclosure = ref<HTMLButtonElement | null>(null)
 const ownHeading = ref<HTMLHeadingElement | null>(null)
 const unarchiving = ref<string | null>(null)
 const unarchiveError = ref('')
+let unarchiveFailed = ''
 async function unarchive(deck: Pick<Deck, 'id' | 'name' | 'version'>) {
   if (unarchiving.value) return
   unarchiving.value = deck.id
@@ -46,16 +47,26 @@ async function unarchive(deck: Pick<Deck, 'id' | 'name' | 'version'>) {
   const res = await decks.setArchived(deck, false)
   unarchiving.value = null
   if (!res.ok) {
+    unarchiveFailed = deck.id
     unarchiveError.value = decks.stale.value
       ? `“${deck.name}” changed somewhere else. Reload the list, then try again.`
       : errorText(res.error)
     return
   }
   notice.value = null
-  // The row leaves the archived list: focus the disclosure, or the heading once the list is gone.
   await nextTick()
-  ;(disclosure.value ?? ownHeading.value)?.focus()
+  focusAfterUnarchive()
 }
+/** The row leaves the archived list: focus the disclosure, or the heading once the list is gone. */
+const focusAfterUnarchive = () => (disclosure.value ?? ownHeading.value)?.focus()
+// An unarchive can save without its answer arriving; the refreshed list then no longer has the deck.
+watch(archived, async (list) => {
+  if (!unarchiveError.value || list.some((d) => d.id === unarchiveFailed)) return
+  unarchiveError.value = ''
+  const focused = document.activeElement
+  await nextTick()
+  if (!focused?.isConnected) focusAfterUnarchive()
+})
 async function reload() {
   unarchiveError.value = ''
   await decks.load()
