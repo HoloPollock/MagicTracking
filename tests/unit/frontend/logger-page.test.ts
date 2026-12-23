@@ -6,9 +6,11 @@ import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import type { Deck } from '../../../shared/contracts/decks'
 import { loadSession, resetSessionForTests } from '../../../src/composables/useSession'
 import { newTeam, welcomeTeam } from '../../../src/composables/useWelcome'
+import { LOAD_TIMEOUT_MS } from '../../../src/lib/api'
 import LoggerPage from '../../../src/pages/LoggerPage.vue'
 import {
   bootstrapFixture,
+  stallRequests,
   TEST_TEAM_ID,
   teamRoute,
   teamTestRoutes,
@@ -47,7 +49,7 @@ const json = (status: number, body: unknown) =>
 async function setup(
   boot: Partial<BootstrapResponse>,
   onSave: () => Response | Promise<Response> = () => json(201, savedMatch),
-  onOther: (url: string) => Response | Promise<Response> = () =>
+  onOther: (url: string, init?: RequestInit) => Response | Promise<Response> = () =>
     new Response(null, { status: 204 }),
   /** Runs after the session reset, before the page mounts. */
   before: () => void = () => undefined,
@@ -55,12 +57,12 @@ async function setup(
   resetSessionForTests()
   localStorage.clear()
   before()
-  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
+  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) =>
     url.endsWith('/bootstrap')
       ? json(200, { ...bootstrapFixture, ...boot })
       : url.endsWith('/matches')
         ? onSave()
-        : onOther(url),
+        : onOther(url, init),
   )
   vi.stubGlobal('fetch', fetch)
   await loadSession(TEST_TEAM_ID)
@@ -332,6 +334,23 @@ describe('logger page', () => {
     pioneer(new Response('<html>', { status: 502 })) // the old format's load fails late
     await flushPromises()
     expect(wrapper.text()).not.toContain("Couldn't load the archetypes")
+  })
+
+  it('says so when the archetypes never load, and keeps what was entered (#574)', async () => {
+    const { silent, expire } = stallRequests(LOAD_TIMEOUT_MS)
+    const { wrapper, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      undefined,
+      (_url, init) => silent(init),
+    )
+    await button('Add note').trigger('click')
+    await wrapper.get('textarea').setValue('Kept a slow hand')
+    expect(wrapper.text()).not.toContain("Couldn't load the archetypes")
+    expire()
+    await flushPromises()
+    expect(wrapper.text()).toContain("Couldn't load the archetypes")
+    expect(wrapper.get('textarea').element.value).toBe('Kept a slow hand')
+    expect(wrapper.get('button.mt-deck-picker').text()).toContain('Rakdos Midrange')
   })
 
   it('shows a server deck error on the deck, focuses it, and retries with the same key', async () => {

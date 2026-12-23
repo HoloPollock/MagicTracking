@@ -1,14 +1,18 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, ref } from 'vue'
+import { FORMATS, type Format } from '../../../shared/contracts/common'
 import { summaryResponseSchema, type ReportFilters } from '../../../shared/contracts/reports'
 import {
   filtersToQuery,
+  loadFilterArchetypes,
   parseFilters,
   useRecentMatches,
   useReport,
 } from '../../../src/composables/useResults'
-import { TEAM_API } from './session-fixture'
+import { clearPrivateState } from '../../../src/composables/useSession'
+import { LOAD_TIMEOUT_MS } from '../../../src/lib/api'
+import { stallRequests, TEAM_API } from './session-fixture'
 
 /** A summary response, with the teammate-games count the server always sends. */
 const summary = (wins: number, losses: number, draws: number) => ({
@@ -28,7 +32,10 @@ const json = (body: unknown) =>
     headers: { 'Content-Type': 'application/json' },
   })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe('results filters in the URL', () => {
   it('round-trips filters through the query, leaving out the default view', () => {
@@ -64,6 +71,25 @@ describe('results filters in the URL', () => {
       filters: { view: 'my', format: 'modern' },
       dropped: ['player'],
     })
+  })
+})
+
+describe('filter archetypes', () => {
+  it('offers the other formats when one never answers (#574)', async () => {
+    clearPrivateState('unauthenticated') // no catalogs from an earlier test
+    const { silent, expire } = stallRequests(LOAD_TIMEOUT_MS)
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const format = url.split('format=')[1]!
+      if (format === 'pioneer') return silent(init)
+      return json({ archetypes: [{ id: format, format, displayName: 'X', canonicalId: format }] })
+    })
+    vi.stubGlobal('fetch', fetch)
+    const loading = loadFilterArchetypes(undefined)
+    await flushPromises()
+    expire()
+    const others = (Object.keys(FORMATS) as Format[]).filter((f) => f !== 'pioneer')
+    expect((await loading).map((a) => a.id)).toEqual(others)
+    expect(fetch).toHaveBeenCalledTimes(others.length + 1)
   })
 })
 

@@ -4,7 +4,7 @@ import {
   type Archetype,
 } from '../../shared/contracts/archetypes'
 import type { Format } from '../../shared/contracts/common'
-import { apiRequest, teamPath } from '../lib/api'
+import { apiRequest, LOAD_TIMEOUT_MS, teamPath } from '../lib/api'
 import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 import { onClearTeamState } from './useSession'
 
@@ -29,6 +29,7 @@ export function loadCatalog(format: Format): Promise<Archetype[]> {
   if (!request) {
     request = apiRequest(teamPath(`/archetypes?format=${format}`), {
       schema: listArchetypesResponseSchema,
+      timeoutMs: LOAD_TIMEOUT_MS,
     })
       .then(({ archetypes }) => {
         // Skip the cache if private state was cleared (sign-out) while this was loading.
