@@ -198,6 +198,20 @@ describe('archetype admin data', () => {
     expect(calls(fetch)).toEqual([`PATCH /archetypes/${uid(1)}`])
   })
 
+  it('forgets the catalog a rename was for, whatever format is chosen when it saves', async () => {
+    let format: 'modern' | 'pioneer' = 'modern'
+    const fetch = stub((m) => {
+      if (m === 'GET') return undefined
+      format = 'pioneer'
+      return json(200, { archetype: canonical(LIST[0]!) })
+    })
+    seedCatalog('modern', [canonical(LIST[0]!)])
+    expect(await rename(useArchetypeAdmin(() => format))).toEqual({ ok: true })
+    fetch.mockImplementation(async () => json(200, { archetypes: [] }))
+    await loadCatalog('modern')
+    expect(calls(fetch).at(-1)).toBe('GET /archetypes?format=modern')
+  })
+
   it('handles the format changing while a rename waits for its answer', async () => {
     let format: 'modern' | 'pioneer' = 'modern'
     const fetch = stub(() => {

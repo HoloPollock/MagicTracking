@@ -453,3 +453,50 @@ describe('admin archetypes page: a rename that saved but whose answer was lost (
     expect(patches()).toBe(2)
   })
 })
+
+describe('admin archetypes page: a merge that saved but whose answer was lost (#573)', () => {
+  /** Merges TYPO into PHOENIX; the server saves it, but the answer never arrives. */
+  async function lostMerge() {
+    let list = LIST
+    let release = () => {}
+    const w = await mountPage('admin', (m, path) => {
+      if (path.startsWith('/archetypes?')) return json(200, { archetypes: list })
+      if (m !== 'POST') return undefined
+      list = [{ ...PHOENIX, aliases: [{ id: TYPO.id, displayName: TYPO.displayName }] }, RAKDOS]
+      throw new TypeError('Failed to fetch')
+    })
+    const answer = w.fetch.getMockImplementation()!
+    w.fetch.mockImplementation(async (url, init) => {
+      if (list !== LIST) await new Promise<void>((resolve) => (release = resolve))
+      return answer(url, init)
+    })
+    await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    await click(byText('Merge archetypes', sheet()))
+    expect(sheet().textContent).toContain("Couldn't merge.")
+    return async () => {
+      release()
+      await flushPromises()
+    }
+  }
+
+  it('drops the merged row behind the dialog, which stays open and can be closed', async () => {
+    const refresh = await lostMerge()
+    await refresh()
+    expect(rows()).toHaveLength(2)
+    expect(sheet().hasAttribute('open')).toBe(true)
+    expect(sheet().textContent).toContain('will be reported as “Izzet Phoenix”')
+    expect(sheet().textContent).toContain("Couldn't merge.")
+    await click(byText('Cancel', sheet()))
+    expect(sheet().hasAttribute('open')).toBe(false)
+    expect(document.activeElement?.textContent).toBe('Archetypes')
+  })
+
+  it('moves focus to the heading when the refresh removes the focused row', async () => {
+    const refresh = await lostMerge()
+    await click(byText('Cancel', sheet()))
+    expect(document.activeElement).toBe(byLabel('Merge Izzet Pheonix into another archetype'))
+    await refresh()
+    expect(rows()).toHaveLength(2)
+    expect(document.activeElement?.textContent).toBe('Archetypes')
+  })
+})

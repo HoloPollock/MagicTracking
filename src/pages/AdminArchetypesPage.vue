@@ -52,7 +52,7 @@ const counts = (a: Pick<AdminArchetype, 'deckCount' | 'matchCount'>) =>
 
 // ---- Sheets: one native dialog, whose content follows `sheet` (mockup 95-admin-archetypes).
 type Sheet =
-  | { kind: 'rename'; archetype: AdminArchetype; name: string; sent?: boolean }
+  | { kind: 'rename'; archetype: AdminArchetype; name: string }
   | { kind: 'merge'; archetype: AdminArchetype; target: AdminArchetype | null }
 const sheet = ref<Sheet | null>(null)
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -76,6 +76,12 @@ function close() {
   sheet.value = null
   ;(opener?.isConnected ? opener : heading.value)?.focus()
 }
+// A refresh can remove the row whose button has focus, once a merge without an answer turns out saved.
+watch(archetypes, async () => {
+  const focused = document.activeElement
+  await nextTick()
+  if (!focused?.isConnected) heading.value?.focus()
+})
 /** A second Esc closes a native dialog even when cancel is prevented: reopen while saving. */
 function onNativeClose() {
   if (!pending.value) {
@@ -87,21 +93,23 @@ function onNativeClose() {
   dialog.value?.querySelector<HTMLElement>('[aria-busy]')?.focus()
 }
 
+/** A failed rename may have saved, so from then on a name is sent even when it matches the list. */
+let renameFailed = false
 async function save() {
   const s = sheet.value
   if (s?.kind !== 'rename' || pending.value) return
   const parsed = renameArchetypeRequestSchema.safeParse({ displayName: s.name })
   if (!parsed.success) return void (problem.value = 'invalid')
-  // Sent even when it matches the list, if an earlier rename may have saved and outdated it.
-  const unchanged = parsed.data.displayName === s.archetype.displayName
-  if (unchanged && !s.sent && !stale.value) return close()
-  s.sent = true
+  if (parsed.data.displayName === s.archetype.displayName && !renameFailed) return close()
   pending.value = true
   problem.value = null
   const result = await admin
     .rename(s.archetype, parsed.data.displayName)
     .finally(() => (pending.value = false))
-  if (!result.ok) return void (problem.value = result.problem)
+  if (!result.ok) {
+    renameFailed = true
+    return void (problem.value = result.problem)
+  }
   close()
 }
 
