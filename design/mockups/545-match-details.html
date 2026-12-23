@@ -1,0 +1,4357 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Match details · MagicTracking design</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <!--
+      Mockup for #545: optional platform, play context and game-one play or draw in the logger, match
+      edit, match details and the results filters. Screens and layout CSS come from mockups 417 and 43
+      (approved); only the md-* rules are new, and they arrange existing components.
+    -->
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--mt-color-bg);
+        color: var(--mt-color-text);
+        font-family: var(--mt-font-sans);
+        font-size: var(--mt-text-md);
+        line-height: var(--mt-leading-normal);
+      }
+      h1,
+      h2,
+      h3,
+      h4,
+      p {
+        margin: 0;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      html {
+        scroll-padding-bottom: calc(var(--mt-nav-height) + var(--mt-space-4));
+      }
+      .ds-header {
+        padding: var(--mt-space-6) var(--mt-space-4) var(--mt-space-4);
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-4);
+        align-items: end;
+        justify-content: space-between;
+      }
+      .ds-header h1 {
+        font-size: var(--mt-text-xl);
+        line-height: var(--mt-leading-tight);
+      }
+      .ds-header p {
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-sm);
+        margin-top: var(--mt-space-1);
+        max-width: 60ch;
+      }
+      .ds-main {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: 0 var(--mt-space-4) var(--mt-space-12);
+      }
+      .ds-section-title {
+        font-size: var(--mt-text-lg);
+        margin: var(--mt-space-8) 0 var(--mt-space-3);
+        padding-bottom: var(--mt-space-2);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .ds-notes {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+        background: var(--mt-color-surface-sunken);
+        border-radius: var(--mt-radius-md);
+        padding: var(--mt-space-3) var(--mt-space-4);
+      }
+      .ds-notes strong {
+        color: var(--mt-color-text);
+      }
+      .ds-notes ul {
+        margin: var(--mt-space-1) 0 0;
+        padding-left: var(--mt-space-5);
+      }
+      .ds-frame {
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+        overflow: hidden;
+        background: var(--mt-color-bg);
+      }
+      .mt-field {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .mt-deck-picker {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        width: 100%;
+        min-height: 60px;
+        padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        border-radius: var(--mt-radius-md);
+        text-align: left;
+        cursor: pointer;
+      }
+      .mt-deck-picker__body {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-deck-picker__name {
+        display: block;
+        font-weight: var(--mt-weight-semibold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mt-deck-picker__meta {
+        display: flex;
+        gap: var(--mt-space-2);
+        align-items: center;
+        margin-top: var(--mt-space-1);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-deck-picker__action {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-accent-text);
+      }
+      .mt-sheet {
+        background: var(--mt-color-surface-raised);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+        box-shadow: var(--mt-shadow-raised);
+        overflow: hidden;
+      }
+      .mt-sheet__header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--mt-space-2) var(--mt-space-2) var(--mt-space-2) var(--mt-space-4);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sheet__title {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-option__sub {
+        display: block;
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      mark {
+        background: none;
+        color: inherit;
+        font-weight: var(--mt-weight-bold);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .mt-selection {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-1) var(--mt-space-1) var(--mt-space-1) var(--mt-space-4);
+        background: var(--mt-color-accent-soft);
+        border: var(--mt-border-width) solid var(--mt-color-accent);
+        border-radius: var(--mt-radius-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-selection__text {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-selection--unknown {
+        background: var(--mt-color-surface-sunken);
+        border-style: dashed;
+        border-color: var(--mt-color-border-strong);
+      }
+      .mt-unknown-link {
+        align-self: flex-start;
+      }
+      .mt-sequence {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-2);
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .mt-game {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 56px;
+        height: 56px;
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        font-weight: var(--mt-weight-bold);
+        line-height: 1;
+      }
+      .mt-game small {
+        font-size: 11px;
+        font-weight: var(--mt-weight-semibold);
+        margin-bottom: 4px;
+      }
+      .mt-game__value {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        font-size: var(--mt-text-lg);
+      }
+      .mt-game__value .mt-icon {
+        width: 16px;
+        height: 16px;
+        stroke-width: 3;
+      }
+      .mt-game--win {
+        background: var(--mt-color-win-soft);
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-game--loss {
+        background: var(--mt-color-loss-soft);
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-score {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--mt-space-3);
+      }
+      .mt-score__value {
+        font-size: var(--mt-text-2xl);
+        font-weight: var(--mt-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-score__outcome {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-outcome--win {
+        color: var(--mt-color-win-text);
+      }
+      .mt-results {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--mt-space-2);
+      }
+      .mt-result {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: var(--mt-result-height);
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        background: var(--mt-color-surface);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        cursor: pointer;
+        position: relative;
+        transition:
+          background-color var(--mt-duration-fast) var(--mt-easing),
+          transform var(--mt-duration-fast) var(--mt-easing);
+      }
+      .mt-result:active {
+        transform: scale(0.97);
+      }
+      .mt-result .mt-icon {
+        stroke-width: 3;
+      }
+      .mt-result--win {
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-result--loss {
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-result--draw {
+        color: var(--mt-color-draw-text);
+        border-color: var(--mt-color-draw);
+        border-style: dashed;
+      }
+      .mt-result--win[aria-checked='true'] {
+        background: var(--mt-color-win);
+        color: var(--mt-color-on-win);
+      }
+      .mt-result--loss[aria-checked='true'] {
+        background: var(--mt-color-loss);
+        color: var(--mt-color-on-loss);
+      }
+      .mt-result--draw[aria-checked='true'] {
+        background: var(--mt-color-draw);
+        color: var(--mt-color-on-draw);
+        border-style: solid;
+      }
+      .mt-result[aria-checked='true']::after {
+        content: '';
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .mt-result[disabled] {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border);
+        border-style: solid;
+        cursor: not-allowed;
+        transform: none;
+      }
+      .mt-disclosure {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-1);
+        border: 0;
+        background: transparent;
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-semibold);
+        cursor: pointer;
+      }
+      .mt-disclosure .mt-help {
+        font-weight: var(--mt-weight-regular);
+      }
+      .mt-logger {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+        max-width: var(--mt-content-narrow);
+        margin: 0 auto;
+        padding: var(--mt-space-4);
+      }
+      .mt-logger__fields[inert] {
+        opacity: 0.6;
+      }
+      .mt-logger__fields {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      .mt-stat {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+        padding: var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+      }
+      .mt-stat__label {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-stat__value {
+        font-size: var(--mt-text-3xl);
+        font-weight: var(--mt-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+      }
+      .mt-stat__ci {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-stat__ci strong {
+        color: var(--mt-color-text);
+      }
+      .mt-ci-bar {
+        position: relative;
+        height: 12px;
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-surface-sunken);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-ci-bar__range {
+        position: absolute;
+        top: 1px;
+        bottom: 1px;
+        border-radius: var(--mt-radius-pill);
+        background: var(--mt-color-accent-soft);
+        border: var(--mt-border-width) solid var(--mt-color-accent);
+      }
+      .mt-ci-bar__point {
+        position: absolute;
+        top: -4px;
+        width: 4px;
+        height: 18px;
+        margin-left: -2px;
+        border-radius: 2px;
+        background: var(--mt-color-accent);
+      }
+      .mt-ci-bar__mid {
+        position: absolute;
+        left: 50%;
+        top: -3px;
+        bottom: -3px;
+        width: 1px;
+        background: var(--mt-color-border-strong);
+      }
+      .mt-ci-scale {
+        display: flex;
+        justify-content: space-between;
+        font-size: var(--mt-text-xs);
+        color: var(--mt-color-text-subtle);
+        font-variant-numeric: tabular-nums;
+      }
+      .mt-record {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-1) var(--mt-space-4);
+        font-variant-numeric: tabular-nums;
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-record strong {
+        color: var(--mt-color-text);
+        font-size: var(--mt-text-md);
+      }
+      .mt-tabbar {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        height: var(--mt-nav-height);
+        background: var(--mt-color-surface);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-tabbar a {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        position: relative;
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-tabbar a[aria-current='page'] {
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-bold);
+      }
+      .mt-tabbar a[aria-current='page']::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 25%;
+        right: 25%;
+        height: 3px;
+        border-radius: 0 0 3px 3px;
+        background: var(--mt-color-accent);
+      }
+      .mt-sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-1);
+        width: var(--mt-sidebar-width);
+        padding: var(--mt-space-4) var(--mt-space-3);
+        background: var(--mt-color-surface);
+        border-right: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sidebar__brand {
+        padding: 0 var(--mt-space-3) var(--mt-space-4);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-sidebar__brand span {
+        display: block;
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-regular);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-sidebar a {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-3);
+        border-radius: var(--mt-radius-md);
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-sidebar a[aria-current='page'] {
+        background: var(--mt-color-accent-soft);
+        color: var(--mt-color-accent-text);
+        box-shadow: inset 3px 0 0 var(--mt-color-accent);
+      }
+      .mt-sidebar__group {
+        margin: var(--mt-space-4) var(--mt-space-3) var(--mt-space-1);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-sidebar__footer {
+        margin-top: auto;
+        padding: var(--mt-space-3);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      @media (forced-colors: active) {
+        .mt-result[aria-checked='true'],
+        .mt-segmented__option[aria-checked='true'],
+        .mt-tabbar a[aria-current='page'],
+        .mt-sidebar a[aria-current='page'] {
+          forced-color-adjust: none;
+          background: Highlight;
+          color: HighlightText;
+          border-color: Highlight;
+        }
+        .mt-result[aria-checked='true']::after {
+          background: HighlightText;
+        }
+        .mt-result[disabled] {
+          color: GrayText;
+          border-color: GrayText;
+        }
+        .mt-segmented,
+        .mt-game,
+        .mt-ci-bar {
+          border: 1px solid CanvasText;
+        }
+        .mt-ci-bar__range {
+          border-color: CanvasText;
+        }
+        .mt-ci-bar__point,
+        .mt-ci-bar__mid {
+          background: CanvasText;
+        }
+      }
+      .ds-frame {
+        position: relative;
+        min-height: 760px;
+        overflow: hidden;
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        background: var(--mt-color-bg);
+        display: flex;
+      }
+      .lg-content {
+        flex: 1;
+        min-width: 0;
+        padding-bottom: calc(var(--mt-nav-height) + var(--mt-space-4));
+      }
+      .lg-frame-tabbar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+      }
+      .lg-frame-sidebar {
+        display: none;
+      }
+      @media (min-width: 960px) {
+        .lg-frame-tabbar {
+          display: none;
+        }
+        .lg-frame-sidebar {
+          display: flex;
+        }
+        .lg-content {
+          padding: var(--mt-space-6) 0;
+        }
+      }
+      .lg-overlay {
+        position: absolute;
+        inset: 0;
+        background: var(--mt-color-overlay);
+      }
+      .ds-screen__label {
+        max-width: var(--mt-content-wide);
+        margin: var(--mt-space-6) auto 0;
+        padding: var(--mt-space-2) var(--mt-space-4);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-index a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        min-width: var(--mt-touch-min);
+        color: var(--mt-color-accent-text);
+      }
+      .ds-index ol {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--mt-space-3);
+        list-style: none;
+        padding: 0;
+        font-size: var(--mt-text-sm);
+      }
+      .ds-notes table {
+        border-collapse: collapse;
+        margin-top: var(--mt-space-2);
+      }
+      .ds-notes th,
+      .ds-notes td {
+        text-align: left;
+        vertical-align: top;
+        padding: var(--mt-space-2);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .rs-page {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: var(--mt-space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      .rs-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--mt-space-3);
+      }
+      @media (min-width: 960px) {
+        .rs-page {
+          padding: 0 var(--mt-space-6);
+        }
+      }
+      .rs-filterbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--mt-space-2);
+      }
+      .mt-segmented--4 {
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .rs-sheet {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 90%;
+        overflow: auto;
+        border-radius: var(--mt-radius-lg) var(--mt-radius-lg) 0 0;
+      }
+      @media (min-width: 960px) {
+        .rs-sheet {
+          left: 50%;
+          right: auto;
+          bottom: auto;
+          top: var(--mt-space-10);
+          width: 480px;
+          transform: translateX(-50%);
+          border-radius: var(--mt-radius-lg);
+        }
+      }
+      .rs-form {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+        padding: var(--mt-space-4);
+      }
+      .mt-alert .mt-button--tertiary {
+        padding-left: 0;
+      }
+      .rs-select {
+        padding-left: var(--mt-space-3);
+        font: inherit;
+        color: inherit;
+      }
+      .mx-page {
+        max-width: var(--mt-content-narrow);
+        margin: 0 auto;
+        padding: var(--mt-space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      .mx-card {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-4);
+        padding: var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+      }
+      .mx-dl {
+        display: grid;
+        grid-template-columns: minmax(96px, max-content) 1fr;
+        gap: var(--mt-space-3) var(--mt-space-4);
+        margin: 0;
+      }
+      .mx-dl dt {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+      }
+      .mx-dl dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .mx-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-3);
+      }
+      .mx-actions .mt-button {
+        flex: 1 1 220px;
+      }
+      .mx-back {
+        align-self: flex-start;
+        padding-left: 0;
+      }
+      @media (min-width: 960px) {
+        .mx-page {
+          padding: 0 var(--mt-space-4);
+        }
+      }
+
+      /* #545: three choices in one segmented row, and the collapsed details chip. */
+      .md-seg3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .md-seg3 .mt-segmented__option {
+        padding-inline: 2px;
+      }
+      .mt-segmented--4 .mt-segmented__option {
+        min-width: var(--mt-touch-min);
+      }
+      .md-chip {
+        padding-left: 0;
+      }
+      .md-chip__open {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-touch-min);
+        padding: 0 0 0 var(--mt-space-4);
+        border: 0;
+        background: transparent;
+        font-weight: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .md-chip .mt-option__sub {
+        font-weight: var(--mt-weight-regular);
+      }
+      .md-tall {
+        min-height: 1080px;
+      }
+    </style>
+  </head>
+  <body>
+    <a class="mt-skip-link" href="#main">Skip to content</a>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+      <symbol id="i-equal" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14" /></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7.5v5.5M12 16.5v.01" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5.5M12 7.5v.01" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="5" y="11" width="14" height="10" rx="2" />
+        <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+      </symbol>
+      <symbol id="i-log" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="16" rx="3" />
+        <path d="M12 8v8M8 12h8" />
+      </symbol>
+      <symbol id="i-results" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" /></symbol>
+      <symbol id="i-decks" viewBox="0 0 24 24">
+        <rect x="7" y="3" width="12" height="16" rx="2" />
+        <path d="M4 7v12a2 2 0 0 0 2 2h9" />
+      </symbol>
+      <symbol id="i-team" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+        <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24">
+        <path d="M3 12V4h8l10 10-8 8z" />
+        <circle cx="7.5" cy="8.5" r="1.5" />
+      </symbol>
+    </svg>
+    <header class="ds-header">
+      <div>
+        <h1>Match details: platform, play context, play or draw (#545)</h1>
+        <p>
+          Every state of the optional details in the logger, match edit, match details and the
+          results filters. Each block is one full screen; screenshots are in
+          <code>design/screenshots/545-match-details-*</code>.
+        </p>
+        <nav class="ds-index" aria-label="States in this mockup">
+          <ol>
+            <li><a href="#s-log-unset">log-unset</a></li>
+            <li><a href="#s-log-open">log-open</a></li>
+            <li><a href="#s-log-open-set">log-open-set</a></li>
+            <li><a href="#s-log-set">log-set</a></li>
+            <li><a href="#s-log-match-only">log-match-only</a></li>
+            <li><a href="#s-log-saved">log-saved</a></li>
+            <li><a href="#s-log-carried-open">log-carried-open</a></li>
+            <li><a href="#s-log-failed">log-failed</a></li>
+            <li><a href="#s-log-field-error">log-field-error</a></li>
+            <li><a href="#s-edit-unset">edit-unset</a></li>
+            <li><a href="#s-edit-set">edit-set</a></li>
+            <li><a href="#s-edit-open">edit-open</a></li>
+            <li><a href="#s-detail-set">detail-set</a></li>
+            <li><a href="#s-detail-older">detail-older</a></li>
+            <li><a href="#s-filters">filters</a></li>
+            <li><a href="#notes">Notes</a></li>
+          </ol>
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <section id="s-log-unset" data-shot="log-unset">
+        <p class="ds-screen__label">
+          Logger, nothing set: one collapsed line; every step and tap stays as today
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (log-unset)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <form class="mt-logger" aria-label="Log a match (log-unset)" onsubmit="return false">
+              <h2 class="mt-page-title">Log a match</h2>
+              <div class="mt-logger__fields">
+                <div class="mt-field">
+                  <span class="mt-label" id="deck-l-log-unset">Your deck</span>
+                  <button
+                    class="mt-deck-picker"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-labelledby="deck-l-log-unset deck-v-log-unset"
+                  >
+                    <span class="mt-deck-picker__body" id="deck-v-log-unset"
+                      ><span class="mt-deck-picker__name">Rakdos Midrange</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
+                      ></span
+                    >
+                    <span class="mt-deck-picker__action" aria-hidden="true">Change</span>
+                  </button>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="opp-l-log-unset">
+                  <span class="mt-label" id="opp-l-log-unset">Opponent archetype</span>
+                  <div class="mt-selection">
+                    <span class="mt-selection__text">Izzet Phoenix</span
+                    ><button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="res-l-log-unset">
+                  <span class="mt-label" id="res-l-log-unset">Result</span>
+                  <div class="mt-segmented" role="radiogroup" aria-labelledby="res-l-log-unset">
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                      tabindex="0"
+                    >
+                      Games
+                    </button>
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                      tabindex="-1"
+                    >
+                      Match only
+                    </button>
+                  </div>
+                  <div class="mt-score">
+                    <ol class="mt-sequence" aria-label="Games entered">
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 1: Win</span
+                        ><small aria-hidden="true">G1</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--loss">
+                        <span class="mt-sr-only">Game 2: Loss</span
+                        ><small aria-hidden="true">G2</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 3: Win</span
+                        ><small aria-hidden="true">G3</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                    </ol>
+                    <span
+                      ><span class="mt-score__value">2–1</span
+                      ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                    >
+                  </div>
+                  <div class="mt-results" role="group" aria-label="Add game result">
+                    <button class="mt-result mt-result--win" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-check" /></svg
+                      >Win</button
+                    ><button class="mt-result mt-result--loss" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                      >Loss</button
+                    ><button class="mt-result mt-result--draw" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-equal" /></svg
+                      >Draw
+                    </button>
+                  </div>
+                  <p class="mt-help">Match over: a side has 2 game wins. Undo to change a game.</p>
+                  <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game 3
+                  </button>
+                </div>
+                <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was a
+                  teammate <span class="mt-help">(optional)</span>
+                </button>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="det-log-unset"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add details
+                  <span class="mt-help">(optional)</span>
+                </button>
+                <div id="det-log-unset" hidden></div>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="note-log-unset"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
+                  <span class="mt-help">(optional)</span>
+                </button>
+                <div id="note-log-unset" hidden></div>
+              </div>
+              <button
+                class="mt-button mt-button--primary mt-button--block mt-button--save"
+                type="submit"
+              >
+                Save match
+              </button>
+            </form>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (log-unset)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-log-open" data-shot="log-open">
+        <p class="ds-screen__label">Details open, nothing set: every choice starts on “Not set”</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (log-open)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <form class="mt-logger" aria-label="Log a match (log-open)" onsubmit="return false">
+              <h2 class="mt-page-title">Log a match</h2>
+              <div class="mt-logger__fields">
+                <div class="mt-field">
+                  <span class="mt-label" id="deck-l-log-open">Your deck</span>
+                  <button
+                    class="mt-deck-picker"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-labelledby="deck-l-log-open deck-v-log-open"
+                  >
+                    <span class="mt-deck-picker__body" id="deck-v-log-open"
+                      ><span class="mt-deck-picker__name">Rakdos Midrange</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
+                      ></span
+                    >
+                    <span class="mt-deck-picker__action" aria-hidden="true">Change</span>
+                  </button>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="opp-l-log-open">
+                  <span class="mt-label" id="opp-l-log-open">Opponent archetype</span>
+                  <div class="mt-selection">
+                    <span class="mt-selection__text">Izzet Phoenix</span
+                    ><button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="res-l-log-open">
+                  <span class="mt-label" id="res-l-log-open">Result</span>
+                  <div class="mt-segmented" role="radiogroup" aria-labelledby="res-l-log-open">
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                      tabindex="0"
+                    >
+                      Games
+                    </button>
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                      tabindex="-1"
+                    >
+                      Match only
+                    </button>
+                  </div>
+                  <div class="mt-score">
+                    <ol class="mt-sequence" aria-label="Games entered">
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 1: Win</span
+                        ><small aria-hidden="true">G1</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--loss">
+                        <span class="mt-sr-only">Game 2: Loss</span
+                        ><small aria-hidden="true">G2</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 3: Win</span
+                        ><small aria-hidden="true">G3</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                    </ol>
+                    <span
+                      ><span class="mt-score__value">2–1</span
+                      ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                    >
+                  </div>
+                  <div class="mt-results" role="group" aria-label="Add game result">
+                    <button class="mt-result mt-result--win" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-check" /></svg
+                      >Win</button
+                    ><button class="mt-result mt-result--loss" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                      >Loss</button
+                    ><button class="mt-result mt-result--draw" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-equal" /></svg
+                      >Draw
+                    </button>
+                  </div>
+                  <p class="mt-help">Match over: a side has 2 game wins. Undo to change a game.</p>
+                  <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game 3
+                  </button>
+                </div>
+                <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was a
+                  teammate <span class="mt-help">(optional)</span>
+                </button>
+                <div class="mt-field">
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="true"
+                    aria-controls="det-log-open"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-up" /></svg>Details
+                    <span class="mt-help">(optional)</span>
+                  </button>
+                  <div class="mx-card" id="det-log-open" role="group" aria-label="Details">
+                    <div class="mt-field">
+                      <span class="mt-label" id="plat-l-log-open">Platform</span>
+                      <div class="mt-segmented" role="radiogroup" aria-labelledby="plat-l-log-open">
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Paper</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Magic Online</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Magic Arena
+                        </button>
+                      </div>
+                    </div>
+                    <div class="mt-field">
+                      <span class="mt-label" id="ctx-l-log-open">Play context</span>
+                      <div class="mt-segmented" role="radiogroup" aria-labelledby="ctx-l-log-open">
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Testing</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          League or ladder</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Tournament
+                        </button>
+                      </div>
+                    </div>
+                    <div class="mt-field">
+                      <span class="mt-label" id="pd-l-log-open">Play or draw (game 1)</span>
+                      <div
+                        class="mt-segmented md-seg3"
+                        role="radiogroup"
+                        aria-labelledby="pd-l-log-open"
+                      >
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          On the play</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          On the draw
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="note-log-open"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
+                  <span class="mt-help">(optional)</span>
+                </button>
+                <div id="note-log-open" hidden></div>
+              </div>
+              <button
+                class="mt-button mt-button--primary mt-button--block mt-button--save"
+                type="submit"
+              >
+                Save match
+              </button>
+            </form>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (log-open)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-log-open-set" data-shot="log-open-set">
+        <p class="ds-screen__label">
+          Details open, all three set: “Not set” is the way back for each one
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (log-open-set)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <form class="mt-logger" aria-label="Log a match (log-open-set)" onsubmit="return false">
+              <h2 class="mt-page-title">Log a match</h2>
+              <div class="mt-logger__fields">
+                <div class="mt-field">
+                  <span class="mt-label" id="deck-l-log-open-set">Your deck</span>
+                  <button
+                    class="mt-deck-picker"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-labelledby="deck-l-log-open-set deck-v-log-open-set"
+                  >
+                    <span class="mt-deck-picker__body" id="deck-v-log-open-set"
+                      ><span class="mt-deck-picker__name">Rakdos Midrange</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
+                      ></span
+                    >
+                    <span class="mt-deck-picker__action" aria-hidden="true">Change</span>
+                  </button>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="opp-l-log-open-set">
+                  <span class="mt-label" id="opp-l-log-open-set">Opponent archetype</span>
+                  <div class="mt-selection">
+                    <span class="mt-selection__text">Izzet Phoenix</span
+                    ><button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="res-l-log-open-set">
+                  <span class="mt-label" id="res-l-log-open-set">Result</span>
+                  <div class="mt-segmented" role="radiogroup" aria-labelledby="res-l-log-open-set">
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                      tabindex="0"
+                    >
+                      Games
+                    </button>
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                      tabindex="-1"
+                    >
+                      Match only
+                    </button>
+                  </div>
+                  <div class="mt-score">
+                    <ol class="mt-sequence" aria-label="Games entered">
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 1: Win</span
+                        ><small aria-hidden="true">G1</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--loss">
+                        <span class="mt-sr-only">Game 2: Loss</span
+                        ><small aria-hidden="true">G2</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 3: Win</span
+                        ><small aria-hidden="true">G3</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                    </ol>
+                    <span
+                      ><span class="mt-score__value">2–1</span
+                      ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                    >
+                  </div>
+                  <div class="mt-results" role="group" aria-label="Add game result">
+                    <button class="mt-result mt-result--win" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-check" /></svg
+                      >Win</button
+                    ><button class="mt-result mt-result--loss" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                      >Loss</button
+                    ><button class="mt-result mt-result--draw" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-equal" /></svg
+                      >Draw
+                    </button>
+                  </div>
+                  <p class="mt-help">Match over: a side has 2 game wins. Undo to change a game.</p>
+                  <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game 3
+                  </button>
+                </div>
+                <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was a
+                  teammate <span class="mt-help">(optional)</span>
+                </button>
+                <div class="mt-field">
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="true"
+                    aria-controls="det-log-open-set"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-up" /></svg>Details
+                    <span class="mt-help">(optional)</span>
+                  </button>
+                  <div class="mx-card" id="det-log-open-set" role="group" aria-label="Details">
+                    <div class="mt-field">
+                      <span class="mt-label" id="plat-l-log-open-set">Platform</span>
+                      <div
+                        class="mt-segmented"
+                        role="radiogroup"
+                        aria-labelledby="plat-l-log-open-set"
+                      >
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Paper</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          Magic Online</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Magic Arena
+                        </button>
+                      </div>
+                    </div>
+                    <div class="mt-field">
+                      <span class="mt-label" id="ctx-l-log-open-set">Play context</span>
+                      <div
+                        class="mt-segmented"
+                        role="radiogroup"
+                        aria-labelledby="ctx-l-log-open-set"
+                      >
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Testing</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          League or ladder</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Tournament
+                        </button>
+                      </div>
+                    </div>
+                    <div class="mt-field">
+                      <span class="mt-label" id="pd-l-log-open-set">Play or draw (game 1)</span>
+                      <div
+                        class="mt-segmented md-seg3"
+                        role="radiogroup"
+                        aria-labelledby="pd-l-log-open-set"
+                      >
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          On the play</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          On the draw
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="note-log-open-set"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
+                  <span class="mt-help">(optional)</span>
+                </button>
+                <div id="note-log-open-set" hidden></div>
+              </div>
+              <button
+                class="mt-button mt-button--primary mt-button--block mt-button--save"
+                type="submit"
+              >
+                Save match
+              </button>
+            </form>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (log-open-set)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-log-set" data-shot="log-set">
+        <p class="ds-screen__label">
+          Collapsed with values: the values stay visible; the cross clears all three
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (log-set)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <form class="mt-logger" aria-label="Log a match (log-set)" onsubmit="return false">
+              <h2 class="mt-page-title">Log a match</h2>
+              <div class="mt-logger__fields">
+                <div class="mt-field">
+                  <span class="mt-label" id="deck-l-log-set">Your deck</span>
+                  <button
+                    class="mt-deck-picker"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-labelledby="deck-l-log-set deck-v-log-set"
+                  >
+                    <span class="mt-deck-picker__body" id="deck-v-log-set"
+                      ><span class="mt-deck-picker__name">Rakdos Midrange</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
+                      ></span
+                    >
+                    <span class="mt-deck-picker__action" aria-hidden="true">Change</span>
+                  </button>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="opp-l-log-set">
+                  <span class="mt-label" id="opp-l-log-set">Opponent archetype</span>
+                  <div class="mt-selection">
+                    <span class="mt-selection__text">Izzet Phoenix</span
+                    ><button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="res-l-log-set">
+                  <span class="mt-label" id="res-l-log-set">Result</span>
+                  <div class="mt-segmented" role="radiogroup" aria-labelledby="res-l-log-set">
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                      tabindex="0"
+                    >
+                      Games
+                    </button>
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                      tabindex="-1"
+                    >
+                      Match only
+                    </button>
+                  </div>
+                  <div class="mt-score">
+                    <ol class="mt-sequence" aria-label="Games entered">
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 1: Win</span
+                        ><small aria-hidden="true">G1</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--loss">
+                        <span class="mt-sr-only">Game 2: Loss</span
+                        ><small aria-hidden="true">G2</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 3: Win</span
+                        ><small aria-hidden="true">G3</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                    </ol>
+                    <span
+                      ><span class="mt-score__value">2–1</span
+                      ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                    >
+                  </div>
+                  <div class="mt-results" role="group" aria-label="Add game result">
+                    <button class="mt-result mt-result--win" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-check" /></svg
+                      >Win</button
+                    ><button class="mt-result mt-result--loss" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                      >Loss</button
+                    ><button class="mt-result mt-result--draw" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-equal" /></svg
+                      >Draw
+                    </button>
+                  </div>
+                  <p class="mt-help">Match over: a side has 2 game wins. Undo to change a game.</p>
+                  <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game 3
+                  </button>
+                </div>
+                <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was a
+                  teammate <span class="mt-help">(optional)</span>
+                </button>
+                <div class="mt-field" role="group" aria-labelledby="det-l-log-set">
+                  <span class="mt-label" id="det-l-log-set"
+                    >Details <span class="mt-help">(optional)</span></span
+                  >
+                  <div class="mt-selection md-chip">
+                    <button
+                      class="md-chip__open"
+                      type="button"
+                      aria-expanded="false"
+                      aria-controls="det-log-set"
+                    >
+                      <span class="mt-selection__text"
+                        ><span class="mt-sr-only">Change details: </span>Magic Online, League or
+                        ladder, On the play</span
+                      ><svg class="mt-icon" aria-hidden="true">
+                        <use href="#i-chevron" />
+                      </svg></button
+                    ><button class="mt-icon-button" type="button" aria-label="Clear details">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                  <div id="det-log-set" hidden></div>
+                </div>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="note-log-set"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
+                  <span class="mt-help">(optional)</span>
+                </button>
+                <div id="note-log-set" hidden></div>
+              </div>
+              <button
+                class="mt-button mt-button--primary mt-button--block mt-button--save"
+                type="submit"
+              >
+                Save match
+              </button>
+            </form>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (log-set)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-log-match-only" data-shot="log-match-only">
+        <p class="ds-screen__label">Match only: play or draw is still offered</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (log-match-only)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <form
+              class="mt-logger"
+              aria-label="Log a match (log-match-only)"
+              onsubmit="return false"
+            >
+              <h2 class="mt-page-title">Log a match</h2>
+              <div class="mt-logger__fields">
+                <div class="mt-field">
+                  <span class="mt-label" id="deck-l-log-match-only">Your deck</span>
+                  <button
+                    class="mt-deck-picker"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-labelledby="deck-l-log-match-only deck-v-log-match-only"
+                  >
+                    <span class="mt-deck-picker__body" id="deck-v-log-match-only"
+                      ><span class="mt-deck-picker__name">Rakdos Midrange</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
+                      ></span
+                    >
+                    <span class="mt-deck-picker__action" aria-hidden="true">Change</span>
+                  </button>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="opp-l-log-match-only">
+                  <span class="mt-label" id="opp-l-log-match-only">Opponent archetype</span>
+                  <div class="mt-selection">
+                    <span class="mt-selection__text">Izzet Phoenix</span
+                    ><button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="res-l-log-match-only">
+                  <span class="mt-label" id="res-l-log-match-only">Result</span>
+                  <div
+                    class="mt-segmented"
+                    role="radiogroup"
+                    aria-labelledby="res-l-log-match-only"
+                  >
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                      tabindex="-1"
+                    >
+                      Games</button
+                    ><button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                      tabindex="0"
+                    >
+                      Match only
+                    </button>
+                  </div>
+                  <p class="mt-help">Record just the match result. No game results are saved.</p>
+                  <div class="mt-results" role="radiogroup" aria-label="Match result">
+                    <button
+                      class="mt-result mt-result--win"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                      tabindex="0"
+                    >
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-check" /></svg
+                      >Win</button
+                    ><button
+                      class="mt-result mt-result--loss"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                      tabindex="-1"
+                    >
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                      >Loss</button
+                    ><button
+                      class="mt-result mt-result--draw"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                      tabindex="-1"
+                    >
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-equal" /></svg
+                      >Draw
+                    </button>
+                  </div>
+                </div>
+                <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was a
+                  teammate <span class="mt-help">(optional)</span>
+                </button>
+                <div class="mt-field">
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="true"
+                    aria-controls="det-log-match-only"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-up" /></svg>Details
+                    <span class="mt-help">(optional)</span>
+                  </button>
+                  <div class="mx-card" id="det-log-match-only" role="group" aria-label="Details">
+                    <div class="mt-field">
+                      <span class="mt-label" id="plat-l-log-match-only">Platform</span>
+                      <div
+                        class="mt-segmented"
+                        role="radiogroup"
+                        aria-labelledby="plat-l-log-match-only"
+                      >
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          Paper</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Magic Online</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Magic Arena
+                        </button>
+                      </div>
+                    </div>
+                    <div class="mt-field">
+                      <span class="mt-label" id="ctx-l-log-match-only">Play context</span>
+                      <div
+                        class="mt-segmented"
+                        role="radiogroup"
+                        aria-labelledby="ctx-l-log-match-only"
+                      >
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Testing</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          League or ladder</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          Tournament
+                        </button>
+                      </div>
+                    </div>
+                    <div class="mt-field">
+                      <span class="mt-label" id="pd-l-log-match-only">Play or draw (game 1)</span>
+                      <div
+                        class="mt-segmented md-seg3"
+                        role="radiogroup"
+                        aria-labelledby="pd-l-log-match-only"
+                      >
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          On the play</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          On the draw
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="note-log-match-only"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
+                  <span class="mt-help">(optional)</span>
+                </button>
+                <div id="note-log-match-only" hidden></div>
+              </div>
+              <button
+                class="mt-button mt-button--primary mt-button--block mt-button--save"
+                type="submit"
+              >
+                Save match
+              </button>
+            </form>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (log-match-only)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-log-saved" data-shot="log-saved">
+        <p class="ds-screen__label">
+          After a save: platform and play context carry over and say so; play or draw is cleared
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (log-saved)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <form class="mt-logger" aria-label="Log a match (log-saved)" onsubmit="return false">
+              <h2 class="mt-page-title">Log a match</h2>
+              <div class="mt-alert mt-alert--success" role="status">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Saved: Win 2–1 vs Izzet Phoenix</span
+                  ><span
+                    >Rakdos Midrange · Pioneer · Magic Online · League or ladder · On the play</span
+                  ><span><a href="#">View match</a></span>
+                </div>
+              </div>
+              <div class="mt-logger__fields">
+                <div class="mt-field">
+                  <span class="mt-label" id="deck-l-log-saved">Your deck</span>
+                  <button
+                    class="mt-deck-picker"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-labelledby="deck-l-log-saved deck-v-log-saved"
+                  >
+                    <span class="mt-deck-picker__body" id="deck-v-log-saved"
+                      ><span class="mt-deck-picker__name">Rakdos Midrange</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
+                      ></span
+                    >
+                    <span class="mt-deck-picker__action" aria-hidden="true">Change</span>
+                  </button>
+                </div>
+                <div class="mt-field">
+                  <label class="mt-label" for="opp-log-saved">Opponent archetype</label>
+                  <div class="mt-input-wrap">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                    ><input
+                      class="mt-input"
+                      id="opp-log-saved"
+                      type="text"
+                      role="combobox"
+                      aria-expanded="false"
+                      aria-autocomplete="list"
+                      aria-controls="opp-list-log-saved"
+                      placeholder="Search Pioneer archetypes"
+                    />
+                  </div>
+                  <ul
+                    id="opp-list-log-saved"
+                    role="listbox"
+                    aria-label="Pioneer archetypes"
+                    hidden
+                  ></ul>
+                  <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                    Don't know? Mark as Unknown
+                  </button>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="res-l-log-saved">
+                  <span class="mt-label" id="res-l-log-saved">Result</span>
+                  <div class="mt-segmented" role="radiogroup" aria-labelledby="res-l-log-saved">
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                      tabindex="0"
+                    >
+                      Games
+                    </button>
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                      tabindex="-1"
+                    >
+                      Match only
+                    </button>
+                  </div>
+                  <div class="mt-results" role="group" aria-label="Add game 1 result">
+                    <button class="mt-result mt-result--win" type="button">
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-check" /></svg
+                      >Win</button
+                    ><button class="mt-result mt-result--loss" type="button">
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                      >Loss</button
+                    ><button class="mt-result mt-result--draw" type="button">
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-equal" /></svg
+                      >Draw
+                    </button>
+                  </div>
+                </div>
+                <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was a
+                  teammate <span class="mt-help">(optional)</span>
+                </button>
+                <div class="mt-field" role="group" aria-labelledby="det-l-log-saved">
+                  <span class="mt-label" id="det-l-log-saved"
+                    >Details <span class="mt-help">(optional)</span></span
+                  >
+                  <div class="mt-selection md-chip">
+                    <button
+                      class="md-chip__open"
+                      type="button"
+                      aria-expanded="false"
+                      aria-controls="det-log-saved"
+                    >
+                      <span class="mt-selection__text"
+                        ><span class="mt-sr-only">Change details: </span>Magic Online, League or
+                        ladder<span class="mt-option__sub">Same as your last match</span></span
+                      ><svg class="mt-icon" aria-hidden="true">
+                        <use href="#i-chevron" />
+                      </svg></button
+                    ><button class="mt-icon-button" type="button" aria-label="Clear details">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                  <div id="det-log-saved" hidden></div>
+                </div>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="note-log-saved"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
+                  <span class="mt-help">(optional)</span>
+                </button>
+                <div id="note-log-saved" hidden></div>
+              </div>
+              <button
+                class="mt-button mt-button--primary mt-button--block mt-button--save"
+                type="submit"
+              >
+                Save match
+              </button>
+            </form>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (log-saved)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-log-carried-open" data-shot="log-carried-open">
+        <p class="ds-screen__label">
+          Carried-over values, opened: the first line says where they came from
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (log-carried-open)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <form
+              class="mt-logger"
+              aria-label="Log a match (log-carried-open)"
+              onsubmit="return false"
+            >
+              <h2 class="mt-page-title">Log a match</h2>
+              <div class="mt-logger__fields">
+                <div class="mt-field">
+                  <span class="mt-label" id="deck-l-log-carried-open">Your deck</span>
+                  <button
+                    class="mt-deck-picker"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-labelledby="deck-l-log-carried-open deck-v-log-carried-open"
+                  >
+                    <span class="mt-deck-picker__body" id="deck-v-log-carried-open"
+                      ><span class="mt-deck-picker__name">Rakdos Midrange</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
+                      ></span
+                    >
+                    <span class="mt-deck-picker__action" aria-hidden="true">Change</span>
+                  </button>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="opp-l-log-carried-open">
+                  <span class="mt-label" id="opp-l-log-carried-open">Opponent archetype</span>
+                  <div class="mt-selection">
+                    <span class="mt-selection__text">Izzet Phoenix</span
+                    ><button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="res-l-log-carried-open">
+                  <span class="mt-label" id="res-l-log-carried-open">Result</span>
+                  <div
+                    class="mt-segmented"
+                    role="radiogroup"
+                    aria-labelledby="res-l-log-carried-open"
+                  >
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                      tabindex="0"
+                    >
+                      Games
+                    </button>
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                      tabindex="-1"
+                    >
+                      Match only
+                    </button>
+                  </div>
+                  <div class="mt-score">
+                    <ol class="mt-sequence" aria-label="Games entered">
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 1: Win</span
+                        ><small aria-hidden="true">G1</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--loss">
+                        <span class="mt-sr-only">Game 2: Loss</span
+                        ><small aria-hidden="true">G2</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 3: Win</span
+                        ><small aria-hidden="true">G3</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                    </ol>
+                    <span
+                      ><span class="mt-score__value">2–1</span
+                      ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                    >
+                  </div>
+                  <div class="mt-results" role="group" aria-label="Add game result">
+                    <button class="mt-result mt-result--win" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-check" /></svg
+                      >Win</button
+                    ><button class="mt-result mt-result--loss" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                      >Loss</button
+                    ><button class="mt-result mt-result--draw" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-equal" /></svg
+                      >Draw
+                    </button>
+                  </div>
+                  <p class="mt-help">Match over: a side has 2 game wins. Undo to change a game.</p>
+                  <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game 3
+                  </button>
+                </div>
+                <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was a
+                  teammate <span class="mt-help">(optional)</span>
+                </button>
+                <div class="mt-field">
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="true"
+                    aria-controls="det-log-carried-open"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-up" /></svg>Details
+                    <span class="mt-help">(optional)</span>
+                  </button>
+                  <div class="mx-card" id="det-log-carried-open" role="group" aria-label="Details">
+                    <p class="mt-help">
+                      Platform and play context are the same as your last match. Change them if this
+                      match was different.
+                    </p>
+                    <div class="mt-field">
+                      <span class="mt-label" id="plat-l-log-carried-open">Platform</span>
+                      <div
+                        class="mt-segmented"
+                        role="radiogroup"
+                        aria-labelledby="plat-l-log-carried-open"
+                      >
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Paper</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          Magic Online</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Magic Arena
+                        </button>
+                      </div>
+                    </div>
+                    <div class="mt-field">
+                      <span class="mt-label" id="ctx-l-log-carried-open">Play context</span>
+                      <div
+                        class="mt-segmented"
+                        role="radiogroup"
+                        aria-labelledby="ctx-l-log-carried-open"
+                      >
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Testing</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          League or ladder</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Tournament
+                        </button>
+                      </div>
+                    </div>
+                    <div class="mt-field">
+                      <span class="mt-label" id="pd-l-log-carried-open">Play or draw (game 1)</span>
+                      <div
+                        class="mt-segmented md-seg3"
+                        role="radiogroup"
+                        aria-labelledby="pd-l-log-carried-open"
+                      >
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          On the play</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          On the draw
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="note-log-carried-open"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
+                  <span class="mt-help">(optional)</span>
+                </button>
+                <div id="note-log-carried-open" hidden></div>
+              </div>
+              <button
+                class="mt-button mt-button--primary mt-button--block mt-button--save"
+                type="submit"
+              >
+                Save match
+              </button>
+            </form>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (log-carried-open)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-log-failed" data-shot="log-failed">
+        <p class="ds-screen__label">Save failed: every value is kept</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (log-failed)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <form class="mt-logger" aria-label="Log a match (log-failed)" onsubmit="return false">
+              <h2 class="mt-page-title">Log a match</h2>
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Couldn't save the match</span
+                  ><span>Your entry is still here. Check your connection and try again.</span>
+                </div>
+              </div>
+              <div class="mt-logger__fields">
+                <div class="mt-field">
+                  <span class="mt-label" id="deck-l-log-failed">Your deck</span>
+                  <button
+                    class="mt-deck-picker"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-labelledby="deck-l-log-failed deck-v-log-failed"
+                  >
+                    <span class="mt-deck-picker__body" id="deck-v-log-failed"
+                      ><span class="mt-deck-picker__name">Rakdos Midrange</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
+                      ></span
+                    >
+                    <span class="mt-deck-picker__action" aria-hidden="true">Change</span>
+                  </button>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="opp-l-log-failed">
+                  <span class="mt-label" id="opp-l-log-failed">Opponent archetype</span>
+                  <div class="mt-selection">
+                    <span class="mt-selection__text">Izzet Phoenix</span
+                    ><button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="res-l-log-failed">
+                  <span class="mt-label" id="res-l-log-failed">Result</span>
+                  <div class="mt-segmented" role="radiogroup" aria-labelledby="res-l-log-failed">
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                      tabindex="0"
+                    >
+                      Games
+                    </button>
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                      tabindex="-1"
+                    >
+                      Match only
+                    </button>
+                  </div>
+                  <div class="mt-score">
+                    <ol class="mt-sequence" aria-label="Games entered">
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 1: Win</span
+                        ><small aria-hidden="true">G1</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--loss">
+                        <span class="mt-sr-only">Game 2: Loss</span
+                        ><small aria-hidden="true">G2</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 3: Win</span
+                        ><small aria-hidden="true">G3</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                    </ol>
+                    <span
+                      ><span class="mt-score__value">2–1</span
+                      ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                    >
+                  </div>
+                  <div class="mt-results" role="group" aria-label="Add game result">
+                    <button class="mt-result mt-result--win" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-check" /></svg
+                      >Win</button
+                    ><button class="mt-result mt-result--loss" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                      >Loss</button
+                    ><button class="mt-result mt-result--draw" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-equal" /></svg
+                      >Draw
+                    </button>
+                  </div>
+                  <p class="mt-help">Match over: a side has 2 game wins. Undo to change a game.</p>
+                  <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game 3
+                  </button>
+                </div>
+                <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was a
+                  teammate <span class="mt-help">(optional)</span>
+                </button>
+                <div class="mt-field" role="group" aria-labelledby="det-l-log-failed">
+                  <span class="mt-label" id="det-l-log-failed"
+                    >Details <span class="mt-help">(optional)</span></span
+                  >
+                  <div class="mt-selection md-chip">
+                    <button
+                      class="md-chip__open"
+                      type="button"
+                      aria-expanded="false"
+                      aria-controls="det-log-failed"
+                    >
+                      <span class="mt-selection__text"
+                        ><span class="mt-sr-only">Change details: </span>Magic Online, League or
+                        ladder, On the play</span
+                      ><svg class="mt-icon" aria-hidden="true">
+                        <use href="#i-chevron" />
+                      </svg></button
+                    ><button class="mt-icon-button" type="button" aria-label="Clear details">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                  <div id="det-log-failed" hidden></div>
+                </div>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="note-log-failed"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
+                  <span class="mt-help">(optional)</span>
+                </button>
+                <div id="note-log-failed" hidden></div>
+              </div>
+              <button
+                class="mt-button mt-button--primary mt-button--block mt-button--save"
+                type="submit"
+              >
+                Try again
+              </button>
+            </form>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (log-failed)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-log-field-error" data-shot="log-field-error">
+        <p class="ds-screen__label">
+          The server refused a value: the section opens and the message sits at that choice
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (log-field-error)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <form
+              class="mt-logger"
+              aria-label="Log a match (log-field-error)"
+              onsubmit="return false"
+            >
+              <h2 class="mt-page-title">Log a match</h2>
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Couldn't save the match</span
+                  ><span>Your entry is still here. Check the details, then save again.</span>
+                </div>
+              </div>
+              <div class="mt-logger__fields">
+                <div class="mt-field">
+                  <span class="mt-label" id="deck-l-log-field-error">Your deck</span>
+                  <button
+                    class="mt-deck-picker"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-labelledby="deck-l-log-field-error deck-v-log-field-error"
+                  >
+                    <span class="mt-deck-picker__body" id="deck-v-log-field-error"
+                      ><span class="mt-deck-picker__name">Rakdos Midrange</span
+                      ><span class="mt-deck-picker__meta"
+                        ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
+                      ></span
+                    >
+                    <span class="mt-deck-picker__action" aria-hidden="true">Change</span>
+                  </button>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="opp-l-log-field-error">
+                  <span class="mt-label" id="opp-l-log-field-error">Opponent archetype</span>
+                  <div class="mt-selection">
+                    <span class="mt-selection__text">Izzet Phoenix</span
+                    ><button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="mt-field" role="group" aria-labelledby="res-l-log-field-error">
+                  <span class="mt-label" id="res-l-log-field-error">Result</span>
+                  <div
+                    class="mt-segmented"
+                    role="radiogroup"
+                    aria-labelledby="res-l-log-field-error"
+                  >
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="true"
+                      tabindex="0"
+                    >
+                      Games
+                    </button>
+                    <button
+                      class="mt-segmented__option"
+                      type="button"
+                      role="radio"
+                      aria-checked="false"
+                      tabindex="-1"
+                    >
+                      Match only
+                    </button>
+                  </div>
+                  <div class="mt-score">
+                    <ol class="mt-sequence" aria-label="Games entered">
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 1: Win</span
+                        ><small aria-hidden="true">G1</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--loss">
+                        <span class="mt-sr-only">Game 2: Loss</span
+                        ><small aria-hidden="true">G2</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 3: Win</span
+                        ><small aria-hidden="true">G3</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                    </ol>
+                    <span
+                      ><span class="mt-score__value">2–1</span
+                      ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                    >
+                  </div>
+                  <div class="mt-results" role="group" aria-label="Add game result">
+                    <button class="mt-result mt-result--win" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-check" /></svg
+                      >Win</button
+                    ><button class="mt-result mt-result--loss" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                      >Loss</button
+                    ><button class="mt-result mt-result--draw" type="button" disabled>
+                      <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                        <use href="#i-equal" /></svg
+                      >Draw
+                    </button>
+                  </div>
+                  <p class="mt-help">Match over: a side has 2 game wins. Undo to change a game.</p>
+                  <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game 3
+                  </button>
+                </div>
+                <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was a
+                  teammate <span class="mt-help">(optional)</span>
+                </button>
+                <div class="mt-field">
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="true"
+                    aria-controls="det-log-field-error"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-up" /></svg>Details
+                    <span class="mt-help">(optional)</span>
+                  </button>
+                  <div class="mx-card" id="det-log-field-error" role="group" aria-label="Details">
+                    <div class="mt-field">
+                      <span class="mt-label" id="plat-l-log-field-error">Platform</span>
+                      <div
+                        class="mt-segmented"
+                        role="radiogroup"
+                        aria-labelledby="plat-l-log-field-error"
+                        aria-invalid="true"
+                        aria-describedby="plat-e-log-field-error"
+                      >
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Paper</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          Magic Online</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Magic Arena
+                        </button>
+                      </div>
+                      <p class="mt-error" id="plat-e-log-field-error">
+                        <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg
+                        ><span>Check this field and try again.</span>
+                      </p>
+                    </div>
+                    <div class="mt-field">
+                      <span class="mt-label" id="ctx-l-log-field-error">Play context</span>
+                      <div
+                        class="mt-segmented"
+                        role="radiogroup"
+                        aria-labelledby="ctx-l-log-field-error"
+                      >
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Testing</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          League or ladder</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Tournament
+                        </button>
+                      </div>
+                    </div>
+                    <div class="mt-field">
+                      <span class="mt-label" id="pd-l-log-field-error">Play or draw (game 1)</span>
+                      <div
+                        class="mt-segmented md-seg3"
+                        role="radiogroup"
+                        aria-labelledby="pd-l-log-field-error"
+                      >
+                        <button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          Not set</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="true"
+                          tabindex="0"
+                        >
+                          On the play</button
+                        ><button
+                          class="mt-segmented__option"
+                          type="button"
+                          role="radio"
+                          aria-checked="false"
+                          tabindex="-1"
+                        >
+                          On the draw
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="note-log-field-error"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
+                  <span class="mt-help">(optional)</span>
+                </button>
+                <div id="note-log-field-error" hidden></div>
+              </div>
+              <button
+                class="mt-button mt-button--primary mt-button--block mt-button--save"
+                type="submit"
+              >
+                Try again
+              </button>
+            </form>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (log-field-error)">
+            <a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-edit-unset" data-shot="edit-unset">
+        <p class="ds-screen__label">
+          Edit, older match with nothing recorded: the same collapsed line as the logger
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (edit-unset)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="mx-page">
+              <form
+                class="mt-logger"
+                style="padding: 0"
+                aria-label="Edit match (edit-unset)"
+                onsubmit="return false"
+              >
+                <h2 class="mt-page-title">Edit match</h2>
+                <div class="mt-logger__fields">
+                  <div class="mt-field" role="group" aria-labelledby="dl-edit-unset">
+                    <span class="mt-label" id="dl-edit-unset">Your deck</span>
+                    <div class="mt-selection mt-selection--unknown">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-lock" /></svg
+                      ><span class="mt-selection__text"
+                        >Rakdos Midrange <span class="mt-badge">Pioneer</span></span
+                      >
+                    </div>
+                    <p class="mt-help">
+                      The deck, format and own archetype stay as logged. To change them, delete this
+                      match and log it again.
+                    </p>
+                  </div>
+                  <p class="mt-help">Logged 2 Dec 2026, 20:10. The logged time never changes.</p>
+                  <div class="mt-field" role="group" aria-labelledby="opp-l-edit-unset">
+                    <span class="mt-label" id="opp-l-edit-unset">Opponent archetype</span>
+                    <div class="mt-selection">
+                      <span class="mt-selection__text">Izzet Phoenix</span
+                      ><button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                        <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="mt-field" role="group" aria-labelledby="res-l-edit-unset">
+                    <span class="mt-label" id="res-l-edit-unset">Result</span>
+                    <div class="mt-segmented" role="radiogroup" aria-labelledby="res-l-edit-unset">
+                      <button
+                        class="mt-segmented__option"
+                        type="button"
+                        role="radio"
+                        aria-checked="true"
+                        tabindex="0"
+                      >
+                        Games
+                      </button>
+                      <button
+                        class="mt-segmented__option"
+                        type="button"
+                        role="radio"
+                        aria-checked="false"
+                        tabindex="-1"
+                      >
+                        Match only
+                      </button>
+                    </div>
+                    <div class="mt-score">
+                      <ol class="mt-sequence" aria-label="Games entered">
+                        <li class="mt-game mt-game--win">
+                          <span class="mt-sr-only">Game 1: Win</span
+                          ><small aria-hidden="true">G1</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                          ></span>
+                        </li>
+                        <li class="mt-game mt-game--loss">
+                          <span class="mt-sr-only">Game 2: Loss</span
+                          ><small aria-hidden="true">G2</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                          ></span>
+                        </li>
+                        <li class="mt-game mt-game--win">
+                          <span class="mt-sr-only">Game 3: Win</span
+                          ><small aria-hidden="true">G3</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                          ></span>
+                        </li>
+                      </ol>
+                      <span
+                        ><span class="mt-score__value">2–1</span
+                        ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                      >
+                    </div>
+                    <div class="mt-results" role="group" aria-label="Add game result">
+                      <button class="mt-result mt-result--win" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                          <use href="#i-check" /></svg
+                        >Win</button
+                      ><button class="mt-result mt-result--loss" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                        >Loss</button
+                      ><button class="mt-result mt-result--draw" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                          <use href="#i-equal" /></svg
+                        >Draw
+                      </button>
+                    </div>
+                    <p class="mt-help">
+                      Match over: a side has 2 game wins. Undo to change a game.
+                    </p>
+                    <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game
+                      3
+                    </button>
+                  </div>
+                  <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was
+                    a teammate <span class="mt-help">(optional)</span></button
+                  ><button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="det-edit-unset"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add details
+                    <span class="mt-help">(optional)</span>
+                  </button>
+                  <div id="det-edit-unset" hidden></div>
+                  <div class="mt-field">
+                    <button
+                      class="mt-disclosure"
+                      type="button"
+                      aria-expanded="true"
+                      aria-controls="note-edit-unset"
+                    >
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-up" /></svg>Note
+                      <span class="mt-help">(optional)</span>
+                    </button>
+                    <textarea
+                      class="mt-textarea"
+                      id="note-edit-unset"
+                      aria-label="Note"
+                      aria-describedby="note-h-edit-unset"
+                    >
+Boarded in 2 Duress. They had Fable on turn 2 both games.</textarea>
+                    <p class="mt-help" id="note-h-edit-unset">
+                      Teammates can read notes. Only you can edit them. Don't include opponents'
+                      names or personal details.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  class="mt-button mt-button--primary mt-button--block mt-button--save"
+                  type="submit"
+                >
+                  Save changes</button
+                ><button class="mt-button mt-button--secondary mt-button--block" type="button">
+                  Cancel
+                </button>
+              </form>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (edit-unset)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-edit-set" data-shot="edit-set">
+        <p class="ds-screen__label">
+          Edit, values stored: shown collapsed; open to change, cross to clear
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (edit-set)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="mx-page">
+              <form
+                class="mt-logger"
+                style="padding: 0"
+                aria-label="Edit match (edit-set)"
+                onsubmit="return false"
+              >
+                <h2 class="mt-page-title">Edit match</h2>
+                <div class="mt-logger__fields">
+                  <div class="mt-field" role="group" aria-labelledby="dl-edit-set">
+                    <span class="mt-label" id="dl-edit-set">Your deck</span>
+                    <div class="mt-selection mt-selection--unknown">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-lock" /></svg
+                      ><span class="mt-selection__text"
+                        >Rakdos Midrange <span class="mt-badge">Pioneer</span></span
+                      >
+                    </div>
+                    <p class="mt-help">
+                      The deck, format and own archetype stay as logged. To change them, delete this
+                      match and log it again.
+                    </p>
+                  </div>
+                  <p class="mt-help">Logged 2 Dec 2026, 20:10. The logged time never changes.</p>
+                  <div class="mt-field" role="group" aria-labelledby="opp-l-edit-set">
+                    <span class="mt-label" id="opp-l-edit-set">Opponent archetype</span>
+                    <div class="mt-selection">
+                      <span class="mt-selection__text">Izzet Phoenix</span
+                      ><button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                        <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="mt-field" role="group" aria-labelledby="res-l-edit-set">
+                    <span class="mt-label" id="res-l-edit-set">Result</span>
+                    <div class="mt-segmented" role="radiogroup" aria-labelledby="res-l-edit-set">
+                      <button
+                        class="mt-segmented__option"
+                        type="button"
+                        role="radio"
+                        aria-checked="true"
+                        tabindex="0"
+                      >
+                        Games
+                      </button>
+                      <button
+                        class="mt-segmented__option"
+                        type="button"
+                        role="radio"
+                        aria-checked="false"
+                        tabindex="-1"
+                      >
+                        Match only
+                      </button>
+                    </div>
+                    <div class="mt-score">
+                      <ol class="mt-sequence" aria-label="Games entered">
+                        <li class="mt-game mt-game--win">
+                          <span class="mt-sr-only">Game 1: Win</span
+                          ><small aria-hidden="true">G1</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                          ></span>
+                        </li>
+                        <li class="mt-game mt-game--loss">
+                          <span class="mt-sr-only">Game 2: Loss</span
+                          ><small aria-hidden="true">G2</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                          ></span>
+                        </li>
+                        <li class="mt-game mt-game--win">
+                          <span class="mt-sr-only">Game 3: Win</span
+                          ><small aria-hidden="true">G3</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                          ></span>
+                        </li>
+                      </ol>
+                      <span
+                        ><span class="mt-score__value">2–1</span
+                        ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                      >
+                    </div>
+                    <div class="mt-results" role="group" aria-label="Add game result">
+                      <button class="mt-result mt-result--win" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                          <use href="#i-check" /></svg
+                        >Win</button
+                      ><button class="mt-result mt-result--loss" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                        >Loss</button
+                      ><button class="mt-result mt-result--draw" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                          <use href="#i-equal" /></svg
+                        >Draw
+                      </button>
+                    </div>
+                    <p class="mt-help">
+                      Match over: a side has 2 game wins. Undo to change a game.
+                    </p>
+                    <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game
+                      3
+                    </button>
+                  </div>
+                  <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was
+                    a teammate <span class="mt-help">(optional)</span>
+                  </button>
+                  <div class="mt-field" role="group" aria-labelledby="det-l-edit-set">
+                    <span class="mt-label" id="det-l-edit-set"
+                      >Details <span class="mt-help">(optional)</span></span
+                    >
+                    <div class="mt-selection md-chip">
+                      <button
+                        class="md-chip__open"
+                        type="button"
+                        aria-expanded="false"
+                        aria-controls="det-edit-set"
+                      >
+                        <span class="mt-selection__text"
+                          ><span class="mt-sr-only">Change details: </span>Magic Online, League or
+                          ladder, On the play</span
+                        ><svg class="mt-icon" aria-hidden="true">
+                          <use href="#i-chevron" />
+                        </svg></button
+                      ><button class="mt-icon-button" type="button" aria-label="Clear details">
+                        <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                      </button>
+                    </div>
+                    <div id="det-edit-set" hidden></div>
+                  </div>
+                  <div class="mt-field">
+                    <button
+                      class="mt-disclosure"
+                      type="button"
+                      aria-expanded="true"
+                      aria-controls="note-edit-set"
+                    >
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-up" /></svg>Note
+                      <span class="mt-help">(optional)</span>
+                    </button>
+                    <textarea
+                      class="mt-textarea"
+                      id="note-edit-set"
+                      aria-label="Note"
+                      aria-describedby="note-h-edit-set"
+                    >
+Boarded in 2 Duress. They had Fable on turn 2 both games.</textarea>
+                    <p class="mt-help" id="note-h-edit-set">
+                      Teammates can read notes. Only you can edit them. Don't include opponents'
+                      names or personal details.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  class="mt-button mt-button--primary mt-button--block mt-button--save"
+                  type="submit"
+                >
+                  Save changes</button
+                ><button class="mt-button mt-button--secondary mt-button--block" type="button">
+                  Cancel
+                </button>
+              </form>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (edit-set)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-edit-open" data-shot="edit-open">
+        <p class="ds-screen__label">
+          Edit, changing: platform changed to Paper, play context cleared, play or draw kept
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (edit-open)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="mx-page">
+              <form
+                class="mt-logger"
+                style="padding: 0"
+                aria-label="Edit match (edit-open)"
+                onsubmit="return false"
+              >
+                <h2 class="mt-page-title">Edit match</h2>
+                <div class="mt-logger__fields">
+                  <div class="mt-field" role="group" aria-labelledby="dl-edit-open">
+                    <span class="mt-label" id="dl-edit-open">Your deck</span>
+                    <div class="mt-selection mt-selection--unknown">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-lock" /></svg
+                      ><span class="mt-selection__text"
+                        >Rakdos Midrange <span class="mt-badge">Pioneer</span></span
+                      >
+                    </div>
+                    <p class="mt-help">
+                      The deck, format and own archetype stay as logged. To change them, delete this
+                      match and log it again.
+                    </p>
+                  </div>
+                  <p class="mt-help">Logged 2 Dec 2026, 20:10. The logged time never changes.</p>
+                  <div class="mt-field" role="group" aria-labelledby="opp-l-edit-open">
+                    <span class="mt-label" id="opp-l-edit-open">Opponent archetype</span>
+                    <div class="mt-selection">
+                      <span class="mt-selection__text">Izzet Phoenix</span
+                      ><button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                        <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="mt-field" role="group" aria-labelledby="res-l-edit-open">
+                    <span class="mt-label" id="res-l-edit-open">Result</span>
+                    <div class="mt-segmented" role="radiogroup" aria-labelledby="res-l-edit-open">
+                      <button
+                        class="mt-segmented__option"
+                        type="button"
+                        role="radio"
+                        aria-checked="true"
+                        tabindex="0"
+                      >
+                        Games
+                      </button>
+                      <button
+                        class="mt-segmented__option"
+                        type="button"
+                        role="radio"
+                        aria-checked="false"
+                        tabindex="-1"
+                      >
+                        Match only
+                      </button>
+                    </div>
+                    <div class="mt-score">
+                      <ol class="mt-sequence" aria-label="Games entered">
+                        <li class="mt-game mt-game--win">
+                          <span class="mt-sr-only">Game 1: Win</span
+                          ><small aria-hidden="true">G1</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                          ></span>
+                        </li>
+                        <li class="mt-game mt-game--loss">
+                          <span class="mt-sr-only">Game 2: Loss</span
+                          ><small aria-hidden="true">G2</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                          ></span>
+                        </li>
+                        <li class="mt-game mt-game--win">
+                          <span class="mt-sr-only">Game 3: Win</span
+                          ><small aria-hidden="true">G3</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                          ></span>
+                        </li>
+                      </ol>
+                      <span
+                        ><span class="mt-score__value">2–1</span
+                        ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                      >
+                    </div>
+                    <div class="mt-results" role="group" aria-label="Add game result">
+                      <button class="mt-result mt-result--win" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                          <use href="#i-check" /></svg
+                        >Win</button
+                      ><button class="mt-result mt-result--loss" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                        >Loss</button
+                      ><button class="mt-result mt-result--draw" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                          <use href="#i-equal" /></svg
+                        >Draw
+                      </button>
+                    </div>
+                    <p class="mt-help">
+                      Match over: a side has 2 game wins. Undo to change a game.
+                    </p>
+                    <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game
+                      3
+                    </button>
+                  </div>
+                  <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was
+                    a teammate <span class="mt-help">(optional)</span>
+                  </button>
+                  <div class="mt-field">
+                    <button
+                      class="mt-disclosure"
+                      type="button"
+                      aria-expanded="true"
+                      aria-controls="det-edit-open"
+                    >
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-up" /></svg>Details
+                      <span class="mt-help">(optional)</span>
+                    </button>
+                    <div class="mx-card" id="det-edit-open" role="group" aria-label="Details">
+                      <div class="mt-field">
+                        <span class="mt-label" id="plat-l-edit-open">Platform</span>
+                        <div
+                          class="mt-segmented"
+                          role="radiogroup"
+                          aria-labelledby="plat-l-edit-open"
+                        >
+                          <button
+                            class="mt-segmented__option"
+                            type="button"
+                            role="radio"
+                            aria-checked="false"
+                            tabindex="-1"
+                          >
+                            Not set</button
+                          ><button
+                            class="mt-segmented__option"
+                            type="button"
+                            role="radio"
+                            aria-checked="true"
+                            tabindex="0"
+                          >
+                            Paper</button
+                          ><button
+                            class="mt-segmented__option"
+                            type="button"
+                            role="radio"
+                            aria-checked="false"
+                            tabindex="-1"
+                          >
+                            Magic Online</button
+                          ><button
+                            class="mt-segmented__option"
+                            type="button"
+                            role="radio"
+                            aria-checked="false"
+                            tabindex="-1"
+                          >
+                            Magic Arena
+                          </button>
+                        </div>
+                      </div>
+                      <div class="mt-field">
+                        <span class="mt-label" id="ctx-l-edit-open">Play context</span>
+                        <div
+                          class="mt-segmented"
+                          role="radiogroup"
+                          aria-labelledby="ctx-l-edit-open"
+                        >
+                          <button
+                            class="mt-segmented__option"
+                            type="button"
+                            role="radio"
+                            aria-checked="true"
+                            tabindex="0"
+                          >
+                            Not set</button
+                          ><button
+                            class="mt-segmented__option"
+                            type="button"
+                            role="radio"
+                            aria-checked="false"
+                            tabindex="-1"
+                          >
+                            Testing</button
+                          ><button
+                            class="mt-segmented__option"
+                            type="button"
+                            role="radio"
+                            aria-checked="false"
+                            tabindex="-1"
+                          >
+                            League or ladder</button
+                          ><button
+                            class="mt-segmented__option"
+                            type="button"
+                            role="radio"
+                            aria-checked="false"
+                            tabindex="-1"
+                          >
+                            Tournament
+                          </button>
+                        </div>
+                      </div>
+                      <div class="mt-field">
+                        <span class="mt-label" id="pd-l-edit-open">Play or draw (game 1)</span>
+                        <div
+                          class="mt-segmented md-seg3"
+                          role="radiogroup"
+                          aria-labelledby="pd-l-edit-open"
+                        >
+                          <button
+                            class="mt-segmented__option"
+                            type="button"
+                            role="radio"
+                            aria-checked="false"
+                            tabindex="-1"
+                          >
+                            Not set</button
+                          ><button
+                            class="mt-segmented__option"
+                            type="button"
+                            role="radio"
+                            aria-checked="true"
+                            tabindex="0"
+                          >
+                            On the play</button
+                          ><button
+                            class="mt-segmented__option"
+                            type="button"
+                            role="radio"
+                            aria-checked="false"
+                            tabindex="-1"
+                          >
+                            On the draw
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="mt-field">
+                    <button
+                      class="mt-disclosure"
+                      type="button"
+                      aria-expanded="true"
+                      aria-controls="note-edit-open"
+                    >
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-up" /></svg>Note
+                      <span class="mt-help">(optional)</span>
+                    </button>
+                    <textarea
+                      class="mt-textarea"
+                      id="note-edit-open"
+                      aria-label="Note"
+                      aria-describedby="note-h-edit-open"
+                    >
+Boarded in 2 Duress. They had Fable on turn 2 both games.</textarea>
+                    <p class="mt-help" id="note-h-edit-open">
+                      Teammates can read notes. Only you can edit them. Don't include opponents'
+                      names or personal details.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  class="mt-button mt-button--primary mt-button--block mt-button--save"
+                  type="submit"
+                >
+                  Save changes</button
+                ><button class="mt-button mt-button--secondary mt-button--block" type="button">
+                  Cancel
+                </button>
+              </form>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (edit-open)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-detail-set" data-shot="detail-set">
+        <p class="ds-screen__label">Match details with all three set</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (detail-set)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="mx-page">
+              <a class="mt-button mt-button--tertiary mx-back" href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Back to
+                results</a
+              >
+              <div class="mt-score">
+                <h2 class="mt-page-title">Match details</h2>
+                <span
+                  ><span class="mt-score__value">2–1</span
+                  ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                >
+              </div>
+              <section class="mx-card" aria-label="Match details (detail-set)">
+                <dl class="mx-dl">
+                  <dt>Logged by</dt>
+                  <dd>You</dd>
+                  <dt>Deck</dt>
+                  <dd>Rakdos Midrange <span class="mt-badge">Pioneer</span></dd>
+                  <dt>Own archetype</dt>
+                  <dd>Rakdos Midrange <span class="mt-help">(as logged)</span></dd>
+                  <dt>Opponent</dt>
+                  <dd>Izzet Phoenix</dd>
+
+                  <dt>Games</dt>
+                  <dd>
+                    <ol class="mt-sequence" aria-label="Games in order">
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 1: Win</span
+                        ><small aria-hidden="true">G1</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--loss">
+                        <span class="mt-sr-only">Game 2: Loss</span
+                        ><small aria-hidden="true">G2</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 3: Win</span
+                        ><small aria-hidden="true">G3</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                    </ol>
+                  </dd>
+                  <dt>Play or draw</dt>
+                  <dd>On the play in game 1</dd>
+                  <dt>Platform</dt>
+                  <dd>Magic Online</dd>
+                  <dt>Play context</dt>
+                  <dd>League or ladder</dd>
+                  <dt>Note</dt>
+                  <dd>Boarded in 2 Duress. They had Fable on turn 2 both games.</dd>
+                  <dt>Logged</dt>
+                  <dd>
+                    <time datetime="2026-12-02T20:10">2 Dec 2026, 20:10</time> · Edited 2 Dec, 20:31
+                  </dd>
+                </dl>
+              </section>
+              <div class="mx-actions">
+                <button class="mt-button mt-button--primary" type="button">Edit match</button>
+                <button class="mt-button mt-button--danger" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>Delete match
+                </button>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (detail-set)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-detail-older" data-shot="detail-older">
+        <p class="ds-screen__label">
+          Match details, older match with nothing recorded: no extra rows and no guess
+        </p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (detail-older)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="mx-page">
+              <a class="mt-button mt-button--tertiary mx-back" href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Back to
+                results</a
+              >
+              <div class="mt-score">
+                <h2 class="mt-page-title">Match details</h2>
+                <span
+                  ><span class="mt-score__value">2–1</span
+                  ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                >
+              </div>
+              <section class="mx-card" aria-label="Match details (detail-older)">
+                <dl class="mx-dl">
+                  <dt>Logged by</dt>
+                  <dd>You</dd>
+                  <dt>Deck</dt>
+                  <dd>Rakdos Midrange <span class="mt-badge">Pioneer</span></dd>
+                  <dt>Own archetype</dt>
+                  <dd>Rakdos Midrange <span class="mt-help">(as logged)</span></dd>
+                  <dt>Opponent</dt>
+                  <dd>Izzet Phoenix</dd>
+
+                  <dt>Games</dt>
+                  <dd>
+                    <ol class="mt-sequence" aria-label="Games in order">
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 1: Win</span
+                        ><small aria-hidden="true">G1</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--loss">
+                        <span class="mt-sr-only">Game 2: Loss</span
+                        ><small aria-hidden="true">G2</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                        ></span>
+                      </li>
+                      <li class="mt-game mt-game--win">
+                        <span class="mt-sr-only">Game 3: Win</span
+                        ><small aria-hidden="true">G3</small
+                        ><span class="mt-game__value" aria-hidden="true"
+                          >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                        ></span>
+                      </li>
+                    </ol>
+                  </dd>
+                  <dt>Note</dt>
+                  <dd>Boarded in 2 Duress. They had Fable on turn 2 both games.</dd>
+                  <dt>Logged</dt>
+                  <dd>
+                    <time datetime="2026-12-02T20:10">2 Dec 2026, 20:10</time> · Edited 2 Dec, 20:31
+                  </dd>
+                </dl>
+              </section>
+              <div class="mx-actions">
+                <button class="mt-button mt-button--primary" type="button">Edit match</button>
+                <button class="mt-button mt-button--danger" type="button">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>Delete match
+                </button>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (detail-older)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+        </div>
+      </section>
+      <section id="s-filters" data-shot="filters">
+        <p class="ds-screen__label">
+          Results filters: platform and play context (only if the owner approves them for P0.5)
+        </p>
+        <div class="ds-frame md-tall">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (filters)">
+            <div class="mt-sidebar__brand">MagicTracking<span>Team Thursday</span></div>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              Alex Rivera
+              <button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="rs-page">
+              <div class="rs-head">
+                <h2 class="mt-page-title">Results</h2>
+                <div
+                  class="mt-segmented"
+                  role="radiogroup"
+                  aria-label="Whose results"
+                  style="min-width: 240px"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    My results
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Team results
+                  </button>
+                </div>
+              </div>
+              <div class="rs-filterbar">
+                <button class="mt-button mt-button--secondary" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  >Filters</button
+                ><span class="mt-help">All formats, all decks</span>
+              </div>
+              <section class="mt-stat">
+                <h3 class="mt-stat__label" id="st-filters">My win rate · all formats</h3>
+                <p class="mt-stat__value">66.7%</p>
+                <p class="mt-stat__ci">
+                  <abbr title="95% confidence interval">95% CI</abbr> <strong>35.4% – 87.9%</strong>
+                </p>
+                <div aria-hidden="true">
+                  <div class="mt-ci-bar">
+                    <span class="mt-ci-bar__mid"></span>
+                    <span class="mt-ci-bar__range" style="left: 35.4%; right: 12.1%"></span>
+                    <span class="mt-ci-bar__point" style="left: 66.7%"></span>
+                  </div>
+                  <div class="mt-ci-scale"><span>0%</span><span>50%</span><span>100%</span></div>
+                </div>
+                <p class="mt-record">
+                  <span><strong>6–3–1</strong> W–L–D</span><span><strong>10</strong> matches</span
+                  ><span><strong>9</strong> decisive</span>
+                </p>
+                <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
+                <button
+                  class="mt-disclosure"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="help-filters"
+                >
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>How to read
+                  these numbers
+                </button>
+                <div id="help-filters" hidden></div>
+              </section>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (filters)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg
+              >More</a
+            >
+          </nav>
+          <div class="lg-overlay"></div>
+          <div
+            class="mt-sheet rs-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="flt-filters"
+          >
+            <div class="mt-sheet__header">
+              <h3 class="mt-sheet__title" id="flt-filters">Filters</h3>
+              <button class="mt-icon-button" type="button" aria-label="Close">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <form class="rs-form" onsubmit="return false">
+              <div class="mt-field">
+                <span class="mt-label" id="f-fmt-filters">Format</span>
+                <div
+                  class="mt-segmented mt-segmented--4"
+                  role="radiogroup"
+                  aria-labelledby="f-fmt-filters"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    All
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Modern
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    Standard
+                  </button>
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    Pioneer
+                  </button>
+                </div>
+              </div>
+              <div class="mt-field">
+                <label class="mt-label" for="f-deck-filters">Saved deck</label>
+                <select class="mt-input rs-select" id="f-deck-filters">
+                  <option>All decks</option>
+                  <option selected>Rakdos Midrange</option>
+                  <option>Azorius Control</option>
+                </select>
+              </div>
+              <div class="mt-field">
+                <label class="mt-label" for="f-own-filters">Own archetype</label>
+                <div class="mt-input-wrap">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  ><input
+                    class="mt-input"
+                    id="f-own-filters"
+                    role="combobox"
+                    aria-expanded="false"
+                    aria-autocomplete="list"
+                    aria-controls="f-own-l-filters"
+                    placeholder="All archetypes"
+                  />
+                </div>
+                <ul id="f-own-l-filters" role="listbox" aria-label="Own archetypes" hidden></ul>
+              </div>
+              <div class="mt-field">
+                <label class="mt-label" for="f-opp-filters">Opposing archetype</label>
+                <div class="mt-input-wrap">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  ><input
+                    class="mt-input"
+                    id="f-opp-filters"
+                    role="combobox"
+                    aria-expanded="false"
+                    aria-autocomplete="list"
+                    aria-controls="f-opp-l-filters"
+                    placeholder="All archetypes, including Unknown"
+                  />
+                </div>
+                <ul
+                  id="f-opp-l-filters"
+                  role="listbox"
+                  aria-label="Opposing archetypes"
+                  hidden
+                ></ul>
+              </div>
+              <div class="mt-field">
+                <label class="mt-label" for="f-plat-filters">Platform</label
+                ><select class="mt-input rs-select" id="f-plat-filters">
+                  <option>All platforms</option>
+                  <option>Paper</option>
+                  <option selected>Magic Online</option>
+                  <option>Magic Arena</option>
+                  <option>Not set</option>
+                </select>
+              </div>
+              <div class="mt-field">
+                <label class="mt-label" for="f-ctx-filters">Play context</label
+                ><select class="mt-input rs-select" id="f-ctx-filters">
+                  <option selected>All play contexts</option>
+                  <option>Testing</option>
+                  <option>League or ladder</option>
+                  <option>Tournament</option>
+                  <option>Not set</option>
+                </select>
+              </div>
+              <p class="mt-help">
+                Team results also have a Player filter (a select like Saved deck, “All players”
+                first). Choices only list what exists in the selected format.
+              </p>
+              <button class="mt-button mt-button--primary mt-button--block" type="submit">
+                Show results
+              </button>
+              <button class="mt-button mt-button--tertiary" type="button">Clear all filters</button>
+            </form>
+          </div>
+        </div>
+      </section>
+      <section class="ds-main" id="notes" aria-labelledby="notes-title">
+        <h2 class="ds-section-title" id="notes-title">Notes for the frontend</h2>
+        <div class="ds-notes">
+          <h3>Owner decisions (#545)</h3>
+          <p>
+            <strong>Pending the owner's answer on #545.</strong> The screens show the recommended
+            option for each. This list is replaced with the approved answers before the PR goes to
+            QA.
+          </p>
+          <ul>
+            <li><strong>Play contexts:</strong> Testing, League or ladder, Tournament.</li>
+            <li>
+              <strong>Remembering:</strong> platform and play context carry over to the next match,
+              and stop after a 12-hour gap. Play or draw is always cleared.
+            </li>
+            <li><strong>Match only:</strong> play or draw is offered there too.</li>
+            <li><strong>Results:</strong> platform and play context filters are part of P0.5.</li>
+          </ul>
+          <h3>The details section (logger and own-match edit)</h3>
+          <ul>
+            <li>
+              <strong>Place:</strong> after “Opponent was a teammate” and before “Add note”. Closed
+              and empty it is one line, “Add details (optional)”, so a routine match needs no extra
+              step or tap.
+            </li>
+            <li>
+              <strong>Open:</strong> three radio groups in one card. Platform: Not set, Paper, Magic
+              Online, Magic Arena. Play context: Not set, then the approved list. Play or draw (game
+              1): Not set, On the play, On the draw.
+            </li>
+            <li>
+              <strong>“Not set” means nothing is recorded.</strong> It is where every group starts
+              and the visible way back. It is sent as <code>null</code>, never as a value.
+            </li>
+            <li>
+              <strong>Closed with values:</strong> a chip lists only the values that are set, in the
+              order platform, play context, play or draw, separated by commas. The chip opens the
+              section. The cross clears all three.
+            </li>
+            <li>
+              <strong>Independent:</strong> changing the deck, the opponent, or Games / Match only
+              keeps the details.
+            </li>
+            <li>
+              <strong>Pending save:</strong> the section is dimmed and inert with the other fields.
+            </li>
+            <li>
+              <strong>After a save:</strong> the success alert's second line adds the saved values.
+              The section closes.
+            </li>
+            <li>
+              <strong>After a failed save:</strong> every value is kept and the section stays as it
+              was.
+            </li>
+            <li>
+              <strong>Refused value</strong> (<code>validation_failed</code> on one of the three):
+              the section opens, the message shows under that group, and focus moves to its selected
+              option.
+            </li>
+          </ul>
+          <h3>Carrying over platform and play context</h3>
+          <ul>
+            <li>
+              Copied from the last match saved in this logger. If that match had neither, nothing
+              carries over, so clearing them once is enough.
+            </li>
+            <li>
+              The chip says “Same as your last match” until the player changes a detail. Opened, the
+              first line of the card says it.
+            </li>
+            <li>
+              Kept on this device per team membership, like the remembered deck, and removed at
+              sign-out. Ignored when the last save was more than 12 hours ago.
+            </li>
+            <li>
+              Carried-over values alone do not count as unsaved input for the “Leave site?” prompt.
+            </li>
+            <li>Edit never fills in a value from another match.</li>
+          </ul>
+          <h3>Match details and edit</h3>
+          <ul>
+            <li>
+              <strong>Match details:</strong> rows “Play or draw”, “Platform” and “Play context”
+              after Games, each only when set. A match with nothing recorded looks exactly as it
+              does today. Teammates see the same rows, read-only.
+            </li>
+            <li>
+              <strong>Edit:</strong> starts with the stored values in the chip, or “Add details
+              (optional)” when there are none. “Not set” clears one; the cross clears all three.
+              Nothing changes until “Save changes”.
+            </li>
+            <li>Recent matches in Results does not show these values.</li>
+          </ul>
+          <h3>Results filters</h3>
+          <ul>
+            <li>
+              Two native selects after Opposing archetype, in both My and Team results. Platform:
+              All platforms, Paper, Magic Online, Magic Arena, Not set. Play context: All play
+              contexts, the approved list, Not set.
+            </li>
+            <li>
+              “Not set” finds matches with nothing recorded, including every match logged before
+              this ships. No filter means every match counts.
+            </li>
+            <li>
+              The “Showing …” line adds the chosen names. For “Not set” it says “Platform not set”
+              or “Play context not set”. “Clear all filters” clears both.
+            </li>
+          </ul>
+          <h3>Accessibility</h3>
+          <ul>
+            <li>
+              <strong>Logger tab order:</strong> deck, opponent, result, “Opponent was a teammate”,
+              details, “Add note”, Save. Inside the open section: the “Details” button, Platform,
+              Play context, Play or draw.
+            </li>
+            <li>
+              Each radio group is one tab stop. Arrow keys move and select, as in Games / Match
+              only.
+            </li>
+            <li>
+              <strong>Names:</strong> button “Add details (optional)”, or “Details (optional)” when
+              open, with <code>aria-expanded</code> and <code>aria-controls</code>; chip button
+              “Change details: ” plus its visible text; “Clear details”; radio groups “Platform”,
+              “Play context”, “Play or draw (game 1)”.
+            </li>
+            <li>
+              <strong>Focus:</strong> opening and closing keep focus on the section's button. “Clear
+              details” moves it to “Add details”. Every control has the standard 3px focus ring.
+            </li>
+          </ul>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
