@@ -824,3 +824,60 @@ describe('team page: a change the server never answers (#565)', () => {
     expect(sheet().hasAttribute('open')).toBe(false)
   })
 })
+
+describe('team page: a change that saved but whose answer was lost (#567)', () => {
+  /** An admin's page whose next PATCH to Player 1 loses its answer, having saved `saved`. */
+  async function mountLosing(before: Partial<Member>, saved: Partial<Member>) {
+    const roster = [self('admin'), member(1, before)]
+    let lose = true
+    const w = await mountTeam('admin', roster, [], (method, _path, body) => {
+      if (method !== 'PATCH') return undefined
+      roster[1] = { ...roster[1]!, ...(lose ? saved : (body as Partial<Member>)) }
+      if (!lose) return json(200, roster[1])
+      lose = false
+      throw new TypeError('Failed to fetch')
+    })
+    return w
+  }
+  const patches = (w: Awaited<ReturnType<typeof mountLosing>>) =>
+    w.fetch.mock.calls.filter(([, i]) => i?.method === 'PATCH').map(([, i]) => String(i!.body))
+  const pick = async (role: Member['role']) => {
+    sheet().querySelector<HTMLElement>(`#tm-role-${role}`)!.click()
+    await flushPromises()
+    byText('Save role', sheet())!.click()
+    await flushPromises()
+  }
+
+  it('sends the original role when it is chosen again', async () => {
+    const w = await mountLosing({ role: 'admin' }, { role: 'member' })
+    byLabel('Change role for Player 1')!.click()
+    await flushPromises()
+    await pick('member')
+    expect(sheet().textContent).toContain("Couldn't save the change")
+
+    await pick('admin')
+    expect(patches(w)).toEqual(['{"role":"member"}', '{"role":"admin"}'])
+    expect(sheet().hasAttribute('open')).toBe(false)
+  })
+
+  it('drops the restore failure once the list shows the member as active', async () => {
+    const removed = { status: 'removed', removedAt: '2026-12-01T00:00:00.000Z' } as const
+    await mountLosing(removed, { status: 'active', removedAt: null })
+    const button = byLabel('Restore access for Player 1')!
+    button.focus()
+    button.click()
+    await flushPromises()
+    expect(byLabel('Change role for Player 1')).toBeTruthy()
+    expect(document.body.textContent).not.toContain("Couldn't restore access")
+    expect(document.activeElement?.id).toBe('tm-members')
+  })
+
+  it('keeps the restore failure while the member is still removed', async () => {
+    const removed = { status: 'removed', removedAt: '2026-12-01T00:00:00.000Z' } as const
+    await mountLosing(removed, {})
+    byLabel('Restore access for Player 1')!.click()
+    await flushPromises()
+    expect(byLabel('Restore access for Player 1')).toBeTruthy()
+    expect(document.body.textContent).toContain("Couldn't restore access")
+  })
+})
