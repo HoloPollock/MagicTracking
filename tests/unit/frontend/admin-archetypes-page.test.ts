@@ -573,10 +573,11 @@ describe('admin archetypes page: trying a merge again after a lost answer (#580)
   )
 
   it.each([
-    ['it was merged into another archetype', ELSEWHERE, false],
-    ['the list cannot be checked', MERGED, true],
-  ])('still fails when %s', async (_, after, offline) => {
-    const { w, server, mergeAgain } = await lostMerge(after, 'fails')
+    ['it was merged into another archetype', ELSEWHERE, 'fails', false],
+    ['the list cannot be checked', MERGED, 'fails', true],
+    ['the list cannot be checked again', MERGED, 'loads', true],
+  ] as const)('still fails when %s', async (_, after, refresh, offline) => {
+    const { w, server, mergeAgain } = await lostMerge(after, refresh)
     server.offline = offline
     await mergeAgain()
     expect(sheet().hasAttribute('open')).toBe(true)

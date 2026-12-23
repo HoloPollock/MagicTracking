@@ -94,7 +94,7 @@ export function useArchetypeAdmin(format: () => Format) {
       } else if (error.code === 'not_found' && savedBefore) {
         forgetCatalog(written)
         await load(true)
-        if (savedBefore()) return { ok: true }
+        if (!stale.value && savedBefore()) return { ok: true }
       }
       const codes = Object.values(error.fieldErrors ?? {}).flatMap((p) => p.map((x) => x.code))
       const problem =
