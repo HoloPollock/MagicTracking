@@ -6,6 +6,7 @@ import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import type { Invite, Member } from '../../../shared/contracts/team'
 import App from '../../../src/App.vue'
 import { CONNECTION_TEXT, RETRY_TEXT } from '../../../src/lib/errorText'
+import { SAVE_TIMEOUT_MS } from '../../../src/composables/useMatchDraft'
 import { LAST_TEAM_KEY, onClearTeamState, useSession } from '../../../src/composables/useSession'
 import { leftTeam } from '../../../src/composables/useWelcome'
 import { createAppRouter } from '../../../src/router'
@@ -740,5 +741,86 @@ describe('team page: leaving (multiTeam)', () => {
     expect(w.router.currentRoute.value.name).toBe('team')
     expect(useSession().status.value).toBe('ready')
     expect(w.calls().filter((c) => c === 'GET /members')).toHaveLength(2) // reloaded
+  })
+})
+
+describe('team page: a change the server never answers (#565)', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  const changes: [name: string, call: string, opener: () => HTMLButtonElement, confirm: string][] =
+    [
+      ['create a link', 'POST /invites', () => byText('Create invite link')!, 'Create link'],
+      ['revoke a link', `DELETE /invites/${uid(9)}`, () => byText('Revoke')!, 'Revoke link'],
+      [
+        'change a role',
+        `PATCH /members/${uid(1)}`,
+        () => byLabel('Change role for Player 1')!,
+        'Save role',
+      ],
+      [
+        'remove a member',
+        `PATCH /members/${uid(1)}`,
+        () => byLabel('Remove Player 1 from the team')!,
+        'Remove from team',
+      ],
+      ['leave', 'DELETE /me', () => byText('Leave team')!, 'Leave team'],
+    ]
+
+  it.each(changes)('%s: times out, then can be retried or closed', async (_, call, opener, ok) => {
+    const w = await mountTeam(
+      'admin',
+      [self('admin'), member(1, { role: 'admin' })],
+      [invite()],
+      undefined,
+      { multiTeam: true },
+    )
+    const timeouts = new Map<AbortSignal, { ms: number; expire: () => void }>()
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController()
+      const reason = new DOMException('The operation timed out.', 'TimeoutError')
+      timeouts.set(controller.signal, { ms, expire: () => controller.abort(reason) })
+      return controller.signal
+    })
+    // Reads still answer; the change never does.
+    const read = w.fetch.getMockImplementation()!
+    let limit: { ms: number; expire: () => void } | undefined
+    w.fetch.mockImplementation((url, init) => {
+      if ((init?.method ?? 'GET') === 'GET') return read(url, init)
+      limit = init?.signal ? timeouts.get(init.signal) : undefined
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))
+      })
+    })
+    const count = (wanted: string) => w.calls().filter((c) => c === wanted).length
+    const listLoads = count('GET /invites')
+
+    opener().click()
+    await flushPromises()
+    if (ok === 'Save role') {
+      // Saving an unchanged role only closes the sheet.
+      sheet().querySelector<HTMLElement>('#tm-role-member')!.click()
+      await flushPromises()
+    }
+    // The second round is the retry.
+    for (const round of [1, 2]) {
+      byText(ok, sheet())!.click()
+      await flushPromises()
+      expect(count(call)).toBe(round)
+      expect(sheet().querySelector('[aria-busy]')).not.toBeNull()
+      expect(limit?.ms).toBe(SAVE_TIMEOUT_MS)
+
+      limit!.expire()
+      await flushPromises()
+      expect(sheet().textContent).toContain("Couldn't save the change")
+      expect(sheet().textContent).toContain(CONNECTION_TEXT)
+      expect(sheet().querySelector('[aria-busy]')).toBeNull()
+      // The server may have made the change anyway, so the lists behind the sheet refresh.
+      if (ok !== 'Leave team') expect(count('GET /invites')).toBe(listLoads + round)
+    }
+    const close =
+      byText('Cancel', sheet()) ?? sheet().querySelector<HTMLElement>('[aria-label="Close"]')!
+    close.click()
+    await flushPromises()
+    expect(sheet().hasAttribute('open')).toBe(false)
   })
 })

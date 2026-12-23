@@ -139,6 +139,21 @@ describe('team data', () => {
     expect(paths(fetch)).toContain('GET /bootstrap')
   })
 
+  it('re-runs the bootstrap when your own role change gets no answer: it may have saved', async () => {
+    await readySession()
+    const fetch = stub((m) => {
+      if (m === 'PATCH') throw new TypeError('Failed to fetch')
+      return undefined
+    })
+    const team = useTeam(() => true)
+    const result = await team.updateMember(member(1, { role: 'admin', isSelf: true }), {
+      role: 'member',
+    })
+    expect(result).toMatchObject({ ok: false, error: { code: 'network_error' } })
+    await vi.waitFor(() => expect(paths(fetch).at(-1)).toBe('GET /invites'))
+    expect(paths(fetch)).toContain('GET /bootstrap')
+  })
+
   it('ends access after removing yourself, the same way a lost-access request does', async () => {
     await readySession()
     const handler = vi.fn()
