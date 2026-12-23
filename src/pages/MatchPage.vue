@@ -111,6 +111,11 @@ function cancelDelete() {
   deleteDialog.value?.close()
   deleteButton.value?.focus()
 }
+/** A second Esc closes a native dialog even when cancel is prevented: reopen while saving. */
+function onDeleteClosed() {
+  if (deleting.value) deleteDialog.value?.showModal()
+  else cancelDelete()
+}
 async function confirmDelete() {
   const m = match.value
   if (deleting.value || !m) return
@@ -313,6 +318,7 @@ async function confirmDelete() {
           aria-labelledby="match-delete-title"
           aria-describedby="match-delete-desc"
           @cancel.prevent="cancelDelete"
+          @close="onDeleteClosed"
         >
           <div class="mt-sheet__header">
             <h2 id="match-delete-title" class="mt-sheet__title">Delete this match?</h2>
