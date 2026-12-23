@@ -37,6 +37,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 
 - Vercel Authentication answers before Vercel Firewall custom rules, so a burst against a protected staging or preview deployment never gets a rate-limit `429` (all `302`s, no `waf_rule_id`). Agent sessions also send requests from many IPs. Prove a `429` from one machine on an unprotected deployment ([#305](https://github.com/HoloPollock/MagicTracking/issues/305)).
 - The Vercel connector reads the firewall config but returns `403` on `update_firewall_config`; `PATCH /v1/security/firewall/config` through the proxy-injected token works ([#233](https://github.com/HoloPollock/MagicTracking/issues/233#issuecomment-7651160963)).
+- In a script with `set -o pipefail`, `cmd | grep -q …` can report "not found" for a line that is there: `grep -q` exits at the first match and `cmd` dies of SIGPIPE. It depends on timing and input size, so it looks like a flake. Use `grep … >/dev/null` ([#569](https://github.com/HoloPollock/MagicTracking/issues/569)).
 
 ## Auditor
 
