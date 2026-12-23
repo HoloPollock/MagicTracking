@@ -12,6 +12,7 @@ import {
   type UpdateMemberRequest,
 } from '../../shared/contracts/team'
 import { ApiError, apiRequest, reportAuthFailure, teamPath } from '../lib/api'
+import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 import { LOAD_TIMEOUT_MS } from './useResults'
 import { localStore } from '../lib/storage'
 import {
@@ -98,6 +99,7 @@ export function useTeam(canInvite: () => boolean) {
         method: 'POST',
         body: { expiresIn },
         schema: createInviteResponseSchema,
+        timeoutMs: SAVE_TIMEOUT_MS,
       })
     })
     if (!result.ok) return result
@@ -111,6 +113,7 @@ export function useTeam(canInvite: () => boolean) {
       apiRequest(teamPath(`/invites/${encodeURIComponent(invite.id)}`), {
         method: 'DELETE',
         schema: z.undefined(),
+        timeoutMs: SAVE_TIMEOUT_MS,
       }),
     )
 
@@ -124,6 +127,7 @@ export function useTeam(canInvite: () => boolean) {
         method: 'PATCH',
         body: change,
         schema: memberSchema,
+        timeoutMs: SAVE_TIMEOUT_MS,
       })
     if (!member.isSelf) return write(send)
     try {
@@ -149,7 +153,11 @@ export function useTeam(canInvite: () => boolean) {
   async function leave(): Promise<TeamWriteResult> {
     const left = sessionTeam()
     try {
-      await apiRequest(teamPath('/me'), { method: 'DELETE', schema: z.undefined() })
+      await apiRequest(teamPath('/me'), {
+        method: 'DELETE',
+        schema: z.undefined(),
+        timeoutMs: SAVE_TIMEOUT_MS,
+      })
     } catch (error) {
       return failure(error)
     }
