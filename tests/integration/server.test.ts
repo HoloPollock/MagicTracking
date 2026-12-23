@@ -1113,6 +1113,10 @@ describe('built server', () => {
         'DELETE FROM member_preference WHERE membership_id IN (SELECT id FROM membership WHERE team_id = $1)',
         [teamId],
       )
+      await pool.query(
+        'DELETE FROM idempotency_record WHERE actor_membership_id IN (SELECT id FROM membership WHERE team_id = $1)',
+        [teamId],
+      )
       for (const table of ['deck', 'archetype', 'membership']) {
         await pool.query(`DELETE FROM ${table} WHERE team_id = $1`, [teamId])
       }
@@ -1148,13 +1152,21 @@ describe('built server', () => {
           headers: { 'content-type': 'application/json', origin: base, cookie },
           body: body === undefined ? null : JSON.stringify(body),
         })
-      const created = await send('POST', '/decks', {
+      const body = {
         name: 'Domain',
         format: 'standard',
         archetypeId,
-      })
+        idempotencyKey: crypto.randomUUID(),
+      }
+      const created = await send('POST', '/decks', body)
       expect(created.status).toBe(201)
       const deck = deckSchema.parse(await created.json())
+      const retried = await send('POST', '/decks', body)
+      expect(retried.status).toBe(201)
+      expect(await retried.json()).toEqual(deck)
+      const conflict = await send('POST', '/decks', { ...body, name: 'Other' })
+      expect(conflict.status).toBe(409)
+      expect(await conflict.json()).toMatchObject({ error: { code: 'idempotency_conflict' } })
       const list = listDecksResponseSchema.parse(await (await send('GET', '/decks')).json())
       expect(list.decks.map((x) => x.id)).toEqual([deck.id])
       expect((await send('PATCH', '/me/preferences', { lastDeckId: deck.id })).status).toBe(204)

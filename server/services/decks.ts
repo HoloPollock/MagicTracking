@@ -10,12 +10,13 @@ import {
   type PatchDeckRequest,
 } from '../../shared/contracts/decks'
 import { archetype, deck, memberPreference } from '../db/schema/catalog'
-import { match } from '../db/schema/matches'
+import { idempotencyRecord, match } from '../db/schema/matches'
 import { membership } from '../db/schema/team'
 import type { Db } from '../db/types'
 import type { ResolvedMembership } from '../policies/membership'
 import { canManageOwn } from '../policies/permissions'
 import { AppError, fieldError, notFound } from '../utils/errors'
+import { claimKey, hashRequest } from './idempotency'
 
 /*
  * Decks (BACKEND_ARCHITECTURE §5, §8). Every query is scoped to the viewer's team; an id from
@@ -108,13 +109,25 @@ async function assertArchetype(db: Db, teamId: string, format: string, archetype
   }
 }
 
-/** `POST /decks`: owned by the caller, in the caller's team. */
+/**
+ * `POST /decks`: owned by the caller, in the caller's team. With an `idempotencyKey`, a retry gets
+ * the deck it already made, as it is now (404 once deleted). The record holds only the deck's id.
+ */
 export async function createDeck(
   db: NodePgDatabase,
   viewer: ResolvedMembership,
   input: CreateDeckRequest,
 ): Promise<Deck> {
+  const { idempotencyKey, ...request } = input
+  const claim = idempotencyKey && {
+    actorMembershipId: viewer.membershipId,
+    operation: 'deck.create',
+    key: idempotencyKey,
+    requestHash: hashRequest(request),
+  }
   return db.transaction(async (tx) => {
+    const previous = claim && (await claimKey(tx, claim, 'deck'))
+    if (previous) return readDeck(tx, viewer.teamId, (previous as { id: string }).id)
     await assertArchetype(tx, viewer.teamId, input.format, input.archetypeId)
     const [row] = await tx
       .insert(deck)
@@ -127,6 +140,7 @@ export async function createDeck(
       })
       .returning({ id: deck.id })
     if (!row) throw new Error('deck insert returned no row')
+    if (claim) await tx.insert(idempotencyRecord).values({ ...claim, response: { id: row.id } })
     return readDeck(tx, viewer.teamId, row.id)
   })
 }

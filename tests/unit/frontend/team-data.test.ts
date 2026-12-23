@@ -154,6 +154,53 @@ describe('team data', () => {
     expect(paths(fetch)).toContain('GET /bootstrap')
   })
 
+  describe.each([
+    [
+      'network_error',
+      () => {
+        throw new TypeError('Failed to fetch')
+      },
+    ],
+    ['bad_response', () => new Response('<h1>Bad gateway</h1>', { status: 502 })],
+  ] as [string, () => Response][])('a change that may have saved: %s (#573)', (code, answer) => {
+    it.each<[string, (t: ReturnType<typeof useTeam>) => Promise<unknown>]>([
+      ['create an invite', (t) => t.createInvite('never')],
+      ['revoke an invite', (t) => t.revokeInvite(invite)],
+      ['change a role', (t) => t.updateMember(member(1), { role: 'admin' })],
+      ['remove a member', (t) => t.updateMember(member(1), { status: 'removed' })],
+      ['restore a member', (t) => t.updateMember(member(1), { status: 'active' })],
+    ])('%s: reports the failure and refreshes in the background', async (_, run) => {
+      const fetch = stub((m) => (m === 'GET' ? undefined : answer()))
+      const team = useTeam(() => true)
+      expect(await run(team)).toMatchObject({ ok: false, error: { code } })
+      await vi.waitFor(() => expect(team.members.value).toHaveLength(2))
+      expect(paths(fetch).slice(1)).toEqual(['GET /members', 'GET /invites'])
+    })
+  })
+
+  it('re-runs the bootstrap when the answer to your own role change is unreadable', async () => {
+    await readySession()
+    const fetch = stub((m) => (m === 'PATCH' ? new Response('<h1>', { status: 502 }) : undefined))
+    const team = useTeam(() => true)
+    await team.updateMember(member(1, { role: 'admin', isSelf: true }), { role: 'member' })
+    await vi.waitFor(() => expect(paths(fetch).at(-1)).toBe('GET /invites'))
+    expect(paths(fetch)).toContain('GET /bootstrap')
+  })
+
+  it.each([403, 409, 422])('refreshes nothing after an ordinary %i refusal', async (status) => {
+    const code = { 403: 'forbidden', 409: 'in_use', 422: 'validation_failed' }[status]
+    const fetch = stub((m) =>
+      m === 'GET' ? undefined : json(status, { error: { code, message: 'x', requestId: 'r' } }),
+    )
+    const team = useTeam(() => true)
+    expect(await team.revokeInvite(invite)).toMatchObject({ ok: false, error: { code } })
+    expect(await team.updateMember(member(1, { isSelf: true }), { role: 'member' })).toMatchObject({
+      ok: false,
+      error: { code },
+    })
+    expect(paths(fetch)).toEqual([`DELETE /invites/${id(9)}`, `PATCH /members/${id(1)}`])
+  })
+
   it('ends access after removing yourself, the same way a lost-access request does', async () => {
     await readySession()
     const handler = vi.fn()

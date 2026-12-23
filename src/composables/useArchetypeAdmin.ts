@@ -10,7 +10,7 @@ import {
   type AdminArchetype,
 } from '../../shared/contracts/archetypes'
 import type { Format } from '../../shared/contracts/common'
-import { ApiError, apiRequest, teamPath } from '../lib/api'
+import { ApiError, apiRequest, mayHaveSaved, teamPath } from '../lib/api'
 import { forgetCatalog } from './useArchetypes'
 import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 import { LOAD_TIMEOUT_MS } from './useResults'
@@ -35,7 +35,7 @@ export type ArchetypeWriteResult = { ok: true } | { ok: false; problem: Archetyp
 export function useArchetypeAdmin(format: () => Format) {
   const archetypes = shallowRef<AdminArchetype[]>([])
   const status = ref<'loading' | 'ready' | 'failed'>('loading')
-  /** A write succeeded but the refresh after it failed, so the list on screen is out of date. */
+  /** A write saved, or may have, but the refresh after it failed, so the list on screen is out of date. */
   const stale = ref(false)
   let current: AbortController | null = null
   onScopeDispose(() => current?.abort())
@@ -72,23 +72,28 @@ export function useArchetypeAdmin(format: () => Format) {
     } catch (error) {
       if (controller.signal.aborted) return
       if (!(error instanceof ApiError)) throw error
-      // After a write that succeeded, the list on screen stays rather than an error page.
+      // After a write, a list on screen stays rather than an error page.
       if (refresh) stale.value = true
-      else status.value = 'failed'
+      if (status.value !== 'ready') status.value = 'failed'
     }
   }
 
   async function write(send: () => Promise<unknown>): Promise<ArchetypeWriteResult> {
+    const written = format() // Back can change the format while this waits
     try {
       await send()
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
+      if (mayHaveSaved(error)) {
+        forgetCatalog(written)
+        void load(true)
+      }
       const codes = Object.values(error.fieldErrors ?? {}).flatMap((p) => p.map((x) => x.code))
       const problem =
         KNOWN.find((code) => codes.includes(code)) ?? (codes.length ? 'invalid' : 'failed')
       return { ok: false, problem }
     }
-    forgetCatalog(format())
+    forgetCatalog(written)
     await load(true)
     return { ok: true }
   }

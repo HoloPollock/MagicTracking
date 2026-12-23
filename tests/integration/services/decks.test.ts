@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -11,7 +11,7 @@ import {
 import type { FieldErrors } from '../../../shared/contracts/errors'
 import { user } from '../../../server/db/schema/auth'
 import { archetype, deck, memberPreference } from '../../../server/db/schema/catalog'
-import { game, match } from '../../../server/db/schema/matches'
+import { game, idempotencyRecord, match } from '../../../server/db/schema/matches'
 import { membership, team } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
 import {
@@ -21,6 +21,7 @@ import {
   patchDeck,
   setLastDeck,
 } from '../../../server/services/decks'
+import { createMatch } from '../../../server/services/matches'
 import { AppError } from '../../../server/utils/errors'
 import { databaseUrl } from '../db/test-database'
 
@@ -137,6 +138,9 @@ beforeAll(async () => {
 afterAll(async () => {
   for (const t of Object.values(teams)) {
     await db.execute(
+      sql`DELETE FROM idempotency_record WHERE actor_membership_id IN (SELECT id FROM membership WHERE team_id = ${t})`,
+    )
+    await db.execute(
       sql`DELETE FROM member_preference WHERE membership_id IN (SELECT id FROM membership WHERE team_id = ${t})`,
     )
     for (const table of ['match', 'deck', 'archetype', 'membership']) {
@@ -220,6 +224,126 @@ describe('createDeck', () => {
     const f = await fail(createDeck(db, me, { name: 'x', format: 'modern', archetypeId }))
     expect(f.code).toBe('validation_failed')
     expect(firstFieldCode(f)).toBe('archetype_not_in_format')
+  })
+})
+
+describe('createDeck with an idempotency key (#575)', () => {
+  const request = () => ({
+    name: `Keyed ${id()}`,
+    format: 'modern' as const,
+    archetypeId: a.burn,
+    idempotencyKey: id(),
+  })
+  const decksNamed = (name: string) => db.$count(deck, eq(deck.name, name))
+  const records = (key: string) =>
+    db.select().from(idempotencyRecord).where(eq(idempotencyRecord.key, key))
+
+  it('an identical retry returns the same deck and stores nothing new', async () => {
+    const req = request()
+    const first = await createDeck(db, me, req)
+    expect(await createDeck(db, me, req)).toEqual(first)
+    expect(await decksNamed(req.name)).toBe(1)
+  })
+
+  it('records only the deck id, never its name', async () => {
+    const req = request()
+    const { id: deckId } = await createDeck(db, me, req)
+    const rows = await records(req.idempotencyKey)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ actorMembershipId: m.me, response: { id: deckId } })
+    expect(JSON.stringify(rows)).not.toContain(req.name)
+  })
+
+  it('six simultaneous requests with one key make one deck, and all get it', async () => {
+    const req = request()
+    const made = await Promise.all(Array.from({ length: 6 }, () => createDeck(db, me, req)))
+    expect(new Set(made.map((x) => x.id)).size).toBe(1)
+    expect(await decksNamed(req.name)).toBe(1)
+    expect(await records(req.idempotencyKey)).toHaveLength(1)
+  })
+
+  it.each([
+    ['name', { name: 'Different' }],
+    ['format and archetype', { format: 'pioneer' as const, archetypeId: a.rakdos }],
+  ])(
+    'the same key with a different %s → 409 idempotency_conflict, nothing made',
+    async (_, over) => {
+      const req = request()
+      await createDeck(db, me, req)
+      const before = await db.$count(deck, eq(deck.teamId, teams.a))
+      expect((await fail(createDeck(db, me, { ...req, ...over }))).code).toBe(
+        'idempotency_conflict',
+      )
+      expect(await db.$count(deck, eq(deck.teamId, teams.a))).toBe(before)
+    },
+  )
+
+  it('another member, or a match save, can use the same key', async () => {
+    const req = request()
+    const mine = await createDeck(db, me, req)
+    const theirs = await createDeck(db, viewer(m.admin, 'admin'), req)
+    expect(theirs.id).not.toBe(mine.id)
+    expect(theirs.owner.membershipId).toBe(m.admin)
+    const saved = await createMatch(db, { id: `dk-me-${run}` }, teams.a, {
+      deckId: mine.id,
+      opponent: { kind: 'unknown' },
+      result: { mode: 'match_only', outcome: 'W' },
+      idempotencyKey: req.idempotencyKey,
+    })
+    expect(saved.deck.id).toBe(mine.id)
+    expect((await createDeck(db, me, req)).id).toBe(mine.id)
+  })
+
+  it('a retry after an edit or archive returns the deck as it is now', async () => {
+    const req = request()
+    const { id: deckId } = await createDeck(db, me, req)
+    const edit = { name: 'Renamed', archetypeId: a.murktide, version: 1 }
+    const edited = await patchDeck(db, me, deckId, edit)
+    expect(await createDeck(db, me, req)).toEqual(edited)
+    const archived = await patchDeck(db, me, deckId, { archived: true, version: 2 })
+    expect(archived.archivedAt).not.toBeNull()
+    expect(await createDeck(db, me, req)).toEqual(archived)
+  })
+
+  it('a retry after a delete → 404, and the deck is not made again', async () => {
+    const req = request()
+    await deleteDeck(db, me, (await createDeck(db, me, req)).id)
+    expect((await fail(createDeck(db, me, req))).code).toBe('not_found')
+    expect(await decksNamed(req.name)).toBe(0)
+  })
+
+  it('a refused create does not use up the key', async () => {
+    const req = request()
+    const refused = createDeck(db, me, { ...req, archetypeId: a.rakdos })
+    expect((await fail(refused)).code).toBe('validation_failed')
+    expect(await records(req.idempotencyKey)).toEqual([])
+    expect((await createDeck(db, me, req)).name).toBe(req.name)
+  })
+
+  it('without a key, the same request twice makes two decks and no record', async () => {
+    const { idempotencyKey, ...req } = request()
+    await createDeck(db, me, req)
+    await createDeck(db, me, req)
+    expect(await decksNamed(req.name)).toBe(2)
+    expect(await records(idempotencyKey)).toEqual([])
+  })
+
+  it('a deck insert and its record roll back together', async () => {
+    const req = request()
+    await db.execute(
+      sql.raw(`
+      CREATE FUNCTION fail_record_${run}() RETURNS trigger LANGUAGE plpgsql AS
+        $$ BEGIN RAISE EXCEPTION 'forced'; END $$;
+      CREATE TRIGGER fail_record_${run} BEFORE INSERT ON idempotency_record
+        FOR EACH ROW WHEN (NEW.key = '${req.idempotencyKey}')
+        EXECUTE FUNCTION fail_record_${run}();`),
+    )
+    try {
+      await expect(createDeck(db, me, req)).rejects.toThrow()
+      expect(await decksNamed(req.name)).toBe(0)
+    } finally {
+      await db.execute(sql.raw(`DROP FUNCTION fail_record_${run}() CASCADE`))
+    }
   })
 })
 
