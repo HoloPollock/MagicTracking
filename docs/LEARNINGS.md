@@ -6,6 +6,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 
 ## Everyone
 
+- Don't run `bun run test:unit` alongside `bun run test:e2e`: `tests/integration/server.test.ts` rebuilds the `.output/` folder the e2e server runs from, so the server fails with `.output/server/index.mjs` missing (#562).
 - Vancouver stays on UTC−7 all year (BC dropped the clock change), so 20:53 Vancouver is 03:53 UTC. Don't treat it as PST.
 - Screenshots on issues and PRs: the `github.com/user-attachments/...` links return 403 from agent sessions. Get the comment with `-H 'Accept: application/vnd.github.full+json' --jq .body_html`, take the `private-user-images.githubusercontent.com` `src` (a signed URL that lasts a few minutes, so replace `&amp;` with `&`), `curl` it to a file, then Read the image.
 

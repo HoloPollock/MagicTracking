@@ -76,6 +76,11 @@ function close() {
   sheet.value = null
   ;(opener?.isConnected ? opener : heading.value)?.focus()
 }
+/** A second Esc closes a native dialog even when cancel is prevented: reopen while saving. */
+function onNativeClose() {
+  if (pending.value) dialog.value?.showModal()
+  else if (sheet.value) close()
+}
 
 async function save() {
   const s = sheet.value
@@ -320,6 +325,7 @@ const sheetTitle = computed(() => {
       class="mt-sheet aa-sheet"
       aria-labelledby="aa-sheet-title"
       @cancel.prevent="close"
+      @close="onNativeClose"
     >
       <template v-if="sheet">
         <div class="mt-sheet__header">
