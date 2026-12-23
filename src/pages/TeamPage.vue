@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ROLE_LABEL } from '../lib/roles'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Role } from '../../shared/contracts/bootstrap'
 import type { Invite, Member } from '../../shared/contracts/team'
@@ -163,7 +163,7 @@ function confirm() {
   const s = sheet.value
   if (s?.kind === 'revoke') return run(() => team.revokeInvite(s.invite))
   if (s?.kind === 'role') {
-    if (s.choice === s.member.role) return close()
+    // Sent even when it matches the list, which is out of date if an earlier save's answer was lost.
     return run(async () => {
       const result = await team.updateMember(s.member, { role: s.choice })
       if (!result.ok && result.lastAdmin) s.choice = s.member.role // the role stays as it was
@@ -199,7 +199,7 @@ function confirm() {
     })
   }
 }
-const restoreFailed = ref<ApiError | null>(null)
+const restoreFailed = ref<{ member: Member; error: ApiError } | null>(null)
 const restoring = ref(false)
 async function restore(m: Member) {
   if (restoring.value) return
@@ -207,19 +207,28 @@ async function restore(m: Member) {
   notice.value = null
   try {
     const result = await team.updateMember(m, { status: 'active' })
-    restoreFailed.value = result.ok ? null : result.error
+    restoreFailed.value = result.ok ? null : { member: m, error: result.error }
   } finally {
     restoring.value = false
   }
-  // A restored member leaves the list, taking the focused button with it.
   await nextTick()
-  if (!restoreFailed.value) {
-    ;(
-      document.querySelector<HTMLElement>('[aria-controls="tm-former"]') ??
-      document.getElementById('tm-members')
-    )?.focus()
-  }
+  if (!restoreFailed.value) focusAfterRestore()
 }
+/** A restored member leaves the former list, taking the focused button with it. */
+const focusAfterRestore = () =>
+  (
+    document.querySelector<HTMLElement>('[aria-controls="tm-former"]') ??
+    document.getElementById('tm-members')
+  )?.focus()
+// A restore can save without its answer arriving; the refreshed list then shows the member active.
+watch(active, async (list) => {
+  const id = restoreFailed.value?.member.membershipId
+  if (!list.some((m) => m.membershipId === id)) return
+  restoreFailed.value = null
+  const focused = document.activeElement
+  await nextTick()
+  if (!focused?.isConnected) focusAfterRestore()
+})
 
 /** The role listbox: arrows move the choice (selection follows focus). */
 function onRoleKey(event: KeyboardEvent) {
@@ -295,7 +304,7 @@ const toMembers = () => document.getElementById('tm-members')?.focus()
       <div v-if="restoreFailed" class="mt-alert mt-alert--danger" role="alert">
         <div class="mt-alert__body">
           <span class="mt-alert__title">Couldn't restore access</span
-          ><span>{{ retryText(restoreFailed) }}</span>
+          ><span>{{ retryText(restoreFailed.error) }}</span>
         </div>
       </div>
       <p v-if="!canInvite()" class="mt-help">
