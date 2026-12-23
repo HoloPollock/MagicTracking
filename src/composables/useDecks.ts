@@ -27,9 +27,11 @@ export function useDecks(viewerMembershipId: () => string) {
   /**
    * Set when a write got no usable answer, so it may have saved, or may still. Load the list right
    * before sending a create while this is set: the server would accept a second deck of that name.
+   * Never cleared: no answer to another write, and no list, proves that a late save won't follow.
    */
   const unanswered = shallowRef<ApiError | null>(null)
   let current: AbortController | null = null
+  let latest: Promise<boolean>
 
   const mine = (d: TeamDeck) => d.owner.membershipId === viewerMembershipId()
   const own = computed(() => decks.value.filter((d) => mine(d) && d.archivedAt === null))
@@ -42,11 +44,15 @@ export function useDecks(viewerMembershipId: () => string) {
   /**
    * Loads the list; a newer load cancels an older one so a slow answer can't overwrite it.
    * Once a list is showing, a failed refresh keeps it rather than replacing it with the error.
-   * Resolves to whether the list is now current.
+   * Resolves to whether the list is now current; a cancelled load answers with the newer one's result.
    */
-  async function load(): Promise<boolean> {
+  function load(): Promise<boolean> {
     current?.abort()
-    const controller = (current = new AbortController())
+    current = new AbortController()
+    return (latest = read(current))
+  }
+
+  async function read(controller: AbortController): Promise<boolean> {
     try {
       const res = await apiRequest(teamPath('/decks'), {
         schema: listDecksResponseSchema,
@@ -58,7 +64,7 @@ export function useDecks(viewerMembershipId: () => string) {
       stale.value = false
       return true
     } catch (error) {
-      if (controller.signal.aborted) return false
+      if (controller.signal.aborted) return controller !== current && latest
       if (!(error instanceof ApiError)) throw error
       if (status.value !== 'ready') status.value = 'failed'
       return false
@@ -68,7 +74,6 @@ export function useDecks(viewerMembershipId: () => string) {
   async function write(run: () => Promise<Deck | undefined>): Promise<WriteResult> {
     try {
       const deck = await run()
-      unanswered.value = null
       await load()
       return deck ? { ok: true, deck } : { ok: true }
     } catch (error) {

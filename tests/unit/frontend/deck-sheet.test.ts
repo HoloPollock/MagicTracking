@@ -49,7 +49,11 @@ const apiError = (status: number, code: string, fieldErrors?: object) =>
 
 const boom = () => json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } })
 
-type Route = (method: string, path: string, body: unknown) => Response | undefined
+type Route = (
+  method: string,
+  path: string,
+  body: unknown,
+) => Response | Promise<Response> | undefined
 const catalogs: Record<string, Archetype[]> = {
   pioneer: [arch('p1', 'Rakdos Midrange'), arch('p2', 'Boros Convoke')],
   modern: [arch('m1', 'Boros Energy', 'modern')],
@@ -531,36 +535,70 @@ describe('deck sheet: a save whose answer was lost (#568)', () => {
 
   /**
    * A create whose first answer is lost; `saves` says whether the server made the deck. The list
-   * can't be read while `state.offline`.
+   * can't be read while `state.offline`. Deck d2 is archived; `state.hold` can delay an answer.
    */
-  async function lostCreate(saves: boolean, offline = false) {
-    const list: TeamDeck[] = []
-    const state = { offline: false }
+  async function lostCreate(saves: boolean, offline = false, answer?: () => Response) {
+    const list = [deck('d2', { archivedAt: '2026-12-01T00:00:00Z' })]
+    const state = {
+      offline: false,
+      hold: undefined as ((method: string) => Promise<void> | undefined) | undefined,
+    }
     let lose = true
     const page = await setup('/decks?new=1', list, (m, path) => {
-      if (m === 'GET' && path === '/decks' && state.offline) throw new TypeError('offline')
+      if (path.startsWith('/archetypes')) return undefined
+      const held = state.hold?.(m)
+      if (m === 'GET') {
+        if (state.offline) throw new TypeError('offline')
+        const now = json(200, { decks: list })
+        return held?.then(() => now)
+      }
+      if (m === 'PATCH') {
+        list[0] = deck('d2')
+        const done = json(200, saved(list[0]))
+        return held ? held.then(() => done) : done
+      }
       if (m !== 'POST') return undefined
       const made = deck('d9', { name: 'Mono-Red' })
       if (!lose || saves) list.push(made)
       if (!lose) return json(201, saved(made))
       lose = false
       state.offline = offline
+      if (answer) return answer()
       throw new TypeError('Failed to fetch')
     })
-    await page.wrapper.get('#deck-name').setValue('Mono-Red')
-    await byText('Pioneer')!.click()
-    await flushPromises()
-    await chooseArchetype(page.wrapper, 'rak', 'Rakdos Midrange')
+    const fill = async () => {
+      await page.wrapper.get('#deck-name').setValue('Mono-Red')
+      byText('Pioneer')!.click()
+      await flushPromises()
+      await chooseArchetype(page.wrapper, 'rak', 'Rakdos Midrange')
+    }
+    /** Closes the failed sheet, unarchives the other deck, then fills in the same deck again. */
+    const startOver = async () => {
+      await page.wrapper.get('[aria-label="Close"]').trigger('click')
+      await flushPromises()
+      byText('Discard changes')!.click()
+      await flushPromises()
+      expect(sheet()).toBeNull()
+      await page.wrapper.get('button.mt-disclosure').trigger('click')
+      await page.wrapper.get('[aria-label="Unarchive Deck d2"]').trigger('click')
+      await flushPromises()
+      await page.router.push(teamRoute('/decks?new=1'))
+      await flushPromises()
+      await fill()
+    }
+    await fill()
     const submit = async () => {
       await page.wrapper.get('form.dk-form').trigger('submit')
       await flushPromises()
     }
     await submit()
-    expect(alertText()).toContain(`Your entry is still here. ${CONNECTION_TEXT}`)
+    expect(alertText()).toContain(
+      `Your entry is still here. ${answer ? SERVER_TEXT : CONNECTION_TEXT}`,
+    )
     expect(nameValue()).toBe('Mono-Red')
     expect(byText('Try again')).toBeTruthy()
     const posts = () => page.calls().filter((c) => c === 'POST /decks').length
-    return { ...page, state, list, submit, posts }
+    return { ...page, state, list, submit, posts, startOver }
   }
   const DUPLICATE = 'You already have a deck called “Mono-Red”. Choose another name.'
 
@@ -570,6 +608,45 @@ describe('deck sheet: a save whose answer was lost (#568)', () => {
     expect(posts()).toBe(1)
     expect(form().textContent).toContain(DUPLICATE)
     expect(document.activeElement?.id).toBe('deck-name')
+  })
+
+  it('sends no second create when the deck was saved but the answer was unreadable', async () => {
+    const badGateway = () => new Response('<h1>Bad gateway</h1>', { status: 502 })
+    const { submit, posts } = await lostCreate(true, false, badGateway)
+    await submit()
+    expect(posts()).toBe(1)
+    expect(form().textContent).toContain(DUPLICATE)
+  })
+
+  it('still checks the list first after another write succeeds without a refresh', async () => {
+    const { submit, posts, state, startOver } = await lostCreate(true, true)
+    await startOver()
+    await submit()
+    expect(posts()).toBe(1)
+    expect(alertText()).toContain(CONNECTION_TEXT)
+
+    state.offline = false
+    await submit()
+    expect(posts()).toBe(1)
+    expect(form().textContent).toContain(DUPLICATE)
+  })
+
+  it('creates the deck when another write replaces the list check with its own refresh', async () => {
+    const { submit, posts, state, startOver, wrapper } = await lostCreate(false)
+    const release: Record<string, () => void> = {}
+    // Hold the unarchive and the list check, but not the refresh that follows the unarchive.
+    state.hold = (m) =>
+      release[m] ? undefined : new Promise<void>((resolve) => (release[m] = resolve))
+    await startOver()
+    await submit()
+    expect(posts()).toBe(1)
+    release.PATCH!()
+    await flushPromises()
+    release.GET!()
+    await flushPromises()
+    expect(posts()).toBe(2)
+    expect(sheet()).toBeNull()
+    expect(wrapper.text()).toContain('Deck created: Mono-Red')
   })
 
   it('creates the deck on Try again when it was not saved', async () => {
@@ -616,9 +693,11 @@ describe('deck sheet: a save whose answer was lost (#568)', () => {
     byText('Archive deck')!.click()
     await flushPromises()
     expect(wrapper.text()).toContain('Deck d1 archived')
+    byText('Undo')!.focus()
     byText('Undo')!.click()
     await flushPromises()
     expect(wrapper.text()).not.toContain('Deck d1 archived')
+    expect(document.activeElement?.id).toBe('h-own')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { effectScope } from 'vue'
 import type { TeamDeck } from '../../../shared/contracts/decks'
 import { useDecks } from '../../../src/composables/useDecks'
 import { SAVE_TIMEOUT_MS } from '../../../src/composables/useMatchDraft'
@@ -143,6 +144,22 @@ describe('decks data', () => {
     await second
     await first
     expect(d.own.value.map((x) => x.id)).toEqual(['new'])
+  })
+
+  it('ends a load as not current when the page goes away', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_u: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))
+          }),
+      ),
+    )
+    const scope = effectScope()
+    const load = scope.run(() => useDecks(() => me).load())
+    scope.stop()
+    expect(await load).toBe(false)
   })
 })
 
