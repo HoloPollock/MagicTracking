@@ -454,4 +454,4 @@ After a flag has been on for everyone and nobody wants it off again (spike #260)
 - [x] Go-live approved (owner, 2026-12-12, #306).
 - [x] Production first admin bootstrapped (owner, 2026-12-12): `main` target added to `bootstrap-admin.yml` (#398), then run 48977753877 succeeded.
 - [ ] Make Vercel wait for the production migration (#442), once `production-release` has run on `main`: Vercel → goodbyte → magictracking → Settings → Build and Deployment → **Deployment Checks** → **Add Checks** → **GitHub** → `production-release`. Ops confirms it on the next merge and removes the "Until the owner adds it" note above.
-- [ ] Delete `Bootstrap first admin` runs 48977753877 and 47583265831 (their public logs show the typed names), and apply the workflow diff from PR #510 (in its description) to `bootstrap-admin.yml`, `erase-member.yml`, and `set-flag.yml` (owner-only files), so typed names and ids are masked before any step can print them.
+- [x] Deleted `Bootstrap first admin` runs 48977753877 and 47583265831, whose public logs showed the typed names, and masked typed names and ids in `bootstrap-admin.yml`, `erase-member.yml`, and `set-flag.yml` (owner, #535, #508).
