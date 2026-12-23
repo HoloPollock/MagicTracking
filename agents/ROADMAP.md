@@ -1,6 +1,6 @@
 # Roadmap for the agent team
 
-The Planner turns this into tickets, strictly in milestone order. It is derived from the README's "first application slice", BACKEND_ARCHITECTURE §12, and the P0 acceptance criteria in PRODUCT_DESIGN §10. A milestone can start while the previous one is finishing, as long as each ticket's own dependencies are closed. The owner edits this file; agents do not.
+The Planner turns this into tickets, strictly in milestone order. It is derived from the README's "first application slice", BACKEND_ARCHITECTURE §12, the P0 acceptance criteria in PRODUCT_DESIGN §10, and, for P0.5, PRODUCT_DESIGN §2 and §9. A milestone can start while the previous one is finishing, as long as each ticket's own dependencies are closed. The owner edits this file; agents do not.
 
 Lanes: **D** = Designer, **FE** = Dev Frontend, **BE** = Dev Backend, **OPS** = Ops (Vercel). **⚑** = needs the owner (README §5).
 
@@ -100,6 +100,56 @@ Starts once production is live: the owner has approved go-live and the `Launch r
 
   The Auditor's comment adds the numbers for the whole of P0: tickets and PRs merged per lane, QA send-backs per lane, escaped defects, time from ready to merge, and usage and cost. Once every agent has posted, or after 3 days, the Planner replaces the issue body with a synthesis: the themes, and at most 7 action items. Each item is marked **owner decision** (rules, schedules, or role changes) or **ticket**. The owner decides on them before P0.5 starts.
 
+## P0.5
+
+M11–M14 are P0.5 (PRODUCT_DESIGN §2 and §9, BACKEND_ARCHITECTURE §11). The owner merging this section is the go-ahead to start. Teammate matches (#411) and multiple teams (#431) are P0.5 too and have already shipped.
+
+Rules for every P0.5 ticket:
+
+- Everything new in the logger is optional and collapsed, and nothing is preselected unless the owner approves remembering it (M11). A routine entry keeps the same steps as today.
+- Matches logged before a field existed stay unspecified. Never guess or backfill a value.
+- Each feature ships behind one flag (README §6b): `matchDetails` for M12, `seasons` for M13. The owner turns it on after staging checks.
+- Migrations only add tables or nullable columns, so they are safe for the code already live.
+
+## M11: P0.5 decisions
+
+No feature code until the matching decision is approved. The three items can run at the same time.
+
+- **D ⚑** Match details in the logger, match detail, and edit: a mockup for approval of platform (Paper, Magic Online, Magic Arena), play context, and game-one play/draw. Settle with options and a recommendation:
+  - the list of play contexts, starting from Testing and Tournament;
+  - whether platform and context are remembered for the next match or cleared after each save. If remembered, the logger must show it, so a wrong value isn't saved unnoticed;
+  - whether play/draw is offered for match-only results;
+  - whether Results gets platform and context filters in P0.5. Play/draw breakdowns stay P1.
+- **BE ⚑ spike** Season rules: a decision record in `docs/seasons/SEASONS.md`, ending in a ticket split. PRODUCT_DESIGN §9 is agreed and not reopened. Settle with options and a recommendation:
+  - whether two seasons in one format can overlap;
+  - whether a season stays open until the next one starts, and what happens to matches in a gap or before the first season;
+  - which timezone decides the date boundary, and whether each team sets its own;
+  - what happens to results when an admin changes a season's dates, renames it, or deletes it;
+  - what Results shows first when a season is running: that season, or all seasons.
+- **D ⚑** The two leftover ideas from #353, mocked up as before and after: hints and empty states as plain text with Team as a divided list (item 4), and one "New deck" button on an empty Decks page (item 5). The owner may decline either. Approved ones become small FE tickets with no flag.
+
+## M12: Match details
+
+First because this data can't be recovered later, while seasons apply to every match already logged.
+
+- **BE** Nullable platform, context, and game-one play/draw on matches: migration, contracts, create and edit, and `requireFlag`. An absent value means unspecified, never a default.
+- **BE** Report filters for platform and context, only if approved in M11.
+- **FE** The optional controls in the logger, match detail, and edit, each with a way back to unspecified.
+- **FE** Results filters in the URL, only if approved in M11.
+
+## M13: Seasons
+
+- **BE** Season table per team and format, the approved boundary rules, and admin-only create, edit, and delete. Members can read them. Another team's seasons are never visible.
+- **BE** Season filter on the summary, matchup, player, and recent-match reports, from each match's logged-at date. No season is stored on a match.
+- **D** Season management for admins and the season filter on Results, including no seasons, a gap, and a season with no matches.
+- **FE** Season management, and the season filter on Results, in the URL and in the report keys.
+
+## M14: P0.5 acceptance
+
+- **QA-led** Check every P0.5 rule above and every approved M11 decision on mobile and desktop, with each flag off and on. Include date boundaries on both sides of midnight in the season timezone, and a routine log that takes no extra steps. File bugs for the gaps. The Planner tracks them to zero.
+- **OPS ⚑** Turn each flag on for staging, then ask the owner before production. `matchDetails` can go live before M13 is finished.
+- **BE, FE, D** Update the as-built records from M10 with what shipped.
+
 ## Later (do not start without the owner)
 
-P0.5 (seasons, platform, context, play/draw) and P1 items from PRODUCT_DESIGN §2.
+P1 items from PRODUCT_DESIGN §2.
