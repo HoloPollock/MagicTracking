@@ -27,9 +27,12 @@ import { getMatch, listMatches } from '../../../server/services/match-list'
 import { createMatch, editMatch } from '../../../server/services/matches'
 import { readSummary } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
+import { hashRequest } from '../../../server/services/idempotency'
+import { failAtCommit } from '../db/fail-at-commit'
 import { databaseUrl } from '../db/test-database'
 
-const pool = new pg.Pool({ connectionString: databaseUrl, max: 8 })
+// The timeout turns a query that waits for a connection its own transaction holds into an error.
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 8, connectionTimeoutMillis: 4000 })
 const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const u = (k: string) => ({ id: `mt-${k}-${run}` })
@@ -235,7 +238,11 @@ describe('createMatch', () => {
       }
       expect(await createMatch(db, u('me'), teams.a, reordered)).toEqual(first)
       expect(await count('match', sql`id = ${first.id}`)).toBe(1)
-      expect(await count('idempotency_record', sql`key = ${req.idempotencyKey}`)).toBe(1)
+      const { idempotencyKey, ...hashed } = req
+      const hash = hashRequest({ ...hashed, result: { ...req.result, drawConfirmed: false } })
+      expect(
+        await count('idempotency_record', sql`key = ${idempotencyKey} AND request_hash = ${hash}`),
+      ).toBe(1)
     })
 
     it('keeps the note only on the match, treats an omitted drawConfirmed as false, and replays after archiving', async () => {
@@ -356,6 +363,25 @@ describe('createMatch', () => {
       expect(await count('match', sql`deck_id = ${d.failing}`)).toBe(0)
       expect(await count('idempotency_record', sql`key = ${req.idempotencyKey}`)).toBe(0)
     })
+
+    it.each(['match', 'idempotency_record'] as const)(
+      'a save whose %s row fails at commit leaves neither a match nor a record',
+      async (table) => {
+        const req = request({ note: `fails at commit ${table} ${run}` })
+        const row = {
+          match: `NEW.note = '${req.note}'`,
+          idempotency_record: `NEW.key = '${req.idempotencyKey}'`,
+        }
+        await failAtCommit(db, table, row[table], async () => {
+          await expect(createMatch(db, u('me'), teams.a, req)).rejects.toThrow('Failed query')
+          expect(
+            await count('idempotency_record', sql`key = ${req.idempotencyKey}`),
+            'retry record left behind',
+          ).toBe(0)
+          expect(await count('match', sql`note = ${req.note}`), 'match left behind').toBe(0)
+        })
+      },
+    )
   })
 })
 
