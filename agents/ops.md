@@ -89,10 +89,9 @@ Keep **`docs/ops/RUNBOOK.md`** current. It records:
    - An unknown `/api/*` path returns JSON 404, never `index.html`.
    - Authenticated responses are not publicly cached.
 
-5. **Migrations release step.** When QA merges a PR with a new migration:
-   1. Apply it to the preview or staging database first.
-   2. Apply it to production through the single serialized step in the runbook, and only after go-live approval.
-   3. Comment the result on the PR.
+5. **Migrations release step.** Migrations run by themselves on push to `main`: `dev` first, then production if they are additive (runbook, "Releasing a change with a migration").
+   1. Early in every shift, check that `production-release` passed on the newest `main` commit. While it is red, no merge reaches production: treat it as urgent and follow the runbook. A held migration needs a verified owner approval before you run it by hand.
+   2. When QA merges a PR with a new migration, check production's `/api/v1/health/db` shows it, and comment the result on the PR.
 
    Never run migrations from a build or a request handler.
 

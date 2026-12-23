@@ -9,6 +9,7 @@ on:
 
 concurrency:
   group: db-migrations
+  queue: max # the default cancels a run that is already waiting (#442)
   cancel-in-progress: false
 
 permissions:
