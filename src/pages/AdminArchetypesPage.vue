@@ -76,11 +76,11 @@ function close() {
   sheet.value = null
   ;(opener?.isConnected ? opener : heading.value)?.focus()
 }
-// A refresh can remove the row whose button has focus, once a merge without an answer turns out saved.
+// A refresh after a lost answer can remove or move the row whose button has focus; both drop it.
 watch(archetypes, async () => {
-  const focused = document.activeElement
+  const focused = document.activeElement as HTMLElement | null
   await nextTick()
-  if (!focused?.isConnected) heading.value?.focus()
+  ;(focused?.isConnected ? focused : heading.value)?.focus()
 })
 /** A second Esc closes a native dialog even when cancel is prevented: reopen while saving. */
 function onNativeClose() {
@@ -93,14 +93,15 @@ function onNativeClose() {
   dialog.value?.querySelector<HTMLElement>('[aria-busy]')?.focus()
 }
 
-/** A failed rename may have saved, so from then on a name is sent even when it matches the list. */
+/** A failed rename may have saved, so from then on a name is sent even when it matches the list (as when `stale`). */
 let renameFailed = false
 async function save() {
   const s = sheet.value
   if (s?.kind !== 'rename' || pending.value) return
   const parsed = renameArchetypeRequestSchema.safeParse({ displayName: s.name })
   if (!parsed.success) return void (problem.value = 'invalid')
-  if (parsed.data.displayName === s.archetype.displayName && !renameFailed) return close()
+  if (parsed.data.displayName === s.archetype.displayName && !renameFailed && !stale.value)
+    return close()
   pending.value = true
   problem.value = null
   const result = await admin

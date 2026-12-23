@@ -387,6 +387,24 @@ describe('admin archetypes page: after a write', () => {
     expect(rows()).toEqual(['Izzet PhoenixAlso reported for: Izzet Pheonix'])
   })
 
+  it('sends the old name after a rename saved but the list could not refresh', async () => {
+    let offline = false
+    const w = await mountPage('admin', (m, path) => {
+      if (m === 'PATCH') {
+        offline = true
+        return json(200, { archetype: asArchetype({ ...TYPO, displayName: 'Izzet Tempo' }) })
+      }
+      if (offline && path.startsWith('/archetypes?')) throw new TypeError('Failed to fetch')
+      return undefined
+    })
+    for (const name of ['Izzet Tempo', 'Izzet Pheonix']) {
+      await click(byLabel('Rename Izzet Pheonix'))
+      await type(sheet().querySelector<HTMLInputElement>('#aa-rename')!, name)
+      await click(byText('Save name', sheet()))
+    }
+    expect(w.calls().filter((c) => c.startsWith('PATCH'))).toHaveLength(2)
+  })
+
   it('drops the merge notice on a format switch', async () => {
     const page = await mountPage('admin', (m) =>
       m === 'POST'
