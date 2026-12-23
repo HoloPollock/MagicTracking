@@ -78,7 +78,11 @@ export function useArchetypeAdmin(format: () => Format) {
     }
   }
 
-  async function write(send: () => Promise<unknown>): Promise<ArchetypeWriteResult> {
+  /** `savedBefore` reads the list: whether a write refused as not found is one an earlier try saved. */
+  async function write(
+    send: () => Promise<unknown>,
+    savedBefore?: () => boolean,
+  ): Promise<ArchetypeWriteResult> {
     const written = format() // Back can change the format while this waits
     try {
       await send()
@@ -87,6 +91,10 @@ export function useArchetypeAdmin(format: () => Format) {
       if (mayHaveSaved(error)) {
         forgetCatalog(written)
         void load(true)
+      } else if (error.code === 'not_found' && savedBefore) {
+        forgetCatalog(written)
+        await load(true)
+        if (savedBefore()) return { ok: true }
       }
       const codes = Object.values(error.fieldErrors ?? {}).flatMap((p) => p.map((x) => x.code))
       const problem =
@@ -112,13 +120,19 @@ export function useArchetypeAdmin(format: () => Format) {
     )
 
   const merge = (source: Pick<AdminArchetype, 'id'>, target: Pick<AdminArchetype, 'id'>) =>
-    write(() =>
-      apiRequest(`${path(source)}/merge`, {
-        method: 'POST',
-        body: { targetId: target.id },
-        schema: mergeArchetypeResponseSchema,
-        timeoutMs: SAVE_TIMEOUT_MS,
-      }),
+    write(
+      () =>
+        apiRequest(`${path(source)}/merge`, {
+          method: 'POST',
+          body: { targetId: target.id },
+          schema: mergeArchetypeResponseSchema,
+          timeoutMs: SAVE_TIMEOUT_MS,
+        }),
+      // A merged archetype is no longer found; its target lists it (#580).
+      () =>
+        archetypes.value.some(
+          (a) => a.id === target.id && a.aliases.some((alias) => alias.id === source.id),
+        ),
     )
 
   /** Merge targets: the other canonical archetypes in this format (the list holds only those). */
