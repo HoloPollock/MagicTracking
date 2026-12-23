@@ -210,7 +210,7 @@ describe('decks page', () => {
 
 describe('decks page: an unarchive whose answer was lost (#568)', () => {
   const archivedAt = '2026-12-01T00:00:00Z'
-  async function lostUnarchive(saves: boolean) {
+  async function lostUnarchive(saves: boolean, focusNext?: string) {
     let list = [deck('1'), deck('2', { archivedAt })]
     const { wrapper } = await setup((init) => {
       if (init?.method !== 'PATCH') return json(200, { decks: list })
@@ -222,6 +222,7 @@ describe('decks page: an unarchive whose answer was lost (#568)', () => {
     button.element.focus()
     const click = button.trigger('click')
     button.element.blur() // as browsers do when the busy button is disabled
+    if (focusNext) wrapper.get<HTMLElement>(focusNext).element.focus()
     await click
     await flushPromises()
     return wrapper
@@ -231,7 +232,13 @@ describe('decks page: an unarchive whose answer was lost (#568)', () => {
     const wrapper = await lostUnarchive(true)
     expect(wrapper.find('[data-deck-id="2"]').exists()).toBe(true)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-    expect(document.activeElement?.textContent).toContain('My decks')
+    expect(document.activeElement?.textContent?.trim().startsWith('My decks')).toBe(true)
+  })
+
+  it('leaves focus on another control when the list shows the deck as active', async () => {
+    const wrapper = await lostUnarchive(true, '[data-deck-id="1"]')
+    expect(wrapper.find('[data-deck-id="2"]').exists()).toBe(true)
+    expect(document.activeElement?.getAttribute('data-deck-id')).toBe('1')
   })
 
   it('keeps the failure while the deck is still archived', async () => {
