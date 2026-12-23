@@ -501,6 +501,10 @@ const sheetTitle = computed(() => {
 }
 /* The design system's table (mockup 95-admin-archetypes); this is its first use in the app. */
 .mt-table-wrap {
+  /* Contains the absolutely positioned screen-reader text, so it can't widen the page. */
+  position: relative;
+  /* Lets the caption size to the visible card (cqi), not the wider scrolling table. */
+  container-type: inline-size;
   overflow-x: auto;
   border: var(--mt-border-width) solid var(--mt-color-border);
   border-radius: var(--mt-radius-lg);
@@ -520,6 +524,7 @@ const sheetTitle = computed(() => {
 }
 .mt-table caption span {
   display: block;
+  max-width: calc(100cqi - 2 * var(--mt-space-4));
   font-weight: var(--mt-weight-regular);
   font-size: var(--mt-text-sm);
   color: var(--mt-color-text-muted);
