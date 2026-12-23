@@ -774,20 +774,25 @@ describe('team page: a change the server never answers (#565)', () => {
       undefined,
       { multiTeam: true },
     )
-    const timeouts: { ms: number; expire: () => void }[] = []
+    const timeouts = new Map<AbortSignal, { ms: number; expire: () => void }>()
     vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
       const controller = new AbortController()
       const reason = new DOMException('The operation timed out.', 'TimeoutError')
-      timeouts.push({ ms, expire: () => controller.abort(reason) })
+      timeouts.set(controller.signal, { ms, expire: () => controller.abort(reason) })
       return controller.signal
     })
-    w.fetch.mockImplementation(
-      (_url, init) =>
-        new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))
-        }),
-    )
-    const sent = () => w.calls().filter((c) => c === call).length
+    // Reads still answer; the change never does.
+    const read = w.fetch.getMockImplementation()!
+    let limit: { ms: number; expire: () => void } | undefined
+    w.fetch.mockImplementation((url, init) => {
+      if ((init?.method ?? 'GET') === 'GET') return read(url, init)
+      limit = init?.signal ? timeouts.get(init.signal) : undefined
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))
+      })
+    })
+    const count = (wanted: string) => w.calls().filter((c) => c === wanted).length
+    const listLoads = count('GET /invites')
 
     opener().click()
     await flushPromises()
@@ -800,15 +805,17 @@ describe('team page: a change the server never answers (#565)', () => {
     for (const round of [1, 2]) {
       byText(ok, sheet())!.click()
       await flushPromises()
-      expect(sent()).toBe(round)
+      expect(count(call)).toBe(round)
       expect(sheet().querySelector('[aria-busy]')).not.toBeNull()
-      expect(timeouts.map((t) => t.ms)).toEqual(Array(round).fill(SAVE_TIMEOUT_MS))
+      expect(limit?.ms).toBe(SAVE_TIMEOUT_MS)
 
-      timeouts.at(-1)!.expire()
+      limit!.expire()
       await flushPromises()
       expect(sheet().textContent).toContain("Couldn't save the change")
       expect(sheet().textContent).toContain(CONNECTION_TEXT)
       expect(sheet().querySelector('[aria-busy]')).toBeNull()
+      // The server may have made the change anyway, so the lists behind the sheet refresh.
+      if (ok !== 'Leave team') expect(count('GET /invites')).toBe(listLoads + round)
     }
     const close =
       byText('Cancel', sheet()) ?? sheet().querySelector<HTMLElement>('[aria-label="Close"]')!

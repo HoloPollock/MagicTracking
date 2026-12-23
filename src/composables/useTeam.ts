@@ -80,7 +80,10 @@ export function useTeam(canInvite: () => boolean) {
     try {
       await run()
     } catch (error) {
-      return failure(error)
+      const result = failure(error)
+      // The server may have acted without its answer arriving, e.g. saved a link nobody has seen.
+      if (result.error.code === 'network_error') void load()
+      return result
     }
     await load()
     return { ok: true }
@@ -130,18 +133,23 @@ export function useTeam(canInvite: () => boolean) {
         timeoutMs: SAVE_TIMEOUT_MS,
       })
     if (!member.isSelf) return write(send)
+    // Capabilities first, so the reload asks only for what the new role may see.
+    const refresh = async () => {
+      await refreshSession()
+      if (useSession().status.value === 'ready') await load() // the refresh may have ended access
+    }
     try {
       await send()
     } catch (error) {
-      return failure(error)
+      const result = failure(error)
+      if (result.error.code === 'network_error') void refresh() // as in write()
+      return result
     }
     if ('status' in change && change.status === 'removed') {
       // Shows this team's access-removed page, as any request that finds access gone.
       reportAuthFailure('access_removed')
     } else {
-      // Capabilities first, so the reload asks only for what the new role may see.
-      await refreshSession()
-      if (useSession().status.value === 'ready') await load() // the refresh may have ended access
+      await refresh()
     }
     return { ok: true } as const
   }
