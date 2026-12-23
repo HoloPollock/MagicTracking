@@ -489,6 +489,7 @@ describe('admin archetypes page: a merge that saved but whose answer was lost (#
       return answer(url, init)
     })
     await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    byText('Merge archetypes', sheet())!.focus()
     await click(byText('Merge archetypes', sheet()))
     expect(sheet().textContent).toContain("Couldn't merge.")
     return async () => {
@@ -502,6 +503,7 @@ describe('admin archetypes page: a merge that saved but whose answer was lost (#
     await refresh()
     expect(rows()).toHaveLength(2)
     expect(sheet().hasAttribute('open')).toBe(true)
+    expect(document.activeElement).toBe(byText('Merge archetypes', sheet()))
     expect(sheet().textContent).toContain('will be reported as “Izzet Phoenix”')
     expect(sheet().textContent).toContain("Couldn't merge.")
     await click(byText('Cancel', sheet()))
@@ -516,5 +518,78 @@ describe('admin archetypes page: a merge that saved but whose answer was lost (#
     await refresh()
     expect(rows()).toHaveLength(2)
     expect(document.activeElement?.textContent).toBe('Archetypes')
+  })
+})
+
+describe('admin archetypes page: trying a merge again after a lost answer (#580)', () => {
+  const alias = { id: TYPO.id, displayName: TYPO.displayName }
+  const MERGED = [{ ...PHOENIX, aliases: [alias] }, RAKDOS]
+  const ELSEWHERE = [PHOENIX, { ...RAKDOS, aliases: [alias] }]
+
+  /** Merges TYPO into PHOENIX and loses the answer; `after` is the server's list from then on. */
+  async function lostMerge(after: AdminArchetype[], refresh: 'loads' | 'fails' = 'loads') {
+    const server = { list: LIST, offline: false }
+    let first = true
+    const w = await mountPage('admin', (m, path) => {
+      if (path.startsWith('/archetypes?')) {
+        if (server.offline) throw new TypeError('Failed to fetch')
+        return json(200, { archetypes: server.list })
+      }
+      if (m !== 'POST') return undefined
+      if (first) {
+        first = false
+        server.list = after
+        server.offline = refresh === 'fails'
+        throw new TypeError('Failed to fetch')
+      }
+      if (!server.list.some((a) => a.id === TYPO.id)) {
+        return json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } })
+      }
+      server.list = MERGED
+      return json(200, { target: asArchetype(PHOENIX), merged: [asArchetype(TYPO, PHOENIX.id)] })
+    })
+    await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    const mergeAgain = () => click(byText('Merge archetypes', sheet()))
+    await mergeAgain()
+    expect(sheet().textContent).toContain("Couldn't merge.")
+    expect(w.text()).not.toContain('Merged into')
+    const posts = () => w.calls().filter((c) => c.startsWith('POST')).length
+    return { w, server, mergeAgain, posts }
+  }
+
+  it.each(['loads', 'fails'] as const)(
+    'ends as the usual success when it had saved and the first refresh %s',
+    async (refresh) => {
+      const { w, server, mergeAgain } = await lostMerge(MERGED, refresh)
+      expect(rows()).toHaveLength(refresh === 'fails' ? 3 : 2)
+      server.offline = false
+      await mergeAgain()
+      expect(sheet().hasAttribute('open')).toBe(false)
+      expect(w.text()).toContain('Merged into Izzet Phoenix')
+      expect(w.text()).not.toContain("Couldn't")
+      expect(rows()).toHaveLength(2)
+      expect(document.activeElement?.textContent).toBe('Archetypes')
+    },
+  )
+
+  it.each([
+    ['it was merged into another archetype', ELSEWHERE, 'fails', false],
+    ['the list cannot be checked', MERGED, 'fails', true],
+    ['the list cannot be checked again', MERGED, 'loads', true],
+  ] as const)('still fails when %s', async (_, after, refresh, offline) => {
+    const { w, server, mergeAgain } = await lostMerge(after, refresh)
+    server.offline = offline
+    await mergeAgain()
+    expect(sheet().hasAttribute('open')).toBe(true)
+    expect(sheet().textContent).toContain("Couldn't merge.")
+    expect(w.text()).not.toContain('Merged into')
+  })
+
+  it('sends it again when it had not saved', async () => {
+    const { w, mergeAgain, posts } = await lostMerge(LIST)
+    await mergeAgain()
+    expect(posts()).toBe(2)
+    expect(sheet().hasAttribute('open')).toBe(false)
+    expect(w.text()).toContain('Merged into Izzet Phoenix')
   })
 })
