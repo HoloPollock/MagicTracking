@@ -797,7 +797,6 @@ describe('team page: a change the server never answers (#565)', () => {
     opener().click()
     await flushPromises()
     if (ok === 'Save role') {
-      // Saving an unchanged role only closes the sheet.
       sheet().querySelector<HTMLElement>('#tm-role-member')!.click()
       await flushPromises()
     }
@@ -858,6 +857,26 @@ describe('team page: a change that saved but whose answer was lost (#567)', () =
     await pick('admin')
     expect(patches(w)).toEqual(['{"role":"member"}', '{"role":"admin"}'])
     expect(sheet().hasAttribute('open')).toBe(false)
+  })
+
+  it('sends the role the outdated list shows, after the refresh failed too', async () => {
+    const w = await mountLosing({ role: 'admin' }, { role: 'member' })
+    const answer = w.fetch.getMockImplementation()!
+    byLabel('Change role for Player 1')!.click()
+    await flushPromises()
+    w.fetch.mockImplementation(async (url, init) => {
+      if (!init?.method || init.method === 'GET') throw new TypeError('Failed to fetch')
+      return answer(url, init)
+    })
+    await pick('member')
+    sheet().querySelector<HTMLElement>('[aria-label="Close"]')!.click()
+    await flushPromises()
+
+    w.fetch.mockImplementation(answer)
+    byLabel('Change role for Player 1')!.click()
+    await flushPromises()
+    await pick('admin')
+    expect(patches(w)).toEqual(['{"role":"member"}', '{"role":"admin"}'])
   })
 
   it('drops the restore failure once the list shows the member as active', async () => {

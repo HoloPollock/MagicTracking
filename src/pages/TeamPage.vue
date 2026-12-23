@@ -163,9 +163,7 @@ function confirm() {
   const s = sheet.value
   if (s?.kind === 'revoke') return run(() => team.revokeInvite(s.invite))
   if (s?.kind === 'role') {
-    // After a failed save the saved role is unknown, so even the original choice is sent.
-    const roleKnown = !problem.value || problem.value === 'last_admin'
-    if (roleKnown && s.choice === s.member.role) return close()
+    // Sent even when it matches the list, which is out of date if an earlier save's answer was lost.
     return run(async () => {
       const result = await team.updateMember(s.member, { role: s.choice })
       if (!result.ok && result.lastAdmin) s.choice = s.member.role // the role stays as it was
