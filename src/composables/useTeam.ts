@@ -11,7 +11,7 @@ import {
   type Member,
   type UpdateMemberRequest,
 } from '../../shared/contracts/team'
-import { ApiError, apiRequest, reportAuthFailure, teamPath } from '../lib/api'
+import { ApiError, apiRequest, mayHaveSaved, reportAuthFailure, teamPath } from '../lib/api'
 import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 import { LOAD_TIMEOUT_MS } from './useResults'
 import { localStore } from '../lib/storage'
@@ -81,8 +81,8 @@ export function useTeam(canInvite: () => boolean) {
       await run()
     } catch (error) {
       const result = failure(error)
-      // The server may have acted without its answer arriving, e.g. saved a link nobody has seen.
-      if (result.error.code === 'network_error') void load()
+      // For example, a saved link nobody has seen.
+      if (mayHaveSaved(result.error)) void load()
       return result
     }
     await load()
@@ -142,7 +142,7 @@ export function useTeam(canInvite: () => boolean) {
       await send()
     } catch (error) {
       const result = failure(error)
-      if (result.error.code === 'network_error') void refresh() // as in write()
+      if (mayHaveSaved(result.error)) void refresh() // as in write()
       return result
     }
     if ('status' in change && change.status === 'removed') {

@@ -23,6 +23,10 @@ export class ApiError extends Error {
   }
 }
 
+/** The write got no answer, or an unreadable one, so the server may have saved it anyway. */
+export const mayHaveSaved = (error: ApiError) =>
+  error.code === 'network_error' || error.code === 'bad_response'
+
 export interface ApiRequestOptions<S extends z.ZodType> {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown

@@ -400,3 +400,56 @@ describe('admin archetypes page: after a write', () => {
     expect(page.text()).not.toContain('Merged into')
   })
 })
+
+describe('admin archetypes page: a rename that saved but whose answer was lost (#573)', () => {
+  /** Renames TYPO to "Izzet Tempo"; the server saves it, but the answer never arrives. */
+  async function lostRename(offline: boolean) {
+    let list = LIST
+    const state = { offline: false }
+    let lose = true
+    const w = await mountPage('admin', (m, path, body) => {
+      if (path.startsWith('/archetypes?')) {
+        if (state.offline) throw new TypeError('Failed to fetch')
+        return json(200, { archetypes: list })
+      }
+      if (m !== 'PATCH') return undefined
+      const saved = { ...TYPO, ...(body as { displayName: string }) }
+      list = [PHOENIX, RAKDOS, saved]
+      if (!lose) return json(200, { archetype: asArchetype(saved) })
+      lose = false
+      state.offline = offline
+      throw new TypeError('Failed to fetch')
+    })
+    await click(byLabel('Rename Izzet Pheonix'))
+    await rename('Izzet Tempo')
+    expect(sheet().hasAttribute('open')).toBe(true)
+    expect(input().value).toBe('Izzet Tempo')
+    expect(sheet().textContent).toContain("Couldn't save the name.")
+    const patches = () => w.calls().filter((c) => c.startsWith('PATCH')).length
+    return { state, patches }
+  }
+  const input = () => sheet().querySelector<HTMLInputElement>('#aa-rename')!
+  async function rename(name: string) {
+    await type(input(), name)
+    await click(byText('Save name', sheet()))
+  }
+
+  it('shows the new name behind the open dialog, and sends the old name if it is typed again', async () => {
+    const { patches } = await lostRename(false)
+    expect(rows()).toContain('Izzet Tempo')
+    await rename('Izzet Pheonix')
+    expect(patches()).toBe(2)
+    expect(sheet().hasAttribute('open')).toBe(false)
+    expect(rows()).toContain('Izzet Pheonix')
+  })
+
+  it('sends the name the outdated list shows, after the refresh failed too', async () => {
+    const { state, patches } = await lostRename(true)
+    expect(rows()).toContain('Izzet Pheonix')
+    await click(sheet().querySelector<HTMLElement>('[aria-label="Close"]')!)
+    state.offline = false
+    await click(byLabel('Rename Izzet Pheonix'))
+    await rename('Izzet Pheonix')
+    expect(patches()).toBe(2)
+  })
+})

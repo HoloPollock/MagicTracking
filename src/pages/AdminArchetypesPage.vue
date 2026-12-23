@@ -52,7 +52,7 @@ const counts = (a: Pick<AdminArchetype, 'deckCount' | 'matchCount'>) =>
 
 // ---- Sheets: one native dialog, whose content follows `sheet` (mockup 95-admin-archetypes).
 type Sheet =
-  | { kind: 'rename'; archetype: AdminArchetype; name: string }
+  | { kind: 'rename'; archetype: AdminArchetype; name: string; sent?: boolean }
   | { kind: 'merge'; archetype: AdminArchetype; target: AdminArchetype | null }
 const sheet = ref<Sheet | null>(null)
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -92,7 +92,10 @@ async function save() {
   if (s?.kind !== 'rename' || pending.value) return
   const parsed = renameArchetypeRequestSchema.safeParse({ displayName: s.name })
   if (!parsed.success) return void (problem.value = 'invalid')
-  if (parsed.data.displayName === s.archetype.displayName) return close()
+  // Sent even when it matches the list, if an earlier rename may have saved and outdated it.
+  const unchanged = parsed.data.displayName === s.archetype.displayName
+  if (unchanged && !s.sent && !stale.value) return close()
+  s.sent = true
   pending.value = true
   problem.value = null
   const result = await admin
