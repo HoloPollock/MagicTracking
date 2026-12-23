@@ -373,12 +373,13 @@ describe('createMatch', () => {
           idempotency_record: `NEW.key = '${req.idempotencyKey}'`,
         }
         await failAtCommit(db, table, row[table], async () => {
-          await expect(createMatch(db, u('me'), teams.a, req)).rejects.toThrow('Failed query')
+          const error = await caught(createMatch(db, u('me'), teams.a, req))
           expect(
             await count('idempotency_record', sql`key = ${req.idempotencyKey}`),
             'retry record left behind',
           ).toBe(0)
           expect(await count('match', sql`note = ${req.note}`), 'match left behind').toBe(0)
+          expect(error?.message).toContain('Failed query: commit')
         })
       },
     )

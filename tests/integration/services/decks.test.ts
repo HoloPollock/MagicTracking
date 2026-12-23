@@ -346,9 +346,10 @@ describe('createDeck with an idempotency key (#575)', () => {
         idempotency_record: `NEW.key = '${req.idempotencyKey}'`,
       }
       await failAtCommit(db, table, row[table], async () => {
-        await expect(createDeck(db, me, req)).rejects.toThrow('Failed query')
+        const error = await caught(createDeck(db, me, req))
         expect(await records(req.idempotencyKey), 'retry record left behind').toEqual([])
         expect(await decksNamed(req.name), 'deck left behind').toBe(0)
+        expect(error?.message).toContain('Failed query: commit')
       })
     },
   )
