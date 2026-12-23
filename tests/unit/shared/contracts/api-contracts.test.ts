@@ -167,6 +167,9 @@ describe('server-derived fields are not accepted from the client', () => {
     bad(editMatchRequestSchema, { ...editMatch, loggedAt: ts })
     bad(editMatchRequestSchema, { ...editMatch, deckId: 'd2' })
     bad(createDeckRequestSchema, { name: 'x', format: 'modern', archetypeId: 'a1', ownerId: 'm2' })
+    const keyed = { name: 'x', format: 'modern', archetypeId: 'a1' }
+    ok(createDeckRequestSchema, { ...keyed, idempotencyKey: crypto.randomUUID() })
+    bad(createDeckRequestSchema, { ...keyed, idempotencyKey: 'not-a-uuid' })
     bad(editDeckRequestSchema, { name: 'x', archetypeId: 'a1', version: 1, ownerId: 'm2' })
   })
 })
