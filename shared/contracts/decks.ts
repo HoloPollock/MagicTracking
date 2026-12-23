@@ -16,6 +16,8 @@ export const createDeckRequestSchema = z.strictObject({
   name: nameSchema(DECK_NAME_MAX),
   format: formatSchema,
   archetypeId: idSchema,
+  /** Same key and contents again: the same deck, not a second one. Optional for older clients. */
+  idempotencyKey: z.uuid().optional(),
 })
 export type CreateDeckRequest = z.infer<typeof createDeckRequestSchema>
 
