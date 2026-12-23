@@ -514,6 +514,27 @@ describe('team page: members', () => {
   })
 
   it.each([
+    ['the Former members toggle while others are left', 2, 'Former members (1)'],
+    ['the Members heading once nobody is left', 1, 'Members'],
+  ])('moves focus to %s after a restore', async (_, count, target) => {
+    const removed = [2, 3].slice(0, count).map((n) => member(n, { status: 'removed' }))
+    const roster = [self('admin'), ...removed]
+    await mountTeam('admin', roster, [], (m) => {
+      if (m !== 'PATCH') return undefined
+      roster[1] = member(2)
+      return json(200, roster[1])
+    })
+    byText(`Former members (${count})`)!.click()
+    await flushPromises()
+    const button = byLabel('Restore access for Player 2')!
+    button.focus()
+    button.click()
+    await flushPromises()
+    expect(byLabel('Restore access for Player 2')).toBeFalsy()
+    expect(document.activeElement?.textContent?.trim().startsWith(target)).toBe(true)
+  })
+
+  it.each([
     [
       'a server error',
       () => json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } }),
@@ -889,6 +910,17 @@ describe('team page: a change that saved but whose answer was lost (#567)', () =
     expect(byLabel('Change role for Player 1')).toBeTruthy()
     expect(document.body.textContent).not.toContain("Couldn't restore access")
     expect(document.activeElement?.id).toBe('tm-members')
+  })
+
+  it('leaves focus on another control when the list shows the member as active', async () => {
+    const removed = { status: 'removed', removedAt: '2026-12-01T00:00:00.000Z' } as const
+    await mountLosing(removed, { status: 'active', removedAt: null })
+    byLabel('Restore access for Player 1')!.click()
+    const other = byText('Create invite link')!
+    other.focus()
+    await flushPromises()
+    expect(byLabel('Change role for Player 1')).toBeTruthy()
+    expect(document.activeElement).toBe(other)
   })
 
   it('keeps the restore failure while the member is still removed', async () => {
