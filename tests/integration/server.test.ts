@@ -1113,6 +1113,10 @@ describe('built server', () => {
         'DELETE FROM member_preference WHERE membership_id IN (SELECT id FROM membership WHERE team_id = $1)',
         [teamId],
       )
+      await pool.query(
+        'DELETE FROM idempotency_record WHERE actor_membership_id IN (SELECT id FROM membership WHERE team_id = $1)',
+        [teamId],
+      )
       for (const table of ['deck', 'archetype', 'membership']) {
         await pool.query(`DELETE FROM ${table} WHERE team_id = $1`, [teamId])
       }
