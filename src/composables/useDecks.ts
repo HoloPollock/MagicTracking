@@ -89,15 +89,24 @@ export function useDecks(viewerMembershipId: () => string) {
     }
   }
 
-  const create = (body: CreateDeckRequest) =>
-    write(() =>
+  /** The last create that failed: the same contents again reuse its key, so the server makes one deck. */
+  let submission: { payload: string; id: string } | null = null
+  async function create(body: Omit<CreateDeckRequest, 'idempotencyKey'>) {
+    const payload = JSON.stringify(body)
+    if (submission?.payload !== payload) submission = { payload, id: crypto.randomUUID() }
+    const idempotencyKey = submission.id
+    const res = await write(() =>
       apiRequest(teamPath('/decks'), {
         method: 'POST',
-        body,
+        body: { ...body, idempotencyKey },
         schema: deckSchema,
         timeoutMs: SAVE_TIMEOUT_MS,
       }),
     )
+    // Not found: the key's deck was made, then deleted, so the key can never make another.
+    if (res.ok || res.error.code === 'not_found') submission = null
+    return res
+  }
   const edit = (deck: Pick<Deck, 'id'>, body: EditDeckRequest) =>
     write(() =>
       apiRequest(teamPath(`/decks/${deck.id}`), {

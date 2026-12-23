@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
-import type { TeamDeck } from '../../../shared/contracts/decks'
+import { createDeckRequestSchema, type TeamDeck } from '../../../shared/contracts/decks'
 import { useDecks } from '../../../src/composables/useDecks'
 import { SAVE_TIMEOUT_MS } from '../../../src/composables/useMatchDraft'
 import { API_PREFIX, TEAM_API } from './session-fixture'
 
+type Decks = ReturnType<typeof useDecks>
 const me = 'm-me'
 const deck = (id: string, owner: string, archivedAt: string | null = null): TeamDeck => ({
   id,
@@ -170,10 +171,65 @@ describe('decks data', () => {
   })
 })
 
+describe('decks data: the key that makes a create retry safe (#576)', () => {
+  const body = { name: 'X', format: 'pioneer', archetypeId: 'a1' } as const
+  const dropped = () => {
+    throw new TypeError('Failed to fetch')
+  }
+
+  /** Creates each body in turn, answering with `answers`; resolves to the keys that were sent. */
+  async function keysFor(answers: (() => Response)[], bodies: Parameters<Decks['create']>[0][]) {
+    const fetch = stub((method) =>
+      method === 'POST' ? answers.shift()!() : json(200, { decks: [] }),
+    )
+    const d = useDecks(() => me)
+    for (const b of bodies) await d.create(b)
+    const sent = fetch.mock.calls
+      .filter(([, init]) => init?.method === 'POST')
+      .map(([, init]) =>
+        createDeckRequestSchema.shape.idempotencyKey
+          .unwrap()
+          .parse(JSON.parse(init!.body as string).idempotencyKey),
+      )
+    expect(sent).toHaveLength(bodies.length)
+    return sent
+  }
+  const made = () => json(201, saved('d9'))
+
+  it.each([
+    ['a lost answer', dropped],
+    ['a server failure', () => apiError(500, 'internal')],
+  ])('sends the same key again after %s', async (_, failure) => {
+    const [first, second, third] = await keysFor([failure, failure, made], [body, body, body])
+    expect(second).toBe(first)
+    expect(third).toBe(first)
+  })
+
+  it.each([
+    ['name', { ...body, name: 'Y' }],
+    ['format', { ...body, format: 'modern' as const }],
+    ['archetype', { ...body, archetypeId: 'a2' }],
+  ])('uses a new key when the %s changes', async (_, changed) => {
+    const [first, second] = await keysFor([dropped, made], [body, changed])
+    expect(second).not.toBe(first)
+  })
+
+  it('uses a new key for the next deck after a success', async () => {
+    const [first, second] = await keysFor([made, made], [body, body])
+    expect(second).not.toBe(first)
+  })
+
+  it('uses a new key once the deck its key made was deleted', async () => {
+    const gone = () => apiError(404, 'not_found')
+    const [first, second, third] = await keysFor([dropped, gone, made], [body, body, body])
+    expect(second).toBe(first)
+    expect(third).not.toBe(first)
+  })
+})
+
 describe('decks data: a write the server never answers (#568)', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  type Decks = ReturnType<typeof useDecks>
   const target = { id: 'd1', version: 2 }
   const body = { name: 'X', archetypeId: 'a1' }
   const writes: [name: string, run: (d: Decks) => Promise<unknown>][] = [
