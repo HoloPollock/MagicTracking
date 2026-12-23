@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { TeamDeck } from '../../../shared/contracts/decks'
-import { SERVER_TEXT } from '../../../src/lib/errorText'
+import { CONNECTION_TEXT, SERVER_TEXT } from '../../../src/lib/errorText'
 import DecksPage from '../../../src/pages/DecksPage.vue'
 import {
   bootstrapFixture,
@@ -205,5 +205,44 @@ describe('decks page', () => {
     await flushPromises()
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(wrapper.get('#h-own').text()).toBe('My decks · 1 active')
+  })
+})
+
+describe('decks page: an unarchive whose answer was lost (#568)', () => {
+  const archivedAt = '2026-12-01T00:00:00Z'
+  async function lostUnarchive(saves: boolean, focusNext?: string) {
+    let list = [deck('1'), deck('2', { archivedAt }), deck('3', { archivedAt })]
+    const { wrapper } = await setup((init) => {
+      if (init?.method !== 'PATCH') return json(200, { decks: list })
+      if (saves) list = [deck('1'), deck('2'), deck('3', { archivedAt })]
+      throw new TypeError('Failed to fetch')
+    })
+    await wrapper.get('button.mt-disclosure').trigger('click')
+    const button = wrapper.get<HTMLButtonElement>('[aria-label="Unarchive Deck 2"]')
+    button.element.focus()
+    const click = button.trigger('click')
+    button.element.blur() // as browsers do when the busy button is disabled
+    if (focusNext) wrapper.get<HTMLElement>(focusNext).element.focus()
+    await click
+    await flushPromises()
+    return wrapper
+  }
+
+  it('drops the failure and keeps focus once the list shows the deck as active', async () => {
+    const wrapper = await lostUnarchive(true)
+    expect(wrapper.find('[data-deck-id="2"]').exists()).toBe(true)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('button.mt-disclosure').element)
+  })
+
+  it('leaves focus on another control when the list shows the deck as active', async () => {
+    const wrapper = await lostUnarchive(true, '[data-deck-id="1"]')
+    expect(wrapper.find('[data-deck-id="2"]').exists()).toBe(true)
+    expect(document.activeElement?.getAttribute('data-deck-id')).toBe('1')
+  })
+
+  it('keeps the failure while the deck is still archived', async () => {
+    const wrapper = await lostUnarchive(false)
+    expect(wrapper.get('[role="alert"]').text()).toContain(CONNECTION_TEXT)
   })
 })

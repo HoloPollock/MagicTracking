@@ -5,6 +5,7 @@ import {
 } from '../../shared/contracts/archetypes'
 import type { Format } from '../../shared/contracts/common'
 import { apiRequest, teamPath } from '../lib/api'
+import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 import { onClearTeamState } from './useSession'
 
 /** One catalog per format, kept for the visit (FRONTEND_ARCHITECTURE §4). */
@@ -55,6 +56,7 @@ export async function createArchetype(
     method: 'POST',
     body: { format, displayName },
     schema: createArchetypeResponseSchema,
+    timeoutMs: SAVE_TIMEOUT_MS,
   })
   const catalog = catalogs.get(format)
   // A new array, so anything rendering the catalog sees the change.
