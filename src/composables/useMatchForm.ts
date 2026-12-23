@@ -123,22 +123,33 @@ export function useOpponentCatalog(format: () => Format | undefined, draft: Draf
     if (!f || draft.pending.value || creating.value) return
     problem.value = null
     creating.value = true
+    // The picker and Save stay usable while this waits. Any change of opponent since, including the
+    // one a save makes by starting the next match, wins over this create.
+    let superseded = false
+    const stop = watch(draft.opponent, () => (superseded = true))
     try {
       const { archetype } = await createArchetype(f, displayName)
-      // It exists now, so a failed list load must not read as a failed create.
-      const list = await loadCatalog(f).catch(() => catalog.value)
       // The deck may have changed format meanwhile; never select another format's archetype.
       if (format() !== f) return
-      catalog.value = list
-      draft.selectOpponent({
-        kind: 'known',
-        archetype: { id: archetype.id, displayName: archetype.displayName },
-      })
+      if (!superseded) {
+        draft.selectOpponent({
+          kind: 'known',
+          archetype: { id: archetype.id, displayName: archetype.displayName },
+        })
+      }
+      // Only suggestions: selecting never waits for the list, and its failure isn't the create's.
+      void loadCatalog(f).then(
+        (list) => {
+          if (format() === f) catalog.value = list
+        },
+        () => undefined,
+      )
     } catch {
-      if (format() === f) {
+      if (format() === f && !superseded) {
         problem.value = "Couldn't create the archetype. Check your connection and try again."
       }
     } finally {
+      stop()
       creating.value = false
     }
   }
