@@ -438,6 +438,31 @@ describe('logger page', () => {
     expect(wrapper.get('.mt-selection').text()).toBe('Mono Green')
   })
 
+  it('selects a created archetype even when the list never loads (#574)', async () => {
+    const { silent, expire } = stallRequests(LOAD_TIMEOUT_MS)
+    const { wrapper } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      undefined,
+      (url, init) =>
+        init?.method === 'POST'
+          ? json(201, {
+              archetype: { id: 'a9', format: 'pioneer', displayName: 'Rhinos', canonicalId: 'a9' },
+              created: true,
+            })
+          : url.includes('/archetypes?')
+            ? silent(init)
+            : new Response(null, { status: 204 }),
+    )
+    const input = wrapper.get('input[role="combobox"]')
+    await input.setValue('Rhinos')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expire()
+    await flushPromises()
+    expect(wrapper.get('.mt-selection').text()).toBe('Rhinos')
+    expect(wrapper.text()).not.toContain("Couldn't create the archetype")
+  })
+
   it('keeps the typed name and explains when creating fails', async () => {
     const { wrapper, fetch } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
     fetch.mockImplementation(async (url: string, init?: RequestInit) =>

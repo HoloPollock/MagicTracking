@@ -135,18 +135,9 @@ describe('archetype catalogs', () => {
 })
 
 it('gives up on a create the server never answers (#568)', async () => {
-  const expiry = new AbortController()
-  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(expiry.signal)
-  vi.stubGlobal(
-    'fetch',
-    (_url: string, init: RequestInit) =>
-      new Promise((_resolve, reject) => {
-        init.signal?.addEventListener('abort', () => reject(init.signal!.reason))
-      }),
-  )
+  const { silent, expire } = stallRequests(SAVE_TIMEOUT_MS)
+  vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => silent(init))
   const result = createArchetype('modern', 'Murktide')
-  expect(timeout).toHaveBeenCalledExactlyOnceWith(SAVE_TIMEOUT_MS)
-  expiry.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+  expire()
   await expect(result).rejects.toMatchObject({ code: 'network_error' })
-  timeout.mockRestore()
 })

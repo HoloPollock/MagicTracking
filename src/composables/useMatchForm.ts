@@ -125,7 +125,8 @@ export function useOpponentCatalog(format: () => Format | undefined, draft: Draf
     creating.value = true
     try {
       const { archetype } = await createArchetype(f, displayName)
-      const list = await loadCatalog(f)
+      // It exists now, so a failed list load must not read as a failed create.
+      const list = await loadCatalog(f).catch(() => catalog.value)
       // The deck may have changed format meanwhile; never select another format's archetype.
       if (format() !== f) return
       catalog.value = list
