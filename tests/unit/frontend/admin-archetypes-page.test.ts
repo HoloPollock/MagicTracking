@@ -673,6 +673,34 @@ describe('admin archetypes page: the format changes under an open dialog (#581)'
     expect(isOpen()).toBe(false)
   })
 
+  it.each([
+    ['had saved', true],
+    ['was merged elsewhere', false],
+  ])('checks the merge’s own format when a try after Back says it %s', async (_, saved) => {
+    const alias = { id: TYPO.id, displayName: TYPO.displayName }
+    const [phoenix, rakdos] = [PHOENIX, RAKDOS].map((a) =>
+      (a === PHOENIX) === saved ? { ...a, aliases: [alias] } : a,
+    )
+    const { w, goTo, answer } = await setup()
+    await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    await click(byText('Merge archetypes', sheet()))
+    await goTo('modern')
+    await answer(new Response('<html>', { status: 502 })) // saved, but the answer is unreadable
+    expect(sheet().textContent).toContain("Couldn't merge.")
+
+    const reads = w.fetch.getMockImplementation()!
+    w.fetch.mockImplementation((url, init) =>
+      url.includes('format=pioneer')
+        ? Promise.resolve(json(200, { archetypes: [phoenix, rakdos] }))
+        : reads(url, init),
+    )
+    await click(byText('Merge archetypes', sheet()))
+    await answer(json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } }))
+    expect(isOpen()).toBe(!saved)
+    expect(w.text()).not.toContain('Merged into')
+    expect(rows()).toEqual(['Murktide', 'Izzet Tempo'])
+  })
+
   it('never offers the other format’s archetype for a duplicate name', async () => {
     const { goTo, answer } = await setup()
     await click(byLabel('Rename Izzet Pheonix'))
@@ -681,12 +709,8 @@ describe('admin archetypes page: the format changes under an open dialog (#581)'
     await goTo('modern')
     await answer(refusal('displayName', ARCHETYPE_NAME_TAKEN))
     expect(isOpen()).toBe(true)
-    expect(sheet().textContent).toContain(
-      'Pioneer already has an archetype called “izzet tempo”. Merge them instead.',
-    )
-    await click(byText('Merge instead', sheet()))
-    expect(byText('Merge archetypes', sheet())).toBeUndefined() // no target chosen
-    expect(await options()).toBe(0)
+    expect(sheet().textContent).toContain('Pioneer already has an archetype called “izzet tempo”.')
+    expect(sheet().textContent).not.toContain('Merge')
   })
 
   it('leaves focus alone when no dialog is open', async () => {

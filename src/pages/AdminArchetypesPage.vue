@@ -86,7 +86,8 @@ watch(archetypes, async () => {
 watch(format, () => {
   if (sheet.value) close()
 })
-/** The open dialog's own format, which is the page's except after a save that waited through Back. */
+/** The open dialog's archetype is in another format than the page: a save that waited through Back. */
+const offPage = computed(() => !!sheet.value && sheet.value.archetype.format !== format.value)
 const sheetFormatLabel = computed(() => FORMATS[sheet.value?.archetype.format ?? format.value])
 /** A second Esc closes a native dialog even when cancel is prevented: reopen while saving. */
 function onNativeClose() {
@@ -136,7 +137,8 @@ const renameError = computed(() => {
   if (s?.kind !== 'rename' || !problem.value) return undefined
   if (problem.value === ARCHETYPE_NAME_TAKEN) {
     const name = duplicate.value?.displayName ?? s.name.trim()
-    return `${sheetFormatLabel.value} already has an archetype called “${name}”. Merge them instead.`
+    const taken = `${sheetFormatLabel.value} already has an archetype called “${name}”.`
+    return offPage.value ? taken : `${taken} Merge them instead.`
   }
   if (problem.value === 'invalid') return `Enter a name of up to ${ARCHETYPE_NAME_MAX} characters.`
   return "Couldn't save the name. Check your connection, then try again."
@@ -393,7 +395,7 @@ const sheetTitle = computed(() => {
             {{ pending ? 'Saving…' : 'Save name' }}
           </button>
           <button
-            v-if="problem === ARCHETYPE_NAME_TAKEN"
+            v-if="problem === ARCHETYPE_NAME_TAKEN && !offPage"
             class="mt-button mt-button--secondary mt-button--block"
             type="button"
             @click="mergeInstead"
