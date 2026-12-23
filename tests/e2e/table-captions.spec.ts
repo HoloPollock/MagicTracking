@@ -88,9 +88,9 @@ async function signedInWithTables(page: Page) {
   })
 }
 
-for (const { name, path, region } of [
-  { name: 'Team results', path: '/results?view=team', region: 'Recent matches (team)' },
-  { name: 'Admin archetypes', path: '/admin/archetypes', region: 'Modern archetypes' },
+for (const { name, path, region, tables } of [
+  { name: 'Team results', path: '/results?view=team', region: 'Recent matches (team)', tables: 3 },
+  { name: 'Admin archetypes', path: '/admin/archetypes', region: 'Modern archetypes', tables: 1 },
 ]) {
   for (const width of [320, 360, 390]) {
     test(`${name}: captions stay inside their card at ${width}px`, async ({ page }) => {
@@ -99,6 +99,8 @@ for (const { name, path, region } of [
       await page.goto(path)
       const card = page.getByRole('region', { name: region })
       await expect(card.locator('tbody tr').first()).toBeVisible()
+      // Each table loads on its own, so wait for them all before measuring.
+      await expect(page.locator('caption')).toHaveCount(tables)
 
       // Ranges over the text nodes: an element's own box is as wide as the table, so it proves nothing.
       const pastCard = await page.evaluate<string[]>(`
