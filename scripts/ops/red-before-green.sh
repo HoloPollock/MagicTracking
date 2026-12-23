@@ -12,6 +12,8 @@
 # tests/integration/** is skipped: it needs Postgres. Accepted reasons for a GREEN-ON-BASE test are
 # in docs/ops/RUNBOOK.md ("Red-before-green check").
 set -euo pipefail
+# With pipefail, never pipe into `grep -q`: it exits at the first match, the command before it can die of
+# SIGPIPE, and the match then counts as "not found" (#569). Use `grep … >/dev/null`, which reads everything.
 
 die() { echo "red-before-green: $*" >&2; exit 2; }
 [ $# -ge 1 ] || die "usage: $0 <head> [base]"
@@ -58,7 +60,7 @@ names() {
       else .assertionResults[] | [$f, .fullName, .status] end | @tsv' "$json" >"$2" ||
     die "could not read Vitest results for $1"
   for f in "${present[@]}"; do
-    cut -f1 "$2" | grep -qxF "$f" || die "$f has no results on base (not picked up by base's Vitest config?)"
+    cut -f1 "$2" | grep -xF "$f" >/dev/null || die "$f has no results on base (not picked up by base's Vitest config?)"
   done
 }
 
@@ -69,7 +71,7 @@ green=0
 skipped=0
 while IFS=$'\t' read -r f n s; do
   [ -n "$f" ] || continue
-  cut -f1,2 "$tmp/before" | grep -qxF "$f"$'\t'"$n" && continue
+  cut -f1,2 "$tmp/before" | grep -xF "$f"$'\t'"$n" >/dev/null && continue
   case "$s" in
     passed)
       echo "GREEN-ON-BASE  $f › $n"
@@ -86,7 +88,7 @@ while IFS=$'\t' read -r f n s; do
   esac
 done <"$tmp/after"
 
-if [ "$green" -gt 0 ] && ! git diff --name-only "$base" "$head" | grep -qv '^tests/'; then
+if [ "$green" -gt 0 ] && ! git diff --name-only "$base" "$head" | grep -v '^tests/' >/dev/null; then
   echo "test-only PR: green-on-base expected"
   green_fails=0
 else
