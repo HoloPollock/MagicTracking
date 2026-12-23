@@ -177,30 +177,33 @@ describe('decks data: the key that makes a create retry safe (#576)', () => {
     throw new TypeError('Failed to fetch')
   }
 
-  /** Creates each body in turn, answering with `answers`; resolves to the keys that were sent. */
-  async function keysFor(answers: (() => Response)[], bodies: Parameters<Decks['create']>[0][]) {
+  /** Creates each body in turn, answering with `answers`; resolves to the keys sent and the results. */
+  async function creates(answers: (() => Response)[], bodies: Parameters<Decks['create']>[0][]) {
     const fetch = stub((method) =>
       method === 'POST' ? answers.shift()!() : json(200, { decks: [] }),
     )
     const d = useDecks(() => me)
-    for (const b of bodies) await d.create(b)
-    const sent = fetch.mock.calls
+    const results = []
+    for (const b of bodies) results.push(await d.create(b))
+    expect(answers).toHaveLength(0)
+    const keys = fetch.mock.calls
       .filter(([, init]) => init?.method === 'POST')
       .map(([, init]) =>
         createDeckRequestSchema.shape.idempotencyKey
           .unwrap()
           .parse(JSON.parse(init!.body as string).idempotencyKey),
       )
-    expect(sent).toHaveLength(bodies.length)
-    return sent
+    return { keys, results }
   }
-  const made = () => json(201, saved('d9'))
+  const made = (name = 'X', id = 'd9') => json(201, { ...saved(id), name })
 
   it.each([
     ['a lost answer', dropped],
     ['a server failure', () => apiError(500, 'internal')],
   ])('sends the same key again after %s', async (_, failure) => {
-    const [first, second, third] = await keysFor([failure, failure, made], [body, body, body])
+    const {
+      keys: [first, second, third],
+    } = await creates([failure, failure, () => made()], [body, body, body])
     expect(second).toBe(first)
     expect(third).toBe(first)
   })
@@ -210,20 +213,36 @@ describe('decks data: the key that makes a create retry safe (#576)', () => {
     ['format', { ...body, format: 'modern' as const }],
     ['archetype', { ...body, archetypeId: 'a2' }],
   ])('uses a new key when the %s changes', async (_, changed) => {
-    const [first, second] = await keysFor([dropped, made], [body, changed])
+    const {
+      keys: [first, second],
+    } = await creates([dropped, () => made(changed.name)], [body, changed])
     expect(second).not.toBe(first)
   })
 
   it('uses a new key for the next deck after a success', async () => {
-    const [first, second] = await keysFor([made, made], [body, body])
+    const {
+      keys: [first, second],
+    } = await creates([() => made(), () => made()], [body, body])
     expect(second).not.toBe(first)
   })
 
-  it('uses a new key once the deck its key made was deleted', async () => {
-    const gone = () => apiError(404, 'not_found')
-    const [first, second, third] = await keysFor([dropped, gone, made], [body, body, body])
-    expect(second).toBe(first)
-    expect(third).not.toBe(first)
+  it.each([
+    ['deleted', () => apiError(404, 'not_found')],
+    ['renamed', () => made('Z')],
+  ])('makes a new deck when the one its key made was since %s', async (_, spent) => {
+    const { keys, results } = await creates([dropped, spent, () => made('X', 'd10')], [body, body])
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[0])
+    expect(results[1]).toMatchObject({ ok: true, deck: { id: 'd10', name: 'X' } })
+  })
+
+  it('keeps the new key when that second request fails too', async () => {
+    const { keys } = await creates(
+      [dropped, () => made('Z'), dropped, () => made()],
+      [body, body, body],
+    )
+    expect(keys[2]).not.toBe(keys[1])
+    expect(keys[3]).toBe(keys[2])
   })
 })
 
