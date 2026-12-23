@@ -8,7 +8,7 @@ import {
   type EditDeckRequest,
   type TeamDeck,
 } from '../../shared/contracts/decks'
-import { ApiError, apiRequest, teamPath } from '../lib/api'
+import { ApiError, apiRequest, mayHaveSaved, teamPath } from '../lib/api'
 import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 
 const LOAD_TIMEOUT_MS = 15_000
@@ -81,7 +81,7 @@ export function useDecks(viewerMembershipId: () => string) {
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
       if (error.code === 'stale_edit') stale.value = true
-      if (error.code === 'network_error' || error.code === 'bad_response') {
+      if (mayHaveSaved(error)) {
         unanswered.value = error
         void load()
       }

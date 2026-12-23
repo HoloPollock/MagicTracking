@@ -146,6 +146,13 @@ describe('decks data', () => {
     expect(d.own.value.map((x) => x.id)).toEqual(['new'])
   })
 
+  it('does not count a failed list load as a write that may have saved', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+    const d = useDecks(() => me)
+    expect(await d.load()).toBe(false)
+    expect(d.unanswered.value).toBeNull()
+  })
+
   it('ends a load as not current when the page goes away', async () => {
     vi.stubGlobal(
       'fetch',

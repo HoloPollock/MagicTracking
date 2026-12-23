@@ -640,19 +640,33 @@ describe('deck sheet: a save whose answer was lost (#568)', () => {
     expect(form().textContent).toContain(DUPLICATE)
   })
 
-  it('creates the deck when another write replaces the list check with its own refresh', async () => {
-    const { submit, posts, state, startOver, wrapper } = await lostCreate(false)
+  /** A retry whose list check is replaced by the refresh after an unarchive, which may fail. */
+  async function replacedCheck(refreshFails: boolean) {
+    const page = await lostCreate(false)
     const release: Record<string, () => void> = {}
     // Hold the unarchive and the list check, but not the refresh that follows the unarchive.
-    state.hold = (m) =>
+    page.state.hold = (m) =>
       release[m] ? undefined : new Promise<void>((resolve) => (release[m] = resolve))
-    await startOver()
-    await submit()
-    expect(posts()).toBe(1)
+    await page.startOver()
+    await page.submit()
+    expect(page.posts()).toBe(1)
+    page.state.offline = refreshFails
     release.PATCH!()
     await flushPromises()
     release.GET!()
     await flushPromises()
+    return page
+  }
+
+  it('sends no create when the refresh that replaced the list check fails', async () => {
+    const { posts } = await replacedCheck(true)
+    expect(posts()).toBe(1)
+    expect(alertText()).toContain(CONNECTION_TEXT)
+    expect(nameValue()).toBe('Mono-Red')
+  })
+
+  it('creates the deck when another write replaces the list check with its own refresh', async () => {
+    const { posts, wrapper } = await replacedCheck(false)
     expect(posts()).toBe(2)
     expect(sheet()).toBeNull()
     expect(wrapper.text()).toContain('Deck created: Mono-Red')
