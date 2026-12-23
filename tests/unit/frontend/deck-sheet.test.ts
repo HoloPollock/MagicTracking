@@ -560,7 +560,7 @@ describe('deck sheet: a save whose answer was lost (#568)', () => {
     expect(nameValue()).toBe('Mono-Red')
     expect(byText('Try again')).toBeTruthy()
     const posts = () => page.calls().filter((c) => c === 'POST /decks').length
-    return { ...page, state, submit, posts }
+    return { ...page, state, list, submit, posts }
   }
   const DUPLICATE = 'You already have a deck called “Mono-Red”. Choose another name.'
 
@@ -593,6 +593,33 @@ describe('deck sheet: a save whose answer was lost (#568)', () => {
     expect(posts()).toBe(1)
     expect(form().textContent).toContain(DUPLICATE)
     expect(document.activeElement?.id).toBe('deck-name')
+  })
+
+  it('looks again before each retry, for a deck the server saved late', async () => {
+    const { submit, posts, list } = await lostCreate(false)
+    list.push(deck('d9', { name: 'Mono-Red' })) // after the refresh that followed the lost answer
+    await submit()
+    expect(posts()).toBe(1)
+    expect(form().textContent).toContain(DUPLICATE)
+  })
+
+  it('drops the archived notice when Undo saved without an answer', async () => {
+    const used = { hasMatches: true, matchCount: 2 }
+    const list = [deck('d1', used)]
+    const { wrapper } = await setup('/decks?edit=d1', list, (m, _path, body) => {
+      if (m !== 'PATCH') return undefined
+      const { archived } = body as { archived: boolean }
+      list[0] = deck('d1', { ...used, archivedAt: archived ? '2026-12-01T00:00:00Z' : null })
+      if (archived) return json(200, saved(list[0]))
+      throw new TypeError('Failed to fetch')
+    })
+    byText('Archive deck')!.click()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Deck d1 archived')
+    byText('Undo')!.click()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Deck d1 archived')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('drops a deleted deck from the list behind the sheet, which can be closed', async () => {

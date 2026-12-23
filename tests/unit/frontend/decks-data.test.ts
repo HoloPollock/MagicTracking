@@ -181,6 +181,5 @@ describe('decks data: a write the server never answers (#568)', () => {
     expect(await result).toMatchObject({ ok: false, error: { code: 'network_error' } })
     expect(d.unanswered.value).not.toBeNull()
     await vi.waitFor(() => expect(d.own.value.map((x) => x.id)).toEqual(['d9']))
-    expect(d.unanswered.value).toBeNull()
   })
 })

@@ -220,7 +220,9 @@ describe('decks page: an unarchive whose answer was lost (#568)', () => {
     await wrapper.get('button.mt-disclosure').trigger('click')
     const button = wrapper.get<HTMLButtonElement>('[aria-label="Unarchive Deck 2"]')
     button.element.focus()
-    await button.trigger('click')
+    const click = button.trigger('click')
+    button.element.blur() // as browsers do when the busy button is disabled
+    await click
     await flushPromises()
     return wrapper
   }

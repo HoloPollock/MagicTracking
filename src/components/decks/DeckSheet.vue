@@ -209,8 +209,7 @@ async function onActionFailure(error: ApiError) {
 async function createOnce() {
   const { unanswered, load, create } = props.decks
   if (unanswered.value) {
-    await load()
-    if (unanswered.value) return { ok: false as const, error: unanswered.value }
+    if (!(await load())) return { ok: false as const, error: unanswered.value }
     if (!form.validate()) return null
   }
   return create(form.toCreateRequest())

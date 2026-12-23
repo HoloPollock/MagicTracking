@@ -63,9 +63,11 @@ const focusAfterUnarchive = () => (disclosure.value ?? ownHeading.value)?.focus(
 watch(archived, async (list) => {
   if (!unarchiveError.value || list.some((d) => d.id === unarchiveFailed)) return
   unarchiveError.value = ''
+  notice.value = null
   const focused = document.activeElement
   await nextTick()
-  if (!focused?.isConnected) focusAfterUnarchive()
+  // Browsers move focus to the body when the busy Unarchive button is disabled.
+  if (!focused?.isConnected || focused === document.body) focusAfterUnarchive()
 })
 async function reload() {
   unarchiveError.value = ''

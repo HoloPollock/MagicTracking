@@ -25,8 +25,8 @@ export function useDecks(viewerMembershipId: () => string) {
   /** Set when a write was based on an old version (409 `stale_edit`): the page offers a reload. */
   const stale = ref(false)
   /**
-   * Set when a write got no usable answer, so it may have saved, until a load shows whether it did.
-   * Sending a create again before then could make a second deck.
+   * Set when a write got no usable answer, so it may have saved, or may still. Load the list right
+   * before sending a create while this is set: the server would accept a second deck of that name.
    */
   const unanswered = shallowRef<ApiError | null>(null)
   let current: AbortController | null = null
@@ -42,8 +42,9 @@ export function useDecks(viewerMembershipId: () => string) {
   /**
    * Loads the list; a newer load cancels an older one so a slow answer can't overwrite it.
    * Once a list is showing, a failed refresh keeps it rather than replacing it with the error.
+   * Resolves to whether the list is now current.
    */
-  async function load() {
+  async function load(): Promise<boolean> {
     current?.abort()
     const controller = (current = new AbortController())
     try {
@@ -55,17 +56,19 @@ export function useDecks(viewerMembershipId: () => string) {
       decks.value = res.decks
       status.value = 'ready'
       stale.value = false
-      unanswered.value = null
+      return true
     } catch (error) {
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted) return false
       if (!(error instanceof ApiError)) throw error
       if (status.value !== 'ready') status.value = 'failed'
+      return false
     }
   }
 
   async function write(run: () => Promise<Deck | undefined>): Promise<WriteResult> {
     try {
       const deck = await run()
+      unanswered.value = null
       await load()
       return deck ? { ok: true, deck } : { ok: true }
     } catch (error) {
