@@ -78,8 +78,13 @@ function close() {
 }
 /** A second Esc closes a native dialog even when cancel is prevented: reopen while saving. */
 function onNativeClose() {
-  if (pending.value) dialog.value?.showModal()
-  else if (sheet.value) close()
+  if (!pending.value) {
+    if (sheet.value) close()
+    return
+  }
+  dialog.value?.showModal()
+  // Not on Close, where the next Enter would dismiss a failure.
+  dialog.value?.querySelector<HTMLElement>('[aria-busy]')?.focus()
 }
 
 async function save() {

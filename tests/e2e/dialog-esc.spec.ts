@@ -187,6 +187,8 @@ for (const { name, path, opener, confirm, typed, error, success } of cases) {
     const { answer, dialog, writes } = await confirmThenEscTwice(page)
     answer(false)
     await expect(dialog.getByText(error)).toBeVisible()
+    // Enter retries the save rather than closing the dialog.
+    await expect(dialog.getByRole('button', { name: confirm })).toBeFocused()
     if (typed) await expect(dialog.getByLabel('New name')).toHaveValue(typed)
     expect(writes).toHaveLength(1)
   })
@@ -209,7 +211,13 @@ for (const { name, path, opener, confirm, typed, error, success } of cases) {
     await expect(dialog).toHaveCount(0)
     await expect(trigger).toBeFocused()
 
-    await trigger.click()
+    // Safari doesn't focus a clicked button, so the browser has nothing to return focus to.
+    await trigger.evaluate((el) => {
+      const button = el as unknown as { blur(): void; click(): void }
+      button.blur()
+      button.click()
+    })
+    await expect(dialog).toBeVisible()
     await dialog.evaluate((el) => (el as unknown as { close(): void }).close())
     await expect(dialog).toHaveCount(0)
     await expect(trigger).toBeFocused()
