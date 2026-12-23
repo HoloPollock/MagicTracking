@@ -27,6 +27,7 @@ export function useDecks(viewerMembershipId: () => string) {
   /**
    * Set when a write got no usable answer, so it may have saved, or may still. Load the list right
    * before sending a create while this is set: the server would accept a second deck of that name.
+   * Holds the latest reason, including a failed list load since, for the sheet to show.
    * Never cleared: no answer to another write, and no list, proves that a late save won't follow.
    */
   const unanswered = shallowRef<ApiError | null>(null)
@@ -67,6 +68,7 @@ export function useDecks(viewerMembershipId: () => string) {
       if (controller.signal.aborted) return controller !== current && latest
       if (!(error instanceof ApiError)) throw error
       if (status.value !== 'ready') status.value = 'failed'
+      if (unanswered.value) unanswered.value = error
       return false
     }
   }

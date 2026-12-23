@@ -618,6 +618,15 @@ describe('deck sheet: a save whose answer was lost (#568)', () => {
     expect(form().textContent).toContain(DUPLICATE)
   })
 
+  it('says why the list check failed, not why the first save did', async () => {
+    const badGateway = () => new Response('<h1>Bad gateway</h1>', { status: 502 })
+    const { submit, posts, state } = await lostCreate(false, false, badGateway)
+    state.offline = true
+    await submit()
+    expect(posts()).toBe(1)
+    expect(alertText()).toContain(CONNECTION_TEXT)
+  })
+
   it('still checks the list first after another write succeeds without a refresh', async () => {
     const { submit, posts, state, startOver } = await lostCreate(true, true)
     await startOver()
