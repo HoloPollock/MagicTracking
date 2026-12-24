@@ -38,6 +38,13 @@ describe('Nitro error handler', () => {
     expect(await res.json()).toMatchObject({ error: { code: 'not_found', requestId: 'rid-2' } })
   })
 
+  it('keeps a real failure a 500 even when it carries status 400 (#655)', async () => {
+    const thrown = Object.assign(new Error('secret detail'), { status: 400 })
+    const res = await handle(new HTTPError(thrown), eventWithRequestId('rid-3'))
+    expect(res.status).toBe(500)
+    expect(await res.text()).not.toContain('secret detail')
+  })
+
   it('creates a request ID when the middleware did not run', async () => {
     const res = await handle(
       new HTTPError({ status: 404 }),
