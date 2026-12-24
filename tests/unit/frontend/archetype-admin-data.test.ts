@@ -174,6 +174,29 @@ describe('archetype admin data', () => {
     },
   )
 
+  it.each([
+    ['the chosen target', 1, { ok: true }],
+    ['another archetype', 2, { ok: false, problem: 'failed' }],
+  ])(
+    'forgets the catalog when a merge is not found because it had saved into %s',
+    async (_, savedInto, result) => {
+      const alias = { id: uid(1), displayName: 'Izzet Phoenix' }
+      const after = [row(2, 'Rakdos Midrange'), row(3, 'Izzet Tempo')].map((a, i) =>
+        i + 1 === savedInto ? { ...a, aliases: [alias] } : a,
+      )
+      const fetch = stub((m) =>
+        m === 'GET'
+          ? json(200, { archetypes: after })
+          : json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } }),
+      )
+      seedCatalog('modern', [canonical(LIST[0]!)])
+      expect(await merge(useArchetypeAdmin(() => 'modern'))).toEqual(result)
+      fetch.mockImplementation(async () => json(200, { archetypes: [] }))
+      expect(await loadCatalog('modern')).toEqual([])
+      expect(calls(fetch).at(-1)).toBe('GET /archetypes?format=modern')
+    },
+  )
+
   it('keeps the list, marked out of date, when the refresh after a lost answer fails too', async () => {
     let offline = false
     stub(() => (offline ? lost() : undefined))

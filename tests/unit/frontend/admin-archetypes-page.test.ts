@@ -524,7 +524,11 @@ describe('admin archetypes page: a merge that saved but whose answer was lost (#
 describe('admin archetypes page: trying a merge again after a lost answer (#580)', () => {
   const alias = { id: TYPO.id, displayName: TYPO.displayName }
   const MERGED = [{ ...PHOENIX, aliases: [alias] }, RAKDOS]
-  const ELSEWHERE = [PHOENIX, { ...RAKDOS, aliases: [alias] }]
+  /** The chosen target has an alias too, but not this one. */
+  const ELSEWHERE = [
+    { ...PHOENIX, aliases: [{ id: uid(9), displayName: 'UR Phoenix' }] },
+    { ...RAKDOS, aliases: [alias] },
+  ]
 
   /** Merges TYPO into PHOENIX and loses the answer; `after` is the server's list from then on. */
   async function lostMerge(after: AdminArchetype[], refresh: 'loads' | 'fails' = 'loads') {
