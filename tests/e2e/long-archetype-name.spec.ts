@@ -164,9 +164,9 @@ const LONG_DECK = { ...ENERGY, archetype: { id: ENERGY.archetype.id, displayName
 
 /** Nothing scrolls sideways, and all `count` elements of `text` show all of it (no "…"). */
 async function expectUncut(page: Page, text: Locator, count = 1) {
-  expect(await sideways(page)).toEqual([])
   const shown = text.filter({ visible: true })
   await expect(shown).toHaveCount(count)
+  expect(await sideways(page)).toEqual([])
   const cut = await shown.evaluateAll(
     (els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1 && el.clientWidth).length,
   )
