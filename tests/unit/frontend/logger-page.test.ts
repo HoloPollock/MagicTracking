@@ -318,6 +318,29 @@ describe('logger page', () => {
     ])
   })
 
+  it("drops the old format's archetypes while the new format's list loads", async () => {
+    const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
+    const p1 = { id: 'p1', format: 'pioneer', displayName: 'Izzet Phoenix', canonicalId: 'p1' }
+    const { wrapper } = await setup(
+      { decks: [deck, modern], rememberedDeckId: 'd1' },
+      undefined,
+      (url) =>
+        url.includes('format=pioneer') ? json(200, { archetypes: [p1] }) : new Promise(() => {}),
+    )
+    const offered = async () => {
+      await wrapper.get('input[role="combobox"]').trigger('focus')
+      return wrapper.findAll('#opp-list [role="option"]').map((o) => o.text())
+    }
+    expect(await offered()).toEqual(['Izzet Phoenix'])
+    await wrapper.get('button.mt-deck-picker').trigger('click')
+    await wrapper
+      .findAll('[role="option"]')
+      .find((o) => o.text().includes('Murktide'))!
+      .trigger('click')
+    await flushPromises()
+    expect(await offered()).toEqual([])
+  })
+
   it('ignores a slow catalog failure for a format the deck no longer has', async () => {
     const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
     let pioneer!: (r: Response) => void
