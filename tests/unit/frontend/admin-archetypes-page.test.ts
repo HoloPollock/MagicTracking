@@ -673,6 +673,8 @@ describe('admin archetypes page: the format changes under an open dialog (#581)'
     expect(sheet().textContent).toContain('Only Pioneer archetypes are listed.')
     await click(sheet().querySelector<HTMLElement>('[aria-label="Clear merge target"]')!)
     expect(await options()).toBe(0)
+    await type(sheet().querySelector<HTMLInputElement>('[role="combobox"]')!, 'zzz')
+    expect(sheet().textContent).not.toContain('No Pioneer archetype matches') // it has Modern's list
     await goTo('pioneer') // an idle dialog again, so this closes it
     expect(isOpen()).toBe(false)
   })

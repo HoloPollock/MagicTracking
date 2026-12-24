@@ -130,7 +130,9 @@ export async function signedInLogger(
       })
     }
     if (path === '/archetypes' && request.method() === 'GET') {
-      return route.fulfill({ json: { archetypes: catalog[searchParams.get('format') as Format] } })
+      return route.fulfill({
+        json: { archetypes: catalog[searchParams.get('format') as Format] ?? [] },
+      })
     }
     if (path === '/archetypes') {
       createArchetypeRequestSchema.parse(body)

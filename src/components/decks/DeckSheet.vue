@@ -68,6 +68,7 @@ function onBackdropClick(event: MouseEvent) {
 const conflictNote = ref('')
 const {
   catalog,
+  listLoaded,
   problem: archetypeProblem,
   creating,
   create: createNamed,
@@ -417,6 +418,7 @@ const deckName = props.deck?.name ?? ''
             v-if="draft.format"
             ref="picker"
             :archetypes="catalog"
+            :list-loaded="listLoaded"
             :format-label="FORMATS[draft.format]"
             :value="archetypeValue"
             :error="archetypeProblem ?? errors.archetype"

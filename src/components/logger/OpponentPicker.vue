@@ -8,6 +8,8 @@ const props = withDefaults(
   defineProps<{
     /** The chosen deck's format catalog, most-logged first. */
     archetypes: readonly Archetype[]
+    /** `archetypes` is the whole list, so a name missing from it really has no match. */
+    listLoaded: boolean
     formatLabel: string
     value: DraftOpponent | null
     error?: string | undefined
@@ -264,7 +266,7 @@ defineExpose({
         </li>
       </ul>
       <p
-        v-if="query.trim() && !matches.length"
+        v-if="listLoaded && query.trim() && !matches.length"
         class="mt-listbox__empty"
         :role="showCreate ? undefined : 'status'"
       >
