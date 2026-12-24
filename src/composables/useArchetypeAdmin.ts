@@ -10,10 +10,9 @@ import {
   type AdminArchetype,
 } from '../../shared/contracts/archetypes'
 import type { Format } from '../../shared/contracts/common'
-import { ApiError, apiRequest, teamPath } from '../lib/api'
+import { ApiError, apiRequest, mayHaveSaved, teamPath, LOAD_TIMEOUT_MS } from '../lib/api'
 import { forgetCatalog } from './useArchetypes'
 import { SAVE_TIMEOUT_MS } from './useMatchDraft'
-import { LOAD_TIMEOUT_MS } from './useResults'
 import { onClearTeamState } from './useSession'
 
 /** The contract's field-error codes this page explains; anything else is a generic failure. */
@@ -35,7 +34,7 @@ export type ArchetypeWriteResult = { ok: true } | { ok: false; problem: Archetyp
 export function useArchetypeAdmin(format: () => Format) {
   const archetypes = shallowRef<AdminArchetype[]>([])
   const status = ref<'loading' | 'ready' | 'failed'>('loading')
-  /** A write succeeded but the refresh after it failed, so the list on screen is out of date. */
+  /** A write saved, or may have, but the refresh after it failed, so the list on screen is out of date. */
   const stale = ref(false)
   let current: AbortController | null = null
   onScopeDispose(() => current?.abort())
@@ -47,6 +46,15 @@ export function useArchetypeAdmin(format: () => Format) {
       stale.value = false
     }),
   )
+
+  const fetchList = async (of: Format, signal?: AbortSignal) => {
+    const data = await apiRequest(teamPath(`/archetypes?format=${of}&view=admin`), {
+      schema: adminArchetypeCatalogResponseSchema,
+      ...(signal && { signal }),
+      timeoutMs: LOAD_TIMEOUT_MS,
+    })
+    return data.archetypes
+  }
 
   /**
    * A newer load (another format, or a write) cancels an older one. A refresh after a write keeps
@@ -61,34 +69,42 @@ export function useArchetypeAdmin(format: () => Format) {
       stale.value = false
     }
     try {
-      const data = await apiRequest(teamPath(`/archetypes?format=${format()}&view=admin`), {
-        schema: adminArchetypeCatalogResponseSchema,
-        signal: controller.signal,
-        timeoutMs: LOAD_TIMEOUT_MS,
-      })
-      archetypes.value = data.archetypes
+      archetypes.value = await fetchList(format(), controller.signal)
       status.value = 'ready'
       stale.value = false
     } catch (error) {
       if (controller.signal.aborted) return
       if (!(error instanceof ApiError)) throw error
-      // After a write that succeeded, the list on screen stays rather than an error page.
+      // After a write, a list on screen stays rather than an error page.
       if (refresh) stale.value = true
-      else status.value = 'failed'
+      if (status.value !== 'ready') status.value = 'failed'
     }
   }
 
-  async function write(send: () => Promise<unknown>): Promise<ArchetypeWriteResult> {
+  /** `savedBefore` asks the server: whether a write refused as not found is one an earlier try saved. */
+  async function write(
+    /** The archetype's format, not the page's: Back can change that before or while this waits. */
+    written: Format,
+    send: () => Promise<unknown>,
+    savedBefore?: () => Promise<boolean>,
+  ): Promise<ArchetypeWriteResult> {
     try {
       await send()
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
-      const codes = Object.values(error.fieldErrors ?? {}).flatMap((p) => p.map((x) => x.code))
-      const problem =
-        KNOWN.find((code) => codes.includes(code)) ?? (codes.length ? 'invalid' : 'failed')
-      return { ok: false, problem }
+      const gone = savedBefore && error.code === 'not_found'
+      if (!gone || !(await savedBefore())) {
+        if (gone || mayHaveSaved(error)) {
+          forgetCatalog(written)
+          void load(true)
+        }
+        const codes = Object.values(error.fieldErrors ?? {}).flatMap((p) => p.map((x) => x.code))
+        const problem =
+          KNOWN.find((code) => codes.includes(code)) ?? (codes.length ? 'invalid' : 'failed')
+        return { ok: false, problem }
+      }
     }
-    forgetCatalog(format())
+    forgetCatalog(written)
     await load(true)
     return { ok: true }
   }
@@ -96,8 +112,8 @@ export function useArchetypeAdmin(format: () => Format) {
   const path = (archetype: Pick<AdminArchetype, 'id'>) =>
     teamPath(`/archetypes/${encodeURIComponent(archetype.id)}`)
 
-  const rename = (archetype: Pick<AdminArchetype, 'id'>, displayName: string) =>
-    write(() =>
+  const rename = (archetype: Pick<AdminArchetype, 'id' | 'format'>, displayName: string) =>
+    write(archetype.format, () =>
       apiRequest(path(archetype), {
         method: 'PATCH',
         body: { displayName },
@@ -106,19 +122,32 @@ export function useArchetypeAdmin(format: () => Format) {
       }),
     )
 
-  const merge = (source: Pick<AdminArchetype, 'id'>, target: Pick<AdminArchetype, 'id'>) =>
-    write(() =>
-      apiRequest(`${path(source)}/merge`, {
-        method: 'POST',
-        body: { targetId: target.id },
-        schema: mergeArchetypeResponseSchema,
-        timeoutMs: SAVE_TIMEOUT_MS,
-      }),
+  const merge = (
+    source: Pick<AdminArchetype, 'id' | 'format'>,
+    target: Pick<AdminArchetype, 'id'>,
+  ) =>
+    write(
+      source.format,
+      () =>
+        apiRequest(`${path(source)}/merge`, {
+          method: 'POST',
+          body: { targetId: target.id },
+          schema: mergeArchetypeResponseSchema,
+          timeoutMs: SAVE_TIMEOUT_MS,
+        }),
+      // A merged archetype is no longer found; its target lists it (#580). Its own format's list, as
+      // Back can put another on the page (#581).
+      () =>
+        fetchList(source.format).then(
+          (list) =>
+            list.some((a) => a.id === target.id && a.aliases.some((x) => x.id === source.id)),
+          () => false,
+        ),
     )
 
-  /** Merge targets: the other canonical archetypes in this format (the list holds only those). */
-  const targetsFor = (source: Pick<AdminArchetype, 'id'>) =>
-    archetypes.value.filter((a) => a.id !== source.id)
+  /** Merge targets: the other canonical archetypes in the source's format, which Back can take off screen. */
+  const targetsFor = (source: Pick<AdminArchetype, 'id' | 'format'>) =>
+    archetypes.value.filter((a) => a.id !== source.id && a.format === source.format)
 
   return { archetypes, status, stale, load, rename, merge, targetsFor }
 }

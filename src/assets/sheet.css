@@ -16,6 +16,8 @@
   border-bottom: var(--mt-border-width) solid var(--mt-color-border);
 }
 .mt-sheet__title {
+  flex: 1; /* a long title wraps; it never squeezes the Close button */
+  overflow-wrap: anywhere;
   font-size: var(--mt-text-md);
   font-weight: var(--mt-weight-semibold);
 }
@@ -60,6 +62,7 @@ dialog.mt-sheet::backdrop {
 .mt-option__text {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .mt-option__sub {
   display: block;
@@ -77,6 +80,7 @@ dialog.mt-sheet::backdrop {
   color: var(--mt-color-accent-text);
 }
 .mt-listbox__empty {
+  overflow-wrap: anywhere;
   padding: var(--mt-space-3) var(--mt-space-4) var(--mt-space-1);
   font-size: var(--mt-text-sm);
   color: var(--mt-color-text-muted);

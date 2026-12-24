@@ -143,6 +143,10 @@ A segmented control switches **Games** (default) and **Match only**.
 
 Collapsed tertiary disclosure, “+ Add note (optional)”, with `aria-expanded`. Expanded: a 16px textarea and help text, “Teammates can read notes. Only you can edit them. Don't include opponents' names or personal details.” When collapsed with text, it shows a one-line preview.
 
+### Match details (platform, play context, play or draw)
+
+A collapsed disclosure, “+ Add details (optional)”, between the teammate opponent and the note. Open, it is one card with three segmented radio groups. Each starts on **Not set**, which records nothing and is the visible way back. Two rows of two for platform and play context, one row of three for play or draw. Collapsed with values, it is a selection chip that lists them, opens the section, and has a 44px “Clear details” button. Values carried over from the last match say “Same as your last match”. Read-only screens show only what is set, never a guess. Spec: mockup 545 (#545).
+
 ### Save and feedback
 
 - Save is never disabled for missing fields. Pressing it shows an error summary above it, marks each field, and moves focus to the first invalid field.
@@ -152,7 +156,17 @@ Collapsed tertiary disclosure, “+ Add note (optional)”, with `aria-expanded`
 
 ### Alerts
 
-Success, danger, warning, info: soft background, 4px left border in the solid colour, icon, title and body. Info is also used for no-permission and read-only notices (lock icon).
+Success, danger, warning, info: soft background, 4px left border in the solid colour, icon, title and body. Info is for something that just happened, and for no-permission and read-only notices (lock icon). It is never used for guidance or empty states: those are hints.
+
+### Hints and empty states
+
+Guidance that is always true for the screen is plain text: a semibold 16px title, then help text, then at most one text link. No box, icon or coloured edge. A hint without a title is one help paragraph. The title is a paragraph, not a heading, and a hint is not a live region. Spec: mockup 547 (#547).
+
+While a member has no active decks, Decks shows one “New deck” button, full width under the hint, and none in the page header.
+
+### Divided list
+
+Members, former members and invite links on Team: one card with a divider between rows. Rows are not links, so there is no hover state; actions stay in the row. Items that are buttons, such as decks, keep separate cards. Spec: mockup 547 (#547).
 
 ### Summary stat
 
@@ -211,7 +225,7 @@ Use native elements first (`button`, `a`, `input`, `table`, `dialog`). When ARIA
 
 | Component                     | Pattern                                                                            | Required details                                                                                                                                                                 |
 | ----------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deck picker                   | Button opening a modal dialog (sheet) or popover                                   | `aria-haspopup="dialog"`, focus moves into the sheet, Esc closes, focus returns to the button                                                                                    |
+| Deck picker                   | Button opening a modal dialog (sheet) or popover                                   | `aria-haspopup="dialog"`, focus moves into the sheet, Esc closes, focus returns to the button; its name includes all its visible text (WCAG 2.5.3)                               |
 | Archetype picker              | Combobox with listbox popup                                                        | `role="combobox"`, `aria-expanded`, `aria-controls`, `aria-autocomplete="list"`, `aria-activedescendant` on the input; every listbox has a name; options have ids; ↑/↓/Enter/Esc |
 | Unknown, Undo, Add note       | Buttons                                                                            | Note disclosure has `aria-expanded` and `aria-controls`                                                                                                                          |
 | Entry mode, match-only result | Radio group                                                                        | `role="radiogroup"` with a name; one tab stop; arrow keys move and select                                                                                                        |
@@ -254,6 +268,10 @@ QA repeats steps 1–3 on the built screen. Developers should also smoke-test th
 | archetype                  | The shared deck type, per format                         | deck type                                   |
 | Unknown archetype          | The opponent’s archetype wasn’t known                    | Unknown (alone), Unknown opponent           |
 | decisive matches           | Wins plus losses; draws left out                         | Decisive (alone), games played              |
+| details                    | Platform, play context, and play or draw on a match      | metadata, extra info                        |
+| play context               | Why you played: Testing, League or ladder, Tournament    | event type, category                        |
+| On the play, On the draw   | Who started game 1; “play or draw” names the choice      | went first, OTP, OTD                        |
+| Not set                    | A detail nobody recorded                                 | Unspecified, None, N/A                      |
 | reports                    | Team totals: each member’s report of a match             | matches (in team totals), mirrored reports  |
 | team                       | The group that shares results                            | group, club                                 |
 | member                     | Anyone on the team                                       | user, player (outside results)              |

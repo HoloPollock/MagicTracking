@@ -143,7 +143,10 @@ watch(
   async (k) => {
     catalog.value = []
     if (!k) return
-    const list = await loadFilterArchetypes(filters.value.format).catch(() => [])
+    const list = await loadFilterArchetypes(filters.value.format).then(
+      (loaded) => loaded.archetypes,
+      () => [],
+    )
     // A slower catalog for an earlier selection must not replace the current one.
     if (catalogKey() === k) catalog.value = list
   },

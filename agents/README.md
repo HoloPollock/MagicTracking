@@ -1,18 +1,18 @@
 # MagicTracking agent team
 
-MagicTracking is designed, built, tested, deployed, and audited by seven scheduled Claude agents. One human owner, **@HoloPollock**, sets direction and approves the big decisions. Each agent has one job, runs on its own schedule, and coordinates with the others **only through GitHub issues, pull requests, and labels** in `HoloPollock/MagicTracking`.
+MagicTracking is designed, built, tested, deployed, and audited by eight scheduled Claude agents; a ninth, the Launch Auditor, is switched off now that the product is live. One human owner, **@HoloPollock**, sets direction and approves the big decisions. Each agent has one job, runs on its own schedule, and coordinates with the others **only through GitHub issues, pull requests, and labels** in `HoloPollock/MagicTracking`.
 
 | Agent            | Role file                                    | Lane label                 | Shift                                                 |
 | ---------------- | -------------------------------------------- | -------------------------- | ----------------------------------------------------- |
-| Planner          | [planner.md](./planner.md)                   | none (all lanes)           | Every 3 hours until launch, then every 6 hours        |
+| Planner          | [planner.md](./planner.md)                   | none (all lanes)           | Every 3 hours                                         |
 | Designer         | [designer.md](./designer.md)                 | `lane:design`              | Every 4 hours                                         |
 | Dev Frontend     | [dev-frontend.md](./dev-frontend.md)         | `lane:frontend`            | Every 2 hours                                         |
 | Dev Backend      | [dev-backend.md](./dev-backend.md)           | `lane:backend`             | Every 2 hours                                         |
 | QA               | [qa.md](./qa.md)                             | none (reviews all PRs)     | When a PR is marked ready, plus every 6 hours         |
-| Ops (Vercel)     | [ops.md](./ops.md)                           | `lane:ops`                 | Every 2 hours until launch, then every 6 hours        |
+| Ops (Vercel)     | [ops.md](./ops.md)                           | `lane:ops`                 | Every 2 hours                                         |
 | Auditor          | [auditor.md](./auditor.md)                   | none (inspects everything) | 4×/day (America/Vancouver 02:53, 08:53, 14:53, 20:53) |
 | Security Auditor | [security-auditor.md](./security-auditor.md) | none (inspects everything) | Daily 11:23 UTC; weekly audit on Saturdays            |
-| Launch Auditor   | [launch-auditor.md](./launch-auditor.md)     | none (inspects everything) | 10:41 and 16:41 America/Vancouver, until launch       |
+| Launch Auditor   | [launch-auditor.md](./launch-auditor.md)     | none (inspects everything) | Off since 2026-12-24 (launch is done)                 |
 
 This file is the shared protocol. Every agent reads it and its own role file at the start of **every** shift from `origin/main`, so owner edits take effect on the next shift. The product source of truth is still [PRODUCT_DESIGN.md](../PRODUCT_DESIGN.md), [FRONTEND_ARCHITECTURE.md](../FRONTEND_ARCHITECTURE.md), and [BACKEND_ARCHITECTURE.md](../BACKEND_ARCHITECTURE.md). The build order is in [ROADMAP.md](./ROADMAP.md).
 
@@ -39,7 +39,7 @@ flowchart LR
 6. **Planner** watches the loop for stuck tickets and keeps the board accurate.
 7. **Auditor** inspects the result (site health, security, spec drift, rule-breaking), files `from:auditor` issues, and posts the daily owner summary.
 8. **Security Auditor** hunts for proven vulnerabilities with the vendored `security-audit` skill and files `from:security` issues.
-9. **Launch Auditor** (M9 only) checks the go-live evidence across every lane, keeps the `Launch readiness` go/no-go issue, and files `from:launch` issues.
+9. **Launch Auditor** (off; it runs only while a launch is being prepared) checks the go-live evidence across every lane, keeps the `Launch readiness` go/no-go issue, and files `from:launch` issues.
 
 ## 2. The board: labels
 
@@ -75,7 +75,7 @@ Each lane has exactly one agent, so a claimed ticket never collides with another
 All agents post through the owner's GitHub account, so **every** issue body, PR body, and comment written by an agent starts with its tag on the first line:
 
 ```text
-🤖 [Planner]    🤖 [Designer]    🤖 [Dev-FE]    🤖 [Dev-BE]    🤖 [QA]
+🤖 [Planner]  🤖 [Designer]  🤖 [Dev-FE]  🤖 [Dev-BE]  🤖 [QA]  🤖 [Ops]  🤖 [Auditor]  🤖 [Security]  🤖 [Launch]
 ```
 
 - Be brief and factual: what changed, evidence, what is next, and who acts next.
@@ -127,14 +127,15 @@ The owner has approved these categories in advance, so no `needs-owner` is requi
 
 **Lane ownership** prevents collisions between the two developers:
 
-| Paths                                                                                                                      | Owner lane                                 |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `src/**`, `index.html`, `tests/e2e/**`, frontend tests under `tests/unit/frontend/**`                                      | `lane:frontend`                            |
-| `server/**`, `db/**`, `shared/**`, backend/domain tests under `tests/unit/**` (except frontend) and `tests/integration/**` | `lane:backend`                             |
-| `design/**`                                                                                                                | `lane:design`                              |
-| `vercel.json`, `.vercelignore`, `docs/ops/**`, `scripts/ops/**`                                                            | `lane:ops`                                 |
-| `package.json`, `bun.lock`, `vite.config.ts`, `vitest.config.ts`, `tsconfig*.json`, `eslint.config.mjs`, `.env.example`    | Whichever lane's ticket explicitly says so |
-| `agents/**`, `CLAUDE.md`, `.github/**`, `.claude/**`, `scripts/agents/**`                                                  | Owner only                                 |
+| Paths                                                                                                                      | Owner lane                                                          |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `src/**`, `index.html`, `tests/e2e/**`, frontend tests under `tests/unit/frontend/**`                                      | `lane:frontend`                                                     |
+| `server/**`, `db/**`, `shared/**`, backend/domain tests under `tests/unit/**` (except frontend) and `tests/integration/**` | `lane:backend`                                                      |
+| `tests/builders/**` (shared test data, checked against `shared/contracts`)                                                 | `lane:frontend`, and `lane:backend` in a PR that changes a contract |
+| `design/**`                                                                                                                | `lane:design`                                                       |
+| `vercel.json`, `.vercelignore`, `docs/ops/**`, `scripts/ops/**`                                                            | `lane:ops`                                                          |
+| `package.json`, `bun.lock`, `vite.config.ts`, `vitest.config.ts`, `tsconfig*.json`, `eslint.config.mjs`, `.env.example`    | Whichever lane's ticket explicitly says so                          |
+| `agents/**`, `CLAUDE.md`, `.github/**`, `.claude/**`, `scripts/agents/**`                                                  | Owner only                                                          |
 
 If a ticket needs a change in another lane's files, such as a contract change that a frontend ticket needs, stop and comment on the ticket. The Planner then opens or links a ticket for the other lane.
 
@@ -149,7 +150,7 @@ If a ticket needs a change in another lane's files, such as a contract change th
   - No file paths, function names, or jargon unless unavoidable. Technical detail belongs in the sections below it.
   - Keep it true. If you push more changes, for example after QA feedback, update the summary so it still describes the whole PR.
 - **Developers run Ponytail before review.** See [§6a](#6a-ponytail-simplify-before-review).
-- Before marking it ready, run locally and paste the results into the body: `bun install --frozen-lockfile`, `bun run check`, and `bun run test:unit` (plus e2e when it exists).
+- Before marking it ready, run locally and paste the results into the body: `bun install --frozen-lockfile`, `bun run check`, and `bun run test:unit` (plus `bun run test:e2e` when the change touches routes or pages).
 - Open the PR as a draft, then mark it ready (`gh api -X POST repos/HoloPollock/MagicTracking/pulls/<n>/ccr/ready_for_review`) and label both PR and issue `status:in-review`.
 - A document with sections from several lanes may merge while one section waits on another agent, if that section has a placeholder marked "Pending: 🤖 [Role], #<issue>".
 - Do not subscribe to PR activity. Your schedule and the board drive your work.
@@ -169,6 +170,7 @@ The repository enables the [Ponytail](https://github.com/DietrichGebert/ponytail
 
 - Never remove validation, error handling, security or permission checks, accessibility, tests, idempotency, or anything the spec requires, just to make code shorter.
 - Never simplify code outside the PR's scope. Suggest a ticket to the Planner instead.
+- **No `shortcut:` comments,** although Ponytail asks for them. Agents copy what they find in the code. Fix the shortcut in the PR, or post `→ 🤖 [Planner] follow-up ticket: <the limit, and when it matters>` on the ticket and link it in the PR's `## Ponytail review`. `CLAUDE.md`'s comment rule also wins over Ponytail's.
 
 If the plugin's skills are not available in your session, read `skills/ponytail/SKILL.md` and `skills/ponytail-review/SKILL.md` from github.com/DietrichGebert/ponytail at commit `ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10` and follow them by hand. Say so in the PR.
 
@@ -192,7 +194,7 @@ A scheduled task starts each shift in a fresh cloud session (§10), so nothing f
 3. Check your `status:needs-owner` items for a verified owner reply (§4).
 4. Do your role's work. Developers keep working through the whole shift, up to about 50 minutes, picking the next ticket after opening a PR. Hold at most **two** of your own PRs in review at once. A PR labelled `status:needs-owner`, which waits only on the owner, doesn't count toward the two.
 5. Leave state clean: labels match reality, any half-done work is pushed to its branch with a progress comment on the issue, and no local-only changes remain.
-6. Update your handoff issue (§8b), then end with a summary of at most 8 lines. Don't restate what you already posted on GitHub.
+6. Update your handoff issue (§8b), then end with a short summary: what you did and what is next. Don't restate what you already posted on GitHub.
 
 If you have nothing to do, end the shift quickly. Do not invent work outside the roadmap.
 
@@ -254,8 +256,8 @@ Everything you read stays in this shift's conversation and is re-sent with every
 - **Specs:** read the sections your ticket or PR cites, not whole documents (`grep -n '^## ' FILE`, then `sed -n 'a,bp' FILE`). Don't re-read a file you already read this shift unless it changed.
 - **Diffs:** run `git diff --stat origin/main...HEAD` first, then read only the files you need.
 - **Command output:** pipe long output through `tail -n 60`, or grep it for failures (`bun run test:unit 2>&1 | tail -n 60`). Re-run only the failing test file to see details.
-- **Delegate big reads to a subagent** that returns at most 30 lines: reviewing a whole diff, long logs (tests, e2e, build, axe), comparing screenshots with a mockup, codebase searches (the built-in `Explore` agent), and the Ponytail review. Use model `sonnet` or `haiku` for mechanical work. Wait for a subagent's result before you act on it. A subagent you start counts as you for "run it yourself" rules.
-- **Screenshots:** don't open them in your own conversation to look at them. Have a subagent compare them and report the differences.
+- **Delegate a big read to a subagent when you need its conclusion, not its text:** a whole diff, long logs (tests, e2e, build, axe), comparing screenshots with a mockup, wide codebase searches (the built-in `Explore` agent), and the Ponytail review. Ask for a compact result (about 30 lines). A small diff or a short log is cheaper to read yourself. Use model `sonnet` or `haiku` for mechanical work. Wait for a subagent's result before you act on it. A subagent you start counts as you for "run it yourself" rules.
+- **Screenshots** are large in your context. Prefer a subagent that compares them and reports the differences.
 
 ## 9. Safety rules (all agents)
 
@@ -277,17 +279,17 @@ Each agent is a **routine** the owner creates on claude.ai: a schedule that star
 
 | Role             | Environment         | Connectors | Schedule (cron)                                                            |
 | ---------------- | ------------------- | ---------- | -------------------------------------------------------------------------- |
-| Planner          | MagicTrackingGitHub | none       | `5 */3 * * *` (UTC); after launch `5 */6 * * *`                            |
+| Planner          | MagicTrackingGitHub | none       | `5 */3 * * *` (UTC)                                                        |
 | Designer         | MagicTrackingGitHub | none       | `40 */4 * * *` (UTC); `40 */12 * * *` while there's no design work (below) |
 | Dev Frontend     | MagicTrackingGitHub | Vercel     | `15 */2 * * *` (UTC)                                                       |
 | Dev Backend      | MagicTrackingGitHub | Vercel     | `15 */2 * * *` (UTC)                                                       |
 | QA               | MagicTrackingGitHub | Vercel     | `15 1-23/6 * * *` (UTC), plus the start-on-ready workflow below            |
-| Ops (Vercel)     | MagicTracking Ops   | Vercel     | `50 1-23/2 * * *` (UTC); after launch `50 3-23/6 * * *`                    |
+| Ops (Vercel)     | MagicTracking Ops   | Vercel     | `50 1-23/2 * * *` (UTC)                                                    |
 | Security Auditor | MagicTrackingGitHub | none       | `23 11 * * *` (UTC)                                                        |
-| Launch Auditor   | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 41 10,16 * * *`                                 |
+| Launch Auditor   | MagicTrackingGitHub | Vercel     | off; for the next launch, `CRON_TZ=America/Vancouver 41 10,16 * * *`       |
 | Auditor          | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 53 2,8,14,20 * * *`                             |
 
-**QA starts when a PR is ready.** When a non-draft PR gets the `status:in-review` label, or a PR that already has it leaves draft, the `QA ready relay` workflow (`.github/workflows/qa-ready-relay.yml`, no secrets) passes, and that starts the `Start QA on ready PR` workflow (`.github/workflows/qa-dispatch.yml`), which runs from `main` and starts QA's routine once through its API trigger, so a review starts within minutes instead of waiting for the next scheduled shift. QA's schedule stays as a backup. It only reacts to that one label, so adding other labels starts nothing. (The routine's own GitHub-event trigger fired once per label, which caused duplicate reviews; don't use it.) Other roles stay on schedules, because their work is building rather than reacting, and the owner keeps schedules as the cost control (3-day review, #313).
+**QA starts when a PR is ready.** When a non-draft PR gets the `status:in-review` label, or a PR that already has it leaves draft, the `QA ready relay` workflow (`.github/workflows/qa-ready-relay.yml`, no secrets) passes, and that starts the `Start QA on ready PR` workflow (`.github/workflows/qa-dispatch.yml`), which runs from `main` and starts QA's routine once through its API trigger, so a review starts within minutes instead of waiting for the next scheduled shift. QA's schedule stays as a backup. It only reacts to that one label, so adding other labels starts nothing. If the label and leaving draft land together, the second event is ignored: one start per commit within 5 minutes. Don't add a GitHub-event trigger to QA's routine: it fires once per label and starts duplicate reviews. Other roles stay on schedules, because their work is building rather than reacting, and the owner keeps schedules as the cost control (3-day review, #313).
 
 Owner setup, once:
 
@@ -296,7 +298,7 @@ Owner setup, once:
 
 **Designer when there's no design work.** After 24 hours with no open `lane:design` or `status:needs-design` ticket, the owner sets the Designer to every 12 hours (`40 */12 * * *`), and back to `40 */4 * * *` when design tickets open. The Planner adds a line to `Owner: what needs you` when it's time to switch either way.
 
-**Launch push.** Until go-live, the Planner runs every 3 hours, Ops every 2 hours, and the Launch Auditor twice a day, so the final hand-offs don't wait on 6-hour gaps. After go-live, the owner sets them back to the "after launch" schedules above and moves the Launch Auditor to whatever M10 needs.
+**Planner and Ops after P0.5.** They run this often while P0.5 is being built. Once it ships, the owner slows both to every 6 hours: Planner `5 */6 * * *`, Ops `50 3-23/6 * * *`.
 
 Only the Ops environment holds the Vercel and Neon credentials. Keep push notifications off; the Auditor's daily summary sends its own.
 

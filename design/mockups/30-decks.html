@@ -996,6 +996,9 @@
         padding: 0;
         font-size: var(--mt-text-sm);
       }
+      .dk-section > .mt-hint {
+        margin-bottom: var(--mt-space-3);
+      }
     </style>
   </head>
   <body>
@@ -1123,20 +1126,16 @@
           <div class="dk-page">
             <div class="dk-head">
               <h2 class="mt-page-title">Decks</h2>
-              <button class="mt-button mt-button--primary" type="button">
-                <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
-              </button>
             </div>
 
             <div class="dk-cols">
               <section class="dk-section">
                 <h3 id="h-own-empty">My decks</h3>
-                <div class="mt-alert mt-alert--info">
-                  <svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>
-                  <div class="mt-alert__body">
-                    <span class="mt-alert__title">Add a deck to start logging</span>
-                    <span>A deck is a name, a format and an archetype. No card list needed.</span>
-                  </div>
+                <div class="mt-hint">
+                  <p class="mt-hint__title">Add a deck to start logging</p>
+                  <p class="mt-help">
+                    A deck is a name, a format and an archetype. No card list needed.
+                  </p>
                 </div>
                 <button class="mt-button mt-button--primary mt-button--block" type="button">
                   <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
@@ -1203,36 +1202,36 @@
                 <h3 id="h-own-typical">My decks <span>· 3 active</span></h3>
                 <ul class="dk-list">
                   <li>
-                    <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                    <a class="mt-deck-picker" href="#">
                       <span class="mt-deck-picker__body">
                         <span class="mt-deck-picker__name">Rakdos Midrange</span>
                         <span class="mt-deck-picker__meta"
                           ><span class="mt-badge">Pioneer</span> Rakdos Midrange · 14 matches</span
                         >
                       </span>
-                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      <span class="mt-deck-picker__action">Edit</span>
                     </a>
                   </li>
                   <li>
-                    <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                    <a class="mt-deck-picker" href="#">
                       <span class="mt-deck-picker__body">
                         <span class="mt-deck-picker__name">Boros Energy</span>
                         <span class="mt-deck-picker__meta"
                           ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
                         >
                       </span>
-                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      <span class="mt-deck-picker__action">Edit</span>
                     </a>
                   </li>
                   <li>
-                    <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                    <a class="mt-deck-picker" href="#">
                       <span class="mt-deck-picker__body">
                         <span class="mt-deck-picker__name">Domain Ramp</span>
                         <span class="mt-deck-picker__meta"
                           ><span class="mt-badge">Standard</span> Domain Ramp · No matches yet</span
                         >
                       </span>
-                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      <span class="mt-deck-picker__action">Edit</span>
                     </a>
                   </li>
                 </ul>
@@ -1320,25 +1319,25 @@
                 <h3 id="h-own-search">My decks <span>· matching active</span></h3>
                 <ul class="dk-list">
                   <li>
-                    <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                    <a class="mt-deck-picker" href="#">
                       <span class="mt-deck-picker__body">
                         <span class="mt-deck-picker__name">Boros Energy</span>
                         <span class="mt-deck-picker__meta"
                           ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
                         >
                       </span>
-                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      <span class="mt-deck-picker__action">Edit</span>
                     </a>
                   </li>
                   <li>
-                    <a class="mt-deck-picker" href="#" aria-label="Edit Boros Convoke">
+                    <a class="mt-deck-picker" href="#">
                       <span class="mt-deck-picker__body">
                         <span class="mt-deck-picker__name">Boros Convoke</span>
                         <span class="mt-deck-picker__meta"
                           ><span class="mt-badge">Pioneer</span> Boros Convoke · 3 matches</span
                         >
                       </span>
-                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      <span class="mt-deck-picker__action">Edit</span>
                     </a>
                   </li>
                 </ul>
@@ -1402,25 +1401,25 @@
                 <h3 id="h-own-archived">My decks <span>· 2 active</span></h3>
                 <ul class="dk-list">
                   <li>
-                    <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                    <a class="mt-deck-picker" href="#">
                       <span class="mt-deck-picker__body">
                         <span class="mt-deck-picker__name">Boros Energy</span>
                         <span class="mt-deck-picker__meta"
                           ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
                         >
                       </span>
-                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      <span class="mt-deck-picker__action">Edit</span>
                     </a>
                   </li>
                   <li>
-                    <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                    <a class="mt-deck-picker" href="#">
                       <span class="mt-deck-picker__body">
                         <span class="mt-deck-picker__name">Domain Ramp</span>
                         <span class="mt-deck-picker__meta"
                           ><span class="mt-badge">Standard</span> Domain Ramp · No matches yet</span
                         >
                       </span>
-                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      <span class="mt-deck-picker__action">Edit</span>
                     </a>
                   </li>
                 </ul>
@@ -1532,7 +1531,7 @@
                   <h3 id="h-own-create">My decks <span>· 3 active</span></h3>
                   <ul class="dk-list">
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Rakdos Midrange</span>
                           <span class="mt-deck-picker__meta"
@@ -1540,22 +1539,22 @@
                             matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Boros Energy</span>
                           <span class="mt-deck-picker__meta"
                             ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Domain Ramp</span>
                           <span class="mt-deck-picker__meta"
@@ -1563,7 +1562,7 @@
                             yet</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                   </ul>
@@ -1728,7 +1727,7 @@
                   <h3 id="h-own-create-archetype">My decks <span>· 3 active</span></h3>
                   <ul class="dk-list">
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Rakdos Midrange</span>
                           <span class="mt-deck-picker__meta"
@@ -1736,22 +1735,22 @@
                             matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Boros Energy</span>
                           <span class="mt-deck-picker__meta"
                             ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Domain Ramp</span>
                           <span class="mt-deck-picker__meta"
@@ -1759,7 +1758,7 @@
                             yet</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                   </ul>
@@ -1951,7 +1950,7 @@
                   <h3 id="h-own-create-errors">My decks <span>· 3 active</span></h3>
                   <ul class="dk-list">
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Rakdos Midrange</span>
                           <span class="mt-deck-picker__meta"
@@ -1959,22 +1958,22 @@
                             matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Boros Energy</span>
                           <span class="mt-deck-picker__meta"
                             ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Domain Ramp</span>
                           <span class="mt-deck-picker__meta"
@@ -1982,7 +1981,7 @@
                             yet</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                   </ul>
@@ -2165,7 +2164,7 @@
                   <h3 id="h-own-pending">My decks <span>· 3 active</span></h3>
                   <ul class="dk-list">
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Rakdos Midrange</span>
                           <span class="mt-deck-picker__meta"
@@ -2173,22 +2172,22 @@
                             matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Boros Energy</span>
                           <span class="mt-deck-picker__meta"
                             ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Domain Ramp</span>
                           <span class="mt-deck-picker__meta"
@@ -2196,7 +2195,7 @@
                             yet</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                   </ul>
@@ -2356,7 +2355,7 @@
                   <h3 id="h-own-failed">My decks <span>· 3 active</span></h3>
                   <ul class="dk-list">
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Rakdos Midrange</span>
                           <span class="mt-deck-picker__meta"
@@ -2364,22 +2363,22 @@
                             matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Boros Energy</span>
                           <span class="mt-deck-picker__meta"
                             ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Domain Ramp</span>
                           <span class="mt-deck-picker__meta"
@@ -2387,7 +2386,7 @@
                             yet</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                   </ul>
@@ -2554,7 +2553,7 @@
                   <h3 id="h-own-edit-used">My decks <span>· 3 active</span></h3>
                   <ul class="dk-list">
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Rakdos Midrange</span>
                           <span class="mt-deck-picker__meta"
@@ -2562,22 +2561,22 @@
                             matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Boros Energy</span>
                           <span class="mt-deck-picker__meta"
                             ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Domain Ramp</span>
                           <span class="mt-deck-picker__meta"
@@ -2585,7 +2584,7 @@
                             yet</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                   </ul>
@@ -2693,16 +2692,11 @@
                     Groups this deck with teammates' decks of the same archetype in results.
                   </p>
                 </div>
-                <div class="mt-alert mt-alert--info">
-                  <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
-                  <div class="mt-alert__body">
-                    <span
-                      >Renaming changes this deck's name everywhere, including on past matches. A
-                      new archetype applies to future matches only: past matches keep the archetype
-                      they were logged with.</span
-                    >
-                  </div>
-                </div>
+                <p class="mt-help">
+                  Renaming changes this deck's name everywhere, including on past matches. A new
+                  archetype applies to future matches only: past matches keep the archetype they
+                  were logged with.
+                </p>
               </div>
               <div class="dk-actions">
                 <button
@@ -2742,7 +2736,7 @@
                   <h3 id="h-own-edit-unused">My decks <span>· 3 active</span></h3>
                   <ul class="dk-list">
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Rakdos Midrange</span>
                           <span class="mt-deck-picker__meta"
@@ -2750,22 +2744,22 @@
                             matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Boros Energy</span>
                           <span class="mt-deck-picker__meta"
                             ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Domain Ramp</span>
                           <span class="mt-deck-picker__meta"
@@ -2773,7 +2767,7 @@
                             yet</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                   </ul>
@@ -2901,16 +2895,11 @@
                     Groups this deck with teammates' decks of the same archetype in results.
                   </p>
                 </div>
-                <div class="mt-alert mt-alert--info">
-                  <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
-                  <div class="mt-alert__body">
-                    <span
-                      >Renaming changes this deck's name everywhere, including on past matches. A
-                      new archetype applies to future matches only: past matches keep the archetype
-                      they were logged with.</span
-                    >
-                  </div>
-                </div>
+                <p class="mt-help">
+                  Renaming changes this deck's name everywhere, including on past matches. A new
+                  archetype applies to future matches only: past matches keep the archetype they
+                  were logged with.
+                </p>
               </div>
               <div class="dk-actions">
                 <button
@@ -2943,7 +2932,7 @@
                   <h3 id="h-own-delete-confirm">My decks <span>· 3 active</span></h3>
                   <ul class="dk-list">
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Rakdos Midrange</span>
                           <span class="mt-deck-picker__meta"
@@ -2951,22 +2940,22 @@
                             matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Boros Energy</span>
                           <span class="mt-deck-picker__meta"
                             ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                     <li>
-                      <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                      <a class="mt-deck-picker" href="#">
                         <span class="mt-deck-picker__body">
                           <span class="mt-deck-picker__name">Domain Ramp</span>
                           <span class="mt-deck-picker__meta"
@@ -2974,7 +2963,7 @@
                             yet</span
                           >
                         </span>
-                        <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                        <span class="mt-deck-picker__action">Edit</span>
                       </a>
                     </li>
                   </ul>
@@ -3081,7 +3070,7 @@
                 <h3 id="h-own-saved">My decks <span>· 4 active</span></h3>
                 <ul class="dk-list">
                   <li>
-                    <a class="mt-deck-picker" href="#" aria-label="Edit Boros Convoke">
+                    <a class="mt-deck-picker" href="#">
                       <span class="mt-deck-picker__body">
                         <span class="mt-deck-picker__name">Boros Convoke</span>
                         <span class="mt-deck-picker__meta"
@@ -3089,40 +3078,40 @@
                           yet</span
                         >
                       </span>
-                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      <span class="mt-deck-picker__action">Edit</span>
                     </a>
                   </li>
                   <li>
-                    <a class="mt-deck-picker" href="#" aria-label="Edit Rakdos Midrange">
+                    <a class="mt-deck-picker" href="#">
                       <span class="mt-deck-picker__body">
                         <span class="mt-deck-picker__name">Rakdos Midrange</span>
                         <span class="mt-deck-picker__meta"
                           ><span class="mt-badge">Pioneer</span> Rakdos Midrange · 14 matches</span
                         >
                       </span>
-                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      <span class="mt-deck-picker__action">Edit</span>
                     </a>
                   </li>
                   <li>
-                    <a class="mt-deck-picker" href="#" aria-label="Edit Boros Energy">
+                    <a class="mt-deck-picker" href="#">
                       <span class="mt-deck-picker__body">
                         <span class="mt-deck-picker__name">Boros Energy</span>
                         <span class="mt-deck-picker__meta"
                           ><span class="mt-badge">Modern</span> Boros Energy · 6 matches</span
                         >
                       </span>
-                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      <span class="mt-deck-picker__action">Edit</span>
                     </a>
                   </li>
                   <li>
-                    <a class="mt-deck-picker" href="#" aria-label="Edit Domain Ramp">
+                    <a class="mt-deck-picker" href="#">
                       <span class="mt-deck-picker__body">
                         <span class="mt-deck-picker__name">Domain Ramp</span>
                         <span class="mt-deck-picker__meta"
                           ><span class="mt-badge">Standard</span> Domain Ramp · No matches yet</span
                         >
                       </span>
-                      <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                      <span class="mt-deck-picker__action">Edit</span>
                     </a>
                   </li>
                 </ul>
@@ -3190,9 +3179,10 @@
             decks side by side, up to 1120px.
           </li>
           <li>
-            <strong>Own deck rows</strong> are links to the edit sheet, with the name “Edit {deck
-            name}”. Meta line: format badge, current archetype, and match count (“No matches yet”
-            for 0). Most recently used first.
+            <strong>Own deck rows</strong> are links to the edit sheet. The link's accessible name
+            is all of its visible text, ending in “Edit”, with no <code>aria-label</code>, so voice
+            control works with any words on the row. Meta line: format badge, current archetype, and
+            match count (“No matches yet” for 0). Most recently used first.
           </li>
           <li>
             <strong>Teammates' decks: actions are hidden, not disabled.</strong> Rows are plain list
@@ -3253,9 +3243,10 @@
             §5, BACKEND_ARCHITECTURE §5).
           </li>
           <li>
-            <strong>Focus order:</strong> page title area → New deck → search (when shown) → My
-            decks rows → Archived disclosure → Team decks (no stops). In the sheet: Close → Deck
-            name → Format → Archetype → Save → Archive/Delete.
+            <strong>Focus order:</strong> page title area → New deck (with no active decks, the only
+            one is under the hint) → search (when shown) → My decks rows → Archived disclosure →
+            Team decks (no stops). In the sheet: Close → Deck name → Format → Archetype → Save →
+            Archive/Delete.
           </li>
         </ul>
       </div>

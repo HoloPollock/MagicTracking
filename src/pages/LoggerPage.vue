@@ -44,7 +44,7 @@ for (const format of new Set(bootstrap.value?.archetypes.map((a) => a.format))) 
   )
 }
 const opponents = useOpponentCatalog(() => selectedDeck.value?.format, draft)
-const { catalog, problem: opponentProblem, creating } = opponents
+const { catalog, listLoaded, problem: opponentProblem, creating } = opponents
 
 function chooseDeck(deck: Deck) {
   if (draft.pending.value) return // the draft ignores edits while saving; so does the preference
@@ -327,11 +327,12 @@ onBeforeUnmount(() => {
         <OpponentPicker
           ref="opponentPicker"
           :archetypes="catalog"
+          :list-loaded="listLoaded"
           :format-label="selectedDeck ? FORMATS[selectedDeck.format] : ''"
           :value="draft.opponent.value"
-          :error="opponentError ?? opponentProblem ?? undefined"
+          :error="opponentProblem ?? opponentError"
           :creating="creating"
-          @select="opponents.select"
+          @select="draft.selectOpponent"
           @clear="draft.clearOpponent"
           @create="opponents.create"
         />

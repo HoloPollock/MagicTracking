@@ -18,7 +18,9 @@ const catalog = [
 ]
 
 function setup(value: InstanceType<typeof OpponentPicker>['$props']['value'] = null) {
-  return mount(OpponentPicker, { props: { archetypes: catalog, formatLabel: 'Pioneer', value } })
+  return mount(OpponentPicker, {
+    props: { archetypes: catalog, listLoaded: true, formatLabel: 'Pioneer', value },
+  })
 }
 
 describe('opponent picker', () => {
@@ -72,7 +74,7 @@ describe('opponent picker', () => {
 
   it('moves focus to Clear opponent once a choice replaces the input', async () => {
     const wrapper = mount(OpponentPicker, {
-      props: { archetypes: catalog, formatLabel: 'Pioneer', value: null },
+      props: { archetypes: catalog, listLoaded: true, formatLabel: 'Pioneer', value: null },
       attachTo: document.body,
     })
     await wrapper
@@ -88,7 +90,7 @@ describe('opponent picker', () => {
 
   it('stays closed when the page moves focus here, and opens on a click', async () => {
     const wrapper = mount(OpponentPicker, {
-      props: { archetypes: catalog, formatLabel: 'Pioneer', value: null },
+      props: { archetypes: catalog, listLoaded: true, formatLabel: 'Pioneer', value: null },
       attachTo: document.body,
     })
     ;(wrapper.vm as unknown as { focus: () => void }).focus()
@@ -119,7 +121,13 @@ describe('opponent picker', () => {
 
   it('sends Create only once while a create is in flight', async () => {
     const wrapper = mount(OpponentPicker, {
-      props: { archetypes: catalog, formatLabel: 'Pioneer', value: null, creating: true },
+      props: {
+        archetypes: catalog,
+        listLoaded: true,
+        formatLabel: 'Pioneer',
+        value: null,
+        creating: true,
+      },
     })
     const input = wrapper.get('input')
     await input.setValue('Mono Green')
@@ -127,6 +135,17 @@ describe('opponent picker', () => {
     await input.trigger('keydown', { key: 'Enter' })
     expect(wrapper.emitted('create')).toBeUndefined()
     expect(input.attributes('aria-busy')).toBe('true')
+  })
+
+  it('says nothing matches only once the list has loaded, without another keystroke (#599)', async () => {
+    const wrapper = setup()
+    await wrapper.setProps({ archetypes: [], listLoaded: false })
+    await wrapper.get('input').setValue('Mono Green')
+    expect(wrapper.find('.mt-listbox__empty').exists()).toBe(false)
+    expect(wrapper.get('.mt-option--create').text()).toContain('Create “Mono Green”')
+    await wrapper.setProps({ listLoaded: true }) // loaded, and empty
+    expect(wrapper.find('.mt-listbox__empty').exists()).toBe(true)
+    expect(wrapper.get('.mt-option--create').text()).toContain('Create “Mono Green”')
   })
 
   it('says when nothing matches', async () => {
@@ -137,6 +156,11 @@ describe('opponent picker', () => {
     )
     // With Create offered, the line isn't announced as a dead end.
     expect(wrapper.get('.mt-listbox__empty').attributes('role')).toBeUndefined()
+
+    // Leaving the field closes the list but keeps the line, so nothing below it moves (#589).
+    await wrapper.get('#opp-input').trigger('blur')
+    expect(wrapper.get('#opp-input').attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('.mt-listbox__empty').exists()).toBe(true)
   })
 
   it('marks the opponent as Unknown', async () => {
@@ -160,6 +184,7 @@ describe('opponent picker', () => {
     const wrapper = mount(OpponentPicker, {
       props: {
         archetypes: catalog,
+        listLoaded: true,
         formatLabel: 'Pioneer',
         value: null,
         error: "Choose the opponent's archetype, or mark it as Unknown.",

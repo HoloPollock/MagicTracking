@@ -2,17 +2,22 @@
 # (#311, #386). workflow_run runs this file from `main` with the secret available; it never checks out
 # or runs PR code, and it ignores PRs from forks. The `routines` environment is limited to `main` and
 # holds QA_ROUTINE_TOKEN (the QA routine's API token, generated in its Edit dialog → Trigger → API).
+# Each run is named after its PR and commit, so a second event for the same commit within 5 minutes (label and
+# ready-for-review often land together) finds the first run and doesn't start QA again (#488).
 name: Start QA on ready PR
+run-name: 'QA for PR #${{ github.event.workflow_run.pull_requests[0].number }} at ${{ github.event.workflow_run.head_sha }}'
 
 on:
   workflow_run:
     workflows: [QA ready relay]
     types: [completed]
 
-permissions: {}
+permissions:
+  actions: read # list this workflow's own runs
 
 concurrency:
   group: qa-dispatch-${{ github.event.workflow_run.head_branch }}
+  queue: max # the default cancels a run that is already waiting
   cancel-in-progress: false
 
 jobs:
@@ -29,9 +34,17 @@ jobs:
         env:
           TOKEN: ${{ secrets.QA_ROUTINE_TOKEN }}
           PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$TOKEN" ]; then echo "::error::QA_ROUTINE_TOKEN is not set in the routines environment."; exit 1; fi
           case "$PR" in ''|*[!0-9]*) echo "::error::No PR number in the workflow_run event."; exit 1 ;; esac
+          # If the lookup fails, start QA anyway: a second review costs less than a missed one.
+          earlier="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/qa-dispatch.yml/runs?per_page=100" | jq -r \
+            --arg title "QA for PR #$PR at $SHA" --argjson self "$GITHUB_RUN_ID" \
+            '[.workflow_runs[] | select(.display_title == $title and .id < $self and .conclusion == "success"
+              and (.created_at | fromdate) > now - 300)][0].html_url // empty')" || earlier=
+          if [ -n "$earlier" ]; then echo "QA was already started for PR #$PR on this commit: $earlier"; exit 0; fi
           curl -fsS -X POST "https://api.anthropic.com/v1/claude_code/routines/trig_01CdnT72XPX4BAEskkfHPgWR/fire" \
             -H "Authorization: Bearer $TOKEN" \
             -H "anthropic-beta: experimental-cc-routine-2026-04-01" \

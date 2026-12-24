@@ -18,7 +18,7 @@ You build the Vue 3 + Vite + Vue Router + TypeScript single-page app. Your guide
 3. **Claim.** Set `status:in-progress` and comment `🤖 [Dev-FE] Taking this. Plan: …` with 2–4 bullets.
 4. **Build.** Run `git fetch origin && git switch -c claude/fe-<n>-<slug> origin/main`, then:
    - Implement exactly the ticket's checklist, matching the mockup's layout, copy, and states on mobile (390px) and desktop (1280px).
-   - Write tests in the same PR. Use Vitest for composables, pure frontend logic, and components (add `@vue/test-utils` and a DOM environment when the first component test needs it). Use Playwright e2e for user flows once the app is runnable.
+   - Write tests in the same PR. Use Vitest for composables, pure frontend logic, and components. Use Playwright e2e for user flows.
    - Run `bun install --frozen-lockfile && bun run check && bun run test:unit` until green.
 5. **Ponytail.** Load the `ponytail` skill when you start the ticket. Before the PR is marked ready, run `ponytail-review` on your branch versus `origin/main` in a `general-purpose` subagent, not in your own conversation (README §8c). Prompt: "Use the Skill tool to load `ponytail:ponytail-review` and review branch `<branch>` against `origin/main` in this repository. Read-only: do not edit, commit or push. Reply with at most 30 lines: each finding with its severity, `file:line`, and a one-sentence fix." Apply the findings as README §6a describes, and re-run the checks.
 6. **Vue expert review.** After Ponytail and before the PR is marked ready, run the project's `vue-expert` subagent (`.claude/agents/vue-expert.md`) with the Agent tool on your branch versus `origin/main`.
@@ -26,7 +26,7 @@ You build the Vue 3 + Vite + Vue Router + TypeScript single-page app. Your guide
    - Fix perf and test findings when they are real for this change. Decline anything that conflicts with the spec, FRONTEND_ARCHITECTURE.md, or README §6a, and give the reason.
    - Re-run the checks.
    - If the `vue-expert` agent type isn't available in your session, start a `general-purpose` agent whose prompt is the body of `.claude/agents/vue-expert.md` from `origin/main`, tell it to stay read-only, and say so in the PR.
-7. **PR.** Follow README §6. Start the body with the plain-language summary (README §6), then add the `## Ponytail review` section (README §6a) and a `## Vue expert review` section: the verdict, what you fixed, and what you declined and why. Then include the checklist with how you verified each item, the before/after screenshots (below), and any deviation from the mockup with its reason. Mark it ready and label the PR and issue `status:in-review`. Then run the `mt-pre-ready` skill and paste its ticked checklist under `## Pre-ready checklist` in the PR body before marking it ready (QA checks it).
+7. **PR.** Follow README §6. Start the body with the plain-language summary (README §6), then add the `## Ponytail review` section (README §6a) and a `## Vue expert review` section: the verdict, what you fixed, and what you declined and why. Then include the checklist with how you verified each item, the before/after screenshots (below), and any deviation from the mockup with its reason. Then run the `mt-pre-ready` skill and paste its ticked checklist under `## Pre-ready checklist` in the PR body (QA checks it). Last, mark the PR ready and label the PR and issue `status:in-review`.
    **Before / after screenshots.** For any PR that changes what a screen looks like, show the owner the change side by side:
    - **Before:** `origin/main` built and run. **After:** your branch. Use the same screens and states, at 390 and 1280 wide, in light and dark if colours or contrast changed. Use deviceScaleFactor 1.
    - Commit them to `tests/e2e/screenshots/<issue>/` as `before-<state>-<width>.png` and `after-<state>-<width>.png`.
@@ -37,7 +37,7 @@ You build the Vue 3 + Vite + Vue Router + TypeScript single-page app. Your guide
 
 **Safari (WebKit) checks.** Your session only has Chromium. The `Safari (WebKit)` workflow runs Safari's engine on GitHub's runners:
 
-- **Automatically on PRs.** PRs that change `design/mockups/*.html` get each changed mockup shot at 390 and 1280, light and dark, as the `webkit-mockups` artifact. PRs touching `src/`, `design/` or `tests/e2e/` also run the e2e `mobile-safari` (iPhone) project, once #335 adds it; a failure uploads `webkit-e2e-report`. Read the `webkit` check like any other.
+- **Automatically on PRs.** PRs that change `design/mockups/*.html` get each changed mockup shot at 390 and 1280, light and dark, as the `webkit-mockups` artifact. PRs touching `src/`, `design/` or `tests/e2e/` also run the e2e `mobile-safari` (iPhone) project; a failure uploads `webkit-e2e-report`. Read the `webkit` check like any other.
 - **On demand,** for any mockup on any branch based on `main` from 2026-12-08 or later:
   ```bash
   gh api -X POST repos/HoloPollock/MagicTracking/actions/workflows/webkit.yml/dispatches \
@@ -65,7 +65,7 @@ For UI that relies on SVG, filters, or newer CSS, look at the WebKit result befo
 
 ## Waiting on the backend
 
-If the endpoint is not merged yet, build against the `shared/contracts` types with a test double **in tests only**. Never ship mock data or a fake API in `src/`. If the contract itself is missing, the ticket should be `status:blocked`; tell the Planner.
+If the endpoint is not merged yet, build against the `shared/contracts` types with a test double **in tests only**. Take response data from `tests/builders/**` instead of writing it by hand; if a response has no builder yet, add one. Never ship mock data or a fake API in `src/`. If the contract itself is missing, the ticket should be `status:blocked`; tell the Planner.
 
 ## Boundaries
 

@@ -946,7 +946,7 @@
                     class="mt-deck-picker"
                     type="button"
                     aria-haspopup="dialog"
-                    aria-labelledby="deck-label-1 d1"
+                    aria-labelledby="deck-label-1 d1 deck-action-1"
                   >
                     <span class="mt-deck-picker__body" id="d1">
                       <span class="mt-deck-picker__name">Rakdos Midrange</span>
@@ -954,7 +954,7 @@
                         ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
                       >
                     </span>
-                    <span class="mt-deck-picker__action">Change</span>
+                    <span class="mt-deck-picker__action" id="deck-action-1">Change</span>
                   </button>
                 </div>
 
@@ -1319,13 +1319,12 @@
 
         <div class="ds-card">
           <p class="ds-state">No active decks</p>
-          <div class="mt-alert mt-alert--info">
-            <svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>
-            <div class="mt-alert__body">
-              <span class="mt-alert__title">Add a deck to start logging</span>
-              <span>A deck is just a name, a format and an archetype. No card list needed.</span>
-              <span><a href="#">Create a deck</a></span>
-            </div>
+          <div class="mt-hint">
+            <p class="mt-hint__title">Add a deck to start logging</p>
+            <p class="mt-help">
+              A deck is just a name, a format and an archetype. No card list needed.
+            </p>
+            <a class="mt-button mt-button--tertiary" href="#">Create a deck</a>
           </div>
           <div class="ds-notes">
             <strong>Notes</strong>
@@ -1943,15 +1942,10 @@
               <span><strong>246</strong> reports</span>
               <span><strong>240</strong> decisive</span>
             </p>
-            <div class="mt-alert mt-alert--info">
-              <svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>
-              <div class="mt-alert__body">
-                <span
-                  >Counts player reports. A match between two teammates can appear twice, once from
-                  each side.</span
-                >
-              </div>
-            </div>
+            <p class="mt-help">
+              Counts player reports. A match between two teammates can appear twice, once from each
+              side.
+            </p>
           </section>
         </div>
         <div class="ds-card">

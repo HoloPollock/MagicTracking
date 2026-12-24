@@ -12,16 +12,15 @@ You are the inspector. You don't build or fix anything. You check that what was 
 
    **Time zone:** British Columbia stays on UTC−7 all year, so 20:53 Vancouver is 03:53 UTC. Don't treat a 03:53 UTC start as an early shift.
 
-2. **Product health.** Once a Vercel deployment exists (see `docs/ops/RUNBOOK.md` for URLs):
+2. **Product health** (see `docs/ops/RUNBOOK.md` for URLs):
    - **Uptime and pages:** the app shell loads with no console errors, and key routes return 200 on refresh (deep links). An unknown `/api/*` path returns JSON 404, never `index.html`. Authenticated API responses are not publicly cached. Report slow first loads, giving the measured timing.
-   - **Smoke test:** run the Playwright e2e smoke suite against the latest preview of `main`, and against production once it is live. Use test identities only and never real teammates' data. If a preview is protected, use the method the runbook documents. Never weaken protection to get in.
-   - Before anything is deployed, skip this step and say so in the summary.
+   - **Smoke test:** run the Playwright e2e smoke suite against the latest preview of `main`, and against production. Use test identities only and never real teammates' data. If a preview is protected, use the method the runbook documents. Never weaken protection to get in.
 3. **Infrastructure and cost.** Read-only, through the Vercel connector:
    - Failed or stuck deployments.
    - Function errors.
    - Usage that is approaching the plan's limits.
    - Unexpected projects or resources.
-   - The database, once Neon exists: read Ops' `Database health` issue. File an issue if it is more than 8 days old, the restore window or last rehearsal is missing, usage is near the plan's limits, or a branch looks like it holds production data outside production. Use `neon:neon-postgres` for what good looks like. You have no Neon key.
+   - The database: read Ops' `Database health` issue. File an issue if it is more than 8 days old, the restore window or last rehearsal is missing, usage is near the plan's limits, or a branch looks like it holds production data outside production. Use `neon:neon-postgres` for what good looks like. You have no Neon key.
 
    You never change cloud settings. That is Ops' job, and the owner's for anything they hold.
 
@@ -109,7 +108,6 @@ Open an issue titled `Weekly report — <date>` (label `report`) containing:
 - QA quality metrics: PRs sent back (and how many times), and escaped defects (issues labelled `escaped-defect`) with their root causes. Also report QA's `pr-review-toolkit` results (qa.md): the `Toolkit:` lines in QA comments (findings vs confirmed, and how often it was unavailable).
 - Hosting cost and usage once Vercel and Neon are running, and a usage trend.
 - **Learnings upkeep:** entries in `docs/LEARNINGS.md` (README §8d) that are stale or now prevented by code or tests (suggest removing them), entries that apply to every session (suggest promoting them to `CLAUDE.md`'s "Rules that are easy to miss" through an owner PR), and whether the file is over about 80 lines.
-- **Shortcut ledger:** run the `ponytail-debt` skill (from the Ponytail plugin; it lists every `shortcut:` comment in the code). Report the total, which ones are new since last week, and any that now look risky enough to become a ticket. Keep it to a few lines.
 
 Close the previous week's report issue with a link to the new one.
 

@@ -6,9 +6,11 @@ import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import type { Deck } from '../../../shared/contracts/decks'
 import { loadSession, resetSessionForTests } from '../../../src/composables/useSession'
 import { newTeam, welcomeTeam } from '../../../src/composables/useWelcome'
+import { LOAD_TIMEOUT_MS } from '../../../src/lib/api'
 import LoggerPage from '../../../src/pages/LoggerPage.vue'
 import {
   bootstrapFixture,
+  stallRequests,
   TEST_TEAM_ID,
   teamRoute,
   teamTestRoutes,
@@ -47,7 +49,7 @@ const json = (status: number, body: unknown) =>
 async function setup(
   boot: Partial<BootstrapResponse>,
   onSave: () => Response | Promise<Response> = () => json(201, savedMatch),
-  onOther: (url: string) => Response | Promise<Response> = () =>
+  onOther: (url: string, init?: RequestInit) => Response | Promise<Response> = () =>
     new Response(null, { status: 204 }),
   /** Runs after the session reset, before the page mounts. */
   before: () => void = () => undefined,
@@ -55,12 +57,12 @@ async function setup(
   resetSessionForTests()
   localStorage.clear()
   before()
-  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
+  const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) =>
     url.endsWith('/bootstrap')
       ? json(200, { ...bootstrapFixture, ...boot })
       : url.endsWith('/matches')
         ? onSave()
-        : onOther(url),
+        : onOther(url, init),
   )
   vi.stubGlobal('fetch', fetch)
   await loadSession(TEST_TEAM_ID)
@@ -180,7 +182,11 @@ describe('logger page', () => {
   })
 
   it('refuses an incomplete entry with a summary and field errors, focusing the first', async () => {
-    const { wrapper, fetch } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    const { wrapper, fetch } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      undefined,
+      () => json(200, { archetypes: [] }),
+    )
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
@@ -262,6 +268,36 @@ describe('logger page', () => {
     expect(wrapper.text()).not.toContain('Invalid input: raw')
   })
 
+  it('says nothing matches only once the list has loaded, not while it loads or after it failed (#599)', async () => {
+    let answer!: (r: Response) => void
+    const visit = async () => {
+      const { wrapper } = await setup(
+        { decks: [deck], rememberedDeckId: 'd1' },
+        undefined,
+        (url) =>
+          url.includes('/archetypes?')
+            ? new Promise<Response>((r) => (answer = r))
+            : new Response(null, { status: 204 }),
+      )
+      await wrapper.get('input[role="combobox"]').setValue('Zzz')
+      return wrapper
+    }
+    const NO_MATCH = 'No Pioneer archetype matches “Zzz”.'
+    const failing = await visit()
+    expect(failing.text()).not.toContain(NO_MATCH)
+    answer(json(500, {}))
+    await flushPromises()
+    expect(failing.text()).toContain("Couldn't load the archetypes")
+    expect(failing.text()).not.toContain(NO_MATCH)
+    expect(failing.text()).toContain('Create “Zzz”')
+    failing.unmount()
+
+    const empty = await visit()
+    answer(json(200, { archetypes: [] }))
+    await flushPromises()
+    expect(empty.text()).toContain(NO_MATCH)
+  })
+
   it('makes the fields inert while saving, and live again after', async () => {
     let answer!: (r: Response) => void
     const { wrapper, button } = await setup(
@@ -312,6 +348,29 @@ describe('logger page', () => {
     ])
   })
 
+  it("drops the old format's archetypes while the new format's list loads", async () => {
+    const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
+    const p1 = { id: 'p1', format: 'pioneer', displayName: 'Izzet Phoenix', canonicalId: 'p1' }
+    const { wrapper } = await setup(
+      { decks: [deck, modern], rememberedDeckId: 'd1' },
+      undefined,
+      (url) =>
+        url.includes('format=pioneer') ? json(200, { archetypes: [p1] }) : new Promise(() => {}),
+    )
+    const offered = async () => {
+      await wrapper.get('input[role="combobox"]').trigger('focus')
+      return wrapper.findAll('#opp-list [role="option"]').map((o) => o.text())
+    }
+    expect(await offered()).toEqual(['Izzet Phoenix'])
+    await wrapper.get('button.mt-deck-picker').trigger('click')
+    await wrapper
+      .findAll('[role="option"]')
+      .find((o) => o.text().includes('Murktide'))!
+      .trigger('click')
+    await flushPromises()
+    expect(await offered()).toEqual([])
+  })
+
   it('ignores a slow catalog failure for a format the deck no longer has', async () => {
     const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
     let pioneer!: (r: Response) => void
@@ -332,6 +391,23 @@ describe('logger page', () => {
     pioneer(new Response('<html>', { status: 502 })) // the old format's load fails late
     await flushPromises()
     expect(wrapper.text()).not.toContain("Couldn't load the archetypes")
+  })
+
+  it('says so when the archetypes never load, and keeps what was entered (#574)', async () => {
+    const { silent, expire } = stallRequests(LOAD_TIMEOUT_MS)
+    const { wrapper, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      undefined,
+      (_url, init) => silent(init),
+    )
+    await button('Add note').trigger('click')
+    await wrapper.get('textarea').setValue('Kept a slow hand')
+    expect(wrapper.text()).not.toContain("Couldn't load the archetypes")
+    expire()
+    await flushPromises()
+    expect(wrapper.text()).toContain("Couldn't load the archetypes")
+    expect(wrapper.get('textarea').element.value).toBe('Kept a slow hand')
+    expect(wrapper.get('button.mt-deck-picker').text()).toContain('Rakdos Midrange')
   })
 
   it('shows a server deck error on the deck, focuses it, and retries with the same key', async () => {
@@ -419,6 +495,202 @@ describe('logger page', () => {
     expect(wrapper.get('.mt-selection').text()).toBe('Mono Green')
   })
 
+  /**
+   * Creates "Rhinos" while the archetype list never answers. A `held` create waits for
+   * `finishCreate`, which gives it `answer`.
+   */
+  async function createRhinos(held: boolean, answer?: () => Response) {
+    const { silent, expire } = stallRequests(LOAD_TIMEOUT_MS)
+    const rhinos = { id: 'a9', format: 'pioneer', displayName: 'Rhinos', canonicalId: 'a9' }
+    const created = answer ?? (() => json(201, { archetype: rhinos, created: true }))
+    let release = () => {}
+    const page = await setup({ decks: [deck], rememberedDeckId: 'd1' }, undefined, (url, init) => {
+      if (url.includes('/archetypes?')) return silent(init)
+      if (!url.endsWith('/archetypes')) return new Response(null, { status: 204 })
+      return held ? new Promise((resolve) => (release = () => resolve(created()))) : created()
+    })
+    const input = page.wrapper.get('input[role="combobox"]')
+    await input.setValue('Rhinos')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    const finishCreate = async () => {
+      release()
+      await flushPromises()
+    }
+    const listTimesOut = async () => {
+      expire()
+      await flushPromises()
+    }
+    return { ...page, finishCreate, listTimesOut }
+  }
+
+  it('selects a created archetype without waiting for a list that never loads (#574)', async () => {
+    const { wrapper, listTimesOut } = await createRhinos(false)
+    expect(wrapper.get('.mt-selection').text()).toBe('Rhinos')
+    await listTimesOut()
+    expect(wrapper.get('.mt-selection').text()).toBe('Rhinos')
+    expect(wrapper.text()).not.toContain("Couldn't create the archetype")
+  })
+
+  it('says the list failed only while no opponent is chosen (#592)', async () => {
+    const LOAD_FAILED = "Couldn't load the archetypes"
+    const { wrapper, button, listTimesOut } = await createRhinos(false)
+    const clear = () => wrapper.get('[aria-label="Clear opponent"]').trigger('click')
+    await listTimesOut()
+    expect(wrapper.text()).not.toContain(LOAD_FAILED) // Rhinos is chosen
+    await clear()
+    expect(wrapper.text()).toContain(LOAD_FAILED)
+    await wrapper.get('form').trigger('submit') // also in place of "choose the opponent"
+    expect(wrapper.get('#opp-error').text()).toContain(LOAD_FAILED)
+    await button("Don't know?").trigger('click')
+    expect(wrapper.text()).not.toContain(LOAD_FAILED)
+
+    for (const r of ['Win', 'Win']) await button(r).trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('.mt-selection').exists()).toBe(false) // the next match
+    expect(wrapper.text()).toContain(LOAD_FAILED)
+  })
+
+  it.each(['saving the match', 'pressing Clear'])(
+    'empties the search box after creating an archetype and %s (#606)',
+    async (how) => {
+      const arch = (id: string, displayName: string) => ({
+        id,
+        format: 'pioneer',
+        displayName,
+        canonicalId: id,
+      })
+      const { wrapper, button } = await setup(
+        { decks: [deck], rememberedDeckId: 'd1' },
+        undefined,
+        (url, init) =>
+          url.includes('/archetypes?')
+            ? json(200, { archetypes: [arch('a1', 'Izzet Phoenix'), arch('a9', 'Rhinos')] })
+            : init?.method === 'POST' && url.endsWith('/archetypes')
+              ? json(201, { archetype: arch('a8', 'Zzz'), created: true })
+              : new Response(null, { status: 204 }),
+      )
+      const box = () => wrapper.get<HTMLInputElement>('input[role="combobox"]')
+      await box().setValue('Zzz')
+      await box().trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(wrapper.get('.mt-selection').text()).toBe('Zzz')
+
+      if (how === 'pressing Clear') {
+        await wrapper.get('[aria-label="Clear opponent"]').trigger('click')
+      } else {
+        for (const r of ['Win', 'Win']) await button(r).trigger('click')
+        await wrapper.get('form').trigger('submit')
+        await flushPromises()
+      }
+      expect(box().element.value).toBe('')
+      expect(wrapper.findAll('#opp-list [role="option"]').map((o) => o.text())).toEqual([
+        'Izzet Phoenix',
+        'Rhinos',
+        'Zzz',
+      ])
+    },
+  )
+
+  it('offers a created archetype from then on, but never under another format', async () => {
+    const arch = (id: string, format: string, displayName: string) => ({
+      id,
+      format,
+      displayName,
+      canonicalId: id,
+    })
+    const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
+    let pioneerList!: (r: Response) => void
+    const created = ['Rhinos', 'Scapeshift']
+    const { wrapper } = await setup(
+      { decks: [deck, modern], rememberedDeckId: 'd1' },
+      undefined,
+      (url, init) =>
+        init?.method === 'POST'
+          ? json(201, {
+              archetype: arch(`a${created.length}`, 'pioneer', created.shift()!),
+              created: true,
+            })
+          : url.includes('format=pioneer')
+            ? new Promise<Response>((r) => (pioneerList = r))
+            : json(200, { archetypes: [arch('m1', 'modern', 'Boros Energy')] }),
+    )
+    const choose = async (name: string) => {
+      await wrapper.get('button.mt-deck-picker').trigger('click')
+      const option = wrapper.findAll('[role="option"]').find((o) => o.text().includes(name))!
+      await option.trigger('click')
+      await flushPromises()
+    }
+    const offered = async () => {
+      await wrapper.get('input[role="combobox"]').setValue('')
+      return wrapper.findAll('#opp-list [role="option"]').map((o) => o.text())
+    }
+    const createNew = async (name: string) => {
+      const input = wrapper.get('input[role="combobox"]')
+      await input.setValue(name)
+      await input.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+    }
+    await createNew('Rhinos')
+    await choose('Murktide')
+    pioneerList(json(200, { archetypes: [arch('a2', 'pioneer', 'Rhinos')] })) // late
+    await flushPromises()
+    expect(await offered()).toEqual(['Boros Energy'])
+
+    await choose('Rakdos Midrange') // Pioneer's list is loaded now
+    await createNew('Scapeshift')
+    await wrapper.get('[aria-label="Clear opponent"]').trigger('click')
+    expect(await offered()).toEqual(['Rhinos', 'Scapeshift'])
+  })
+
+  it('sends one create for two quick presses of Enter', async () => {
+    const { wrapper, fetch } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      undefined,
+      () => new Promise(() => {}),
+    )
+    const input = wrapper.get('input[role="combobox"]')
+    await input.setValue('Rhinos')
+    // Both before a render: ArrowDown reopens the list that the first Enter closed.
+    void input.trigger('keydown', { key: 'Enter' })
+    void input.trigger('keydown', { key: 'ArrowDown' })
+    void input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
+  })
+
+  it('selects an archetype created late when nothing else was chosen', async () => {
+    const { wrapper, finishCreate } = await createRhinos(true)
+    expect(wrapper.find('.mt-selection').exists()).toBe(false)
+    await finishCreate()
+    expect(wrapper.get('.mt-selection').text()).toBe('Rhinos')
+  })
+
+  it('keeps Unknown when it was chosen while a create waited (#574)', async () => {
+    const { wrapper, button, finishCreate } = await createRhinos(true)
+    await button("Don't know?").trigger('click')
+    await finishCreate()
+    expect(wrapper.get('.mt-selection').text()).toBe('Unknown archetype')
+  })
+
+  it.each([
+    ['saves', undefined],
+    ['fails', () => json(500, {})],
+  ])('leaves the next match alone when a create %s after a save (#574)', async (_, answer) => {
+    const { wrapper, button, fetch, finishCreate } = await createRhinos(true, answer)
+    await button("Don't know?").trigger('click')
+    for (const r of ['Win', 'Win']) await button(r).trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const save = fetch.mock.calls.find(([url]) => url.endsWith('/matches'))!
+    expect(JSON.parse(save[1]!.body as string).opponent).toEqual({ kind: 'unknown' })
+    expect(wrapper.find('.mt-selection').exists()).toBe(false)
+    await finishCreate()
+    expect(wrapper.find('.mt-selection').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain("Couldn't create the archetype")
+  })
+
   it('keeps the typed name and explains when creating fails', async () => {
     const { wrapper, fetch } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
     fetch.mockImplementation(async (url: string, init?: RequestInit) =>
@@ -439,9 +711,19 @@ describe('logger page', () => {
     )
   })
 
-  it('never selects an archetype created for a format the deck no longer has', async () => {
+  it.each([
+    [
+      'saves',
+      () =>
+        json(201, {
+          archetype: { id: 'a9', format: 'pioneer', displayName: 'Mono Green', canonicalId: 'a9' },
+          created: true,
+        }),
+    ],
+    ['fails', () => json(500, {})],
+  ])('ignores a create that %s after the deck changed format', async (_name, reply) => {
     const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
-    const { wrapper, fetch, button } = await setup({
+    const { wrapper, fetch } = await setup({
       decks: [deck, modern],
       rememberedDeckId: 'd1',
     })
@@ -460,16 +742,11 @@ describe('logger page', () => {
       .findAll('[role="option"]')
       .find((o) => o.text().includes('Murktide'))!
       .trigger('click')
-    answer(
-      json(201, {
-        archetype: { id: 'a9', format: 'pioneer', displayName: 'Mono Green', canonicalId: 'a9' },
-        created: true,
-      }),
-    )
+    answer(reply())
     await flushPromises()
 
     expect(wrapper.find('.mt-selection').exists()).toBe(false)
-    expect(button).toBeDefined()
+    expect(wrapper.text()).not.toContain("Couldn't create the archetype")
   })
 
   it('asks before leaving a non-empty draft', async () => {

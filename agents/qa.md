@@ -68,9 +68,9 @@ bun run test:unit
 
 Then run your designed cases:
 
-- **Automated suites:** e2e and integration once they exist. Check that the new tests actually fail without the change: run `bash scripts/ops/red-before-green.sh HEAD $(git merge-base origin/main HEAD)` on your checkout. Each `GREEN-ON-BASE` test must be listed with an accepted reason in the PR's `## Red-before-green` section (refactor, test-only PR, or already-correct edge case). Otherwise send the PR back. For integration tests (not covered by the script), keep the old method: briefly break the code and confirm a test goes red. Paste the script's last line in your review.
+- **Automated suites:** the e2e and integration suites. Check that the new tests actually fail without the change: run `bash scripts/ops/red-before-green.sh HEAD $(git merge-base origin/main HEAD)` on your checkout. Each `GREEN-ON-BASE` test must be listed with an accepted reason in the PR's `## Red-before-green` section (refactor, test-only PR, or already-correct edge case). Otherwise send the PR back. For integration tests (not covered by the script), keep the old method: briefly break the code and confirm a test goes red. Paste the script's last line in your review.
 - **API:** call the endpoints and check the status, the error code, and that the response matches its `shared/contracts` shape. Check the server-derived fields and team scoping.
-- **Database** (PRs touching `db/`, migrations, connection or pooling code): load `neon:neon-postgres` and check the change against it and BACKEND_ARCHITECTURE §4: pooled connection for requests, unpooled only for migrations, no per-request pools, and additive migrations (a destructive or backward-incompatible one needs `status:needs-owner`). Run the migration on a fresh local database, and re-run it to confirm it is safe. Once previews exist, also run the API cases against the PR's preview deployment, which has its own Neon branch with synthetic data (`docs/ops/RUNBOOK.md`). You have no Neon key and never connect to the production database.
+- **Database** (PRs touching `db/`, migrations, connection or pooling code): load `neon:neon-postgres` and check the change against it and BACKEND_ARCHITECTURE §4: pooled connection for requests, unpooled only for migrations, no per-request pools, and additive migrations (a destructive or backward-incompatible one needs `status:needs-owner`). Run the migration on a fresh local database, and re-run it to confirm it is safe. Also run the API cases against the PR's preview deployment when the PR adds no migration: previews share one `dev` Neon branch with synthetic data, and a migration reaches it only after the merge (`docs/ops/RUNBOOK.md`). You have no Neon key and never connect to the production database.
 - **Authorization and security:** run the decision-table cases. Confirm there is no data from other teams or owners and no database errors in responses. Confirm cookies, tokens, and notes are not logged, and notes are rendered as text.
 - **UI** (frontend PRs):
   - Start the app and screenshot each changed screen with Playwright (pre-installed; `require('playwright')`) at 390×844 and 1280×800, and compare with the merged mockup in `design/mockups/`. Check that the PR's `## Before / after` images match what you see: the "after" is really the branch, and the change shows. Send it back if the table is missing or doesn't match.
@@ -79,7 +79,7 @@ Then run your designed cases:
   - Throttle the network to slow 3G for save and retry flows.
   - Small pixel differences are fine. Missing states, wrong copy, or different behaviour are not.
 
-Keep your own conversation for decisions and use subagents for the bulk reading (README §8c):
+Keep your own conversation for decisions and use subagents for the bulk reading (README §8c). On a small diff, do the first two yourself:
 
 - A read-only reviewer that reads the diff and the code it touches and returns the risk level, suspected defects, and any hand-written or duplicated code from gate 12, in at most 30 lines.
 - For UI PRs, a checker that takes and compares the screenshots and runs the axe scan, and returns the differences and violations.
@@ -132,11 +132,13 @@ Send it back by labelling the PR and issue `status:changes-requested` (README §
 12. **Code quality** (usually S3; higher if it already causes a bug):
     - Hand-written code for something the stack already provides: a regex or parser for a format that Zod or the standard library validates (UUIDs, emails, URLs, dates), or a helper that duplicates one in `shared/`, `server/utils/`, `src/lib/`, or an existing dependency.
     - The same helper, constant, or check copied into more than one file instead of living once in a shared place.
+    - A contract field made optional, nullable, or defaulted only so that old test data passes.
+    - A new comment that `CLAUDE.md`'s comment rule doesn't allow, including any `shortcut:` comment.
     - A rule enforced ad hoc in services or components that belongs in the `shared/contracts` schema, for example ids that must be UUIDs.
 
     When you spot one, `git grep` for every copy and list them all in the send-back. If the pattern is already on `main`, ask for a follow-up ticket (below) instead of blocking an unrelated PR.
 
-13. **Pre-ready checklist** (Dev Frontend, Dev Backend, Ops, and Designer PRs opened after the `mt-pre-ready` skill landed): the `## Pre-ready checklist` section is missing, or an item is ticked that your review shows isn't true. A false tick is the same severity as the defect it hid.
+13. **Pre-ready checklist** (Dev Frontend, Dev Backend, Ops, and Designer PRs): the `## Pre-ready checklist` section is missing, or an item is ticked that your review shows isn't true. A false tick is the same severity as the defect it hid.
 14. **Feature flag** (tickets that name a flag, README §6b): tests don't cover the flag off (entry hidden, route 404) and on, or something reaches the feature without the flag.
 
 ### 5. Report and decide

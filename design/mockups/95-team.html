@@ -1027,6 +1027,23 @@
         font-size: var(--mt-text-sm);
         padding-left: var(--mt-space-3);
       }
+      .tm-list--divided {
+        gap: 0;
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+      }
+      .tm-list--divided > .mt-deck-picker {
+        background: none;
+        border: 0;
+        border-radius: 0;
+      }
+      .tm-list--divided > .mt-deck-picker + .mt-deck-picker {
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .tm-section > .mt-hint {
+        margin-top: var(--mt-space-2);
+      }
     </style>
   </head>
   <body>
@@ -1184,7 +1201,7 @@
               <p class="mt-help">Only team sharers and admins can invite people.</p>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 4 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Alex Rivera</span>
@@ -1278,7 +1295,7 @@
               </p>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 4 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Alex Rivera</span>
@@ -1336,7 +1353,7 @@
                 <p class="mt-help">
                   Anyone with an active link can join as a member. Links can be used more than once.
                 </p>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Invite link</span>
@@ -1406,7 +1423,7 @@
               </p>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 4 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Alex Rivera</span>
@@ -1464,12 +1481,11 @@
                 <p class="mt-help">
                   Anyone with an active link can join as a member. Links can be used more than once.
                 </p>
-                <div class="mt-alert mt-alert--info">
-                  <svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>
-                  <div class="mt-alert__body">
-                    <span class="mt-alert__title">No invite links yet</span
-                    ><span>Create a link and send it to a teammate through any chat app.</span>
-                  </div>
+                <div class="mt-hint">
+                  <p class="mt-hint__title">No invite links yet</p>
+                  <p class="mt-help">
+                    Create a link and send it to a teammate through any chat app.
+                  </p>
                 </div>
               </section>
             </div>
@@ -1520,7 +1536,7 @@
               <h2 class="mt-page-title">Team Thursday</h2>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 4 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name"
@@ -1638,7 +1654,7 @@
                 <p class="mt-help">
                   Anyone with an active link can join as a member. Links can be used more than once.
                 </p>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Invite link</span>
@@ -1729,7 +1745,7 @@
               <h2 class="mt-page-title">Team Thursday</h2>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 4 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name"
@@ -1838,7 +1854,7 @@
                   <p class="mt-help">
                     Their decks and matches stay in team results, marked “Former member”.
                   </p>
-                  <ul class="tm-list">
+                  <ul class="tm-list tm-list--divided">
                     <li class="mt-deck-picker mt-deck-picker--static tm-row">
                       <span class="mt-deck-picker__body"
                         ><span class="mt-deck-picker__name">Jordan Lee</span>
@@ -1867,7 +1883,7 @@
                 <p class="mt-help">
                   Anyone with an active link can join as a member. Links can be used more than once.
                 </p>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Invite link</span>
@@ -1958,7 +1974,7 @@
               <h2 class="mt-page-title">Team Thursday</h2>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 4 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name"
@@ -2076,7 +2092,7 @@
                 <p class="mt-help">
                   Anyone with an active link can join as a member. Links can be used more than once.
                 </p>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Invite link</span>
@@ -2210,7 +2226,7 @@
               <h2 class="mt-page-title">Team Thursday</h2>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 4 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name"
@@ -2328,7 +2344,7 @@
                 <p class="mt-help">
                   Anyone with an active link can join as a member. Links can be used more than once.
                 </p>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Invite link</span>
@@ -2465,7 +2481,7 @@
               <h2 class="mt-page-title">Team Thursday</h2>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 4 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name"
@@ -2583,7 +2599,7 @@
                 <p class="mt-help">
                   Anyone with an active link can join as a member. Links can be used more than once.
                 </p>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Invite link</span>
@@ -2698,7 +2714,7 @@
               <h2 class="mt-page-title">Team Thursday</h2>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 4 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name"
@@ -2816,7 +2832,7 @@
                 <p class="mt-help">
                   Anyone with an active link can join as a member. Links can be used more than once.
                 </p>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Invite link</span>
@@ -2952,7 +2968,7 @@
               <h2 class="mt-page-title">Team Thursday</h2>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 4 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name"
@@ -3070,7 +3086,7 @@
                 <p class="mt-help">
                   Anyone with an active link can join as a member. Links can be used more than once.
                 </p>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Invite link</span>
@@ -3213,7 +3229,7 @@
               <h2 class="mt-page-title">Team Thursday</h2>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 4 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name"
@@ -3331,7 +3347,7 @@
                 <p class="mt-help">
                   Anyone with an active link can join as a member. Links can be used more than once.
                 </p>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Invite link</span>
@@ -3454,7 +3470,7 @@
               </div>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 3 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name"
@@ -3549,7 +3565,7 @@
                 <p class="mt-help">
                   Anyone with an active link can join as a member. Links can be used more than once.
                 </p>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Invite link</span>

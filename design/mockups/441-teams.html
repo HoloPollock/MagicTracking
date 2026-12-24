@@ -1331,6 +1331,20 @@
           color: GrayText;
         }
       }
+      .tm-list--divided {
+        gap: 0;
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-lg);
+      }
+      .tm-list--divided > .mt-deck-picker {
+        background: none;
+        border: 0;
+        border-radius: 0;
+      }
+      .tm-list--divided > .mt-deck-picker + .mt-deck-picker {
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
     </style>
   </head>
   <body>
@@ -2175,12 +2189,11 @@
               </div>
               <h2 class="mt-page-title">Log a match</h2>
               <div class="mt-logger__fields">
-                <div class="mt-alert mt-alert--info">
-                  <svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>
-                  <div class="mt-alert__body">
-                    <span class="mt-alert__title">Add a deck to start logging</span
-                    ><span>A deck is a name, a format and an archetype. No card list needed.</span>
-                  </div>
+                <div class="mt-hint">
+                  <p class="mt-hint__title">Add a deck to start logging</p>
+                  <p class="mt-help">
+                    A deck is a name, a format and an archetype. No card list needed.
+                  </p>
                 </div>
                 <a class="mt-button mt-button--primary mt-button--block" href="#"
                   ><svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Create a
@@ -2680,7 +2693,7 @@
               <h2 class="mt-page-title">Friday Testing</h2>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 3 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Alex Rivera</span
@@ -2779,7 +2792,7 @@
               <h2 class="mt-page-title">Friday Testing</h2>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 3 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Alex Rivera</span
@@ -2913,7 +2926,7 @@
               <h2 class="mt-page-title">Team Thursday</h2>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 3 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Mina Torres</span
@@ -3016,7 +3029,7 @@
               <h2 class="mt-page-title">Sunday Commander</h2>
               <section class="tm-section">
                 <h3>Members <span class="mt-help">· 1 active</span></h3>
-                <ul class="tm-list">
+                <ul class="tm-list tm-list--divided">
                   <li class="mt-deck-picker mt-deck-picker--static tm-row">
                     <span class="mt-deck-picker__body"
                       ><span class="mt-deck-picker__name">Mina Torres</span

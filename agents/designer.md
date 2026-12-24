@@ -28,7 +28,7 @@ Save both under `design/screenshots/` (`<issue>-<slug>-<state>-{mobile,desktop}-
 
 **Safari (WebKit) checks.** Your session only has Chromium. The `Safari (WebKit)` workflow runs Safari's engine on GitHub's runners:
 
-- **Automatically on PRs.** PRs that change `design/mockups/*.html` get each changed mockup shot at 390 and 1280, light and dark, as the `webkit-mockups` artifact. PRs touching `src/`, `design/` or `tests/e2e/` also run the e2e `mobile-safari` (iPhone) project, once #335 adds it; a failure uploads `webkit-e2e-report`. Read the `webkit` check like any other.
+- **Automatically on PRs.** PRs that change `design/mockups/*.html` get each changed mockup shot at 390 and 1280, light and dark, as the `webkit-mockups` artifact. PRs touching `src/`, `design/` or `tests/e2e/` also run the e2e `mobile-safari` (iPhone) project; a failure uploads `webkit-e2e-report`. Read the `webkit` check like any other.
 - **On demand,** for any mockup on any branch based on `main` from 2026-12-08 or later:
   ```bash
   gh api -X POST repos/HoloPollock/MagicTracking/actions/workflows/webkit.yml/dispatches \

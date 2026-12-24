@@ -6,6 +6,7 @@ import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import type { Invite, Member } from '../../../shared/contracts/team'
 import App from '../../../src/App.vue'
 import { CONNECTION_TEXT, RETRY_TEXT } from '../../../src/lib/errorText'
+import { SAVE_TIMEOUT_MS } from '../../../src/composables/useMatchDraft'
 import { LAST_TEAM_KEY, onClearTeamState, useSession } from '../../../src/composables/useSession'
 import { leftTeam } from '../../../src/composables/useWelcome'
 import { createAppRouter } from '../../../src/router'
@@ -513,6 +514,27 @@ describe('team page: members', () => {
   })
 
   it.each([
+    ['the Former members toggle while others are left', 2, 'Former members (1)'],
+    ['the Members heading once nobody is left', 1, 'Members'],
+  ])('moves focus to %s after a restore', async (_, count, target) => {
+    const removed = [2, 3].slice(0, count).map((n) => member(n, { status: 'removed' }))
+    const roster = [self('admin'), ...removed]
+    await mountTeam('admin', roster, [], (m) => {
+      if (m !== 'PATCH') return undefined
+      roster[1] = member(2)
+      return json(200, roster[1])
+    })
+    byText(`Former members (${count})`)!.click()
+    await flushPromises()
+    const button = byLabel('Restore access for Player 2')!
+    button.focus()
+    button.click()
+    await flushPromises()
+    expect(byLabel('Restore access for Player 2')).toBeFalsy()
+    expect(document.activeElement?.textContent?.trim().startsWith(target)).toBe(true)
+  })
+
+  it.each([
     [
       'a server error',
       () => json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } }),
@@ -740,5 +762,173 @@ describe('team page: leaving (multiTeam)', () => {
     expect(w.router.currentRoute.value.name).toBe('team')
     expect(useSession().status.value).toBe('ready')
     expect(w.calls().filter((c) => c === 'GET /members')).toHaveLength(2) // reloaded
+  })
+})
+
+describe('team page: a change the server never answers (#565)', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  const changes: [name: string, call: string, opener: () => HTMLButtonElement, confirm: string][] =
+    [
+      ['create a link', 'POST /invites', () => byText('Create invite link')!, 'Create link'],
+      ['revoke a link', `DELETE /invites/${uid(9)}`, () => byText('Revoke')!, 'Revoke link'],
+      [
+        'change a role',
+        `PATCH /members/${uid(1)}`,
+        () => byLabel('Change role for Player 1')!,
+        'Save role',
+      ],
+      [
+        'remove a member',
+        `PATCH /members/${uid(1)}`,
+        () => byLabel('Remove Player 1 from the team')!,
+        'Remove from team',
+      ],
+      ['leave', 'DELETE /me', () => byText('Leave team')!, 'Leave team'],
+    ]
+
+  it.each(changes)('%s: times out, then can be retried or closed', async (_, call, opener, ok) => {
+    const w = await mountTeam(
+      'admin',
+      [self('admin'), member(1, { role: 'admin' })],
+      [invite()],
+      undefined,
+      { multiTeam: true },
+    )
+    const timeouts = new Map<AbortSignal, { ms: number; expire: () => void }>()
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController()
+      const reason = new DOMException('The operation timed out.', 'TimeoutError')
+      timeouts.set(controller.signal, { ms, expire: () => controller.abort(reason) })
+      return controller.signal
+    })
+    // Reads still answer; the change never does.
+    const read = w.fetch.getMockImplementation()!
+    let limit: { ms: number; expire: () => void } | undefined
+    w.fetch.mockImplementation((url, init) => {
+      if ((init?.method ?? 'GET') === 'GET') return read(url, init)
+      limit = init?.signal ? timeouts.get(init.signal) : undefined
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))
+      })
+    })
+    const count = (wanted: string) => w.calls().filter((c) => c === wanted).length
+    const listLoads = count('GET /invites')
+
+    opener().click()
+    await flushPromises()
+    if (ok === 'Save role') {
+      sheet().querySelector<HTMLElement>('#tm-role-member')!.click()
+      await flushPromises()
+    }
+    // The second round is the retry.
+    for (const round of [1, 2]) {
+      byText(ok, sheet())!.click()
+      await flushPromises()
+      expect(count(call)).toBe(round)
+      expect(sheet().querySelector('[aria-busy]')).not.toBeNull()
+      expect(limit?.ms).toBe(SAVE_TIMEOUT_MS)
+
+      limit!.expire()
+      await flushPromises()
+      expect(sheet().textContent).toContain("Couldn't save the change")
+      expect(sheet().textContent).toContain(CONNECTION_TEXT)
+      expect(sheet().querySelector('[aria-busy]')).toBeNull()
+      // The server may have made the change anyway, so the lists behind the sheet refresh.
+      if (ok !== 'Leave team') expect(count('GET /invites')).toBe(listLoads + round)
+    }
+    const close =
+      byText('Cancel', sheet()) ?? sheet().querySelector<HTMLElement>('[aria-label="Close"]')!
+    close.click()
+    await flushPromises()
+    expect(sheet().hasAttribute('open')).toBe(false)
+  })
+})
+
+describe('team page: a change that saved but whose answer was lost (#567)', () => {
+  /** An admin's page whose next PATCH to Player 1 loses its answer, having saved `saved`. */
+  async function mountLosing(before: Partial<Member>, saved: Partial<Member>) {
+    const roster = [self('admin'), member(1, before)]
+    let lose = true
+    const w = await mountTeam('admin', roster, [], (method, _path, body) => {
+      if (method !== 'PATCH') return undefined
+      roster[1] = { ...roster[1]!, ...(lose ? saved : (body as Partial<Member>)) }
+      if (!lose) return json(200, roster[1])
+      lose = false
+      throw new TypeError('Failed to fetch')
+    })
+    return w
+  }
+  const patches = (w: Awaited<ReturnType<typeof mountLosing>>) =>
+    w.fetch.mock.calls.filter(([, i]) => i?.method === 'PATCH').map(([, i]) => String(i!.body))
+  const pick = async (role: Member['role']) => {
+    sheet().querySelector<HTMLElement>(`#tm-role-${role}`)!.click()
+    await flushPromises()
+    byText('Save role', sheet())!.click()
+    await flushPromises()
+  }
+
+  it('sends the original role when it is chosen again', async () => {
+    const w = await mountLosing({ role: 'admin' }, { role: 'member' })
+    byLabel('Change role for Player 1')!.click()
+    await flushPromises()
+    await pick('member')
+    expect(sheet().textContent).toContain("Couldn't save the change")
+
+    await pick('admin')
+    expect(patches(w)).toEqual(['{"role":"member"}', '{"role":"admin"}'])
+    expect(sheet().hasAttribute('open')).toBe(false)
+  })
+
+  it('sends the role the outdated list shows, after the refresh failed too', async () => {
+    const w = await mountLosing({ role: 'admin' }, { role: 'member' })
+    const answer = w.fetch.getMockImplementation()!
+    byLabel('Change role for Player 1')!.click()
+    await flushPromises()
+    w.fetch.mockImplementation(async (url, init) => {
+      if (!init?.method || init.method === 'GET') throw new TypeError('Failed to fetch')
+      return answer(url, init)
+    })
+    await pick('member')
+    sheet().querySelector<HTMLElement>('[aria-label="Close"]')!.click()
+    await flushPromises()
+
+    w.fetch.mockImplementation(answer)
+    byLabel('Change role for Player 1')!.click()
+    await flushPromises()
+    await pick('admin')
+    expect(patches(w)).toEqual(['{"role":"member"}', '{"role":"admin"}'])
+  })
+
+  it('drops the restore failure once the list shows the member as active', async () => {
+    const removed = { status: 'removed', removedAt: '2026-12-01T00:00:00.000Z' } as const
+    await mountLosing(removed, { status: 'active', removedAt: null })
+    const button = byLabel('Restore access for Player 1')!
+    button.focus()
+    button.click()
+    await flushPromises()
+    expect(byLabel('Change role for Player 1')).toBeTruthy()
+    expect(document.body.textContent).not.toContain("Couldn't restore access")
+    expect(document.activeElement?.id).toBe('tm-members')
+  })
+
+  it('leaves focus on another control when the list shows the member as active', async () => {
+    const removed = { status: 'removed', removedAt: '2026-12-01T00:00:00.000Z' } as const
+    await mountLosing(removed, { status: 'active', removedAt: null })
+    byLabel('Restore access for Player 1')!.click()
+    const other = byText('Create invite link')!
+    other.focus()
+    await flushPromises()
+    expect(byLabel('Change role for Player 1')).toBeTruthy()
+    expect(document.activeElement).toBe(other)
+  })
+
+  it('keeps the restore failure while the member is still removed', async () => {
+    const removed = { status: 'removed', removedAt: '2026-12-01T00:00:00.000Z' } as const
+    await mountLosing(removed, {})
+    byLabel('Restore access for Player 1')!.click()
+    await flushPromises()
+    expect(byLabel('Restore access for Player 1')).toBeTruthy()
+    expect(document.body.textContent).toContain("Couldn't restore access")
   })
 })

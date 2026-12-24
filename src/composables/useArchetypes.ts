@@ -4,7 +4,8 @@ import {
   type Archetype,
 } from '../../shared/contracts/archetypes'
 import type { Format } from '../../shared/contracts/common'
-import { apiRequest, teamPath } from '../lib/api'
+import { apiRequest, LOAD_TIMEOUT_MS, teamPath } from '../lib/api'
+import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 import { onClearTeamState } from './useSession'
 
 /** One catalog per format, kept for the visit (FRONTEND_ARCHITECTURE §4). */
@@ -28,6 +29,7 @@ export function loadCatalog(format: Format): Promise<Archetype[]> {
   if (!request) {
     request = apiRequest(teamPath(`/archetypes?format=${format}`), {
       schema: listArchetypesResponseSchema,
+      timeoutMs: LOAD_TIMEOUT_MS,
     })
       .then(({ archetypes }) => {
         // Skip the cache if private state was cleared (sign-out) while this was loading.
@@ -55,6 +57,7 @@ export async function createArchetype(
     method: 'POST',
     body: { format, displayName },
     schema: createArchetypeResponseSchema,
+    timeoutMs: SAVE_TIMEOUT_MS,
   })
   const catalog = catalogs.get(format)
   // A new array, so anything rendering the catalog sees the change.

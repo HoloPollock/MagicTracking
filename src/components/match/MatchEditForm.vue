@@ -31,7 +31,7 @@ const emit = defineEmits<{
 
 const draft = useMatchDraft(props.match)
 const opponents = useOpponentCatalog(() => props.match.format, draft)
-const { catalog, problem: opponentProblem, creating } = opponents
+const { catalog, listLoaded, problem: opponentProblem, creating } = opponents
 const { opponentError, resultError, noteError, teammateError, summary, focusFirstInvalid } =
   useDraftErrors(draft)
 
@@ -158,11 +158,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
       <OpponentPicker
         ref="opponentPicker"
         :archetypes="catalog"
+        :list-loaded="listLoaded"
         :format-label="FORMATS[match.format]"
         :value="draft.opponent.value"
-        :error="opponentError ?? opponentProblem ?? undefined"
+        :error="opponentProblem ?? opponentError"
         :creating="creating"
-        @select="opponents.select"
+        @select="draft.selectOpponent"
         @clear="draft.clearOpponent"
         @create="opponents.create"
       />
