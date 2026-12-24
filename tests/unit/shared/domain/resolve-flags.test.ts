@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { resolveFlags, type FlagRow } from '../../../../shared/domain/resolve-flags'
 
+const off = { example: false, multiTeam: false, matchDetails: false }
+
 const viewer = { teamId: 't1', membershipId: 'm1' }
 const global = (enabled: boolean): FlagRow => ({
   key: 'example',
@@ -23,19 +25,11 @@ const forMember = (enabled: boolean, membershipId = 'm1'): FlagRow => ({
 
 describe('resolveFlags', () => {
   it('is off for every declared flag when no row exists', () => {
-    expect(resolveFlags([], viewer)).toEqual({
-      example: false,
-      multiTeam: false,
-      matchDetails: false,
-    })
+    expect(resolveFlags([], viewer)).toEqual(off)
   })
 
   it('uses the global row when nothing narrower exists', () => {
-    expect(resolveFlags([global(true)], viewer)).toEqual({
-      example: true,
-      multiTeam: false,
-      matchDetails: false,
-    })
+    expect(resolveFlags([global(true)], viewer)).toEqual({ ...off, example: true })
   })
 
   it('a team row beats the global row', () => {
@@ -63,10 +57,6 @@ describe('resolveFlags', () => {
 
   it('ignores rows for keys that are not declared', () => {
     const stale = { ...global(true), key: 'retired' }
-    expect(resolveFlags([stale], viewer)).toEqual({
-      example: false,
-      multiTeam: false,
-      matchDetails: false,
-    })
+    expect(resolveFlags([stale], viewer)).toEqual(off)
   })
 })
