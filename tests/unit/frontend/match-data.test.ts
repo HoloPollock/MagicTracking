@@ -1,28 +1,12 @@
 import { effectScope, nextTick, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ListedMatch } from '../../../shared/contracts/matches'
 import { useMatch } from '../../../src/composables/useMatch'
 import { TEAM_API } from './session-fixture'
+import { buildListedMatch } from '../../builders/matches'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-const match = (id: string): ListedMatch => ({
-  id,
-  reporter: { membershipId: 'm1', displayName: 'Sam' },
-  deck: { id: 'd1', name: 'Rakdos Midrange' },
-  format: 'pioneer',
-  ownArchetype: { id: 'a1', displayName: 'Rakdos Midrange' },
-  opponent: { kind: 'unknown' },
-  mode: 'match_only',
-  games: [],
-  outcome: 'W',
-  note: null,
-  opponentMember: null,
-  loggedAt: '2026-12-02T20:10:00.000Z',
-  updatedAt: '2026-12-02T20:10:00.000Z',
-  version: 1,
-  isOwn: true,
-})
+const match = (id: string) => buildListedMatch({ id, mode: 'match_only', games: [] })
 const flush = async () => {
   for (let i = 0; i < 5; i++) await nextTick()
   await new Promise((r) => setTimeout(r, 0))

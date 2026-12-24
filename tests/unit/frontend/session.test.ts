@@ -13,6 +13,7 @@ import {
   signOut,
   useSession,
 } from '../../../src/composables/useSession'
+import type { TeamSummary } from '../../../shared/contracts/teams'
 import { authClient } from '../../../src/lib/auth'
 import { apiRequest, reportAuthFailure } from '../../../src/lib/api'
 import { createAppRouter } from '../../../src/router'
@@ -24,6 +25,8 @@ import {
   TEST_TEAM_ID,
   teamRoute,
 } from './session-fixture'
+import { buildBootstrap } from '../../builders/bootstrap'
+import { buildTeam, buildTeams } from '../../builders/teams'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -31,15 +34,9 @@ const apiError = (status: number, code: string) =>
   json(status, { error: { code, message: 'x', requestId: 'req-1' } })
 
 const TEAM_B = '00000000-0000-4000-8000-0000000000bb'
-const summary = (teamId: string, name: string) => ({
-  teamId,
-  name,
-  role: 'member' as const,
-  displayName: 'Sam',
-})
+const summary = (teamId: string, name: string) => buildTeam({ teamId, name })
 /** `GET /teams` with these active teams, oldest membership first. */
-const teamsList = (...teams: ReturnType<typeof summary>[]) =>
-  json(200, { teams, flags: bootstrap.flags })
+const teamsList = (...teams: TeamSummary[]) => json(200, buildTeams({ teams }))
 const myTeams = () => teamsList(summary(TEST_TEAM_ID, 'Test Team'), summary(TEAM_B, 'Team B'))
 
 /** Routes on the endpoint path; `GET /teams` lists both test teams unless `route` answers it. */
@@ -223,11 +220,11 @@ describe('switching teams', () => {
     const fresh = loadSession(TEAM_B)
     // The new team answers first, so only the generation check keeps the old answer out.
     answers.get(`/api/v1/teams/${TEAM_B}/bootstrap`)!(
-      json(200, { ...bootstrap, team: { name: 'Team B' } }),
+      json(200, buildBootstrap({ team: { name: 'Team B' } })),
     )
     await fresh
     answers.get(`/api/v1/teams/${TEST_TEAM_ID}/bootstrap`)!(
-      json(200, { ...bootstrap, team: { name: 'Old team' } }),
+      json(200, buildBootstrap({ team: { name: 'Old team' } })),
     )
     await old
     expect(useSession().bootstrap.value?.team.name).toBe('Team B')

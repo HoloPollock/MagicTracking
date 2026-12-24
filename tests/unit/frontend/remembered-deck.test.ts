@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import type { Deck } from '../../../shared/contracts/decks'
 import { initialDeck, rememberDeck } from '../../../src/composables/useRememberedDeck'
 import { clearPrivateState } from '../../../src/composables/useSession'
 import { bootstrapFixture, TEAM_API } from './session-fixture'
+import { buildBootstrap, type BootstrapOverrides } from '../../builders/bootstrap'
 
 const deck = (id: string, archivedAt: string | null = null): Deck => ({
   id,
@@ -16,11 +16,11 @@ const deck = (id: string, archivedAt: string | null = null): Deck => ({
   hasMatches: false,
   version: 0,
 })
-const boot = (over: Partial<BootstrapResponse> = {}): BootstrapResponse => ({
-  ...bootstrapFixture,
-  decks: [deck('d1'), deck('d2')],
-  ...over,
-})
+const boot = (over: BootstrapOverrides = {}) =>
+  buildBootstrap({
+    decks: [deck('d1'), deck('d2')],
+    ...over,
+  })
 const key = `mt:last-deck:${bootstrapFixture.viewer.membershipId}`
 
 beforeEach(() => localStorage.clear())

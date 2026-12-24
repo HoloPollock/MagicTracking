@@ -1,7 +1,7 @@
-import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
-import { teamsResponseSchema } from '../../shared/contracts/teams'
 import { expect, test, type Page } from './fixtures'
 import { CATALOG, E2E_TEAM_ID, ENERGY, ME, PHOENIX, endpointPath } from './logger-stub'
+import { buildBootstrap } from '../builders/bootstrap'
+import { buildTeam, buildTeams } from '../builders/teams'
 
 // Two teams the player belongs to; each sees only its own deck (MULTI_TEAM §8).
 const TEAM_B = '00000000-0000-4000-8000-00000000e2e1'
@@ -10,10 +10,9 @@ const teams = {
   [TEAM_B]: { name: 'Friday Testing', deck: PHOENIX },
 }
 const bootstrapFor = (teamId: keyof typeof teams) =>
-  bootstrapResponseSchema.parse({
-    viewer: { ...ME, role: 'member' },
+  buildBootstrap({
+    viewer: ME,
     team: { name: teams[teamId].name },
-    capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
     formats: [
       { key: 'modern', label: 'Modern' },
       { key: 'pioneer', label: 'Pioneer' },
@@ -21,7 +20,6 @@ const bootstrapFor = (teamId: keyof typeof teams) =>
     decks: [teams[teamId].deck],
     rememberedDeckId: teams[teamId].deck.id,
     archetypes: [...CATALOG.modern, ...CATALOG.pioneer],
-    flags: { example: false, multiTeam: false },
   })
 
 /** Answers both teams' calls; team B's bootstrap waits until `releaseB` is called. */
@@ -33,14 +31,10 @@ async function twoTeams(page: Page) {
     const path = endpointPath(pathname)
     if (path === '/teams') {
       return route.fulfill({
-        json: teamsResponseSchema.parse({
-          teams: Object.entries(teams).map(([teamId, t]) => ({
-            teamId,
-            name: t.name,
-            role: 'member',
-            displayName: ME.displayName,
-          })),
-          flags: { example: false, multiTeam: false },
+        json: buildTeams({
+          teams: Object.entries(teams).map(([teamId, t]) =>
+            buildTeam({ teamId, name: t.name, displayName: ME.displayName }),
+          ),
         }),
       })
     }

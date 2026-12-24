@@ -1,18 +1,8 @@
 import type { BrowserContext } from '@playwright/test'
 import { listArchetypesResponseSchema } from '../../shared/contracts/archetypes'
-import { bootstrapResponseSchema, type Role } from '../../shared/contracts/bootstrap'
+import { type Role } from '../../shared/contracts/bootstrap'
 import { listDecksResponseSchema } from '../../shared/contracts/decks'
-import {
-  createMatchRequestSchema,
-  matchListResponseSchema,
-  matchResponseSchema,
-  matchSchema,
-} from '../../shared/contracts/matches'
-import {
-  matchupsResponseSchema,
-  playersResponseSchema,
-  summaryResponseSchema,
-} from '../../shared/contracts/reports'
+import { createMatchRequestSchema } from '../../shared/contracts/matches'
 import {
   createInviteResponseSchema,
   inviteListResponseSchema,
@@ -20,16 +10,25 @@ import {
   memberSchema,
   updateMemberRequestSchema,
 } from '../../shared/contracts/team'
-import { teamsResponseSchema } from '../../shared/contracts/teams'
-import { summarizeRecord } from '../../shared/domain/record-summary'
+import type { MatchupGroup, MatchupRow } from '../../shared/contracts/reports'
 import { expect, test, type Page } from './fixtures'
 import { E2E_TEAM_ID, ME, gameButton, opponentBox, options, savedMessage } from './logger-stub'
+import { buildBootstrap } from '../builders/bootstrap'
+import { buildListedMatch, buildMatch, buildMatchList } from '../builders/matches'
+import {
+  buildMatchupRow,
+  buildMatchups,
+  buildPlayerRow,
+  buildPlayers,
+  buildSummary,
+} from '../builders/reports'
+import { buildTeam, buildTeams } from '../builders/teams'
 
 // MULTI_TEAM §9 step 8: with `multiTeam` on, a player in two teams never sees, logs, invites, or
 // administers across teams in the browser. Every team A name contains "Alpha" and every team B
 // name "Bravo", so "the other team's names are absent" is one text check per page.
 
-const FLAGS = { example: false, multiTeam: true }
+const FLAGS = { multiTeam: true }
 const id = (team: string, n: number) =>
   `00000000-0000-4000-8000-${team}${String(n).padStart(9, '0')}`
 
@@ -53,23 +52,18 @@ function team(teamId: string, key: 'a' | 'b', word: 'Alpha' | 'Bravo', role: Rol
     hasMatches: true,
     version: 1,
   }
-  const saved = matchSchema.parse({
+  const saved = buildMatch({
     id: id(key + 'e0', 1),
     reporter: ME,
     deck: { id: deck.id, name: deck.name },
     format: 'modern',
     ownArchetype: deck.archetype,
     opponent: { kind: 'known', archetype: { id: opposing.id, displayName: opposing.displayName } },
-    mode: 'games',
     games: ['W', 'W'],
-    outcome: 'W',
     note: `${word} note`,
     opponentMember: teammate,
-    loggedAt: '2026-12-05T20:00:00.000Z',
-    updatedAt: '2026-12-05T20:00:00.000Z',
-    version: 1,
   })
-  const match = matchResponseSchema.parse({ ...saved, isOwn: true })
+  const match = buildListedMatch(saved)
   return {
     teamId,
     name: `${word} Club`,
@@ -86,7 +80,7 @@ function team(teamId: string, key: 'a' | 'b', word: 'Alpha' | 'Bravo', role: Rol
 type Team = ReturnType<typeof team>
 const A = team(E2E_TEAM_ID, 'a', 'Alpha', 'admin')
 const B = team('00000000-0000-4000-8000-00000000e2e1', 'b', 'Bravo', 'member')
-const record = summarizeRecord({ wins: 1, losses: 0, draws: 0 })
+const record = { wins: 1, losses: 0, draws: 0 }
 
 /** One recorded API call: the page that sent it, its method, path, and JSON body. */
 type Call = { page: Page; method: string; pathname: string; body: unknown }
@@ -115,13 +109,15 @@ async function twoTeamApi(context: BrowserContext) {
     calls.push({ page: request.frame().page()!, method, pathname, body })
     if (pathname === '/api/v1/teams') {
       return route.fulfill({
-        json: teamsResponseSchema.parse({
-          teams: [A, B].map((t) => ({
-            teamId: t.teamId,
-            name: t.name,
-            role: t.role,
-            displayName: ME.displayName,
-          })),
+        json: buildTeams({
+          teams: [A, B].map((t) =>
+            buildTeam({
+              teamId: t.teamId,
+              name: t.name,
+              role: t.role,
+              displayName: ME.displayName,
+            }),
+          ),
           flags: FLAGS,
         }),
       })
@@ -141,17 +137,15 @@ async function twoTeamApi(context: BrowserContext) {
 /** The stubbed server's answer for one team-scoped call: undefined if unhandled, null for 204. */
 function answer(t: Team, method: string, path: string, query: URLSearchParams, body: unknown) {
   const route = `${method} ${path}`
-  const admin = t.role === 'admin'
   const members = [
     { ...ME, role: t.role, status: 'active', removedAt: null, isSelf: true },
     { ...t.teammate, role: 'member', status: 'active', removedAt: null, isSelf: false },
   ]
   switch (route) {
     case 'GET /bootstrap':
-      return bootstrapResponseSchema.parse({
+      return buildBootstrap({
         viewer: { ...ME, role: t.role },
         team: { name: t.name },
-        capabilities: { canInvite: admin, canManageMembers: admin, canManageArchetypes: admin },
         formats: [{ key: 'modern', label: 'Modern' }],
         decks: [t.deck],
         rememberedDeckId: t.deck.id,
@@ -181,7 +175,7 @@ function answer(t: Team, method: string, path: string, query: URLSearchParams, b
         decks: [{ ...t.deck, owner: { ...ME, formerMember: false }, matchCount: 1 }],
       })
     case 'GET /matches':
-      return matchListResponseSchema.parse({ items: [t.match], nextCursor: null })
+      return buildMatchList({ items: [t.match] })
     case `GET /matches/${t.match.id}`:
       return t.match
     case 'POST /matches':
@@ -191,33 +185,18 @@ function answer(t: Team, method: string, path: string, query: URLSearchParams, b
     case 'PATCH /me/preferences':
       return null
     case 'GET /reports/summary':
-      return summaryResponseSchema.parse({ ...record, excludedTeammateGames: 0 })
+      return buildSummary(record)
     case 'GET /reports/matchups': {
-      const groupBy = query.get('groupBy')
-      const { wins, losses, draws, total, decisive, winRate } = record
-      const n = { wins, losses, draws, total, decisive, winRate }
+      const groupBy = query.get('groupBy') as MatchupGroup
       const opp = t.archetypes[1]!
-      const rows =
+      const group: MatchupRow['group'] =
         groupBy === 'deck'
-          ? [{ group: { kind: 'deck', id: t.deck.id, name: t.deck.name, format: 'modern' }, ...n }]
-          : [
-              {
-                group: {
-                  kind: 'archetype',
-                  id: opp.id,
-                  displayName: opp.displayName,
-                  format: 'modern',
-                },
-                ...n,
-              },
-            ]
-      return matchupsResponseSchema.parse({ groupBy, rows, excludedTeammateGames: 0 })
+          ? { kind: 'deck', id: t.deck.id, name: t.deck.name, format: 'modern' }
+          : { kind: 'archetype', id: opp.id, displayName: opp.displayName, format: 'modern' }
+      return buildMatchups({ groupBy, rows: [buildMatchupRow({ group, ...record })] })
     }
     case 'GET /reports/players':
-      return playersResponseSchema.parse({
-        rows: [{ player: { ...t.teammate, formerMember: false }, summary: record }],
-        excludedTeammateGames: 0,
-      })
+      return buildPlayers({ rows: [buildPlayerRow({ player: t.teammate, ...record })] })
   }
   return undefined
 }

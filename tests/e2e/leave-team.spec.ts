@@ -1,12 +1,12 @@
 import { expect, test } from './fixtures'
-import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
 import { memberListResponseSchema } from '../../shared/contracts/team'
-import { teamsResponseSchema } from '../../shared/contracts/teams'
 import { E2E_TEAM_ID, ME } from './logger-stub'
+import { buildBootstrap } from '../builders/bootstrap'
+import { buildTeam, buildTeams } from '../builders/teams'
 
 test('a member leaves their only team and lands on the no-team page (#457)', async ({ page }) => {
-  const flags = { example: false, multiTeam: true }
-  let teams = [{ teamId: E2E_TEAM_ID, name: 'Team Thursday', role: 'member', displayName: 'Sam' }]
+  const flags = { multiTeam: true }
+  let teams = [buildTeam({ teamId: E2E_TEAM_ID, name: 'Team Thursday' })]
   let removedFrom: { teamName: string } | null = null
   const left: string[] = []
   await page.route('**/api/v1/**', (route) => {
@@ -20,7 +20,7 @@ test('a member leaves their only team and lands on the no-team page (#457)', asy
       return route.fulfill({ status: 204 })
     }
     if (pathname === '/api/v1/teams') {
-      return route.fulfill({ json: teamsResponseSchema.parse({ teams, flags, removedFrom }) })
+      return route.fulfill({ json: buildTeams({ teams, flags, removedFrom }) })
     }
     if (pathname === `${base}/members`) {
       const members = [
@@ -38,14 +38,10 @@ test('a member leaves their only team and lands on the no-team page (#457)', asy
     }
     if (pathname === `${base}/bootstrap`) {
       return route.fulfill({
-        json: bootstrapResponseSchema.parse({
-          viewer: { ...ME, role: 'member' },
+        json: buildBootstrap({
+          viewer: ME,
           team: { name: 'Team Thursday' },
-          capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
           formats: [{ key: 'modern', label: 'Modern' }],
-          decks: [],
-          rememberedDeckId: null,
-          archetypes: [],
           flags,
         }),
       })

@@ -1,7 +1,8 @@
 import { expect, test } from './fixtures'
-import { bootstrapResponseSchema } from '../../shared/contracts/bootstrap'
-import { createTeamRequestSchema, teamsResponseSchema } from '../../shared/contracts/teams'
+import { createTeamRequestSchema } from '../../shared/contracts/teams'
 import { E2E_TEAM_ID, ME } from './logger-stub'
+import { buildBootstrap } from '../builders/bootstrap'
+import { buildTeam, buildTeams } from '../builders/teams'
 
 const NEW_ID = '00000000-0000-4000-8000-0000000e2e01'
 
@@ -10,8 +11,8 @@ test('a member opens the switcher, creates a team, and lands on its first visit 
   isMobile,
 }) => {
   const created: unknown[] = []
-  const flags = { example: false, multiTeam: true }
-  const teams = [{ teamId: E2E_TEAM_ID, name: 'Team Thursday', role: 'member', displayName: 'Sam' }]
+  const flags = { multiTeam: true }
+  const teams = [buildTeam({ teamId: E2E_TEAM_ID, name: 'Team Thursday' })]
   await page.route('**/api/v1/**', (route) => {
     const request = route.request()
     const { pathname } = new URL(request.url())
@@ -19,26 +20,26 @@ test('a member opens the switcher, creates a team, and lands on its first visit 
       // Strict: the contract's shape and nothing else.
       const body = createTeamRequestSchema.parse(request.postDataJSON())
       created.push(body)
-      const team = { teamId: NEW_ID, name: body.name, role: 'admin', displayName: body.displayName }
+      const team = buildTeam({
+        teamId: NEW_ID,
+        name: body.name,
+        role: 'admin',
+        displayName: body.displayName,
+      })
       teams.push(team)
       return route.fulfill({ status: 201, json: team })
     }
     if (pathname === '/api/v1/teams') {
-      return route.fulfill({ json: teamsResponseSchema.parse({ teams, flags }) })
+      return route.fulfill({ json: buildTeams({ teams, flags }) })
     }
     const bootstrap = /^\/api\/v1\/teams\/([^/]+)\/bootstrap$/.exec(pathname)
     const team = teams.find((t) => t.teamId === bootstrap?.[1])
     if (team) {
-      const admin = team.role === 'admin'
       return route.fulfill({
-        json: bootstrapResponseSchema.parse({
+        json: buildBootstrap({
           viewer: { ...ME, displayName: team.displayName, role: team.role },
           team: { name: team.name },
-          capabilities: { canInvite: admin, canManageMembers: admin, canManageArchetypes: admin },
           formats: [{ key: 'modern', label: 'Modern' }],
-          decks: [],
-          rememberedDeckId: null,
-          archetypes: [],
           flags,
         }),
       })

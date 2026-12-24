@@ -2,8 +2,9 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
-import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
+import type { Role } from '../../../shared/contracts/bootstrap'
 import type { Invite, Member } from '../../../shared/contracts/team'
+import type { TeamSummary } from '../../../shared/contracts/teams'
 import App from '../../../src/App.vue'
 import { CONNECTION_TEXT, RETRY_TEXT } from '../../../src/lib/errorText'
 import { SAVE_TIMEOUT_MS } from '../../../src/composables/useMatchDraft'
@@ -18,6 +19,8 @@ import {
   TEST_TEAM_ID,
   teamRoute,
 } from './session-fixture'
+import { buildBootstrap, type FlagOverrides } from '../../builders/bootstrap'
+import { buildTeam, buildTeams } from '../../builders/teams'
 
 // A page left mounted would re-render for the next test's session under the next test's router.
 enableAutoUnmount(afterEach)
@@ -51,25 +54,16 @@ const json = (status: number, body: unknown) =>
     headers: { 'Content-Type': 'application/json' },
   })
 
-const ROLES = {
-  member: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
-  team_sharer: { canInvite: true, canManageMembers: false, canManageArchetypes: false },
-  admin: { canInvite: true, canManageMembers: true, canManageArchetypes: true },
-} as const
 type Answer = (method: string, path: string, body: unknown) => Response | undefined
 
 async function mountTeam(
-  role: keyof typeof ROLES,
+  role: Role,
   roster: Member[],
   invites: Invite[] = [],
   answer: Answer = () => undefined,
-  flags: Partial<BootstrapResponse['flags']> = {},
+  flags: FlagOverrides = {},
 ) {
-  const boot: Partial<BootstrapResponse> = {
-    viewer: { ...bootstrapFixture.viewer, role },
-    capabilities: ROLES[role],
-    flags: { ...bootstrapFixture.flags, ...flags },
-  }
+  const boot = buildBootstrap({ viewer: { role }, flags })
   await readySession(boot)
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -78,7 +72,7 @@ async function mountTeam(
     if (res) return res
     if (path === '/members') return json(200, { members: roster })
     if (path === '/invites') return json(200, { invites })
-    if (path === '/bootstrap') return json(200, { ...bootstrapFixture, ...boot })
+    if (path === '/bootstrap') return json(200, boot)
     throw new Error(`unexpected ${method} ${path}`)
   })
   vi.stubGlobal('fetch', fetch)
@@ -420,11 +414,7 @@ describe('team page: members', () => {
           return json(200, self('member'))
         }
         if (p === '/bootstrap' && demoted) {
-          return json(200, {
-            ...bootstrapFixture,
-            viewer: { ...bootstrapFixture.viewer, role: 'member' },
-            capabilities: ROLES.member,
-          })
+          return json(200, bootstrapFixture)
         }
         if (p === '/members' && demoted) {
           return json(200, { members: [self('member'), member(1, { role: 'admin' })] })
@@ -578,15 +568,14 @@ describe('team page: members', () => {
 
 describe('team page: leaving (multiTeam)', () => {
   const OTHER = uid(7)
-  const other = { teamId: OTHER, name: 'Other Team', role: 'member', displayName: 'Sam' }
+  const other = buildTeam({ teamId: OTHER, name: 'Other Team' })
   const flags = { multiTeam: true }
   /** `DELETE /me` answers `leave`; `GET /teams` lists `teams`. */
   const leaving =
-    (leave: () => Response, teams: unknown[] = [other]): Answer =>
+    (leave: () => Response, teams: TeamSummary[] = [other]): Answer =>
     (method, path) => {
       if (method === 'DELETE' && path === '/me') return leave()
-      if (path === '/teams')
-        return json(200, { teams, flags: { ...bootstrapFixture.flags, ...flags } })
+      if (path === '/teams') return json(200, buildTeams({ teams, flags }))
       return undefined
     }
   const lastAdmin = () =>

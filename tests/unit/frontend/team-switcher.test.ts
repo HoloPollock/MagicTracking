@@ -6,19 +6,20 @@ import App from '../../../src/App.vue'
 import { apiRequest } from '../../../src/lib/api'
 import { createAppRouter } from '../../../src/router'
 import { z } from 'zod'
-import { bootstrapFixture, readySession, TEST_TEAM_ID, teamRoute } from './session-fixture'
+import { readySession, TEST_TEAM_ID, teamRoute } from './session-fixture'
+import { buildTeam, buildTeams } from '../../builders/teams'
 
 const OTHER = '00000000-0000-4000-8000-0000000000bb'
 const THIRD = '00000000-0000-4000-8000-0000000000cc'
 const teams = [
-  { teamId: TEST_TEAM_ID, name: 'Test Team', role: 'admin', displayName: 'Sam' },
-  { teamId: OTHER, name: 'Friday Testing', role: 'member', displayName: 'Sam' },
-  {
+  buildTeam({ teamId: TEST_TEAM_ID, role: 'admin' }),
+  buildTeam({ teamId: OTHER, name: 'Friday Testing' }),
+  buildTeam({
     teamId: THIRD,
     name: 'Pauper league with the office crew',
     role: 'team_sharer',
     displayName: 'S',
-  },
+  }),
 ]
 
 /** Mounts the app at a page of the test team, with `GET /teams` answering these flags. */
@@ -28,7 +29,7 @@ async function mountAt(path: string, multiTeam: boolean) {
     'fetch',
     vi.fn(async (url: string) =>
       url === '/api/v1/teams'
-        ? Response.json({ teams, flags: { ...bootstrapFixture.flags, multiTeam } })
+        ? Response.json(buildTeams({ teams, flags: { multiTeam } }))
         : new Response(null, { status: 503 }),
     ),
   )

@@ -9,11 +9,12 @@ import {
   ARCHETYPE_NAME_TAKEN,
   type AdminArchetype,
 } from '../../../shared/contracts/archetypes'
-import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
+import type { Role } from '../../../shared/contracts/bootstrap'
 import App from '../../../src/App.vue'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
-import { bootstrapFixture, readySession, API_PREFIX, teamRoute } from './session-fixture'
+import { readySession, API_PREFIX, teamRoute } from './session-fixture'
+import { buildBootstrap } from '../../builders/bootstrap'
 
 const uid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
 const row = (n: number, name: string, over: Partial<AdminArchetype> = {}): AdminArchetype => ({
@@ -47,22 +48,14 @@ const asArchetype = (a: AdminArchetype, canonicalId = a.id) => ({
   canonicalId,
 })
 
-const ROLES = {
-  member: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
-  team_sharer: { canInvite: true, canManageMembers: false, canManageArchetypes: false },
-  admin: { canInvite: true, canManageMembers: true, canManageArchetypes: true },
-} as const
 type Answer = (method: string, path: string, body: unknown) => Response | undefined
 
 async function mountPage(
-  role: keyof typeof ROLES,
+  role: Role,
   answer: Answer = () => undefined,
   at = '/admin/archetypes?format=pioneer',
 ) {
-  const boot: Partial<BootstrapResponse> = {
-    viewer: { ...bootstrapFixture.viewer, role },
-    capabilities: ROLES[role],
-  }
+  const boot = buildBootstrap({ viewer: { role } })
   await readySession(boot)
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -70,7 +63,7 @@ async function mountPage(
     const res = answer(method, path, init?.body ? JSON.parse(String(init.body)) : undefined)
     if (res) return res
     if (path.startsWith('/archetypes?')) return json(200, { archetypes: LIST })
-    if (path === '/bootstrap') return json(200, { ...bootstrapFixture, ...boot })
+    if (path === '/bootstrap') return json(200, boot)
     throw new Error(`unexpected ${method} ${path}`)
   })
   vi.stubGlobal('fetch', fetch)
