@@ -22,6 +22,8 @@ export const team = pgTable(
     createdByUserId: text('created_by_user_id').references(() => user.id, { onDelete: 'set null' }),
     /** Set when the last active member goes; the daily purge deletes the team 30 days later (#444 5a). */
     emptiedAt: timestamp('emptied_at', { withTimezone: true }),
+    /** Decides which day a match falls on for seasons; null until an admin chooses one. */
+    timeZone: text('time_zone'),
   },
   (t) => [
     index('team_created_by_user_id_idx').on(t.createdByUserId),
