@@ -55,8 +55,8 @@ async function closeName(saved?: string) {
   nameOpener?.focus()
 }
 
-// ---- The team switcher (mockup 441), behind `multiTeam` as `GET /teams` resolves it. The shell
-// remounts on every team switch (App shows "Loading your team…" meanwhile), so one read per mount.
+// ---- The team switcher (mockup 441), once `GET /teams` loads. The shell remounts on every team
+// switch (App shows "Loading your team…" meanwhile), so one read per mount.
 const teamList = shallowRef<TeamsResponse | null>(null)
 onMounted(async () => {
   try {
@@ -65,7 +65,6 @@ onMounted(async () => {
     // Without the list, the sidebar keeps the plain team name.
   }
 })
-const multiTeam = computed(() => teamList.value?.flags.multiTeam ?? false)
 const currentTeam = computed(() => String(route.params.teamId))
 /** A switch waits for writes in flight, so the trigger is unavailable meanwhile (MULTI_TEAM §8). */
 const switchBlocked = computed(() => writesPending.value > 0)
@@ -136,7 +135,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
 
   <div class="shell">
     <nav class="sidebar" aria-label="Main">
-      <template v-if="multiTeam && bootstrap">
+      <template v-if="teamList && bootstrap">
         <div class="sidebar__brand sidebar__brand--switch">MagicTracking</div>
         <button
           type="button"
@@ -255,7 +254,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
           >
         </button>
         <ul v-if="moreOpen" id="more-menu" class="more-menu">
-          <li v-if="multiTeam && bootstrap" class="more-menu__team">
+          <li v-if="teamList && bootstrap" class="more-menu__team">
             <button
               type="button"
               class="name-entry team-switch"

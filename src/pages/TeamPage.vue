@@ -6,7 +6,6 @@ import type { Role } from '../../shared/contracts/bootstrap'
 import type { Invite, Member } from '../../shared/contracts/team'
 import { useDialog } from '../composables/useDialog'
 import { useSession } from '../composables/useSession'
-import { useFlag } from '../composables/useFlag'
 import { useTeam, type TeamWriteResult } from '../composables/useTeam'
 import { leftTeam } from '../composables/useWelcome'
 import { copyText } from '../lib/clipboard'
@@ -18,7 +17,6 @@ const canInvite = () => bootstrap.value?.capabilities.canInvite ?? false
 const isAdmin = computed(() => bootstrap.value?.capabilities.canManageMembers ?? false)
 const team = useTeam(canInvite)
 void team.load()
-const multiTeam = useFlag('multiTeam')
 const router = useRouter()
 
 const ROLES: { value: Role; label: string; sub: string }[] = [
@@ -438,7 +436,7 @@ const toMembers = () => document.getElementById('tm-members')?.focus()
         </div>
       </section>
 
-      <section v-if="multiTeam" class="tm-section" aria-labelledby="tm-leave">
+      <section class="tm-section" aria-labelledby="tm-leave">
         <h2 id="tm-leave">Leave this team</h2>
         <template v-if="onlyAdmin">
           <div class="mt-alert mt-alert--info">

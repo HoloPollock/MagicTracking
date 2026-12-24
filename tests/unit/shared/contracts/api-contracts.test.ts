@@ -74,6 +74,9 @@ const match = {
   outcome: 'D',
   note: null,
   opponentMember: null,
+  platform: null,
+  playContext: null,
+  playDraw: null,
   loggedAt: ts,
   updatedAt: ts,
   version: 1,
@@ -94,7 +97,7 @@ describe('valid examples of every request and response parse', () => {
       decks: [deck],
       rememberedDeckId: 'd1',
       archetypes: [archetype],
-      flags: { example: true, multiTeam: false, seasons: false },
+      flags: { example: true, multiTeam: false, matchDetails: false, seasons: false },
     })
     ok(bootstrapResponseSchema, {
       viewer: { membershipId: 'm1', displayName: 'Sam', role: 'member' },
@@ -104,7 +107,7 @@ describe('valid examples of every request and response parse', () => {
       decks: [],
       rememberedDeckId: null,
       archetypes: [],
-      flags: { example: false, multiTeam: false, seasons: false },
+      flags: { example: false, multiTeam: false, matchDetails: false, seasons: false },
     })
     ok(preferencesRequestSchema, { lastDeckId: 'd1' })
   })
@@ -306,7 +309,7 @@ describe('bootstrap response', () => {
       decks: [],
       rememberedDeckId: null,
       archetypes: [],
-      flags: { example: false, multiTeam: false, seasons: false },
+      flags: { example: false, multiTeam: false, matchDetails: false, seasons: false },
     }
     ok(bootstrapResponseSchema, valid)
     bad(bootstrapResponseSchema, {
@@ -329,7 +332,7 @@ describe('bootstrap response', () => {
       decks: [],
       rememberedDeckId: null,
       archetypes: [],
-      flags: { example: false, multiTeam: false, seasons: false },
+      flags: { example: false, multiTeam: false, matchDetails: false, seasons: false },
     }
     bad(bootstrapResponseSchema, { ...valid, flags: {} })
     bad(bootstrapResponseSchema, { ...valid, flags: undefined })
@@ -379,6 +382,45 @@ describe('formats and boundaries', () => {
         expect(spec === 'zod' || insideShared, `${file.pathname} imports ${spec}`).toBe(true)
       }
     }
+  })
+})
+
+describe('match details (#548)', () => {
+  const matchOnly = { mode: 'match_only', outcome: 'W' }
+
+  it.each([
+    ['platform', ['paper', 'magic_online', 'magic_arena']],
+    ['playContext', ['testing', 'league_or_ladder', 'tournament']],
+    ['playDraw', ['play', 'draw']],
+  ])('%s takes exactly its values, on create, edit, and the match', (field, values) => {
+    for (const value of values) {
+      for (const result of [createMatch.result, matchOnly]) {
+        const create = { ...createMatch, result, [field]: value }
+        expect(createMatchRequestSchema.parse(create)).toEqual(create)
+        const edit = { ...editMatch, result, [field]: value }
+        expect(editMatchRequestSchema.parse(edit)).toEqual(edit)
+      }
+      ok(matchSchema, { ...match, [field]: value })
+    }
+    for (const value of ['other', 'Paper', '', 1, [values[0]]]) {
+      bad(createMatchRequestSchema, { ...createMatch, [field]: value })
+      bad(editMatchRequestSchema, { ...editMatch, [field]: value })
+      bad(matchSchema, { ...match, [field]: value })
+    }
+    bad(matchSchema, { ...match, [field]: undefined })
+  })
+
+  const cleared = { platform: null, playContext: null, playDraw: null }
+
+  it('create reads null as omitted, with no default for either', () => {
+    expect(createMatchRequestSchema.parse({ ...createMatch, ...cleared })).toEqual(createMatch)
+    expect(createMatchRequestSchema.parse(createMatch)).toStrictEqual(createMatch)
+  })
+
+  it('edit keeps null (clear it) apart from omitted (keep what is stored)', () => {
+    const edit = { ...editMatch, ...cleared }
+    expect(editMatchRequestSchema.parse(edit)).toStrictEqual(edit)
+    expect(editMatchRequestSchema.parse(editMatch)).toStrictEqual(editMatch)
   })
 })
 

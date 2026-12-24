@@ -8,6 +8,10 @@ export const FLAGS = {
     description: 'Several teams per user: create, switch, leave, and join a second team.',
     ticket: '#447',
   },
+  matchDetails: {
+    description: 'Optional platform, play context, and game-one play/draw on a match.',
+    ticket: '#548',
+  },
   seasons: {
     description: 'Named date ranges per format, managed by admins, and a season filter on Results.',
     ticket: '#640',

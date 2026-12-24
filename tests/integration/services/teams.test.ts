@@ -103,7 +103,7 @@ describe('GET /teams (listTeams)', () => {
   it('a user with no membership gets an empty list, the flags, and no removed team', async () => {
     expect(await listTeams(db, u('alone'))).toEqual({
       teams: [],
-      flags: { example: false, multiTeam: false, seasons: false },
+      flags: { example: false, multiTeam: false, matchDetails: false, seasons: false },
       removedFrom: null,
     })
   })
@@ -130,7 +130,7 @@ describe('GET /teams (listTeams)', () => {
     // Exactly these keys: nothing about the team's members, ID, or size.
     expect(await listTeams(db, u('exiled'))).toEqual({
       teams: [],
-      flags: { example: false, multiTeam: false, seasons: false },
+      flags: { example: false, multiTeam: false, matchDetails: false, seasons: false },
       removedFrom: { teamName: `Removed ${run}` },
     })
   })
@@ -165,6 +165,7 @@ describe('GET /teams (listTeams)', () => {
       expect((await listTeams(tx, u('lister'))).flags).toEqual({
         example: false,
         multiTeam: true,
+        matchDetails: false,
         seasons: false,
       })
     })

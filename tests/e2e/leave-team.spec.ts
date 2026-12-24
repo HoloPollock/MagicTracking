@@ -5,7 +5,6 @@ import { buildBootstrap } from '../builders/bootstrap'
 import { buildTeam, buildTeams } from '../builders/teams'
 
 test('a member leaves their only team and lands on the no-team page (#457)', async ({ page }) => {
-  const flags = { multiTeam: true }
   let teams = [buildTeam({ teamId: E2E_TEAM_ID, name: 'Team Thursday' })]
   let removedFrom: { teamName: string } | null = null
   const left: string[] = []
@@ -20,7 +19,7 @@ test('a member leaves their only team and lands on the no-team page (#457)', asy
       return route.fulfill({ status: 204 })
     }
     if (pathname === '/api/v1/teams') {
-      return route.fulfill({ json: buildTeams({ teams, flags, removedFrom }) })
+      return route.fulfill({ json: buildTeams({ teams, removedFrom }) })
     }
     if (pathname === `${base}/members`) {
       const members = [
@@ -42,7 +41,6 @@ test('a member leaves their only team and lands on the no-team page (#457)', asy
           viewer: ME,
           team: { name: 'Team Thursday' },
           formats: [{ key: 'modern', label: 'Modern' }],
-          flags,
         }),
       })
     }

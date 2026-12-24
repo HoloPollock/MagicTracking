@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveFlags, type FlagRow } from '../../../../shared/domain/resolve-flags'
 
-const off = { example: false, multiTeam: false, seasons: false }
+const off = { example: false, multiTeam: false, matchDetails: false, seasons: false }
 
 const viewer = { teamId: 't1', membershipId: 'm1' }
 const global = (enabled: boolean): FlagRow => ({
