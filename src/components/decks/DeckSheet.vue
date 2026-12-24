@@ -66,22 +66,34 @@ function onBackdropClick(event: MouseEvent) {
 
 // ---- Archetype: the logger's combobox, scoped to the chosen format, with inline create.
 const catalog = ref<readonly Archetype[]>([])
-const archetypeProblem = ref<string | null>(null)
+const listFailed = ref(false)
+const createFailed = ref(false)
+const archetypeProblem = computed(() => {
+  if (draft.archetype) return undefined
+  if (createFailed.value)
+    return "Couldn't create the archetype. Check your connection and try again."
+  if (listFailed.value) return "Couldn't load the archetypes. Close this and try again."
+  return undefined
+})
 /** The server matched an existing archetype instead of creating a duplicate (mockup 121). */
 const conflictNote = ref('')
+async function refreshCatalog(format: Format) {
+  try {
+    const list = await loadCatalog(format)
+    if (draft.format !== format) return // ignore a superseded load
+    catalog.value = list
+    listFailed.value = false
+  } catch {
+    if (draft.format === format) listFailed.value = true
+  }
+}
 watch(
   () => draft.format,
-  async (format) => {
+  (format) => {
     catalog.value = []
-    archetypeProblem.value = null
-    if (!format) return
-    try {
-      const list = await loadCatalog(format)
-      if (draft.format === format) catalog.value = list
-    } catch {
-      if (draft.format === format)
-        archetypeProblem.value = "Couldn't load the archetypes. Close this and try again."
-    }
+    listFailed.value = false
+    createFailed.value = false
+    if (format) void refreshCatalog(format)
   },
   { immediate: true },
 )
@@ -91,7 +103,7 @@ const archetypeValue = computed<DraftOpponent | null>(() =>
 function selectArchetype(value: DraftOpponent) {
   if (value.kind !== 'known') return
   draft.archetype = value.archetype
-  archetypeProblem.value = null
+  createFailed.value = false
   conflictNote.value = ''
 }
 function clearArchetype() {
@@ -103,19 +115,26 @@ async function createNamed(displayName: string) {
   const format = draft.format
   if (!format || creating.value) return
   creating.value = true
-  archetypeProblem.value = null
+  createFailed.value = false
+  // The picker stays usable while this waits. Any pick or clear since wins over this create.
+  let superseded = false
+  const stop = watch(
+    () => draft.archetype,
+    () => (superseded = true),
+  )
   try {
     const { archetype, created } = await createArchetype(format, displayName)
     if (draft.format !== format) return // the format changed meanwhile
-    selectArchetype({ kind: 'known', archetype })
-    if (!created)
-      conflictNote.value = `“${archetype.displayName}” already exists in ${FORMATS[format]}, so it's selected instead of creating a duplicate.`
-    // createArchetype already added it to the cached catalog; a failure here is harmless.
-    catalog.value = await loadCatalog(format).catch(() => catalog.value)
+    if (!superseded) {
+      selectArchetype({ kind: 'known', archetype })
+      if (!created)
+        conflictNote.value = `“${archetype.displayName}” already exists in ${FORMATS[format]}, so it's selected instead of creating a duplicate.`
+    }
+    void refreshCatalog(format) // only suggestions: selecting never waits for the list
   } catch {
-    if (draft.format === format)
-      archetypeProblem.value = "Couldn't create the archetype. Check your connection and try again."
+    if (draft.format === format && !superseded) createFailed.value = true
   } finally {
+    stop()
     creating.value = false
   }
 }
@@ -445,7 +464,7 @@ const deckName = props.deck?.name ?? ''
             :archetypes="catalog"
             :format-label="FORMATS[draft.format]"
             :value="archetypeValue"
-            :error="errors.archetype ?? archetypeProblem ?? undefined"
+            :error="archetypeProblem ?? errors.archetype"
             :creating="creating"
             label="Archetype"
             clear-label="Clear archetype"
