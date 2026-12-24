@@ -52,7 +52,10 @@ function stub(route: (method: string, path: string) => Response | undefined = ()
 const calls = (fetch: ReturnType<typeof stub>) =>
   fetch.mock.calls.map(([u, i]) => `${i?.method ?? 'GET'} ${u.replace(API_PREFIX, '')}`)
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  clearPrivateState('unauthenticated') // the logger's catalogs outlive a test
+})
 
 describe('archetype admin data', () => {
   it('loads the admin catalog for the chosen format', async () => {
@@ -170,6 +173,29 @@ describe('archetype admin data', () => {
       expect(calls(fetch).slice(1)).toEqual(['GET /archetypes?format=modern&view=admin'])
       fetch.mockImplementationOnce(async () => json(200, { archetypes: [] }))
       await loadCatalog('modern')
+      expect(calls(fetch).at(-1)).toBe('GET /archetypes?format=modern')
+    },
+  )
+
+  it.each([
+    ['the chosen target', uid(2), { ok: true }],
+    ['another archetype', uid(3), { ok: false, problem: 'failed' }],
+  ])(
+    'forgets the catalog when a merge is not found because it had saved into %s',
+    async (_, savedInto, result) => {
+      const alias = { id: uid(1), displayName: 'Izzet Phoenix' }
+      const after = [row(2, 'Rakdos Midrange'), row(3, 'Izzet Tempo')].map((a) =>
+        a.id === savedInto ? { ...a, aliases: [alias] } : a,
+      )
+      const fetch = stub((m) =>
+        m === 'GET'
+          ? json(200, { archetypes: after })
+          : json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } }),
+      )
+      seedCatalog('modern', [canonical(LIST[0]!)])
+      expect(await merge(useArchetypeAdmin(() => 'modern'))).toEqual(result)
+      fetch.mockImplementation(async () => json(200, { archetypes: [] }))
+      expect(await loadCatalog('modern')).toEqual([])
       expect(calls(fetch).at(-1)).toBe('GET /archetypes?format=modern')
     },
   )

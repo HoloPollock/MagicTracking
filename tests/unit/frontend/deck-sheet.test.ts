@@ -305,6 +305,16 @@ describe('deck sheet: an archetype created while the player waits (#591)', () =>
     },
   )
 
+  it('suggests the created archetype even when another was picked meanwhile', async () => {
+    const { wrapper, clear, finish } = await createPhoenix()
+    await chooseArchetype(wrapper, 'rak', 'Rakdos Midrange')
+    await finish(json(201, { archetype: arch('p9', 'Izzet Phoenix'), created: true }))
+    await clear()
+    await wrapper.get('#deck-arch-input').setValue('izzet')
+    const options = wrapper.findAll('#deck-arch-list [role="option"]').map((o) => o.text())
+    expect(options).toContain('Izzet Phoenix')
+  })
+
   it('selects the created archetype, or says the create failed, when nothing changed', async () => {
     const first = await createPhoenix()
     await first.finish(boom())
@@ -746,19 +756,25 @@ describe('deck sheet: a save whose answer was lost (#568)', () => {
       await flushPromises()
       await chooseArchetype(page.wrapper, 'rak', 'Rakdos Midrange')
     }
-    /** Closes the failed sheet, unarchives the other deck, then fills in the same deck again. */
-    const startOver = async () => {
+    const discard = async () => {
       await page.wrapper.get('[aria-label="Close"]').trigger('click')
       await flushPromises()
       byText('Discard changes')!.click()
       await flushPromises()
       expect(sheet()).toBeNull()
-      await page.wrapper.get('button.mt-disclosure').trigger('click')
-      await page.wrapper.get('[aria-label="Unarchive Deck d2"]').trigger('click')
-      await flushPromises()
+    }
+    const reopen = async () => {
       await page.router.push(teamRoute('/decks?new=1'))
       await flushPromises()
       await fill()
+    }
+    /** Closes the failed sheet, unarchives the other deck, then fills in the same deck again. */
+    const startOver = async () => {
+      await discard()
+      await page.wrapper.get('button.mt-disclosure').trigger('click')
+      await page.wrapper.get('[aria-label="Unarchive Deck d2"]').trigger('click')
+      await flushPromises()
+      await reopen()
     }
     await fill()
     const submit = async () => {
@@ -772,7 +788,7 @@ describe('deck sheet: a save whose answer was lost (#568)', () => {
     expect(nameValue()).toBe('Mono-Red')
     expect(byText('Try again')).toBeTruthy()
     const posts = () => page.calls().filter((c) => c === 'POST /decks').length
-    return { ...page, state, list, submit, posts, startOver }
+    return { ...page, state, list, submit, posts, discard, reopen, startOver }
   }
   const DUPLICATE = 'You already have a deck called “Mono-Red”. Choose another name.'
 
@@ -851,6 +867,18 @@ describe('deck sheet: a save whose answer was lost (#568)', () => {
     await submit()
     expect(posts()).toBe(2)
     expect(sheet()).toBeNull()
+    expect(wrapper.text()).toContain('Deck created: Mono-Red')
+  })
+
+  it('sends the same key when the sheet was closed and the same deck entered again', async () => {
+    const { submit, discard, reopen, fetch, wrapper } = await lostCreate(false)
+    await discard()
+    await reopen()
+    await submit()
+    const keys = fetch.mock.calls
+      .filter(([, i]) => i?.method === 'POST')
+      .map(([, i]) => JSON.parse(i!.body as string).idempotencyKey)
+    expect(keys).toEqual([expect.any(String), keys[0]])
     expect(wrapper.text()).toContain('Deck created: Mono-Red')
   })
 
