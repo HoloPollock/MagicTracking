@@ -8,6 +8,7 @@ import createMatchRoute from '../../../server/api/v1/teams/[teamId]/matches.post
 import editMatchRoute from '../../../server/api/v1/teams/[teamId]/matches/[id].patch'
 import errorHandler from '../../../server/utils/error-handler'
 import requestIdMiddleware from '../../../server/utils/request-id-middleware'
+import teamPathMiddleware from '../../../server/utils/team-path-middleware'
 import { captureOutput } from '../capture-output'
 import { databaseUrl } from '../db/test-database'
 
@@ -74,13 +75,15 @@ afterAll(async () => {
   vi.unstubAllEnvs()
 })
 
-// The API pipeline as vite.config.ts wires it for Nitro: the request-ID middleware, the routes,
-// and our error handler. Same-origin middleware is left out: it only refuses cross-site writes.
+// The API pipeline as vite.config.ts wires it for Nitro: the request-ID and team-path middleware,
+// the routes, and our error handler. Same-origin middleware is left out: it only refuses
+// cross-site writes.
 const app = new H3({
   onError: (error: HTTPError, event: HTTPEvent) =>
     errorHandler(error, event, { defaultHandler: () => ({}) }),
 })
   .use(requestIdMiddleware)
+  .use('/api/v1/teams/**', teamPathMiddleware)
   .post('/api/v1/teams/:teamId/matches', createMatchRoute)
   .patch('/api/v1/teams/:teamId/matches/:id', editMatchRoute)
 
