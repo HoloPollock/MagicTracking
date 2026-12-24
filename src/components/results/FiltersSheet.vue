@@ -128,7 +128,7 @@ watch(() => draft.format, loadArchetypes, { immediate: true })
 const ownPicker = ref<InstanceType<typeof OpponentPicker> | null>(null)
 function retryArchetypes() {
   // Try again's alert goes away as the reload starts; keep focus in the sheet.
-  ownPicker.value?.focus()
+  ownPicker.value?.focus({ safe: true })
   return loadArchetypes()
 }
 // With All formats, a name can exist in several formats, so each option names its format.

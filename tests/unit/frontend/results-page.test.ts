@@ -1034,7 +1034,7 @@ describe('results filters sheet', () => {
     deck.dispatchEvent(new Event('change'))
 
     await retry() // fails again
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear own archetype')
+    expect(document.activeElement?.getAttribute('aria-labelledby')).toBe('rs-f-own-label')
     expect(alert()!.textContent).toContain("Couldn't load the archetypes")
     expect(options('rs-f-opp-list')).toEqual(pioneer)
     expect(chips()).toEqual(['Rakdos Midrange'])
@@ -1046,7 +1046,7 @@ describe('results filters sheet', () => {
     expect(chips()).toEqual(['Rakdos Midrange'])
     expect(deck.value).toBe(ids.pioDeck)
     expect(radio('All').getAttribute('aria-checked')).toBe('true')
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear own archetype')
+    expect(document.activeElement?.getAttribute('aria-labelledby')).toBe('rs-f-own-label')
 
     const opponent = sheet()!.querySelector<HTMLInputElement>('#rs-f-opp-input')!
     opponent.value = 'Zzz'

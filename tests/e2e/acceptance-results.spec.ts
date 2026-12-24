@@ -217,3 +217,45 @@ test('an archived deck and a removed member keep their historical results', asyn
   await expect(alex.getByRole('cell', { name: '1–2–0' })).toBeVisible()
   await expect(alex.getByRole('cell', { name: '33.3%' })).toBeVisible()
 })
+
+// #610: Try again goes away as the reload starts, so a second Enter lands on whatever took focus.
+for (const held of [true, false]) {
+  for (const recovers of [true, false]) {
+    test(`filters: ${held ? 'holding' : 'pressing'} Enter ${held ? '' : 'twice '}on Try again keeps the chosen archetype when the retry ${recovers ? 'works' : 'fails'}`, async ({
+      page,
+    }) => {
+      await results(page, SIX_THREE_ONE, 'my')
+      let down = true
+      let calls = 0
+      await page.route('**/archetypes?format=pioneer', (route) => {
+        calls++
+        return down ? route.fulfill({ status: 500, json: {} }) : route.fallback()
+      })
+      await page.route('**/api/v1/teams/*/decks', (route) => route.fulfill({ json: { decks: [] } }))
+      await page.getByRole('button', { name: /^Filters/ }).click()
+      const filters = page.getByRole('dialog', { name: 'Filters' })
+      await filters.getByRole('combobox', { name: 'Own archetype' }).fill('Boros')
+      await page.keyboard.press('Enter')
+      const chosen = filters.getByRole('group', { name: 'Own archetype' })
+      await expect(chosen).toContainText('Boros Energy')
+
+      const retry = filters.getByRole('button', { name: 'Try again' })
+      await retry.focus()
+      down = !recovers
+      const before = calls
+      // A second `down` without an `up` is the browser's auto-repeat.
+      for (let i = 0; i < (held ? 8 : 2); i++) {
+        await page.keyboard.down('Enter')
+        if (!held) await page.keyboard.up('Enter')
+        await page.waitForTimeout(60)
+      }
+      if (held) await page.keyboard.up('Enter')
+
+      await expect(retry).toHaveCount(recovers ? 0 : 1)
+      expect(calls).toBe(before + 1)
+      await expect(chosen).toContainText('Boros Energy')
+      await expect(chosen).toBeFocused()
+      await expect(filters).toBeVisible()
+    })
+  }
+}
