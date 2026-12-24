@@ -318,17 +318,17 @@ async function retry() {
                 class="mt-deck-picker"
                 :data-deck-id="d.id"
                 :to="{ query: { edit: d.id } }"
-                :aria-label="`Edit ${d.name}`"
-                :aria-describedby="`deck-meta-${d.id}`"
               >
                 <span class="mt-deck-picker__body">
-                  <span class="mt-deck-picker__name">{{ d.name }}</span>
-                  <span :id="`deck-meta-${d.id}`" class="mt-deck-picker__meta"
+                  <span class="mt-deck-picker__name">{{ d.name }}</span>{{ ' '
+                  }}<span class="mt-deck-picker__meta"
                     ><span class="mt-badge">{{ FORMATS[d.format] }}</span>
                     {{ d.archetype.displayName }} · {{ usage(d) }}</span
                   >
                 </span>
-                <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                <!-- The link's name is its text; the spaces keep apart words that only layout separates. -->{{
+                  ' '
+                }}<span class="mt-deck-picker__action">Edit</span>
               </RouterLink>
             </li>
           </ul>

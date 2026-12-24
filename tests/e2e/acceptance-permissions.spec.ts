@@ -153,10 +153,10 @@ test("teammates' decks are visible read-only; only the viewer's own decks can be
   await expect(theirs).toHaveCount(1)
   await expect(theirs.getByRole('link')).toHaveCount(0)
   await expect(theirs.getByRole('button')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Edit Jo Energy' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /^Jo Energy .*Edit$/ })).toHaveCount(0)
 
   // Rename and archive live in the own deck's edit sheet.
-  await page.getByRole('link', { name: `Edit ${ENERGY.name}` }).click()
+  await page.getByRole('link', { name: new RegExp(`^${ENERGY.name} .*Edit$`) }).click()
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByRole('textbox', { name: 'Deck name' })).toHaveValue(ENERGY.name)
   await expect(sheet.getByRole('button', { name: 'Archive deck' })).toBeVisible()
