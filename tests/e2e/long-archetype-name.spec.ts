@@ -27,15 +27,19 @@ const noMatch = (page: Page, name: string) => page.getByText(`archetype matches 
 const unknownButton = (page: Page) =>
   page.getByRole('button', { name: "Don't know? Mark as Unknown" })
 
-/** What scrolls sideways: the page, an open sheet, or the suggestions. */
+/** What scrolls sideways (the page, an open sheet, or the suggestions), and what sticks out of it. */
 const sideways = (page: Page) =>
-  page
-    .locator('html, dialog[open], [role="listbox"]')
-    .evaluateAll((els) =>
-      els
-        .filter((el) => el.scrollWidth > el.clientWidth)
-        .map((el) => `${el.tagName} ${el.scrollWidth} > ${el.clientWidth}`),
-    )
+  page.locator('html, dialog[open], [role="listbox"]').evaluateAll((els) =>
+    els
+      .filter((el) => el.scrollWidth > el.clientWidth)
+      .map((el) => {
+        const edge = el.getBoundingClientRect().left + el.clientLeft + el.clientWidth
+        const past = [...el.querySelectorAll('*')]
+          .filter((child) => child.getBoundingClientRect().right > edge + 0.5)
+          .map((child) => `${child.tagName}.${child.getAttribute('class')}`)
+        return `${el.tagName} ${el.scrollWidth} > ${el.clientWidth}: ${past.join(', ')}`
+      }),
+  )
 
 for (const width of [320, 390, 1280]) {
   for (const name of [FORTY, LONGEST]) {
@@ -140,6 +144,8 @@ test('deck sheet and results filters: the longest name never scrolls sideways at
   await page.goto('/results')
   await page.getByRole('button', { name: /^Filters/ }).click()
   const filters = page.getByRole('dialog', { name: 'Filters' })
+  await expect(filters).toBeVisible()
+  expect(await sideways(page), 'before a name is typed').toEqual([])
   for (const field of ['Own archetype', 'Opposing archetype']) {
     await filters.getByRole('combobox', { name: field }).fill(LONGEST)
     await expect(noMatch(page, LONGEST).last()).toBeVisible()
