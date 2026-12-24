@@ -407,6 +407,7 @@ const sheetTitle = computed(() => {
         <div v-else class="aa-form">
           <OpponentPicker
             :archetypes="targets"
+            list-loaded
             :format-label="sheetFormatLabel"
             :value="
               sheet.target

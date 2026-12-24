@@ -396,6 +396,23 @@ describe('deck sheet: an archetype created while the player waits (#591)', () =>
     expect(wrapper.get('#deck-arch-list').text()).toBe('Boros Energy')
   })
 
+  it('says nothing matches only for a format whose list has loaded (#599)', async () => {
+    let modern!: (answer: Response) => void
+    const { wrapper } = await setup('/decks?new=1', [], (_m, p) =>
+      p === '/archetypes?format=modern' ? new Promise((r) => (modern = r)) : undefined,
+    )
+    await byText('Pioneer')!.click()
+    await flushPromises()
+    await wrapper.get('#deck-arch-input').setValue('Zzz')
+    expect(wrapper.text()).toContain('No Pioneer archetype matches “Zzz”.')
+    await byText('Modern')!.click()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('archetype matches “Zzz”.')
+    modern(json(200, { archetypes: catalogs.modern }))
+    await flushPromises()
+    expect(wrapper.text()).toContain('No Modern archetype matches “Zzz”.')
+  })
+
   it("drops a list's failure as soon as the format changes", async () => {
     const { wrapper } = await setup('/decks?new=1', [], (_m, p) =>
       p === '/archetypes?format=pioneer'

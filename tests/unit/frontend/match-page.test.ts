@@ -465,6 +465,20 @@ describe('match details: edit', () => {
     expect(w.text()).not.toContain(LOAD_FAILED)
   })
 
+  it.each([
+    ['failed', () => json(500, {}), false],
+    ['loaded', () => json(200, catalog), true],
+  ])('says nothing matches only if the list loaded: %s (#599)', async (_, list, shown) => {
+    const w = await mountEdit(
+      () => json(200, match()),
+      () => match(),
+      list,
+    )
+    await w.get('[aria-label="Clear opponent"]').trigger('click')
+    await w.get('#opp-input').setValue('Zzz')
+    expect(w.text().includes('No Pioneer archetype matches “Zzz”.')).toBe(shown)
+  })
+
   it('opens a match-only record with Unknown opponent and no note, and Cancel leaves directly', async () => {
     const ask = confirm(false)
     const w = await mountEdit(

@@ -268,6 +268,36 @@ describe('logger page', () => {
     expect(wrapper.text()).not.toContain('Invalid input: raw')
   })
 
+  it('says nothing matches only once the list has loaded, not while it loads or after it failed (#599)', async () => {
+    let answer!: (r: Response) => void
+    const visit = async () => {
+      const { wrapper } = await setup(
+        { decks: [deck], rememberedDeckId: 'd1' },
+        undefined,
+        (url) =>
+          url.includes('/archetypes?')
+            ? new Promise<Response>((r) => (answer = r))
+            : new Response(null, { status: 204 }),
+      )
+      await wrapper.get('input[role="combobox"]').setValue('Zzz')
+      return wrapper
+    }
+    const NO_MATCH = 'No Pioneer archetype matches “Zzz”.'
+    const failing = await visit()
+    expect(failing.text()).not.toContain(NO_MATCH)
+    answer(json(500, {}))
+    await flushPromises()
+    expect(failing.text()).toContain("Couldn't load the archetypes")
+    expect(failing.text()).not.toContain(NO_MATCH)
+    expect(failing.text()).toContain('Create “Zzz”')
+    failing.unmount()
+
+    const empty = await visit()
+    answer(json(200, { archetypes: [] }))
+    await flushPromises()
+    expect(empty.text()).toContain(NO_MATCH)
+  })
+
   it('makes the fields inert while saving, and live again after', async () => {
     let answer!: (r: Response) => void
     const { wrapper, button } = await setup(

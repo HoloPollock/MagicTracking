@@ -1000,6 +1000,53 @@ describe('results filters sheet', () => {
     w.unmount()
   })
 
+  it('says nothing matches, in either archetype field, only once every list has loaded (#599)', async () => {
+    const archetypes = routes.find(([prefix]) => prefix === `${TEAM_API}/archetypes`)![1]
+    let modern: (() => void) | undefined
+    let modernDown = true
+    const slow: Route[] = [
+      [
+        `${TEAM_API}/archetypes`,
+        async (url) => {
+          if (!url.includes('format=modern')) return archetypes(url)
+          await new Promise<void>((resolve) => (modern = resolve))
+          return modernDown ? json(500, {}) : archetypes(url)
+        },
+      ],
+      ...routes,
+    ]
+    const w = await mountAt('/results', () => json(200, decisiveSummary), true, slow)
+    filtersButton(w).click()
+    await flushPromises()
+    const type = async () => {
+      for (const id of ['rs-f-own-input', 'rs-f-opp-input']) {
+        const input = sheet()!.querySelector<HTMLInputElement>(`#${id}`)!
+        input.value = 'Zzz'
+        input.dispatchEvent(new Event('input'))
+      }
+      await flushPromises()
+    }
+    const lines = () =>
+      [...sheet()!.querySelectorAll('.mt-listbox__empty')].map((p) => p.textContent!.trim())
+    await type()
+    expect(lines()).toEqual([])
+    modern!() // Modern fails, so the other formats' lists can't speak for it
+    await flushPromises()
+    expect(lines()).toEqual([])
+
+    modernDown = false
+    radio('Modern').click()
+    await flushPromises()
+    expect(lines()).toEqual([])
+    modern!()
+    await flushPromises()
+    expect(lines()).toEqual(Array(2).fill('No Modern archetype matches “Zzz”.'))
+    radio('Standard').click() // loaded, and empty
+    await flushPromises()
+    expect(lines()).toEqual(Array(2).fill('No Standard archetype matches “Zzz”.'))
+    w.unmount()
+  })
+
   it('keeps a deck filter when the format changes before the deck list loads', async () => {
     const noDecks: Route[] = [[`${TEAM_API}/decks`, () => json(500, {})], ...routes]
     const w = await mountAt(

@@ -44,13 +44,15 @@ export function filtersToQuery(filters: ReportFilters): Record<string, string> {
 }
 
 /** The archetypes a filter can name: one format's catalog, or every format's with no format. */
-export async function loadFilterArchetypes(format: Format | undefined): Promise<Archetype[]> {
+export async function loadFilterArchetypes(
+  format: Format | undefined,
+): Promise<{ archetypes: Archetype[]; complete: boolean }> {
   const formats = format ? [format] : (Object.keys(FORMATS) as Format[])
   // One format failing keeps the others; the sheet reports a failure only when none loaded.
   const settled = await Promise.allSettled(formats.map(loadCatalog))
   const loaded = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
   if (loaded.length === 0) throw (settled[0] as PromiseRejectedResult).reason
-  return loaded.flat()
+  return { archetypes: loaded.flat(), complete: loaded.length === formats.length }
 }
 
 type Key = () => { viewer: string; filters: ReportFilters }

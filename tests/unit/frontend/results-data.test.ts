@@ -88,7 +88,9 @@ describe('filter archetypes', () => {
     await flushPromises()
     expire()
     const others = (Object.keys(FORMATS) as Format[]).filter((f) => f !== 'pioneer')
-    expect((await loading).map((a) => a.id)).toEqual(others)
+    const { archetypes, complete } = await loading
+    expect(archetypes.map((a) => a.id)).toEqual(others)
+    expect(complete).toBe(false)
     expect(fetch).toHaveBeenCalledTimes(others.length + 1)
   })
 })
