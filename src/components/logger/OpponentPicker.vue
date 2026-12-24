@@ -67,6 +67,8 @@ const showCreate = computed(
     ),
 )
 const optionCount = computed(() => matches.value.length + (showCreate.value ? 1 : 0))
+/** With only "Create …" to offer, the list holds its space, open or closed, so it covers nothing below. */
+const onlyCreate = computed(() => showCreate.value && !matches.value.length)
 
 /** Splits a name around the typed text so it can be highlighted. */
 function parts(name: string) {
@@ -217,9 +219,11 @@ defineExpose({
         />
       </div>
       <ul
-        v-show="expanded && optionCount > 0"
+        v-show="onlyCreate || (expanded && optionCount > 0)"
         :id="id('list')"
         class="mt-listbox opp-popover"
+        :class="{ 'opp-popover--holds-space': onlyCreate }"
+        :style="{ visibility: expanded ? undefined : 'hidden' }"
         role="listbox"
         :aria-label="`${formatLabel} archetypes`"
       >
@@ -258,14 +262,14 @@ defineExpose({
           >
         </li>
       </ul>
+      <p
+        v-if="query.trim() && !matches.length"
+        class="mt-listbox__empty"
+        :role="showCreate ? undefined : 'status'"
+      >
+        No {{ formatLabel }} archetype matches “{{ query.trim() }}”.
+      </p>
     </div>
-    <p
-      v-if="query.trim() && !matches.length"
-      class="mt-listbox__empty"
-      :role="showCreate ? undefined : 'status'"
-    >
-      No {{ formatLabel }} archetype matches “{{ query.trim() }}”.
-    </p>
     <FieldError v-if="error" :id="id('error')">{{ error }}</FieldError>
     <slot />
     <button
@@ -306,6 +310,8 @@ mark {
 }
 .opp-anchor {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 /* The mockup's floating list card, over the fields below rather than pushing them down. */
 .opp-popover {
@@ -318,5 +324,19 @@ mark {
   border: var(--mt-border-width) solid var(--mt-color-border);
   border-radius: var(--mt-radius-lg);
   box-shadow: var(--mt-shadow-raised);
+}
+/* The list and the no-match line share one cell, as tall as the taller of the two. */
+.opp-popover--holds-space,
+.mt-listbox__empty {
+  grid-area: 2 / 1;
+  align-self: start;
+}
+.opp-popover--holds-space {
+  position: relative;
+  top: 0;
+  margin-top: var(--mt-space-1);
+}
+.mt-listbox__empty {
+  margin-top: var(--mt-space-2);
 }
 </style>

@@ -127,6 +127,7 @@
 .mt-selection__text {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .mt-selection--unknown {
   background: var(--mt-color-surface-sunken);

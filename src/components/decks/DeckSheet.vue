@@ -608,6 +608,9 @@ const deckName = props.deck?.name ?? ''
   display: flex;
   flex-direction: column;
 }
+.dk-note {
+  overflow-wrap: anywhere;
+}
 .dk-note:empty {
   margin: 0;
 }
