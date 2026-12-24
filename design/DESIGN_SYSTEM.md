@@ -156,7 +156,17 @@ A collapsed disclosure, “+ Add details (optional)”, between the teammate opp
 
 ### Alerts
 
-Success, danger, warning, info: soft background, 4px left border in the solid colour, icon, title and body. Info is also used for no-permission and read-only notices (lock icon).
+Success, danger, warning, info: soft background, 4px left border in the solid colour, icon, title and body. Info is for something that just happened, and for no-permission and read-only notices (lock icon). It is never used for guidance or empty states: those are hints.
+
+### Hints and empty states
+
+Guidance that is always true for the screen is plain text: a semibold 16px title, then help text, then at most one text link. No box, icon or coloured edge. A hint without a title is one help paragraph. The title is a paragraph, not a heading, and a hint is not a live region. Spec: mockup 547 (#547).
+
+While a member has no active decks, Decks shows one “New deck” button, full width under the hint, and none in the page header.
+
+### Divided list
+
+Members, former members and invite links on Team: one card with a divider between rows. Rows are not links, so there is no hover state; actions stay in the row. Items that are buttons, such as decks, keep separate cards. Spec: mockup 547 (#547).
 
 ### Summary stat
 

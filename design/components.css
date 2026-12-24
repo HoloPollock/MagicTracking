@@ -342,6 +342,23 @@
   background: var(--mt-color-surface-sunken);
 }
 
+/* Plain-text hint, from mockup 547 (#547, owner-approved): guidance and empty states. A title, help
+   text and at most one text link. No box or icon; alerts are for things that happened or are blocked. */
+.mt-hint {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-1);
+}
+.mt-hint__title {
+  font-weight: var(--mt-weight-semibold);
+}
+.mt-hint > .mt-button--tertiary {
+  align-self: flex-start;
+  padding-left: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* Busy secondary button (e.g. sign-in provider "Opening Google…"), large spinner, and their
    forced-colours states, from mockup 17 (#90). A busy primary button uses .mt-button--pending. */
 .mt-button--secondary[aria-busy='true'] {

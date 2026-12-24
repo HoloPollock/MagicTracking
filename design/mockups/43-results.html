@@ -642,6 +642,8 @@
 
       /* Data table */
       .mt-table-wrap {
+        /* Lets the caption wrap to the visible card, not to the wider scrolling table. */
+        container-type: inline-size;
         overflow-x: auto;
         border: var(--mt-border-width) solid var(--mt-color-border);
         border-radius: var(--mt-radius-lg);
@@ -660,6 +662,7 @@
         font-size: var(--mt-text-md);
       }
       .mt-table caption span {
+        max-width: calc(100cqi - 2 * var(--mt-space-4));
         display: block;
         font-weight: var(--mt-weight-regular);
         font-size: var(--mt-text-sm);
@@ -1246,13 +1249,10 @@
                   >Filters</button
                 ><span class="mt-help">All formats, all decks</span>
               </div>
-              <div class="mt-alert mt-alert--info">
-                <svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>
-                <div class="mt-alert__body">
-                  <span class="mt-alert__title">No matches yet</span
-                  ><span>Results appear after you log your first match.</span>
-                  <span><a href="#">Log a match</a></span>
-                </div>
+              <div class="mt-hint">
+                <p class="mt-hint__title">No matches yet</p>
+                <p class="mt-help">Results appear after you log your first match.</p>
+                <a class="mt-button mt-button--tertiary" href="#">Log a match</a>
               </div>
             </div>
           </div>
@@ -2363,15 +2363,10 @@
                   ><span><strong>240</strong> decisive</span>
                 </p>
                 <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
-                <div class="mt-alert mt-alert--info">
-                  <svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>
-                  <div class="mt-alert__body">
-                    <span
-                      >Counts player reports, not unique matches. A match between two teammates can
-                      appear twice, once from each side.</span
-                    >
-                  </div>
-                </div>
+                <p class="mt-help">
+                  Counts player reports, not unique matches. A match between two teammates can
+                  appear twice, once from each side.
+                </p>
                 <button
                   class="mt-disclosure"
                   type="button"
