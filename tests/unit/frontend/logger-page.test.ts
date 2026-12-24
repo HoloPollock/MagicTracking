@@ -182,7 +182,11 @@ describe('logger page', () => {
   })
 
   it('refuses an incomplete entry with a summary and field errors, focusing the first', async () => {
-    const { wrapper, fetch } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    const { wrapper, fetch } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      undefined,
+      () => json(200, { archetypes: [] }),
+    )
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
@@ -475,6 +479,26 @@ describe('logger page', () => {
     expect(wrapper.text()).not.toContain("Couldn't create the archetype")
   })
 
+  it('says the list failed only while no opponent is chosen (#592)', async () => {
+    const LOAD_FAILED = "Couldn't load the archetypes"
+    const { wrapper, button, listTimesOut } = await createRhinos(false)
+    const clear = () => wrapper.get('[aria-label="Clear opponent"]').trigger('click')
+    await listTimesOut()
+    expect(wrapper.text()).not.toContain(LOAD_FAILED) // Rhinos is chosen
+    await clear()
+    expect(wrapper.text()).toContain(LOAD_FAILED)
+    await wrapper.get('form').trigger('submit') // also in place of "choose the opponent"
+    expect(wrapper.get('#opp-error').text()).toContain(LOAD_FAILED)
+    await button("Don't know?").trigger('click')
+    expect(wrapper.text()).not.toContain(LOAD_FAILED)
+
+    for (const r of ['Win', 'Win']) await button(r).trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('.mt-selection').exists()).toBe(false) // the next match
+    expect(wrapper.text()).toContain(LOAD_FAILED)
+  })
+
   it('offers a created archetype from then on, but never under another format', async () => {
     const arch = (id: string, format: string, displayName: string) => ({
       id,
@@ -524,6 +548,22 @@ describe('logger page', () => {
     await createNew('Scapeshift')
     await wrapper.get('[aria-label="Clear opponent"]').trigger('click')
     expect(await offered()).toEqual(['Rhinos', 'Scapeshift'])
+  })
+
+  it('sends one create for two quick presses of Enter', async () => {
+    const { wrapper, fetch } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      undefined,
+      () => new Promise(() => {}),
+    )
+    const input = wrapper.get('input[role="combobox"]')
+    await input.setValue('Rhinos')
+    // Both before a render: ArrowDown reopens the list that the first Enter closed.
+    void input.trigger('keydown', { key: 'Enter' })
+    void input.trigger('keydown', { key: 'ArrowDown' })
+    void input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
   })
 
   it('selects an archetype created late when nothing else was chosen', async () => {
@@ -577,9 +617,19 @@ describe('logger page', () => {
     )
   })
 
-  it('never selects an archetype created for a format the deck no longer has', async () => {
+  it.each([
+    [
+      'saves',
+      () =>
+        json(201, {
+          archetype: { id: 'a9', format: 'pioneer', displayName: 'Mono Green', canonicalId: 'a9' },
+          created: true,
+        }),
+    ],
+    ['fails', () => json(500, {})],
+  ])('ignores a create that %s after the deck changed format', async (_name, reply) => {
     const modern: Deck = { ...deck, id: 'd2', name: 'Murktide', format: 'modern' }
-    const { wrapper, fetch, button } = await setup({
+    const { wrapper, fetch } = await setup({
       decks: [deck, modern],
       rememberedDeckId: 'd1',
     })
@@ -598,16 +648,11 @@ describe('logger page', () => {
       .findAll('[role="option"]')
       .find((o) => o.text().includes('Murktide'))!
       .trigger('click')
-    answer(
-      json(201, {
-        archetype: { id: 'a9', format: 'pioneer', displayName: 'Mono Green', canonicalId: 'a9' },
-        created: true,
-      }),
-    )
+    answer(reply())
     await flushPromises()
 
     expect(wrapper.find('.mt-selection').exists()).toBe(false)
-    expect(button).toBeDefined()
+    expect(wrapper.text()).not.toContain("Couldn't create the archetype")
   })
 
   it('asks before leaving a non-empty draft', async () => {

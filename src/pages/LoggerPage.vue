@@ -329,9 +329,9 @@ onBeforeUnmount(() => {
           :archetypes="catalog"
           :format-label="selectedDeck ? FORMATS[selectedDeck.format] : ''"
           :value="draft.opponent.value"
-          :error="opponentError ?? opponentProblem ?? undefined"
+          :error="opponentProblem ?? opponentError"
           :creating="creating"
-          @select="opponents.select"
+          @select="draft.selectOpponent"
           @clear="draft.clearOpponent"
           @create="opponents.create"
         />

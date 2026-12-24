@@ -393,10 +393,11 @@ describe('match details: edit', () => {
   async function mountEdit(
     patch: (body: unknown) => Response | Promise<Response>,
     loaded: () => ListedMatch = () => match(),
+    list: () => Response = () => json(200, catalog),
   ) {
     const bodies: unknown[] = []
     const w = await mountAt('/matches/x1', (m, u) => {
-      if (u.startsWith(`${TEAM_API}/archetypes?`)) return json(200, catalog)
+      if (u.startsWith(`${TEAM_API}/archetypes?`)) return list()
       if (u !== `${TEAM_API}/matches/x1`) return undefined
       if (m === 'GET') return json(200, loaded())
       return undefined
@@ -447,6 +448,21 @@ describe('match details: edit', () => {
     expect(w.get('#note-help').text()).toContain(
       "Don't include opponents' names or personal details.",
     )
+  })
+
+  it('says the archetype list failed only while no opponent is chosen (#592)', async () => {
+    const LOAD_FAILED = "Couldn't load the archetypes"
+    const w = await mountEdit(
+      () => json(200, match()),
+      () => match(),
+      () => json(500, {}),
+    )
+    expect(w.text()).not.toContain(LOAD_FAILED)
+    await w.get('[aria-label="Clear opponent"]').trigger('click')
+    expect(w.text()).toContain(LOAD_FAILED)
+    byText("Don't know? Mark as Unknown")!.click()
+    await flushPromises()
+    expect(w.text()).not.toContain(LOAD_FAILED)
   })
 
   it('opens a match-only record with Unknown opponent and no note, and Cancel leaves directly', async () => {

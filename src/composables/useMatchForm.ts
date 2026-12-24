@@ -1,11 +1,10 @@
-import { computed, ref, watch } from 'vue'
-import type { Archetype } from '../../shared/contracts/archetypes'
+import { computed } from 'vue'
 import type { Format } from '../../shared/contracts/common'
 import { MATCH_FIELD_CODES as C } from '../../shared/domain/match-result'
 import { OPPONENT_MEMBER_INVALID } from '../../shared/domain/teammate-opponent'
 import { fieldErrorText } from '../lib/errorText'
-import { createArchetype, loadCatalog } from './useArchetypes'
-import type { DraftOpponent, useMatchDraft } from './useMatchDraft'
+import { useArchetypePicker } from './useArchetypePicker'
+import type { useMatchDraft } from './useMatchDraft'
 
 type Draft = ReturnType<typeof useMatchDraft>
 
@@ -92,71 +91,17 @@ export function useDraftErrors(draft: Draft) {
   }
 }
 
-/**
- * The opponent picker's catalog for the draft's format, loaded once per visit, plus inline
- * create (mockup 31): the server returns the existing archetype for a known name.
- */
+/** The opponent picker for the draft's format (mockup 31). */
 export function useOpponentCatalog(format: () => Format | undefined, draft: Draft) {
-  const catalog = ref<readonly Archetype[]>([])
-  const problem = ref<string | null>(null)
-  watch(
+  const picker = useArchetypePicker({
     format,
-    async (f) => {
-      catalog.value = []
-      problem.value = null
-      if (!f) return
-      try {
-        const list = await loadCatalog(f)
-        if (format() === f) catalog.value = list // ignore a superseded load
-      } catch {
-        if (format() !== f) return // a superseded load's failure is moot
-        problem.value =
-          "Couldn't load the archetypes. Mark the opponent as Unknown archetype, or reload the page to try again."
-      }
-    },
-    { immediate: true },
-  )
-
-  const creating = ref(false)
-  async function create(displayName: string) {
-    const f = format()
-    if (!f || draft.pending.value || creating.value) return
-    problem.value = null
-    creating.value = true
-    // The picker and Save stay usable while this waits. Any change of opponent since, including the
-    // one a save makes by starting the next match, wins over this create.
-    let superseded = false
-    const stop = watch(draft.opponent, () => (superseded = true))
-    try {
-      const { archetype } = await createArchetype(f, displayName)
-      // The deck may have changed format meanwhile; never select another format's archetype.
-      if (format() !== f) return
-      if (!superseded) {
-        draft.selectOpponent({
-          kind: 'known',
-          archetype: { id: archetype.id, displayName: archetype.displayName },
-        })
-      }
-      // Only suggestions: selecting never waits for the list, and its failure isn't the create's.
-      void loadCatalog(f).then(
-        (list) => {
-          if (format() === f) catalog.value = list
-        },
-        () => undefined,
-      )
-    } catch {
-      if (format() === f && !superseded) {
-        problem.value = "Couldn't create the archetype. Check your connection and try again."
-      }
-    } finally {
-      stop()
-      creating.value = false
-    }
-  }
-  function select(opponent: DraftOpponent) {
-    problem.value = null
-    draft.selectOpponent(opponent)
-  }
-
-  return { catalog, problem, creating, create, select }
+    chosen: () => draft.opponent.value,
+    onCreated: ({ id, displayName }) =>
+      draft.selectOpponent({ kind: 'known', archetype: { id, displayName } }),
+    loadFailedText:
+      "Couldn't load the archetypes. Mark the opponent as Unknown archetype, or reload the page to try again.",
+  })
+  const create = (displayName: string) =>
+    draft.pending.value ? undefined : picker.create(displayName)
+  return { ...picker, create }
 }
