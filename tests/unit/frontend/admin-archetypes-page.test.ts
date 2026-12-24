@@ -589,6 +589,17 @@ describe('admin archetypes page: trying a merge again after a lost answer (#580)
     expect(w.text()).not.toContain('Merged into')
   })
 
+  it('drops the missing row when a merge is refused because the archetype is gone (#611)', async () => {
+    const { w, server, mergeAgain } = await lostMerge(ELSEWHERE, 'fails')
+    expect(rows()).toContain('Izzet Pheonix') // the outdated list
+    server.offline = false
+    await mergeAgain()
+    expect(sheet().textContent).toContain("Couldn't merge.")
+    expect(w.text()).not.toContain('Merged into')
+    expect(rows()).toHaveLength(2)
+    expect(rows()).not.toContain('Izzet Pheonix')
+  })
+
   it('sends it again when it had not saved', async () => {
     const { w, mergeAgain, posts } = await lostMerge(LIST)
     await mergeAgain()
