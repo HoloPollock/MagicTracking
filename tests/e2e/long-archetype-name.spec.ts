@@ -162,16 +162,18 @@ test('deck sheet and results filters: the longest name never scrolls sideways at
 // #608: the same names in a deck's own archetype, on the Decks page, and in the merge dialog.
 const LONG_DECK = { ...ENERGY, archetype: { id: ENERGY.archetype.id, displayName: LONGEST } }
 
-/** Nothing scrolls sideways, and every element showing `name` shows all of it (no "…"). */
-async function expectWhole(page: Page, name: string, count: number) {
+/** Nothing scrolls sideways, and all `count` elements of `text` show all of it (no "…"). */
+async function expectUncut(page: Page, text: Locator, count = 1) {
   expect(await sideways(page)).toEqual([])
-  const shown = page.getByText(name).filter({ visible: true })
+  const shown = text.filter({ visible: true })
   await expect(shown).toHaveCount(count)
   const cut = await shown.evaluateAll(
     (els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1 && el.clientWidth).length,
   )
   expect(cut).toBe(0)
 }
+const expectWhole = (page: Page, name: string, count: number) =>
+  expectUncut(page, page.getByText(name), count)
 
 /** The Decks page with `deck` as `own` own decks, an archived (list open) and a teammate's deck. */
 async function openDecks(page: Page, deck: Deck, own = 1) {
@@ -306,8 +308,8 @@ for (const width of [320, 390, 1280]) {
   test(`Decks page: a long search that matches wraps at ${width}`, async ({ page }) => {
     await openLongDecks(page)
     await page.getByRole('searchbox', { name: 'Search decks' }).fill(name)
-    await expect(page.getByText(`11 of 11 decks match “${name}”`)).toBeVisible()
-    expect(await sideways(page)).toEqual([])
+    // Only this line: the deck rows below it are cut off on purpose (#616).
+    await expectUncut(page, page.getByText(`11 of 11 decks match “${name}”`))
   })
 
   test(`Decks page: a long search that matches nothing wraps at ${width}`, async ({ page }) => {
@@ -323,7 +325,14 @@ for (const width of [320, 390, 1280]) {
     await page.getByRole('textbox', { name: 'Deck name' }).fill('Renamed')
     await page.keyboard.press('Escape')
     const discard = page.getByRole('alertdialog', { name: 'Discard your changes?' })
-    await expect(discard.getByText(`Your changes to “${name}”`)).toBeVisible()
-    expect(await sideways(page)).toEqual([])
+    await expectUncut(page, discard.getByText(`Your changes to “${name}” haven't been saved.`))
+  })
+
+  test(`deck sheet: a long name wraps in the delete dialog at ${width}`, async ({ page }) => {
+    await openLongDecks(page)
+    await page.getByRole('link', { name: /Edit$/ }).first().click()
+    await page.getByRole('button', { name: 'Delete deck' }).click()
+    const title = page.getByRole('alertdialog').getByRole('heading', { name: `Delete “${name}”?` })
+    await expectUncut(page, title)
   })
 }
