@@ -64,8 +64,10 @@ export function useDialog(
       dialog.value?.showModal()
       // Safari doesn't focus a clicked button. Without this, focus would land on the first control,
       // which may be Close, where the next Enter would dismiss a failure.
-      const busy = () => dialog.value?.querySelector<HTMLElement>('button[aria-busy]')
-      ;(last ?? busy())?.focus()
+      const target = last?.isConnected
+        ? last
+        : dialog.value?.querySelector<HTMLElement>('button[aria-busy]')
+      target?.focus()
     },
     focusin(event: FocusEvent) {
       focused = event.target as HTMLElement

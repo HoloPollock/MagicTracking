@@ -144,6 +144,18 @@ describe('useDialog', () => {
     expect(focusedId()).toBe('save')
   })
 
+  it('focuses the busy button on reopen when the focused control has gone', async () => {
+    const { w, open, nativeClose } = mountPage()
+    await open()
+    w.vm.saving = true
+    await nextTick()
+    const x = w.get<HTMLElement>('#x').element
+    x.focus()
+    x.remove()
+    await nativeClose()
+    expect(focusedId()).toBe('save')
+  })
+
   it('closes on a tap outside only when asked to, and only if the press began there', async () => {
     const off = mountPage()
     await off.open()

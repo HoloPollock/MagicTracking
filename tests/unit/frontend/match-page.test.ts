@@ -309,10 +309,10 @@ describe('match details: delete', () => {
   )
 
   /** A match whose DELETE waits until `finish()` is called. */
-  async function mountPendingDelete() {
+  async function mountPendingDelete(answer = () => new Response(null, { status: 204 })) {
     let finish = () => {}
     const pending = new Promise<Response>((resolve) => {
-      finish = () => resolve(new Response(null, { status: 204 }))
+      finish = () => resolve(answer())
     })
     const w = await mountAt('/matches/x1', (m, u) => {
       if (u !== `${TEAM_API}/matches/x1`) return undefined
@@ -336,6 +336,20 @@ describe('match details: delete', () => {
     expect(w.deletes()).toBe(1)
     expect(w.router.currentRoute.value.path).toBe(teamRoute('/results'))
     expect(w.get('.mt-alert--success').text()).toContain('Match deleted')
+  })
+
+  it('leaves focus alone when a 404 arrives after Back left the page', async () => {
+    const w = await mountPendingDelete(() => apiError(404, 'not_found'))
+    byText('Delete match')!.click()
+    await flushPromises()
+    byText('Delete match', dialog())!.click()
+    await w.router.push(teamRoute('/decks'))
+    await vi.waitFor(() => expect(w.find('h1').text()).toBe('Decks'))
+    const link = w.get<HTMLElement>('.sidebar__link').element
+    link.focus()
+    w.finish()
+    await flushPromises()
+    expect(document.activeElement).toBe(link)
   })
 
   it('keeps the dialog open on Esc or Cancel while the delete is pending', async () => {

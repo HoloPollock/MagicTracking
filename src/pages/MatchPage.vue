@@ -118,7 +118,7 @@ async function confirmDelete() {
   deleting.value = false
   if (!res.ok && res.error.status === 404) {
     // Already deleted somewhere else: show Not found rather than an error in the dialog.
-    closeDelete()
+    if (deleteDialog.value) closeDelete() // gone if Back left the page: leave the next one's focus
     return reload()
   }
   if (!res.ok) {
