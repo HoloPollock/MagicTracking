@@ -40,9 +40,17 @@ describe('Nitro error handler', () => {
 
   it('keeps a real failure a 500 even when it carries status 400 (#655)', async () => {
     const thrown = Object.assign(new Error('secret detail'), { status: 400 })
-    const res = await handle(new HTTPError(thrown), eventWithRequestId('rid-3'))
+    const res = await handle(new HTTPError(thrown), new H3Event(new Request('http://localhost/x')))
     expect(res.status).toBe(500)
     expect(await res.text()).not.toContain('secret detail')
+  })
+
+  it('reads a bare 400 as a bad path only before the middleware ran (#655)', async () => {
+    const bare = new HTTPError({ status: 400 })
+    const before = await handle(bare, new H3Event(new Request('http://localhost/x')))
+    expect(before.status).toBe(404)
+    // After it, the request log already says 500; the answer must match.
+    expect((await handle(bare, eventWithRequestId('rid-4'))).status).toBe(500)
   })
 
   it('creates a request ID when the middleware did not run', async () => {
