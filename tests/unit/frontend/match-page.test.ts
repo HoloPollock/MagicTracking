@@ -460,6 +460,10 @@ describe('match details: edit', () => {
     expect(w.text()).not.toContain(LOAD_FAILED)
     await w.get('[aria-label="Clear opponent"]').trigger('click')
     expect(w.text()).toContain(LOAD_FAILED)
+    byText('Save changes')!.click() // also in place of "choose the opponent"
+    await flushPromises()
+    expect(w.get('[role="alert"]').text()).toContain("Choose the opponent's archetype")
+    expect(w.get('#opp-error').text()).toContain(LOAD_FAILED)
     byText("Don't know? Mark as Unknown")!.click()
     await flushPromises()
     expect(w.text()).not.toContain(LOAD_FAILED)
@@ -477,6 +481,28 @@ describe('match details: edit', () => {
     await w.get('[aria-label="Clear opponent"]').trigger('click')
     await w.get('#opp-input').setValue('Zzz')
     expect(w.text().includes('No Pioneer archetype matches “Zzz”.')).toBe(shown)
+  })
+
+  it('saves the ID of an archetype created while editing', async () => {
+    const rhinos = { id: 'a9', format: 'pioneer', displayName: 'Rhinos', canonicalId: 'a9' }
+    const w = await mountEdit(() => json(200, match({ version: 2 })))
+    const base = w.fetch.getMockImplementation()!
+    w.fetch.mockImplementation(async (url, init) =>
+      init?.method === 'POST' && url === `${TEAM_API}/archetypes`
+        ? json(201, { archetype: rhinos, created: true })
+        : base(url, init),
+    )
+    await w.get('[aria-label="Clear opponent"]').trigger('click')
+    const input = w.get('#opp-input')
+    await input.setValue('Rhinos')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(w.findAll('.mt-selection__text').map((s) => s.text())).toContain('Rhinos')
+    byText('Save changes')!.click()
+    await flushPromises()
+    expect(w.bodies).toEqual([
+      expect.objectContaining({ opponent: { kind: 'known', archetypeId: 'a9' } }),
+    ])
   })
 
   it('opens a match-only record with Unknown opponent and no note, and Cancel leaves directly', async () => {
