@@ -7,7 +7,7 @@ import {
 } from '../../shared/contracts/teams'
 import { buildFlags, type FlagOverrides } from './bootstrap'
 
-const TEAM_ID = '00000000-0000-4000-8000-0000000000aa'
+export const TEAM_ID = '00000000-0000-4000-8000-0000000000aa'
 
 /** One of the caller's teams, as `GET /teams` lists it and `POST /teams` returns it. */
 export const buildTeam = (over: Partial<TeamSummary> = {}): TeamSummary =>

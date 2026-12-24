@@ -7,9 +7,7 @@ import { authClient } from '../../../src/lib/auth'
 import { bootstrapFixture, readySession, TEAM_ROUTE, teamRoute } from './session-fixture'
 import { createAppRouter } from '../../../src/router'
 
-const admin = {
-  capabilities: { ...bootstrapFixture.capabilities, canManageArchetypes: true },
-}
+const admin = { viewer: { role: 'admin' as const } }
 
 async function mountAt(
   path: string,

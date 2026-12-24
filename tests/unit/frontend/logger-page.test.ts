@@ -108,8 +108,12 @@ describe('logger page', () => {
 
   it('shows a team just created as ready, with the invite prompt, until its first match', async () => {
     const created = () => (newTeam.value = { teamId: TEST_TEAM_ID, name: 'Friday Testing' })
-    const admin = { canInvite: true, canManageMembers: true, canManageArchetypes: true }
-    const first = await setup({ decks: [], capabilities: admin }, undefined, undefined, created)
+    const first = await setup(
+      { decks: [], viewer: { role: 'admin' } },
+      undefined,
+      undefined,
+      created,
+    )
     const alert = first.wrapper.get('.mt-alert--success[role="status"]')
     expect(alert.text()).toContain('Friday Testing is ready')
     expect(document.activeElement).toBe(alert.get('.mt-alert__title').element)

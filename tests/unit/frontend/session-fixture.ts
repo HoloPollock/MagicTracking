@@ -8,11 +8,12 @@ import {
   type BootstrapOverrides,
   type FlagOverrides,
 } from '../../builders/bootstrap'
+import { TEAM_ID } from '../../builders/teams'
 
 export const bootstrapFixture = buildBootstrap()
 
 /** The team every frontend unit test runs in; team-scoped paths read it like the route's `:teamId`. */
-export const TEST_TEAM_ID = '00000000-0000-4000-8000-0000000000aa'
+export const TEST_TEAM_ID = TEAM_ID
 setRouteTeam(() => TEST_TEAM_ID)
 /** The test team's pages live under this path. */
 export const TEAM_ROUTE = `/t/${TEST_TEAM_ID}`

@@ -321,7 +321,7 @@ describe('results page', () => {
         `${TEAM_API}/matches`,
         (url) =>
           url.includes('cursor=c1')
-            ? json(200, buildMatchList({ items: [match('x3', true)], nextCursor: null }))
+            ? json(200, buildMatchList({ items: [match('x3', true)] }))
             : json(
                 200,
                 buildMatchList({
@@ -358,7 +358,7 @@ describe('results page', () => {
         async (url) => {
           if (url.includes('cursor=c2')) {
             await new Promise<void>((resolve) => (release = resolve))
-            return json(200, buildMatchList({ items: [match('x3', true)], nextCursor: null }))
+            return json(200, buildMatchList({ items: [match('x3', true)] }))
           }
           if (url.includes('cursor=c1'))
             return json(200, buildMatchList({ items: [match('x2', true)], nextCursor: 'c2' }))
@@ -396,7 +396,7 @@ describe('results page', () => {
             failNext = false
             return json(500, { error: { code: 'internal', message: 'boom' } })
           }
-          return json(200, buildMatchList({ items: [match('x2', true)], nextCursor: null }))
+          return json(200, buildMatchList({ items: [match('x2', true)] }))
         },
       ],
     ])
