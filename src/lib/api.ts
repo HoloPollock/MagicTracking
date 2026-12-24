@@ -4,6 +4,7 @@ import './zod-config'
 import { readonly, ref } from 'vue'
 import type { z } from 'zod'
 import { errorBodySchema, type ErrorCode, type FieldErrors } from '../../shared/contracts/errors'
+import { parseResponse } from './newerResponse'
 
 /** How long a page waits for data before it shows its failure message. */
 export const LOAD_TIMEOUT_MS = 15_000
@@ -170,7 +171,7 @@ async function send<S extends z.ZodType>(
     fail(new ApiError(res.status, code, message, requestId, fieldErrors), path)
   }
 
-  const parsed = schema.safeParse(json)
+  const parsed = parseResponse(schema, json)
   if (!parsed.success) throw badResponse(res.status)
   return parsed.data
 }

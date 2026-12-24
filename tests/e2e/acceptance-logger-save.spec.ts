@@ -5,6 +5,7 @@ import {
   deckButton,
   ENERGY,
   gameButton,
+  ME,
   opponentBox,
   options,
   PHOENIX,
@@ -57,6 +58,37 @@ test('a save clears the match, keeps the deck, and confirms success', async ({ p
   const note = page.getByRole('textbox', { name: 'Note' })
   if (!(await note.isVisible())) await page.getByRole('button', { name: /note/i }).click()
   await expect(note).toHaveValue('')
+})
+
+test('a save succeeds when a newer server adds a field to the response (#631)', async ({
+  page,
+}) => {
+  await signedInLogger(page)
+  const saved = {
+    id: 'e1000000-0000-4000-8000-000000000001',
+    reporter: ME,
+    deck: { id: ENERGY.id, name: ENERGY.name },
+    format: ENERGY.format,
+    ownArchetype: ENERGY.archetype,
+    opponent: { kind: 'unknown' },
+    mode: 'games',
+    games: ['W', 'W'],
+    outcome: 'W',
+    note: null,
+    opponentMember: null,
+    loggedAt: '2026-12-05T20:00:00.000Z',
+    updatedAt: '2026-12-05T20:00:00.000Z',
+    version: 1,
+    addedLater: 'arena',
+  }
+  await page.route('**/api/v1/teams/*/matches', (route) =>
+    route.fulfill({ status: 201, json: saved }),
+  )
+  await pickOpponent(page)
+  await enterGames(page, 'Win', 'Win')
+  await saveButton(page).click()
+  await expect(savedMessage(page)).toBeVisible()
+  await expect(gamesEntered(page)).toHaveCount(0)
 })
 
 for (const failure of ['server', 'abort'] as const) {
