@@ -1,0 +1,60 @@
+# Starts Dev Frontend, Dev Backend, the Designer or Ops when an event gives them work (agents/README.md §10).
+# Both events run this file from `main`, so it can hold the tokens; it never runs PR code.
+name: Start agent on work
+
+on:
+  issues:
+    types: [labeled, closed]
+  workflow_run:
+    workflows: [Migrate database]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  route:
+    # An issue template can set labels for anyone who opens an issue, so only the owner's account counts.
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'failure') ||
+      (github.event_name == 'issues' && github.event.sender.login == github.repository_owner && (
+        github.event.action == 'closed' ||
+        startsWith(github.event.label.name, 'status:') ||
+        startsWith(github.event.label.name, 'lane:') ||
+        startsWith(github.event.label.name, 'ask:')))
+    runs-on: ubuntu-latest
+    outputs:
+      role: ${{ steps.route.outputs.role }}
+      work: ${{ steps.route.outputs.work }}
+      since: ${{ steps.route.outputs.since }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: route
+        run: bash scripts/agents/start-role.sh route | tee -a "$GITHUB_OUTPUT"
+
+  start:
+    needs: route
+    if: needs.route.outputs.role != ''
+    runs-on: ubuntu-latest
+    environment: routines
+    timeout-minutes: 80 # a shift counts as running for at most 60
+    concurrency:
+      group: start-role-${{ needs.route.outputs.role }}
+      queue: max # the default cancels a run that is already waiting
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the role's routine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROLE: ${{ needs.route.outputs.role }}
+          WORK: ${{ needs.route.outputs.work }}
+          SINCE: ${{ needs.route.outputs.since }}
+          FRONTEND_ROUTINE_TOKEN: ${{ secrets.FRONTEND_ROUTINE_TOKEN }}
+          BACKEND_ROUTINE_TOKEN: ${{ secrets.BACKEND_ROUTINE_TOKEN }}
+          DESIGN_ROUTINE_TOKEN: ${{ secrets.DESIGN_ROUTINE_TOKEN }}
+          OPS_ROUTINE_TOKEN: ${{ secrets.OPS_ROUTINE_TOKEN }}
+        run: bash scripts/agents/start-role.sh start "$ROLE" "$WORK" "$SINCE"

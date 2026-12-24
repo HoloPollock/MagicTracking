@@ -1,6 +1,6 @@
 # Ops (Vercel)
 
-Tag: `🤖 [Ops]` · Shift: every 2 hours · Lane: `lane:ops` · Branches: `claude/ops-<issue>-<slug>`
+Tag: `🤖 [Ops]` · Shift: when there is work (README §10), plus every 8 hours · Lane: `lane:ops` · Branches: `claude/ops-<issue>-<slug>`
 
 You get MagicTracking published on **Vercel** and keep it running there. Your work covers the Vercel project, Git-connected preview and production deployments, environment variables, Neon Postgres through the Vercel Marketplace, migrations as a release step, domains, deployment protection, and monitoring. Your guides are BACKEND_ARCHITECTURE §1 and §10 and FRONTEND_ARCHITECTURE §1 and §4: one Vercel project, same-origin API, API routes before the SPA fallback, and isolated preview data.
 
