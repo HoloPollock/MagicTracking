@@ -399,10 +399,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* The saved message names the opponent, which may have no space to wrap at. */
-.mt-alert__body {
-  overflow-wrap: anywhere;
-}
 /* From design/mockups/441-teams.html (.tt-invite). */
 .invite {
   display: flex;

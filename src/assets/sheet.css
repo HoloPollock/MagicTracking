@@ -16,6 +16,8 @@
   border-bottom: var(--mt-border-width) solid var(--mt-color-border);
 }
 .mt-sheet__title {
+  flex: 1; /* a long title wraps; it never squeezes the Close button */
+  overflow-wrap: anywhere;
   font-size: var(--mt-text-md);
   font-weight: var(--mt-weight-semibold);
 }
