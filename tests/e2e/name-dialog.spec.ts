@@ -50,7 +50,15 @@ for (const focus of ['Save', 'Cancel'] as const) {
   })
 }
 
-test('a tap outside closes it, but a drag out of the field does not', async ({
+test('a tap outside closes it and returns focus', async ({ page, isMobile }) => {
+  const { dialog } = await openName(page, isMobile)
+  if (isMobile) await page.touchscreen.tap(5, 5)
+  else await page.mouse.click(5, 5)
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: isMobile ? 'More' : /^Your name/ })).toBeFocused()
+})
+
+test('a drag that starts in the field and ends outside keeps it open', async ({
   page,
   isMobile,
 }) => {
@@ -61,11 +69,4 @@ test('a tap outside closes it, but a drag out of the field does not', async ({
   await page.mouse.move(5, 5)
   await page.mouse.up()
   await expect(dialog).toBeVisible()
-
-  await page.mouse.click(5, 5)
-  await expect(dialog).toHaveCount(0)
-  const opener = isMobile
-    ? page.getByRole('button', { name: 'More' })
-    : page.getByRole('button', { name: /^Your name/ })
-  await expect(opener).toBeFocused()
 })
