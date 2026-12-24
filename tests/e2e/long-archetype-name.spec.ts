@@ -267,7 +267,7 @@ for (const width of [320, 390, 1280]) {
 // #616: a deck's own name is cut off with "…" instead, so it never pushes its action off the screen.
 for (const width of [320, 390, 1280]) {
   for (const [kind, name] of [
-    ['with spaces', 'Boros Energy '.repeat(DECK_NAME_MAX).slice(0, DECK_NAME_MAX - 1) + 'x'],
+    ['with spaces', 'Boros Energy '.repeat(DECK_NAME_MAX).slice(0, DECK_NAME_MAX)],
     ['without spaces', 'W'.repeat(DECK_NAME_MAX)],
   ] as const) {
     test(`Decks page: the longest deck name ${kind} is cut off at ${width}`, async ({ page }) => {
