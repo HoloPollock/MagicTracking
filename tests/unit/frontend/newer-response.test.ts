@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { z } from 'zod'
+import { bootstrapResponseSchema } from '../../../shared/contracts/bootstrap'
 import { matchListResponseSchema } from '../../../shared/contracts/matches'
-import { summaryResponseSchema } from '../../../shared/contracts/reports'
+import { playersResponseSchema, summaryResponseSchema } from '../../../shared/contracts/reports'
 import { teamsResponseSchema } from '../../../shared/contracts/teams'
 import { summarizeRecord } from '../../../shared/domain/record-summary'
 import { FLAG_KEYS } from '../../../shared/flags'
@@ -31,8 +32,16 @@ const match = {
   isOwn: true,
 }
 const matches = { items: [match, match], nextCursor: null }
+const record = (wins: number) => summarizeRecord({ wins, losses: 0, draws: 1 })
+const players = (...summaries: object[]) => ({
+  rows: summaries.map((summary) => ({
+    player: { membershipId: 'p1', displayName: 'Sam', formerMember: false },
+    summary,
+  })),
+  excludedTeammateGames: 0,
+})
 const summary = (wins: number) => ({
-  ...summarizeRecord({ wins, losses: 0, draws: 1 }),
+  ...record(wins),
   excludedTeammateGames: 0,
 })
 const NEW = { added: { later: 1 } }
@@ -67,6 +76,12 @@ describe('a response from a newer server', () => {
     ],
     ['in a union with a rate', summaryResponseSchema, { ...summary(2), ...NEW }, summary(2)],
     ['in a union without one', summaryResponseSchema, { ...summary(0), ...NEW }, summary(0)],
+    [
+      'in a union inside a list',
+      playersResponseSchema,
+      players({ ...record(0), ...NEW }, { ...record(2), ...NEW }),
+      players(record(0), record(2)),
+    ],
     ['as a new flag', teamsResponseSchema, { ...teams, flags: { ...flags, added: true } }, teams],
     [
       'in several places at once',
@@ -88,6 +103,23 @@ describe('a response from a newer server', () => {
     expect(await answer(teamsResponseSchema, body)).toEqual({
       ...teams,
       flags: { ...Object.fromEntries(others.map((key) => [key, true])), [first!]: false },
+    })
+  })
+
+  it('reads a missing flag in the bootstrap as off', async () => {
+    const boot = {
+      viewer: { membershipId: 'p1', displayName: 'Sam', role: 'member' },
+      team: { name: 'Test Team' },
+      capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
+      formats: [],
+      decks: [],
+      rememberedDeckId: null,
+      archetypes: [],
+      flags,
+    }
+    expect(await answer(bootstrapResponseSchema, { ...boot, flags: without(first!) })).toEqual({
+      ...boot,
+      flags: { ...flags, [first!]: false },
     })
   })
 
