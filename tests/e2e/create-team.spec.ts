@@ -11,7 +11,6 @@ test('a member opens the switcher, creates a team, and lands on its first visit 
   isMobile,
 }) => {
   const created: unknown[] = []
-  const flags = { multiTeam: true }
   const teams = [buildTeam({ teamId: E2E_TEAM_ID, name: 'Team Thursday' })]
   await page.route('**/api/v1/**', (route) => {
     const request = route.request()
@@ -30,7 +29,7 @@ test('a member opens the switcher, creates a team, and lands on its first visit 
       return route.fulfill({ status: 201, json: team })
     }
     if (pathname === '/api/v1/teams') {
-      return route.fulfill({ json: buildTeams({ teams, flags }) })
+      return route.fulfill({ json: buildTeams({ teams }) })
     }
     const bootstrap = /^\/api\/v1\/teams\/([^/]+)\/bootstrap$/.exec(pathname)
     const team = teams.find((t) => t.teamId === bootstrap?.[1])
@@ -40,7 +39,6 @@ test('a member opens the switcher, creates a team, and lands on its first visit 
           viewer: { ...ME, displayName: team.displayName, role: team.role },
           team: { name: team.name },
           formats: [{ key: 'modern', label: 'Modern' }],
-          flags,
         }),
       })
     }

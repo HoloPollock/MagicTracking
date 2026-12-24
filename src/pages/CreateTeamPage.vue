@@ -34,8 +34,7 @@ const limitTitle = ref<HTMLElement | null>(null)
 
 onMounted(async () => {
   try {
-    const { teams, flags } = await loadTeamList()
-    if (!flags.multiTeam) return void (await router.replace('/'))
+    const { teams } = await loadTeamList()
     // Your name in the last team you used here, else in your oldest one (mockup notes).
     const last = localStore.get(LAST_TEAM_KEY)
     displayName.value = (teams.find((t) => t.teamId === last) ?? teams[0])?.displayName ?? ''

@@ -19,7 +19,7 @@ import {
   TEST_TEAM_ID,
   teamRoute,
 } from './session-fixture'
-import { buildBootstrap, type FlagOverrides } from '../../builders/bootstrap'
+import { buildBootstrap } from '../../builders/bootstrap'
 import { buildTeam, buildTeams } from '../../builders/teams'
 
 // A page left mounted would re-render for the next test's session under the next test's router.
@@ -61,9 +61,8 @@ async function mountTeam(
   roster: Member[],
   invites: Invite[] = [],
   answer: Answer = () => undefined,
-  flags: FlagOverrides = {},
 ) {
-  const boot = buildBootstrap({ viewer: { role }, flags })
+  const boot = buildBootstrap({ viewer: { role } })
   await readySession(boot)
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -566,16 +565,15 @@ describe('team page: members', () => {
   })
 })
 
-describe('team page: leaving (multiTeam)', () => {
+describe('team page: leaving', () => {
   const OTHER = uid(7)
   const other = buildTeam({ teamId: OTHER, name: 'Other Team' })
-  const flags = { multiTeam: true }
   /** `DELETE /me` answers `leave`; `GET /teams` lists `teams`. */
   const leaving =
     (leave: () => Response, teams: TeamSummary[] = [other]): Answer =>
     (method, path) => {
       if (method === 'DELETE' && path === '/me') return leave()
-      if (path === '/teams') return json(200, buildTeams({ teams, flags }))
+      if (path === '/teams') return json(200, buildTeams({ teams }))
       return undefined
     }
   const lastAdmin = () =>
@@ -592,19 +590,12 @@ describe('team page: leaving (multiTeam)', () => {
     leftTeam.value = null
   })
 
-  it('has no leave section with the flag off', async () => {
-    await mountTeam('member', roster)
-    expect(document.body.textContent).not.toContain('Leave this team')
-    expect(byText('Leave team')).toBeUndefined()
-  })
-
   it('asks first, starting on Cancel, and Cancel keeps you on the team', async () => {
     const w = await mountTeam(
       'member',
       roster,
       [],
       leaving(() => json(204, null)),
-      flags,
     )
     expect(w.text()).toContain('Leave this team')
     byText('Leave team')!.click()
@@ -628,7 +619,6 @@ describe('team page: leaving (multiTeam)', () => {
       roster,
       [],
       leaving(() => json(204, null)),
-      flags,
     )
     expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
     byText('Leave team')!.click()
@@ -651,7 +641,6 @@ describe('team page: leaving (multiTeam)', () => {
       roster,
       [],
       leaving(() => json(204, null), []),
-      flags,
     )
     byText('Leave team')!.click()
     await flushPromises()
@@ -671,7 +660,6 @@ describe('team page: leaving (multiTeam)', () => {
       roster,
       [],
       leaving(() => json(500, { error: { code: 'internal', message: 'boom', requestId: 'r' } })),
-      flags,
     )
     byText('Leave team')!.click()
     await flushPromises()
@@ -686,17 +674,12 @@ describe('team page: leaving (multiTeam)', () => {
   })
 
   it('drops the notice when the landing after leaving fails', async () => {
-    const w = await mountTeam(
-      'member',
-      roster,
-      [],
-      (method, path) =>
-        method === 'DELETE' && path === '/me'
-          ? json(204, null)
-          : path === '/teams'
-            ? json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } })
-            : undefined,
-      flags,
+    const w = await mountTeam('member', roster, [], (method, path) =>
+      method === 'DELETE' && path === '/me'
+        ? json(204, null)
+        : path === '/teams'
+          ? json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } })
+          : undefined,
     )
     byText('Leave team')!.click()
     await flushPromises()
@@ -713,7 +696,6 @@ describe('team page: leaving (multiTeam)', () => {
       [self('admin')],
       [],
       leaving(() => json(204, null)),
-      flags,
     )
     byText('Leave team')!.click()
     await flushPromises()
@@ -724,7 +706,7 @@ describe('team page: leaving (multiTeam)', () => {
   })
 
   it('tells the only admin to promote someone, with no Leave button', async () => {
-    await mountTeam('admin', [self('admin'), member(1)], [], leaving(lastAdmin), flags)
+    await mountTeam('admin', [self('admin'), member(1)], [], leaving(lastAdmin))
     expect(byText('Leave team')).toBeUndefined()
     expect(document.body.textContent).toContain("You're the only admin")
     byText('Manage members')!.click()
@@ -737,7 +719,6 @@ describe('team page: leaving (multiTeam)', () => {
       [self('admin'), member(1, { role: 'admin' })],
       [],
       leaving(lastAdmin),
-      flags,
     )
     byText('Leave team')!.click()
     await flushPromises()
@@ -777,13 +758,7 @@ describe('team page: a change the server never answers (#565)', () => {
     ]
 
   it.each(changes)('%s: times out, then can be retried or closed', async (_, call, opener, ok) => {
-    const w = await mountTeam(
-      'admin',
-      [self('admin'), member(1, { role: 'admin' })],
-      [invite()],
-      undefined,
-      { multiTeam: true },
-    )
+    const w = await mountTeam('admin', [self('admin'), member(1, { role: 'admin' })], [invite()])
     const timeouts = new Map<AbortSignal, { ms: number; expire: () => void }>()
     vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
       const controller = new AbortController()

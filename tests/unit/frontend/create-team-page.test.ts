@@ -32,10 +32,7 @@ function api(routes: Record<string, Route>) {
   )
   return sent
 }
-const teamList =
-  (multiTeam = true) =>
-  () =>
-    json(200, buildTeams({ teams, flags: { multiTeam } }))
+const teamList = () => json(200, buildTeams({ teams }))
 
 async function mountCreate() {
   const router = createAppRouter(createMemoryHistory())
@@ -63,7 +60,7 @@ afterEach(() => {
 describe('create a team (#456)', () => {
   it('pre-fills your name from the last team you used here', async () => {
     localStorage.setItem(LAST_TEAM_KEY, OTHER)
-    api({ 'GET /teams': teamList() })
+    api({ 'GET /teams': teamList })
     const w = await mountCreate()
     expect(w.get('h1').text()).toBe('Create a team')
     expect((w.get('#team-display-name').element as HTMLInputElement).value).toBe('Mina Torres')
@@ -78,14 +75,8 @@ describe('create a team (#456)', () => {
     expect(w.router.currentRoute.value.query.next).toBe('/teams/new')
   })
 
-  it('sends you to your team with multiTeam off', async () => {
-    api({ 'GET /teams': teamList(false) })
-    const w = await mountCreate()
-    expect(w.router.currentRoute.value.name).not.toBe('create-team')
-  })
-
   it('checks both fields on submit, trimmed, and focuses the first invalid one', async () => {
-    const sent = api({ 'GET /teams': teamList() })
+    const sent = api({ 'GET /teams': teamList })
     const w = await mountCreate()
     await fill(w, '   ', '')
     expect(w.get('#team-name-error').text()).toBe('Enter a team name.')
@@ -103,7 +94,7 @@ describe('create a team (#456)', () => {
 
   it("shows the server's field error on its field", async () => {
     api({
-      'GET /teams': teamList(),
+      'GET /teams': teamList,
       'POST /teams': () =>
         fail(422, 'validation_failed', { displayName: [{ code: 'too_big', message: 'raw' }] }),
     })
@@ -114,7 +105,7 @@ describe('create a team (#456)', () => {
   })
 
   it('at the limit, warns, keeps the entry, and focuses the alert title', async () => {
-    api({ 'GET /teams': teamList(), 'POST /teams': () => fail(409, 'team_limit_reached') })
+    api({ 'GET /teams': teamList, 'POST /teams': () => fail(409, 'team_limit_reached') })
     const w = await mountCreate()
     await fill(w, 'Fourth team', 'Sam')
     const alert = w.get('.mt-alert--warning[role="alert"]')
@@ -124,7 +115,7 @@ describe('create a team (#456)', () => {
   })
 
   it('a server error keeps the entry and offers Try again', async () => {
-    api({ 'GET /teams': teamList(), 'POST /teams': () => fail(500, 'internal') })
+    api({ 'GET /teams': teamList, 'POST /teams': () => fail(500, 'internal') })
     const w = await mountCreate()
     await fill(w, 'Friday', 'Sam')
     expect(w.get('[role="alert"]').text()).toContain("Couldn't create the team")
@@ -136,7 +127,7 @@ describe('create a team (#456)', () => {
   it('while creating, ignores presses and holds the fields', async () => {
     let answer!: (r: Response) => void
     const sent = api({
-      'GET /teams': teamList(),
+      'GET /teams': teamList,
       'POST /teams': () => new Promise<Response>((resolve) => (answer = resolve)),
     })
     const w = await mountCreate()
@@ -154,7 +145,7 @@ describe('create a team (#456)', () => {
 
   it('on success, remembers the new team and opens its logger', async () => {
     const sent = api({
-      'GET /teams': teamList(),
+      'GET /teams': teamList,
       'POST /teams': () => json(201, buildTeam({ teamId: NEW_ID, name: 'Friday', role: 'admin' })),
     })
     const w = await mountCreate()

@@ -717,17 +717,14 @@ describe('pre-access wordmark', () => {
 
 describe('access required', () => {
   /** `GET /teams` with no teams; `removedFrom` names the team they were removed from, if any. */
-  const noTeamsFrom =
-    (removedFrom: string | null, multiTeam = false) =>
-    () =>
-      json(
-        200,
-        buildTeams({
-          teams: [],
-          flags: { multiTeam },
-          removedFrom: removedFrom ? { teamName: removedFrom } : null,
-        }),
-      )
+  const noTeamsFrom = (removedFrom: string | null) => () =>
+    json(
+      200,
+      buildTeams({
+        teams: [],
+        removedFrom: removedFrom ? { teamName: removedFrom } : null,
+      }),
+    )
 
   it('signs out, clears private state, and goes to login', async () => {
     await readySession()
@@ -756,30 +753,18 @@ describe('access required', () => {
     expect(wrapper.get('[role="status"]').text()).toBe('Checking your access…')
   })
 
-  it('names the team when an admin removed access', async () => {
+  it('keeps the not-on-the-team copy when the list fails', async () => {
     await readySession()
-    api({ '/teams': noTeamsFrom('Team Thursday') })
-    const { wrapper } = await mountAt('/access-required')
-    expect(wrapper.get('h1').text()).toBe('Your team access was removed')
-    expect(wrapper.get('p.mt-wordmark').text()).toBe('MagicTracking')
-    expect(wrapper.text()).toContain('An admin removed you from Team Thursday.')
-  })
-
-  it.each([
-    ['never joined', noTeamsFrom(null)],
-    ['the list fails', () => new Response('<html>', { status: 502 })],
-  ])('keeps the not-on-the-team copy when %s', async (_case, answer) => {
-    await readySession()
-    api({ '/teams': answer })
+    api({ '/teams': () => new Response('<html>', { status: 502 }) })
     const { wrapper } = await mountAt('/access-required')
     expect(wrapper.get('h1').text()).toBe("You're not on the team yet")
     expect(wrapper.text()).not.toContain('Create a team')
   })
 
-  describe('no team (multiTeam on)', () => {
+  describe('no team', () => {
     it('offers to create a team or open an invite, and forgets a team just left', async () => {
       leftTeam.value = 'Old Team'
-      api({ '/teams': noTeamsFrom(null, true) })
+      api({ '/teams': noTeamsFrom(null) })
       const { wrapper, router } = await mountAt('/access-required')
 
       expect(wrapper.get('h1').text()).toBe("You're not on a team yet")
@@ -795,7 +780,7 @@ describe('access required', () => {
     })
 
     it('says which team removed them, and nothing about its members', async () => {
-      api({ '/teams': noTeamsFrom('Team Thursday', true) })
+      api({ '/teams': noTeamsFrom('Team Thursday') })
       const { wrapper } = await mountAt('/access-required')
 
       expect(wrapper.get('h1').text()).toBe("You're not on a team yet")

@@ -24,11 +24,10 @@ import {
 } from '../builders/reports'
 import { buildTeam, buildTeams } from '../builders/teams'
 
-// MULTI_TEAM §9 step 8: with `multiTeam` on, a player in two teams never sees, logs, invites, or
+// MULTI_TEAM §9 step 8: a player in two teams never sees, logs, invites, or
 // administers across teams in the browser. Every team A name contains "Alpha" and every team B
 // name "Bravo", so "the other team's names are absent" is one text check per page.
 
-const FLAGS = { multiTeam: true }
 const id = (team: string, n: number) =>
   `00000000-0000-4000-8000-${team}${String(n).padStart(9, '0')}`
 
@@ -118,7 +117,6 @@ async function twoTeamApi(context: BrowserContext) {
               displayName: ME.displayName,
             }),
           ),
-          flags: FLAGS,
         }),
       })
     }
@@ -150,7 +148,6 @@ function answer(t: Team, method: string, path: string, query: URLSearchParams, b
         decks: [t.deck],
         rememberedDeckId: t.deck.id,
         archetypes: t.archetypes,
-        flags: FLAGS,
       })
     case 'GET /archetypes':
       return listArchetypesResponseSchema.parse({ archetypes: t.archetypes })
