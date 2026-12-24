@@ -260,7 +260,7 @@ defineExpose({
       </ul>
     </div>
     <p
-      v-if="expanded && query.trim() && !matches.length"
+      v-if="query.trim() && !matches.length"
       class="mt-listbox__empty"
       :role="showCreate ? undefined : 'status'"
     >
