@@ -113,6 +113,7 @@ async function type(input: HTMLInputElement, value: string) {
 async function pickTarget(source: string, target: string) {
   await click(byLabel(`Merge ${source} into another archetype`))
   const input = sheet().querySelector<HTMLInputElement>('[role="combobox"]')!
+  expect(document.activeElement).toBe(input)
   input.dispatchEvent(new Event('focus'))
   await flushPromises()
   const option = [...sheet().querySelectorAll<HTMLElement>('[role="option"]')].find(
@@ -244,6 +245,9 @@ describe('admin archetypes page', () => {
     await click(byText('Merge instead', sheet()))
     expect(sheet().querySelector('h2')!.textContent).toBe('Merge “Izzet Pheonix”')
     expect(sheet().querySelector('.mt-selection__text')!.textContent).toBe('Izzet Phoenix')
+    expect(document.activeElement).toBe(byLabel('Clear merge target'))
+    await click(byText('Cancel', sheet()))
+    expect(document.activeElement).toBe(byLabel('Rename Izzet Pheonix'))
   })
 
   it('points Merge instead at the canonical archetype when the name clashes with a merged alias', async () => {

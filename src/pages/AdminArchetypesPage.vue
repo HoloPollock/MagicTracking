@@ -65,7 +65,7 @@ const {
   close,
   on: dialogEvents,
 } = useDialog(dialog, {
-  first: () => dialog.value?.querySelector<HTMLElement>('[data-first], input'),
+  first: () => dialog.value?.querySelector<HTMLElement>('.aa-form input, .aa-form button'),
   saving: () => pending.value,
   onClose: () => (sheet.value = null),
   fallback: () => heading.value,
