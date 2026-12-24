@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import {
+  adminArchetypeCatalogResponseSchema,
   ARCHETYPE_NAME_MAX,
   createArchetypeResponseSchema,
 } from '../../shared/contracts/archetypes'
@@ -10,12 +11,15 @@ import { expect, test } from './fixtures'
 import {
   archetype,
   chosenOpponent,
+  deckButton,
   endpointPath,
+  ENERGY,
   gameButton,
   opponentBox,
   options,
   savedMessage,
   signedInLogger,
+  TEAMMATE,
 } from './logger-stub'
 
 // #598: names with no space to wrap at widened the page, and the floating "Create …" option
@@ -152,3 +156,89 @@ test('deck sheet and results filters: the longest name never scrolls sideways at
     expect(await sideways(page)).toEqual([])
   }
 })
+
+// #608: the same names in a deck's own archetype, on the Decks page, and in the merge dialog.
+const LONG_DECK = { ...ENERGY, archetype: { id: ENERGY.archetype.id, displayName: LONGEST } }
+
+/** Nothing scrolls sideways, and every element showing `name` shows all of it (no "…"). */
+async function expectWhole(page: Page, name: string, count: number) {
+  expect(await sideways(page)).toEqual([])
+  const shown = page.getByText(name).filter({ visible: true })
+  await expect(shown).toHaveCount(count)
+  const cut = await shown.evaluateAll(
+    (els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1 && el.clientWidth).length,
+  )
+  expect(cut).toBe(0)
+}
+
+for (const width of [320, 390, 1280]) {
+  test(`logger: the deck button wraps its deck's long archetype at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await signedInLogger(page, 'member', {}, [LONG_DECK])
+    await expectWhole(page, LONGEST, 1)
+    await expect(deckButton(page).getByText('Change')).toBeInViewport({ ratio: 1 })
+  })
+
+  test(`Decks page: long archetypes wrap on every kind of deck at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await signedInLogger(page)
+    const row = (n: number, more = {}) => ({
+      ...LONG_DECK,
+      id: `d${n}000000-0000-4000-8000-000000000001`,
+      owner: { ...ENERGY.owner, formerMember: false },
+      matchCount: 12,
+      ...more,
+    })
+    const decks = [
+      row(1),
+      row(2, { archivedAt: '2026-12-01T00:00:00.000Z' }),
+      row(3, { owner: { ...TEAMMATE, formerMember: true } }),
+    ]
+    await page.route('**/decks', (route) =>
+      endpointPath(new URL(route.request().url()).pathname) === '/decks' &&
+      route.request().resourceType() !== 'document'
+        ? route.fulfill({ json: listDecksResponseSchema.parse({ decks }) })
+        : route.fallback(),
+    )
+    await page.goto('/decks')
+    await page.getByRole('button', { name: /^Archived decks/ }).click()
+    await expectWhole(page, LONGEST, 3)
+    await expect(page.getByText('Edit', { exact: true })).toBeInViewport({ ratio: 1 })
+    const unarchive = page.getByRole('button', { name: /^Unarchive/ })
+    await unarchive.scrollIntoViewIfNeeded()
+    await expect(unarchive).toBeInViewport({ ratio: 1 })
+  })
+
+  test(`merge dialog: long source and target names wrap at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await signedInLogger(page, 'admin')
+    const other = 'M'.repeat(ARCHETYPE_NAME_MAX)
+    const names = [LONGEST, other, 'Boros Energy', 'Amulet Titan']
+    await page.route('**/api/v1/**/archetypes?*', (route) => {
+      const archetypes = names.map((displayName, n) => ({
+        id: `00000000-0000-4000-8000-00000000000${n}`,
+        format: 'modern',
+        displayName,
+        deckCount: n,
+        matchCount: n,
+        aliases: [],
+      }))
+      return route.fulfill({ json: adminArchetypeCatalogResponseSchema.parse({ archetypes }) })
+    })
+    await page.goto('/admin/archetypes')
+    for (const [source, target] of [
+      [LONGEST, 'Boros Energy'],
+      ['Boros Energy', LONGEST],
+      [LONGEST, other],
+    ] as const) {
+      await page.getByRole('button', { name: `Merge ${source} into another archetype` }).click()
+      const dialog = page.getByRole('dialog', { name: `Merge “${source}”` })
+      await dialog.getByRole('combobox').fill(target)
+      await options(page).click()
+      await expect(dialog.getByText('What happens')).toBeVisible()
+      expect(await sideways(page), `${source} into ${target}`).toEqual([])
+      await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCSS('width', '44px')
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+    }
+  })
+}

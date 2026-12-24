@@ -204,6 +204,7 @@ function onDialogClick(event: MouseEvent) {
   align-items: center;
   margin-top: var(--mt-space-1);
   font-size: var(--mt-text-sm);
+  overflow-wrap: anywhere;
   color: var(--mt-color-text-muted);
 }
 .mt-deck-picker__action {

@@ -8,6 +8,7 @@ import {
   preferencesRequestSchema,
   type Role,
 } from '../../shared/contracts/bootstrap'
+import type { Deck } from '../../shared/contracts/decks'
 import { createMatchRequestSchema, matchSchema } from '../../shared/contracts/matches'
 import { memberListResponseSchema } from '../../shared/contracts/team'
 import type { FlagKey } from '../../shared/flags'
@@ -89,12 +90,13 @@ export const teamsList = (
 
 /**
  * Stubs every API call a signed-in player's logger makes, and records what was sent. Flags are off
- * unless `flags` turns them on.
+ * unless `flags` turns them on. The last of `decks` is the remembered one.
  */
 export async function signedInLogger(
   page: Page,
   role: Role = 'member',
   flags: Partial<Record<FlagKey, boolean>> = {},
+  decks: Deck[] = [PHOENIX, ENERGY],
 ) {
   const sent = { matches: [] as Body[], archetypes: [] as Body[], preferences: [] as Body[] }
   /** Set to make the next `POST /matches` fail: a 503, or a dropped connection. */
@@ -122,8 +124,8 @@ export async function signedInLogger(
             { key: 'pioneer', label: 'Pioneer' },
             { key: 'standard', label: 'Standard' },
           ],
-          decks: [PHOENIX, ENERGY], // the remembered deck is not the first one
-          rememberedDeckId: ENERGY.id,
+          decks,
+          rememberedDeckId: decks.at(-1)!.id,
           archetypes: catalog.modern,
           flags: { example: false, multiTeam: false, ...flags },
         }),
