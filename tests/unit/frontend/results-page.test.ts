@@ -1000,6 +1000,104 @@ describe('results filters sheet', () => {
     w.unmount()
   })
 
+  it('says nothing matches, in either archetype field, only once every list has loaded (#599)', async () => {
+    const archetypes = routes.find(([prefix]) => prefix === `${TEAM_API}/archetypes`)![1]
+    let modern: (() => void) | undefined
+    let modernDown = true
+    const slow: Route[] = [
+      [
+        `${TEAM_API}/archetypes`,
+        async (url) => {
+          if (!url.includes('format=modern')) return archetypes(url)
+          await new Promise<void>((resolve) => (modern = resolve))
+          return modernDown ? json(500, {}) : archetypes(url)
+        },
+      ],
+      ...routes,
+    ]
+    const w = await mountAt('/results', () => json(200, decisiveSummary), true, slow)
+    filtersButton(w).click()
+    await flushPromises()
+    const type = async () => {
+      for (const id of ['rs-f-own-input', 'rs-f-opp-input']) {
+        const input = sheet()!.querySelector<HTMLInputElement>(`#${id}`)!
+        input.value = 'Zzz'
+        input.dispatchEvent(new Event('input'))
+      }
+      await flushPromises()
+    }
+    const lines = () =>
+      [...sheet()!.querySelectorAll('.mt-listbox__empty')].map((p) => p.textContent!.trim())
+    await type()
+    expect(lines()).toEqual([])
+    modern!() // Modern fails, so the other formats' lists can't speak for it
+    await flushPromises()
+    expect(lines()).toEqual([])
+
+    modernDown = false
+    radio('Modern').click()
+    await flushPromises()
+    expect(lines()).toEqual([])
+    modern!()
+    await flushPromises()
+    expect(lines()).toEqual(Array(2).fill('No Modern archetype matches “Zzz”.'))
+    radio('Standard').click() // loaded, and empty
+    await flushPromises()
+    expect(lines()).toEqual(Array(2).fill('No Standard archetype matches “Zzz”.'))
+    w.unmount()
+  })
+
+  it('says nothing about a list that failed, is still loading, or answers for an old format (#599)', async () => {
+    const archetypes = routes.find(([prefix]) => prefix === `${TEAM_API}/archetypes`)![1]
+    const held = new Map<string, (down?: boolean) => void>()
+    const slow: Route[] = [
+      [
+        `${TEAM_API}/archetypes`,
+        async (url) => {
+          const format = new URL(url, 'http://x').searchParams.get('format')!
+          const down = await new Promise<boolean>((r) => held.set(format, (d = false) => r(d)))
+          return down ? json(500, {}) : archetypes(url)
+        },
+      ],
+      ...routes,
+    ]
+    const w = await mountAt('/results', () => json(200, decisiveSummary), true, slow)
+    filtersButton(w).click()
+    await flushPromises()
+    for (const id of ['rs-f-own-input', 'rs-f-opp-input']) {
+      const input = sheet()!.querySelector<HTMLInputElement>(`#${id}`)!
+      input.value = 'Zzz'
+      input.dispatchEvent(new Event('input'))
+    }
+    const lines = () =>
+      [...sheet()!.querySelectorAll('.mt-listbox__empty')].map((p) => p.textContent!.trim())
+    const choose = async (name: string) => {
+      radio(name).click()
+      await flushPromises()
+    }
+    const answer = async (format: string) => {
+      held.get(format)!()
+      await flushPromises()
+    }
+
+    for (const fail of held.values()) fail(true)
+    await flushPromises()
+    expect(sheet()!.textContent).toContain("Couldn't load the archetypes")
+    expect(lines()).toEqual([])
+
+    await choose('Pioneer')
+    await answer('pioneer')
+    expect(lines()).toEqual(Array(2).fill('No Pioneer archetype matches “Zzz”.'))
+    await choose('Modern') // from a loaded format to one still loading
+    expect(lines()).toEqual([])
+    await choose('Standard')
+    await answer('modern') // too late: Standard is chosen, and still loading
+    expect(lines()).toEqual([])
+    await answer('standard')
+    expect(lines()).toEqual(Array(2).fill('No Standard archetype matches “Zzz”.'))
+    w.unmount()
+  })
+
   it('keeps a deck filter when the format changes before the deck list loads', async () => {
     const noDecks: Route[] = [[`${TEAM_API}/decks`, () => json(500, {})], ...routes]
     const w = await mountAt(

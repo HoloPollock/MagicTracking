@@ -107,13 +107,18 @@ const deckLabel = (d: TeamDeck) =>
     .join(' · ')
 
 const catalogFailed = ref(false)
+/** False too when one of several formats failed: the list then can't say a name has no match. */
+const catalogLoaded = ref(false)
 async function loadArchetypes() {
   const format = draft.format
   catalogFailed.value = false
+  catalogLoaded.value = false
   try {
-    const list = await loadFilterArchetypes(format)
+    const { archetypes: list, complete } = await loadFilterArchetypes(format)
     for (const a of list) formatOf.set(a.id, a.format)
-    if (draft.format === format) catalog.value = list
+    if (draft.format !== format) return
+    catalog.value = list
+    catalogLoaded.value = complete
   } catch {
     if (draft.format === format) catalogFailed.value = true
   }
@@ -246,6 +251,7 @@ function showResults() {
 
       <OpponentPicker
         :archetypes="pickable"
+        :list-loaded="catalogLoaded"
         :format-label="formatLabel"
         :value="chip(draft.ownArchetype)"
         label="Own archetype"
@@ -259,6 +265,7 @@ function showResults() {
       />
       <OpponentPicker
         :archetypes="pickable"
+        :list-loaded="catalogLoaded"
         :format-label="formatLabel"
         :value="chip(draft.opponentArchetype)"
         label="Opposing archetype"

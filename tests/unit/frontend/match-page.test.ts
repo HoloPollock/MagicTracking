@@ -469,6 +469,20 @@ describe('match details: edit', () => {
     expect(w.text()).not.toContain(LOAD_FAILED)
   })
 
+  it.each([
+    ['failed', () => json(500, {}), false],
+    ['loaded', () => json(200, catalog), true],
+  ])('says nothing matches only if the list loaded: %s (#599)', async (_, list, shown) => {
+    const w = await mountEdit(
+      () => json(200, match()),
+      () => match(),
+      list,
+    )
+    await w.get('[aria-label="Clear opponent"]').trigger('click')
+    await w.get('#opp-input').setValue('Zzz')
+    expect(w.text().includes('No Pioneer archetype matches “Zzz”.')).toBe(shown)
+  })
+
   it('saves the ID of an archetype created while editing', async () => {
     const rhinos = { id: 'a9', format: 'pioneer', displayName: 'Rhinos', canonicalId: 'a9' }
     const w = await mountEdit(() => json(200, match({ version: 2 })))

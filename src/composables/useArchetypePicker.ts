@@ -16,6 +16,7 @@ export function useArchetypePicker(options: {
 }) {
   const { format, chosen, onCreated, loadFailedText } = options
   const catalog = ref<readonly Archetype[]>([])
+  const listLoaded = ref(false)
   const creating = ref(false)
   const listFailed = ref(false)
   const createFailed = ref(false)
@@ -32,6 +33,7 @@ export function useArchetypePicker(options: {
       const list = await loadCatalog(f)
       if (format() !== f) return // ignore a superseded load
       catalog.value = list
+      listLoaded.value = true
       listFailed.value = false
     } catch {
       if (format() === f) listFailed.value = true
@@ -41,6 +43,7 @@ export function useArchetypePicker(options: {
     format,
     (f) => {
       catalog.value = []
+      listLoaded.value = false
       listFailed.value = false
       createFailed.value = false
       if (f) void refresh(f)
@@ -73,5 +76,5 @@ export function useArchetypePicker(options: {
     }
   }
 
-  return { catalog, problem, creating, create }
+  return { catalog, listLoaded, problem, creating, create }
 }
