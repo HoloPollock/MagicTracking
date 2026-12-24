@@ -65,27 +65,31 @@ function onDialogClick(event: MouseEvent) {
       class="mt-deck-picker"
       :class="{ 'mt-deck-picker--empty': !selected, 'mt-deck-picker--invalid': error }"
       aria-haspopup="dialog"
-      aria-labelledby="deck-label deck-value"
+      aria-labelledby="deck-label deck-value deck-action"
       :aria-describedby="error ? 'deck-error' : undefined"
       @click="open"
     >
       <span id="deck-value" class="mt-deck-picker__body">
         <template v-if="selected">
           <span class="mt-deck-picker__name">{{ selected.name }}</span><span class="mt-sr-only"
-            >,
-          </span>
-          <span class="mt-deck-picker__meta"
+            >,</span
+          >{{ ' '
+          }}<span class="mt-deck-picker__meta"
             ><span class="mt-badge">{{ FORMATS[selected.format] }}</span>
             {{ selected.archetype.displayName }}</span
           >
         </template>
         <template v-else>
           <span class="mt-deck-picker__name">Choose a deck</span
-          ><span v-if="unavailable" class="mt-sr-only">. </span>
-          <span v-if="unavailable" class="mt-deck-picker__meta">Your last deck was archived.</span>
+          ><span v-if="unavailable" class="mt-sr-only">.</span>{{ ' '
+          }}<span v-if="unavailable" class="mt-deck-picker__meta"
+            >Your last deck was archived.</span
+          >
         </template>
       </span>
-      <span class="mt-deck-picker__action" aria-hidden="true">{{
+      <!-- The spaces keep words apart where layout alone does, for tools that read the text. -->{{
+        ' '
+      }}<span id="deck-action" class="mt-deck-picker__action">{{
         selected ? 'Change' : 'Choose'
       }}</span>
     </button>

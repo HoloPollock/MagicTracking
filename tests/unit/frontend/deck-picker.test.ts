@@ -43,12 +43,45 @@ async function setup(props: Partial<InstanceType<typeof DeckPicker>['$props']> =
   })
 }
 
+/** The name `aria-labelledby` gives: the text of each element it lists, without the hidden parts. */
+const accessibleName = (el: Element) =>
+  el
+    .getAttribute('aria-labelledby')!
+    .split(' ')
+    .map((id) => document.getElementById(id)!.cloneNode(true) as Element)
+    .map((part) => {
+      part.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove())
+      return part.textContent
+    })
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/** The words on screen, as axe reads them: all the text but the screen-reader-only parts. */
+const seenWords = (el: Element) => {
+  const copy = el.cloneNode(true) as Element
+  copy.querySelectorAll('.mt-sr-only').forEach((hidden) => hidden.remove())
+  return copy.textContent.replace(/\s+/g, ' ').trim()
+}
+
 describe('deck picker', () => {
+  // Voice control matches the words on the button, so all of them must be in its name (WCAG 2.5.3).
+  it.each([
+    [false, 'Your deck Choose a deck Choose'],
+    [true, 'Your deck Choose a deck. Your last deck was archived. Choose'],
+  ])('names the button with no deck chosen (last one archived: %s)', async (unavailable, name) => {
+    const wrapper = await setup({ selected: null, unavailable })
+    const trigger = wrapper.get('button.mt-deck-picker').element
+    expect(accessibleName(trigger)).toBe(name)
+    expect(seenWords(trigger)).toBe(name.replace('Your deck ', '').replace('.', ''))
+    wrapper.unmount()
+  })
+
   it('names the field with the chosen deck and opens a sheet of active decks', async () => {
     const wrapper = await setup()
     const trigger = wrapper.get('button.mt-deck-picker')
-    expect(trigger.attributes('aria-labelledby')).toBe('deck-label deck-value')
-    expect(wrapper.get('#deck-value').text()).toMatch(/^Deck 1, Pioneer\s+Arch 1$/)
+    expect(accessibleName(trigger.element)).toBe('Your deck Deck 1, Pioneer Arch 1 Change')
+    expect(seenWords(trigger.element)).toBe('Deck 1 Pioneer Arch 1 Change')
 
     await trigger.trigger('click')
     expect(wrapper.get('dialog').attributes('open')).toBeDefined()
