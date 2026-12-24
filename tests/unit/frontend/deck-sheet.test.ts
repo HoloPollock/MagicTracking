@@ -249,6 +249,160 @@ it('says so when the archetypes never load, and keeps the fields (#574)', async 
   expect(wrapper.get('[role="radio"]').attributes('aria-checked')).toBe('true')
 })
 
+describe('deck sheet: an archetype created while the player waits (#591)', () => {
+  const LOAD_FAILED = "Couldn't load the archetypes"
+  const CREATE_FAILED = "Couldn't create the archetype"
+  const chosen = () => document.querySelector('[role="group"] .mt-selection__text')?.textContent
+  const exists = () => json(200, { archetype: arch('p9', 'Izzet Phoenix'), created: false })
+
+  /** Creates "Izzet Phoenix" in Pioneer. The create waits for `finish`, which gives its answer. */
+  async function createPhoenix(
+    list: () => Response | Promise<Response> | undefined = () => undefined,
+  ) {
+    let finish: (answer: Response) => Promise<void>
+    const { wrapper } = await setup('/decks?new=1', [], (m, p) => {
+      if (p.startsWith('/archetypes?')) return list()
+      if (m !== 'POST') return undefined
+      return new Promise((resolve) => {
+        finish = async (answer) => {
+          resolve(answer)
+          await flushPromises()
+        }
+      })
+    })
+    await byText('Pioneer')!.click()
+    await flushPromises()
+    await chooseArchetype(wrapper, 'Izzet Phoenix', 'Create')
+    const clear = () => wrapper.get('[aria-label="Clear archetype"]').trigger('click')
+    return { wrapper, clear, finish: (answer: Response) => finish(answer) }
+  }
+
+  it.each([
+    ['answers', exists],
+    ['fails', boom],
+  ])('keeps the archetype picked meanwhile when the create %s', async (_name, answer) => {
+    const { wrapper, finish } = await createPhoenix()
+    await chooseArchetype(wrapper, 'rak', 'Rakdos Midrange')
+    await finish(answer())
+    expect(chosen()).toBe('Rakdos Midrange')
+    expect(wrapper.text()).not.toContain('already exists')
+    expect(wrapper.text()).not.toContain(CREATE_FAILED)
+  })
+
+  it.each([
+    ['answers', exists],
+    ['fails', boom],
+  ])(
+    'keeps the field clear when it was cleared meanwhile and the create %s',
+    async (_n, answer) => {
+      const { wrapper, clear, finish } = await createPhoenix()
+      await chooseArchetype(wrapper, 'rak', 'Rakdos Midrange')
+      await clear()
+      await finish(answer())
+      expect(chosen()).toBeUndefined()
+      expect(wrapper.text()).not.toContain('already exists')
+      expect(wrapper.text()).not.toContain(CREATE_FAILED)
+    },
+  )
+
+  it('selects the created archetype, or says the create failed, when nothing changed', async () => {
+    const first = await createPhoenix()
+    await first.finish(boom())
+    expect(first.wrapper.text()).toContain(CREATE_FAILED)
+    await chooseArchetype(first.wrapper, 'Izzet Phoenix', 'Create')
+    expect(first.wrapper.text()).not.toContain(CREATE_FAILED)
+    await first.finish(exists())
+    expect(chosen()).toBe('Izzet Phoenix')
+    expect(first.wrapper.text()).toContain('“Izzet Phoenix” already exists in Pioneer')
+  })
+
+  it('selects it, and allows another create, while the list never answers', async () => {
+    const { wrapper, clear, finish } = await createPhoenix(() => new Promise(() => {}))
+    await finish(exists())
+    expect(chosen()).toBe('Izzet Phoenix')
+    await clear()
+    expect(wrapper.get('#deck-arch-input').attributes('aria-busy')).toBeUndefined()
+  })
+
+  it('says the list failed whenever no archetype is chosen, until a list loads', async () => {
+    let list: () => Response | undefined = boom
+    const { wrapper, clear, finish } = await createPhoenix(() => list())
+    expect(wrapper.text()).toContain(LOAD_FAILED)
+    await finish(exists())
+    expect(wrapper.text()).not.toContain(LOAD_FAILED)
+    await clear()
+    expect(wrapper.text()).toContain(LOAD_FAILED)
+    await wrapper.get('form.dk-form').trigger('submit') // "choose an archetype" is in the summary
+    expect(wrapper.get('#deck-arch-error').text()).toContain(LOAD_FAILED)
+
+    list = () => undefined // loads from now on
+    await chooseArchetype(wrapper, 'Izzet Phoenix', 'Create')
+    await finish(exists())
+    await clear()
+    expect(wrapper.text()).not.toContain(LOAD_FAILED)
+  })
+
+  it.each([
+    ['answers', exists],
+    ['fails', boom],
+  ])('ignores a create that %s after the format changed', async (_name, answer) => {
+    const { wrapper, finish } = await createPhoenix()
+    await byText('Modern')!.click()
+    await finish(answer())
+    expect(chosen()).toBeUndefined()
+    expect(wrapper.text()).not.toContain('already exists')
+    expect(wrapper.text()).not.toContain(CREATE_FAILED)
+  })
+
+  it('drops a failed create once another archetype was picked, or the format changed', async () => {
+    const { wrapper, clear, finish } = await createPhoenix()
+    await finish(boom())
+    await chooseArchetype(wrapper, 'rak', 'Rakdos Midrange')
+    await clear()
+    expect(wrapper.text()).not.toContain(CREATE_FAILED)
+
+    await chooseArchetype(wrapper, 'Izzet Phoenix', 'Create')
+    await finish(boom())
+    expect(wrapper.text()).toContain(CREATE_FAILED)
+    await byText('Modern')!.click()
+    expect(wrapper.text()).not.toContain(CREATE_FAILED)
+  })
+
+  it.each([
+    ['answers', () => json(200, { archetypes: catalogs.pioneer })],
+    ['fails', boom],
+  ])("ignores another format's list that %s late", async (_name, answer) => {
+    let pioneer!: (answer: Response) => void
+    const { wrapper } = await setup('/decks?new=1', [], (_m, p) =>
+      p === '/archetypes?format=pioneer' ? new Promise((r) => (pioneer = r)) : undefined,
+    )
+    await byText('Pioneer')!.click()
+    await byText('Modern')!.click()
+    await flushPromises()
+    pioneer(answer())
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(LOAD_FAILED)
+    await wrapper.get('#deck-arch-input').trigger('focus')
+    expect(wrapper.get('#deck-arch-list').text()).toBe('Boros Energy')
+  })
+
+  it("drops a list's failure as soon as the format changes", async () => {
+    const { wrapper } = await setup('/decks?new=1', [], (_m, p) =>
+      p === '/archetypes?format=pioneer'
+        ? boom()
+        : p === '/archetypes?format=modern'
+          ? new Promise(() => {})
+          : undefined,
+    )
+    await byText('Pioneer')!.click()
+    await flushPromises()
+    expect(wrapper.text()).toContain(LOAD_FAILED)
+    await byText('Modern')!.click()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(LOAD_FAILED)
+  })
+})
+
 describe('deck sheet: fixed error text', () => {
   const alertText = () => document.querySelector('[role="alert"]')?.textContent ?? ''
 
