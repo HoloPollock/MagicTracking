@@ -4,6 +4,7 @@ import { session, verification } from '../db/schema/auth'
 import { archetype, deck, memberPreference } from '../db/schema/catalog'
 import { featureFlag } from '../db/schema/flags'
 import { idempotencyRecord, match } from '../db/schema/matches'
+import { season } from '../db/schema/seasons'
 import { invite, membership, team } from '../db/schema/team'
 
 const HOUR = 60 * 60 * 1000
@@ -106,6 +107,7 @@ function deleteEmptiedTeam(db: NodePgDatabase, teamId: string, cutoff: Date): Pr
       .delete(archetype)
       .where(and(eq(archetype.teamId, teamId), ne(archetype.canonicalId, archetype.id)))
     await tx.delete(archetype).where(eq(archetype.teamId, teamId))
+    await tx.delete(season).where(eq(season.teamId, teamId))
     await tx.delete(invite).where(eq(invite.teamId, teamId))
     await tx.delete(membership).where(eq(membership.teamId, teamId)) // membership flags cascade
     await tx.delete(featureFlag).where(eq(featureFlag.teamId, teamId))

@@ -97,7 +97,7 @@ describe('valid examples of every request and response parse', () => {
       decks: [deck],
       rememberedDeckId: 'd1',
       archetypes: [archetype],
-      flags: { example: true, multiTeam: false, matchDetails: false },
+      flags: { example: true, multiTeam: false, matchDetails: false, seasons: false },
     })
     ok(bootstrapResponseSchema, {
       viewer: { membershipId: 'm1', displayName: 'Sam', role: 'member' },
@@ -107,7 +107,7 @@ describe('valid examples of every request and response parse', () => {
       decks: [],
       rememberedDeckId: null,
       archetypes: [],
-      flags: { example: false, multiTeam: false, matchDetails: false },
+      flags: { example: false, multiTeam: false, matchDetails: false, seasons: false },
     })
     ok(preferencesRequestSchema, { lastDeckId: 'd1' })
   })
@@ -309,7 +309,7 @@ describe('bootstrap response', () => {
       decks: [],
       rememberedDeckId: null,
       archetypes: [],
-      flags: { example: false, multiTeam: false, matchDetails: false },
+      flags: { example: false, multiTeam: false, matchDetails: false, seasons: false },
     }
     ok(bootstrapResponseSchema, valid)
     bad(bootstrapResponseSchema, {
@@ -332,7 +332,7 @@ describe('bootstrap response', () => {
       decks: [],
       rememberedDeckId: null,
       archetypes: [],
-      flags: { example: false, multiTeam: false, matchDetails: false },
+      flags: { example: false, multiTeam: false, matchDetails: false, seasons: false },
     }
     bad(bootstrapResponseSchema, { ...valid, flags: {} })
     bad(bootstrapResponseSchema, { ...valid, flags: undefined })

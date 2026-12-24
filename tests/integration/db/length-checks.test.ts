@@ -7,6 +7,7 @@ import { ARCHETYPE_NAME_MAX } from '../../../shared/contracts/archetypes'
 import { MEMBER_NAME_MAX, TEAM_NAME_MAX } from '../../../shared/contracts/common'
 import { DECK_NAME_MAX } from '../../../shared/contracts/decks'
 import { NOTE_MAX } from '../../../shared/contracts/matches'
+import { SEASON_NAME_MAX } from '../../../shared/contracts/seasons'
 import { databaseUrl } from './test-database'
 
 // Length CHECKs from migration 0005 (#262), on the database global-setup migrated.
@@ -20,6 +21,7 @@ const LIMITS = [
   { constraint: 'archetype_display_name_length_ck', min: 0, max: ARCHETYPE_NAME_MAX },
   { constraint: 'deck_name_length_ck', min: 0, max: DECK_NAME_MAX },
   { constraint: 'match_note_length_ck', min: 0, max: NOTE_MAX },
+  { constraint: 'season_name_length_ck', min: 1, max: SEASON_NAME_MAX },
 ] as const
 type Column = (typeof LIMITS)[number]['constraint']
 
@@ -52,6 +54,8 @@ async function insertWith(column: Column, text: string): Promise<string> {
           own_archetype_id, opponent_status, entry_mode, outcome, note)
         VALUES (${teamId}, ${memberId}, ${deckId}, 'modern', ${archetypeId}, 'unknown',
           'match_only', 'W', ${name('match_note_length_ck', 'n')})`)
+      await tx.execute(sql`INSERT INTO season (team_id, format, name, starts_on)
+        VALUES (${teamId}, 'modern', ${name('season_name_length_ck', 'S')}, '2027-01-04')`)
       throw new Error('rollback')
     })
   } catch (err) {

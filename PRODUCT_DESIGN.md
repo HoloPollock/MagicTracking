@@ -223,7 +223,13 @@ Always show sample sizes alongside percentages. Results reflect the team's recor
 - Saved decks persist across seasons.
 - Results can be viewed for one season or across all seasons.
 
-Detailed season design is deferred. Proposed defaults from the discussion—non-overlapping ranges within each format, an open end until the next season starts, treatment of gaps, and regrouping when date ranges change—are not yet confirmed. Define those rules and the team's date-boundary timezone when the feature is designed.
+The owner approved these rules on 2026-12-24; [docs/seasons/SEASONS.md](./docs/seasons/SEASONS.md) has the reasons and examples:
+
+1. **No overlap.** Two seasons in the same format never cover the same day. Seasons in different formats are independent.
+2. **Open until the next one.** A season runs until the day before the format's next season starts, or until an optional last day. A match in a gap, or before the first season, counts only in All seasons.
+3. **One timezone per team.** It decides which day a match falls on. An admin chooses it with the team's first season. Changing it later moves every season's boundaries, so past results can regroup.
+4. **Changes regroup results at once.** Adding, editing, or deleting a season never changes or deletes a match. A confirmation says so when dates change, a season is deleted, or a new one starts in the past.
+5. **Results opens on All seasons.** Picking a format also picks that format's running season, if there is one.
 
 ## 10. Product acceptance criteria
 

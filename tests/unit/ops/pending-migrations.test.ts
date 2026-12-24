@@ -27,9 +27,13 @@ describe('pendingMigrations', () => {
 })
 
 describe('statementsToReview', () => {
-  it.each(['0003_match_deck_index', '0006_feature_flag', '0007_match_opponent_member'])(
-    'lets the additive migration %s through',
-    (tag) => expect(statementsToReview(file(tag))).toEqual([]),
+  it.each([
+    '0003_match_deck_index',
+    '0006_feature_flag',
+    '0007_match_opponent_member',
+    '0009_seasons',
+  ])('lets the additive migration %s through', (tag) =>
+    expect(statementsToReview(file(tag))).toEqual([]),
   )
 
   it.each([
