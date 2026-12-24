@@ -1430,7 +1430,6 @@ describe('built server', () => {
       const res = await send('GET', cookie)
       expect(res.status).toBe(200)
       expect(res.headers.get('cache-control')).toBe('private, no-store')
-      // The raw body, not the parsed one: the schema defaults a missing `removedFrom` (#477).
       const body: unknown = await res.json()
       expect(body).toEqual({
         teams: [],

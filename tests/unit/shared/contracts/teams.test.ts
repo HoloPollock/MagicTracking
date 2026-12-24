@@ -28,13 +28,13 @@ describe('createTeamRequestSchema', () => {
 describe('teamsResponseSchema.removedFrom (#477)', () => {
   const flags = { example: false, multiTeam: false, matchDetails: false }
 
-  it('is a team name or null, and a missing one parses as null', () => {
+  it('is a team name or null, and is always sent', () => {
     const named = { teams: [], flags, removedFrom: { teamName: 'Old team' } }
     expect(teamsResponseSchema.parse(named)).toEqual(named)
     expect(
       teamsResponseSchema.parse({ teams: [], flags, removedFrom: null }).removedFrom,
     ).toBeNull()
-    expect(teamsResponseSchema.parse({ teams: [], flags }).removedFrom).toBeNull()
+    expect(teamsResponseSchema.safeParse({ teams: [], flags }).success).toBe(false)
   })
 
   it('refuses anything beyond the name', () => {

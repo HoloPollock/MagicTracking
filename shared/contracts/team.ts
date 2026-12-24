@@ -31,7 +31,7 @@ export type InviteListResponse = z.infer<typeof inviteListResponseSchema>
 
 /**
  * `POST /invites` response: the new invite plus its raw token, returned this once and never stored.
- * It is the token, not a link: the link's shape belongs to the frontend and waits on #159.
+ * It is the token, not a link: the link's shape belongs to the frontend.
  */
 export const createInviteResponseSchema = inviteSchema.extend({
   token: z.string().min(INVITE_TOKEN_MIN).max(INVITE_TOKEN_MAX).regex(INVITE_TOKEN_PATTERN),
