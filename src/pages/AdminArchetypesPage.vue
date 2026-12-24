@@ -14,6 +14,7 @@ import { FORMATS, formatSchema, type Format } from '../../shared/contracts/commo
 import { normalizeArchetypeName } from '../../shared/domain/archetype-name'
 import FieldError from '../components/FieldError.vue'
 import OpponentPicker from '../components/logger/OpponentPicker.vue'
+import { useDialog } from '../composables/useDialog'
 import { useArchetypeAdmin, type ArchetypeProblem } from '../composables/useArchetypeAdmin'
 import { useSession } from '../composables/useSession'
 import { onRadioGroupKey } from '../lib/radio'
@@ -59,22 +60,23 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const heading = ref<HTMLElement | null>(null)
 const pending = ref(false)
 const problem = ref<ArchetypeProblem | null>(null)
-let opener: HTMLElement | null = null
+const {
+  open: openDialog,
+  close,
+  on: dialogEvents,
+} = useDialog(dialog, {
+  first: () => dialog.value?.querySelector<HTMLElement>('[data-first], input'),
+  saving: () => pending.value,
+  onClose: () => (sheet.value = null),
+  fallback: () => heading.value,
+})
 
-async function open(next: Sheet, event?: Event) {
-  if (event) opener = event.currentTarget as HTMLElement
+/** "Merge instead" swaps the open dialog's content, so it passes no event and the opener stays. */
+function open(next: Sheet, event?: Event) {
   sheet.value = next
   problem.value = null
   notice.value = null
-  if (!dialog.value?.open) dialog.value?.showModal()
-  await nextTick()
-  dialog.value?.querySelector<HTMLElement>('[data-first], input')?.focus()
-}
-function close() {
-  if (pending.value) return
-  dialog.value?.close()
-  sheet.value = null
-  ;(opener?.isConnected ? opener : heading.value)?.focus()
+  void openDialog(event)
 }
 // A refresh after a lost answer can remove or move the row whose button has focus; both drop it.
 watch(archetypes, async () => {
@@ -89,16 +91,6 @@ watch(format, () => {
 /** The open dialog's archetype is in another format than the page: a save that waited through Back. */
 const offPage = computed(() => !!sheet.value && sheet.value.archetype.format !== format.value)
 const sheetFormatLabel = computed(() => FORMATS[sheet.value?.archetype.format ?? format.value])
-/** A second Esc closes a native dialog even when cancel is prevented: reopen while saving. */
-function onNativeClose() {
-  if (!pending.value) {
-    if (sheet.value) close()
-    return
-  }
-  dialog.value?.showModal()
-  // Not on Close, where the next Enter would dismiss a failure.
-  dialog.value?.querySelector<HTMLElement>('[aria-busy]')?.focus()
-}
 
 /** A failed rename may have saved, so from then on a name is sent even when it matches the list (as when `stale`). */
 let renameFailed = false
@@ -146,7 +138,7 @@ const renameError = computed(() => {
 function mergeInstead() {
   const s = sheet.value
   if (s?.kind !== 'rename') return
-  void open({ kind: 'merge', archetype: s.archetype, target: duplicate.value ?? null })
+  open({ kind: 'merge', archetype: s.archetype, target: duplicate.value ?? null })
 }
 
 // The picker works on the logger's archetype shape; every row here is canonical.
@@ -349,8 +341,7 @@ const sheetTitle = computed(() => {
       ref="dialog"
       class="mt-sheet aa-sheet"
       aria-labelledby="aa-sheet-title"
-      @cancel.prevent="close"
-      @close="onNativeClose"
+      v-on="dialogEvents"
     >
       <template v-if="sheet">
         <div class="mt-sheet__header">

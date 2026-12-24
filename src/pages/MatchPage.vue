@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { FORMATS } from '../../shared/contracts/common'
 import type { ListedMatch } from '../../shared/contracts/matches'
 import MatchEditForm from '../components/match/MatchEditForm.vue'
+import { useDialog } from '../composables/useDialog'
 import { useMatch } from '../composables/useMatch'
 import { useTeammates } from '../composables/useTeam'
 import { RESULT_ICONS, RESULT_TONES, RESULT_WORDS, scoreGames } from '../lib/results'
@@ -96,25 +97,17 @@ async function reloadLatest() {
 // ---- Delete: an alertdialog whose first focus is Cancel; it stays open on failure.
 const deleteDialog = ref<HTMLDialogElement | null>(null)
 const deleteCancel = ref<HTMLButtonElement | null>(null)
-const deleteButton = ref<HTMLButtonElement | null>(null)
 const deleting = ref(false)
 const deleteError = ref('')
-async function askDelete() {
+const {
+  open: openDelete,
+  close: closeDelete,
+  on: deleteEvents,
+} = useDialog(deleteDialog, { first: () => deleteCancel.value, saving: () => deleting.value })
+function askDelete(event: Event) {
   savedNotice.value = false
   deleteError.value = ''
-  deleteDialog.value?.showModal()
-  await nextTick()
-  deleteCancel.value?.focus()
-}
-function cancelDelete() {
-  if (deleting.value) return
-  deleteDialog.value?.close()
-  deleteButton.value?.focus()
-}
-/** A second Esc closes a native dialog even when cancel is prevented: reopen while saving. */
-function onDeleteClosed() {
-  if (deleting.value) deleteDialog.value?.showModal()
-  else cancelDelete()
+  void openDelete(event)
 }
 async function confirmDelete() {
   const m = match.value
@@ -125,14 +118,14 @@ async function confirmDelete() {
   deleting.value = false
   if (!res.ok && res.error.status === 404) {
     // Already deleted somewhere else: show Not found rather than an error in the dialog.
-    deleteDialog.value?.close()
+    if (deleteDialog.value) closeDelete() // gone if Back left the page: leave the next one's focus
     return reload()
   }
   if (!res.ok) {
     deleteError.value = errorText(res.error)
     return
   }
-  deleteDialog.value?.close()
+  closeDelete()
   // Results mounts afresh, so its report and recent matches refetch.
   await router.replace(resultsPath)
   // The Delete button is gone: start keyboard users at the top of Results, by the notice.
@@ -300,12 +293,7 @@ async function confirmDelete() {
           >
             Edit match
           </button>
-          <button
-            ref="deleteButton"
-            class="mt-button mt-button--danger"
-            type="button"
-            @click="askDelete"
-          >
+          <button class="mt-button mt-button--danger" type="button" @click="askDelete">
             <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path :d="RESULT_ICONS.L" /></svg
             >Delete match
@@ -317,8 +305,7 @@ async function confirmDelete() {
           role="alertdialog"
           aria-labelledby="match-delete-title"
           aria-describedby="match-delete-desc"
-          @cancel.prevent="cancelDelete"
-          @close="onDeleteClosed"
+          v-on="deleteEvents"
         >
           <div class="mt-sheet__header">
             <h2 id="match-delete-title" class="mt-sheet__title">Delete this match?</h2>
@@ -350,7 +337,7 @@ async function confirmDelete() {
               class="mt-button mt-button--secondary mt-button--block"
               type="button"
               :aria-disabled="deleting || undefined"
-              @click="cancelDelete"
+              @click="closeDelete"
             >
               Cancel
             </button>
