@@ -21,6 +21,20 @@ describe('hashRequest is stable across releases', () => {
     )
   })
 
+  it('match-only request with a blank note', () => {
+    const request = createMatchRequestSchema.omit({ idempotencyKey: true }).parse({
+      deckId,
+      opponent: { kind: 'unknown' },
+      result: { mode: 'match_only', outcome: 'W' },
+      note: '  ',
+    })
+    // The blank note is a key with an undefined value, which the hash must leave out.
+    expect(request).toHaveProperty('note', undefined)
+    expect(hashRequest(request)).toBe(
+      'eb2dc2f613f4d2bf3dcf393fcf7c7d38c26d1a113a83ec7eed7fd813a5fc5d7e',
+    )
+  })
+
   it('deck request', () => {
     const request = createDeckRequestSchema.omit({ idempotencyKey: true }).parse({
       name: 'Boros Burn',
