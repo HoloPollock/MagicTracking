@@ -1447,7 +1447,7 @@ describe('built server', () => {
       const body: unknown = await res.json()
       expect(body).toEqual({
         teams: [],
-        flags: { example: false, multiTeam: false, seasons: false },
+        flags: { example: false, multiTeam: false, matchDetails: false, seasons: false },
         removedFrom: null,
       })
       expect(teamsResponseSchema.parse(body)).toEqual(body)

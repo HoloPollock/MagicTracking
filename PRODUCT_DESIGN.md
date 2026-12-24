@@ -35,8 +35,9 @@ P0 starts with fresh data. Importing spreadsheet history is not required.
 
 - Seasons based on format-specific date ranges.
 - Optional platform: Paper, Magic Online, Magic Arena.
-- Optional play context, such as Testing or Tournament; exact categories remain to be designed.
-- Optional game-one On the play / On the draw selection, with an explicit unspecified state.
+- Optional play context: Testing, League or ladder, or Tournament. Platform and play context carry over to the next match until 12 hours pass without a save.
+- Optional game-one On the play / On the draw selection, with an explicit unspecified state. It is offered for match-only results too, and cleared after every save.
+- Results can be filtered by platform and by play context.
 
 These additions must remain optional. Older records remain unspecified for information that was not collected.
 
