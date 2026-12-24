@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { AppError } from '../utils/errors'
+import { serverLog } from '../utils/log'
 
 export type DatabaseHealth = {
   status: 'ok'
@@ -66,8 +67,7 @@ export async function readDatabaseHealth(
       migration: { id: latest.hash, createdAt: new Date(Number(latest.created_at)).toISOString() },
     }
   } catch (cause) {
-    // eslint-disable-next-line no-console -- in tests/integration/log-redaction.test.ts
-    console.warn(`[health/db] unavailable reason=${reasonFor(cause)}`)
+    serverLog('warn', `[health/db] unavailable reason=${reasonFor(cause)}`)
     throw new AppError('unavailable', 'The database is not reachable.', { cause })
   } finally {
     clearTimeout(timer)
