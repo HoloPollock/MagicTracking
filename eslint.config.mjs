@@ -47,8 +47,8 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
   {
-    // Every server log line is a deliberate exception, covered by tests/integration/log-redaction.test.ts (#500).
     files: ['server/**/*.ts'],
+    ignores: ['server/utils/log.ts'],
     rules: { 'no-console': 'error' },
   },
   {

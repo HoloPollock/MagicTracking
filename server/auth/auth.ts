@@ -5,6 +5,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { SIGN_IN_ERROR_PATH } from '../../shared/contracts/access'
 import { account, session, user, verification } from '../db/schema/auth'
 import { discordProfileToUser, googleProfileToUser } from './login-data'
+import { serverLog } from '../utils/log'
 
 /*
  * Better Auth for MagicTracking (BACKEND_ARCHITECTURE §6, owner decision #79): Google and Discord
@@ -130,8 +131,7 @@ export function createAuth(
     onAPIError: { errorURL: `${env.BETTER_AUTH_URL ?? ''}${SIGN_IN_ERROR_PATH}`, throw: true },
     // Message only: never log the extra arguments, which can hold profiles or tokens (#79 item 5).
     logger: {
-      // eslint-disable-next-line no-console -- in tests/integration/log-redaction.test.ts
-      log: (level, message) => console[level === 'debug' ? 'log' : level](`[auth] ${message}`),
+      log: (level, message) => serverLog(level === 'debug' ? 'log' : level, `[auth] ${message}`),
     },
     plugins: isTestModeEnabled(env) ? [testUtils()] : [],
   })
