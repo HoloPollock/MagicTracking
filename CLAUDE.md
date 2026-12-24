@@ -23,6 +23,7 @@ Add dependencies with `bun add --exact` (or `--dev --exact`) and commit `bun.loc
 - API routes live in `server/api/`. Never create a top-level `api/` folder: Vercel builds it a second time as separate functions, and that broken copy answers every request (#62).
 - The server derives player, team, format, and logged-at time. It never trusts the client for them.
 - Win% excludes draws, and no decisive matches means no estimate (never 0%).
+- **Comments:** write one only if deleting it could let someone break something that no test, type, or lint rule would catch. Otherwise put the reason in a name, a type, or a test title. A comment never justifies a workaround: fix it, or ask for a ticket. Descriptions in `shared/contracts/` stay. Tidy old comments only in code you are already changing.
 - No secrets in the repo or in `VITE_*` variables. No cloud resources or deploys from agent sessions, except the Ops agent within `agents/ops.md`. Other agents may only read deployments through the Vercel connector, as `agents/README.md` §9 allows.
 - The design docs (`PRODUCT_DESIGN.md`, `*_ARCHITECTURE.md`) are excluded from Prettier to preserve their layout.
 - The Ponytail plugin is enabled in `.claude/settings.json`, but its mode is off by default. Simplicity never outranks the spec, validation, security, accessibility, or tests.

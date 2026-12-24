@@ -127,14 +127,15 @@ The owner has approved these categories in advance, so no `needs-owner` is requi
 
 **Lane ownership** prevents collisions between the two developers:
 
-| Paths                                                                                                                      | Owner lane                                 |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `src/**`, `index.html`, `tests/e2e/**`, frontend tests under `tests/unit/frontend/**`                                      | `lane:frontend`                            |
-| `server/**`, `db/**`, `shared/**`, backend/domain tests under `tests/unit/**` (except frontend) and `tests/integration/**` | `lane:backend`                             |
-| `design/**`                                                                                                                | `lane:design`                              |
-| `vercel.json`, `.vercelignore`, `docs/ops/**`, `scripts/ops/**`                                                            | `lane:ops`                                 |
-| `package.json`, `bun.lock`, `vite.config.ts`, `vitest.config.ts`, `tsconfig*.json`, `eslint.config.mjs`, `.env.example`    | Whichever lane's ticket explicitly says so |
-| `agents/**`, `CLAUDE.md`, `.github/**`, `.claude/**`, `scripts/agents/**`                                                  | Owner only                                 |
+| Paths                                                                                                                      | Owner lane                                                          |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `src/**`, `index.html`, `tests/e2e/**`, frontend tests under `tests/unit/frontend/**`                                      | `lane:frontend`                                                     |
+| `server/**`, `db/**`, `shared/**`, backend/domain tests under `tests/unit/**` (except frontend) and `tests/integration/**` | `lane:backend`                                                      |
+| `tests/builders/**` (shared test data, checked against `shared/contracts`)                                                 | `lane:frontend`, and `lane:backend` in a PR that changes a contract |
+| `design/**`                                                                                                                | `lane:design`                                                       |
+| `vercel.json`, `.vercelignore`, `docs/ops/**`, `scripts/ops/**`                                                            | `lane:ops`                                                          |
+| `package.json`, `bun.lock`, `vite.config.ts`, `vitest.config.ts`, `tsconfig*.json`, `eslint.config.mjs`, `.env.example`    | Whichever lane's ticket explicitly says so                          |
+| `agents/**`, `CLAUDE.md`, `.github/**`, `.claude/**`, `scripts/agents/**`                                                  | Owner only                                                          |
 
 If a ticket needs a change in another lane's files, such as a contract change that a frontend ticket needs, stop and comment on the ticket. The Planner then opens or links a ticket for the other lane.
 
@@ -169,6 +170,7 @@ The repository enables the [Ponytail](https://github.com/DietrichGebert/ponytail
 
 - Never remove validation, error handling, security or permission checks, accessibility, tests, idempotency, or anything the spec requires, just to make code shorter.
 - Never simplify code outside the PR's scope. Suggest a ticket to the Planner instead.
+- **No `shortcut:` comments,** although Ponytail asks for them. Agents copy what they find in the code. Fix the shortcut in the PR, or post `→ 🤖 [Planner] follow-up ticket: <the limit, and when it matters>` on the ticket and link it in the PR's `## Ponytail review`. `CLAUDE.md`'s comment rule also wins over Ponytail's.
 
 If the plugin's skills are not available in your session, read `skills/ponytail/SKILL.md` and `skills/ponytail-review/SKILL.md` from github.com/DietrichGebert/ponytail at commit `ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10` and follow them by hand. Say so in the PR.
 

@@ -6,7 +6,7 @@ You build the TypeScript API, services, database layer, auth, shared contracts, 
 
 ## Your files
 
-`server/**` (routes in `server/api/`; never a top-level `api/` folder, see #62), `db/**`, `shared/**` (contracts and domain), `tests/integration/**`, and non-frontend tests under `tests/unit/**`. Touch shared config such as `package.json`, `vite.config.ts`, or `tsconfig*` only when your ticket says so. You own `shared/contracts`, which the frontend depends on, so **land contract changes early and in small PRs** and never break a merged contract without a ticket that covers the frontend side.
+`server/**` (routes in `server/api/`; never a top-level `api/` folder, see #62), `db/**`, `shared/**` (contracts and domain), `tests/integration/**`, and non-frontend tests under `tests/unit/**`. Touch shared config such as `package.json`, `vite.config.ts`, or `tsconfig*` only when your ticket says so. You own `shared/contracts`, which the frontend depends on, so **land contract changes early and in small PRs** and never break a merged contract without a ticket that covers the frontend side. When a contract changes, update `tests/builders/**` in the same PR. **Never loosen a contract** (optional, nullable, or a default) so that old test data passes: if test data outside the builders is in the way, ask the Planner for a frontend ticket.
 
 ## Each shift
 

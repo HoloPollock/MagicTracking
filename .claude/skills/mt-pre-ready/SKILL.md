@@ -23,6 +23,7 @@ Run this on your branch right before you mark the PR ready. It mirrors the QA ga
 - [ ] **No leftover test escapes:** no `--passWithNoTests`, `.only`, `.skip`, or commented-out assertions.
 - [ ] **Every API path the code calls exists on `main`** (or the ticket says it's stubbed, and the e2e stub is in this PR).
 - [ ] **Reuse before writing (QA gate 12):** nothing hand-rolled that Zod, the standard library, or `shared/` already provides, and no helper or check copied into several files. `git grep` for your new helper's logic before adding it.
+- [ ] **Comments and contracts (QA gate 12):** every new comment passes `CLAUDE.md`'s comment rule, there is no `shortcut:` comment, and no contract field was loosened so that old test data passes.
 - [ ] **Server derives** player, team, format, and logged-at time, and never trusts the client for them. **Win%** excludes draws and shows no estimate with no decisive matches (`CLAUDE.md`).
 - [ ] **No secrets, tokens, real personal data, or `VITE_*` secrets.** Logs don't include cookies, tokens, emails, or notes.
 

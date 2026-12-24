@@ -167,7 +167,7 @@ They use the `NEON_API_KEY` secret scoped to the `preview-dev` and `production` 
 | Signal                                                                             | From                                 | When                             |
 | ---------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------- |
 | Daily summary on the `board` issue (#10), with a "Needs you" list and a phone push | Auditor                              | 20:53 Vancouver                  |
-| Weekly report (`report` label), including trial results and the shortcut ledger    | Auditor                              | Sundays                          |
+| Weekly report (`report` label), including trial results                            | Auditor                              | Sundays                          |
 | `Launch readiness` go/no-go (#306)                                                 | Launch Auditor                       | Daily during M9                  |
 | `Security: open questions` (#107) and `from:security` issues                       | Security Auditor                     | Daily                            |
 | Owner to-do issue (#151)                                                           | Planner + everyone                   | Every shift                      |
