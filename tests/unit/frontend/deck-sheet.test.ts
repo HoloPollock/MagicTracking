@@ -649,6 +649,18 @@ describe('deck sheet: edit', () => {
     expect(document.activeElement?.getAttribute('data-deck-id')).toBe('1')
   })
 
+  it.each([
+    ['no decks', [], '[aria-labelledby="h-own"]'],
+    ['an active deck', [deck('1')], '.dk-head'],
+  ])('returns focus to New deck when closed unsaved, with %s (#632)', async (_, list, place) => {
+    const { wrapper } = await setup('/decks?new=1', list)
+    await wrapper.get('[aria-label="Close"]').trigger('click')
+    await flushPromises()
+    expect(sheet()).toBeNull()
+    expect(document.activeElement?.textContent?.trim()).toBe('New deck')
+    expect(document.activeElement?.closest(place)).not.toBeNull()
+  })
+
   it('says "1 match" for a deck with one match, singular in the archive notice too', async () => {
     const one = deck('1', { hasMatches: true, matchCount: 1 })
     const { wrapper } = await setup('/decks?edit=1', [one], (m) =>
@@ -844,6 +856,36 @@ describe('deck sheet: a save whose answer was lost (#568)', () => {
     expect(posts()).toBe(1)
     expect(form().textContent).toContain(DUPLICATE)
     expect(document.activeElement?.id).toBe('deck-name')
+  })
+
+  it('keeps focus on New deck when a late list moves it to the header (#632)', async () => {
+    const list: TeamDeck[] = []
+    let release: (() => void) | undefined
+    const { wrapper } = await setup('/decks?new=1', list, (m, path) => {
+      if (m === 'POST') {
+        list.push(deck('d9', { name: 'Mono-Red' })) // saved, but the answer is lost
+        throw new TypeError('Failed to fetch')
+      }
+      if (path !== '/decks' || !list.length) return undefined
+      return new Promise((r) => (release = () => r(json(200, { decks: list }))))
+    })
+    await wrapper.get('#deck-name').setValue('Mono-Red')
+    byText('Pioneer')!.click()
+    await flushPromises()
+    await chooseArchetype(wrapper, 'rak', 'Rakdos Midrange')
+    await wrapper.get('form.dk-form').trigger('submit')
+    await flushPromises()
+    await wrapper.get('[aria-label="Close"]').trigger('click')
+    await flushPromises()
+    byText('Discard changes')!.click()
+    await flushPromises()
+    expect(document.activeElement?.closest('[aria-labelledby="h-own"]')).not.toBeNull()
+
+    release!()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Mono-Red')
+    expect(document.activeElement?.textContent?.trim()).toBe('New deck')
+    expect(document.activeElement?.closest('.dk-head')).not.toBeNull()
   })
 
   it('sends no second create when the deck was saved but the answer was unreadable', async () => {

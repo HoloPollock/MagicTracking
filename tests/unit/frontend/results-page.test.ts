@@ -111,7 +111,8 @@ describe('results page', () => {
       json(200, decisiveSummary),
     )
     expect(w.router.currentRoute.value.query).toEqual({})
-    expect(w.text()).toContain('Some filters were removed')
+    // It says something just happened, so it stays an alert (#632).
+    expect(w.get('.mt-alert--info .mt-alert__title').text()).toBe('Some filters were removed')
     const urls = w.fetch.mock.calls.map(([url]) => url)
     expect(urls.filter((u) => u.startsWith(`${TEAM_API}/reports/summary`)).at(-1)).toBe(
       `${TEAM_API}/reports/summary?`,
@@ -419,6 +420,10 @@ describe('results: include games between teammates (#422)', () => {
   const toggle = (w: { find: (s: string) => { exists: () => boolean } }) =>
     w.find('input[role="switch"]')
   const line = () => document.getElementById('rs-teammate-count')!.textContent!.trim()
+  const note = () =>
+    [...document.querySelectorAll('.rs-stat p.mt-help')]
+      .map((p) => p.textContent!.trim())
+      .find((t) => t.startsWith('Counts player reports'))
 
   it('is off by default in the team view, says how many were left out, and sends nothing', async () => {
     const w = await mountAt(
@@ -433,7 +438,7 @@ describe('results: include games between teammates (#422)', () => {
     )
     expect(input.attributes('aria-describedby')).toBe('rs-teammate-count')
     expect(line()).toBe('Leaving out 12 reports of games between teammates.')
-    expect(w.get('.rs-stat .mt-alert').text()).toBe(
+    expect(note()).toBe(
       'Counts player reports, not unique matches. Matches marked as against a teammate are left out; a match only one side marked still counts once.',
     )
     for (const u of w.fetch.mock.calls.map(([u]) => u)) {
@@ -478,7 +483,7 @@ describe('results: include games between teammates (#422)', () => {
     expect(line()).toBe(
       'Including games between teammates. Each one can count twice, once from each side.',
     )
-    expect(w.get('.rs-stat .mt-alert').text()).toContain('can appear twice, once from each side.')
+    expect(note()).toContain('can appear twice, once from each side.')
     // Back turns it off again.
     w.router.back()
     await flushPromises()
