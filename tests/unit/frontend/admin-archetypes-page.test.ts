@@ -387,6 +387,24 @@ describe('admin archetypes page: after a write', () => {
     expect(rows()).toEqual(['Izzet PhoenixAlso reported for: Izzet Pheonix'])
   })
 
+  it('sends the old name after a rename saved but the list could not refresh', async () => {
+    let offline = false
+    const w = await mountPage('admin', (m, path) => {
+      if (m === 'PATCH') {
+        offline = true
+        return json(200, { archetype: asArchetype({ ...TYPO, displayName: 'Izzet Tempo' }) })
+      }
+      if (offline && path.startsWith('/archetypes?')) throw new TypeError('Failed to fetch')
+      return undefined
+    })
+    for (const name of ['Izzet Tempo', 'Izzet Pheonix']) {
+      await click(byLabel('Rename Izzet Pheonix'))
+      await type(sheet().querySelector<HTMLInputElement>('#aa-rename')!, name)
+      await click(byText('Save name', sheet()))
+    }
+    expect(w.calls().filter((c) => c.startsWith('PATCH'))).toHaveLength(2)
+  })
+
   it('drops the merge notice on a format switch', async () => {
     const page = await mountPage('admin', (m) =>
       m === 'POST'
@@ -398,5 +416,325 @@ describe('admin archetypes page: after a write', () => {
     expect(page.text()).toContain('Merged into Izzet Phoenix')
     await click(byText('Modern'))
     expect(page.text()).not.toContain('Merged into')
+  })
+})
+
+describe('admin archetypes page: a rename that saved but whose answer was lost (#573)', () => {
+  /** Renames TYPO to "Izzet Tempo"; the server saves it, but the answer never arrives. */
+  async function lostRename(offline: boolean) {
+    let list = LIST
+    const state = { offline: false }
+    let lose = true
+    const w = await mountPage('admin', (m, path, body) => {
+      if (path.startsWith('/archetypes?')) {
+        if (state.offline) throw new TypeError('Failed to fetch')
+        return json(200, { archetypes: list })
+      }
+      if (m !== 'PATCH') return undefined
+      const saved = { ...TYPO, ...(body as { displayName: string }) }
+      list = [PHOENIX, RAKDOS, saved]
+      if (!lose) return json(200, { archetype: asArchetype(saved) })
+      lose = false
+      state.offline = offline
+      throw new TypeError('Failed to fetch')
+    })
+    await click(byLabel('Rename Izzet Pheonix'))
+    await rename('Izzet Tempo')
+    expect(sheet().hasAttribute('open')).toBe(true)
+    expect(input().value).toBe('Izzet Tempo')
+    expect(sheet().textContent).toContain("Couldn't save the name.")
+    const patches = () => w.calls().filter((c) => c.startsWith('PATCH')).length
+    return { state, patches }
+  }
+  const input = () => sheet().querySelector<HTMLInputElement>('#aa-rename')!
+  async function rename(name: string) {
+    await type(input(), name)
+    await click(byText('Save name', sheet()))
+  }
+
+  it('shows the new name behind the open dialog, and sends the old name if it is typed again', async () => {
+    const { patches } = await lostRename(false)
+    expect(rows()).toContain('Izzet Tempo')
+    await rename('Izzet Pheonix')
+    expect(patches()).toBe(2)
+    expect(sheet().hasAttribute('open')).toBe(false)
+    expect(rows()).toContain('Izzet Pheonix')
+  })
+
+  it('sends the name the outdated list shows, after the refresh failed too', async () => {
+    const { state, patches } = await lostRename(true)
+    expect(rows()).toContain('Izzet Pheonix')
+    await click(sheet().querySelector<HTMLElement>('[aria-label="Close"]')!)
+    state.offline = false
+    await click(byLabel('Rename Izzet Pheonix'))
+    await rename('Izzet Pheonix')
+    expect(patches()).toBe(2)
+  })
+})
+
+describe('admin archetypes page: a merge that saved but whose answer was lost (#573)', () => {
+  /** Merges TYPO into PHOENIX; the server saves it, but the answer never arrives. */
+  async function lostMerge() {
+    let list = LIST
+    let release = () => {}
+    const w = await mountPage('admin', (m, path) => {
+      if (path.startsWith('/archetypes?')) return json(200, { archetypes: list })
+      if (m !== 'POST') return undefined
+      list = [{ ...PHOENIX, aliases: [{ id: TYPO.id, displayName: TYPO.displayName }] }, RAKDOS]
+      throw new TypeError('Failed to fetch')
+    })
+    const answer = w.fetch.getMockImplementation()!
+    w.fetch.mockImplementation(async (url, init) => {
+      if (list !== LIST) await new Promise<void>((resolve) => (release = resolve))
+      return answer(url, init)
+    })
+    await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    byText('Merge archetypes', sheet())!.focus()
+    await click(byText('Merge archetypes', sheet()))
+    expect(sheet().textContent).toContain("Couldn't merge.")
+    return async () => {
+      release()
+      await flushPromises()
+    }
+  }
+
+  it('drops the merged row behind the dialog, which stays open and can be closed', async () => {
+    const refresh = await lostMerge()
+    await refresh()
+    expect(rows()).toHaveLength(2)
+    expect(sheet().hasAttribute('open')).toBe(true)
+    expect(document.activeElement).toBe(byText('Merge archetypes', sheet()))
+    expect(sheet().textContent).toContain('will be reported as “Izzet Phoenix”')
+    expect(sheet().textContent).toContain("Couldn't merge.")
+    await click(byText('Cancel', sheet()))
+    expect(sheet().hasAttribute('open')).toBe(false)
+    expect(document.activeElement?.textContent).toBe('Archetypes')
+  })
+
+  it('moves focus to the heading when the refresh removes the focused row', async () => {
+    const refresh = await lostMerge()
+    await click(byText('Cancel', sheet()))
+    expect(document.activeElement).toBe(byLabel('Merge Izzet Pheonix into another archetype'))
+    await refresh()
+    expect(rows()).toHaveLength(2)
+    expect(document.activeElement?.textContent).toBe('Archetypes')
+  })
+})
+
+describe('admin archetypes page: trying a merge again after a lost answer (#580)', () => {
+  const alias = { id: TYPO.id, displayName: TYPO.displayName }
+  const MERGED = [{ ...PHOENIX, aliases: [alias] }, RAKDOS]
+  /** The chosen target has an alias too, but not this one. */
+  const ELSEWHERE = [
+    { ...PHOENIX, aliases: [{ id: uid(9), displayName: 'UR Phoenix' }] },
+    { ...RAKDOS, aliases: [alias] },
+  ]
+
+  /** Merges TYPO into PHOENIX and loses the answer; `after` is the server's list from then on. */
+  async function lostMerge(after: AdminArchetype[], refresh: 'loads' | 'fails' = 'loads') {
+    const server = { list: LIST, offline: false }
+    let first = true
+    const w = await mountPage('admin', (m, path) => {
+      if (path.startsWith('/archetypes?')) {
+        if (server.offline) throw new TypeError('Failed to fetch')
+        return json(200, { archetypes: server.list })
+      }
+      if (m !== 'POST') return undefined
+      if (first) {
+        first = false
+        server.list = after
+        server.offline = refresh === 'fails'
+        throw new TypeError('Failed to fetch')
+      }
+      if (!server.list.some((a) => a.id === TYPO.id)) {
+        return json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } })
+      }
+      server.list = MERGED
+      return json(200, { target: asArchetype(PHOENIX), merged: [asArchetype(TYPO, PHOENIX.id)] })
+    })
+    await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    const mergeAgain = () => click(byText('Merge archetypes', sheet()))
+    await mergeAgain()
+    expect(sheet().textContent).toContain("Couldn't merge.")
+    expect(w.text()).not.toContain('Merged into')
+    const posts = () => w.calls().filter((c) => c.startsWith('POST')).length
+    return { w, server, mergeAgain, posts }
+  }
+
+  it.each(['loads', 'fails'] as const)(
+    'ends as the usual success when it had saved and the first refresh %s',
+    async (refresh) => {
+      const { w, server, mergeAgain } = await lostMerge(MERGED, refresh)
+      expect(rows()).toHaveLength(refresh === 'fails' ? 3 : 2)
+      server.offline = false
+      await mergeAgain()
+      expect(sheet().hasAttribute('open')).toBe(false)
+      expect(w.text()).toContain('Merged into Izzet Phoenix')
+      expect(w.text()).not.toContain("Couldn't")
+      expect(rows()).toHaveLength(2)
+      expect(document.activeElement?.textContent).toBe('Archetypes')
+    },
+  )
+
+  it.each([
+    ['it was merged into another archetype', ELSEWHERE, 'fails', false],
+    ['the list cannot be checked', MERGED, 'fails', true],
+    ['the list cannot be checked again', MERGED, 'loads', true],
+  ] as const)('still fails when %s', async (_, after, refresh, offline) => {
+    const { w, server, mergeAgain } = await lostMerge(after, refresh)
+    server.offline = offline
+    await mergeAgain()
+    expect(sheet().hasAttribute('open')).toBe(true)
+    expect(sheet().textContent).toContain("Couldn't merge.")
+    expect(w.text()).not.toContain('Merged into')
+  })
+
+  it('drops the missing row when a merge is refused because the archetype is gone (#611)', async () => {
+    const { w, server, mergeAgain } = await lostMerge(ELSEWHERE, 'fails')
+    expect(rows()).toContain('Izzet Pheonix') // the outdated list
+    server.offline = false
+    await mergeAgain()
+    expect(sheet().textContent).toContain("Couldn't merge.")
+    expect(w.text()).not.toContain('Merged into')
+    expect(rows()).toHaveLength(2)
+    expect(rows()).not.toContain('Izzet Pheonix')
+  })
+
+  it('sends it again when it had not saved', async () => {
+    const { w, mergeAgain, posts } = await lostMerge(LIST)
+    await mergeAgain()
+    expect(posts()).toBe(2)
+    expect(sheet().hasAttribute('open')).toBe(false)
+    expect(w.text()).toContain('Merged into Izzet Phoenix')
+  })
+})
+
+describe('admin archetypes page: the format changes under an open dialog (#581)', () => {
+  const MURKTIDE = row(2, 'Murktide', { format: 'modern' })
+  const TEMPO = row(3, 'Izzet Tempo', { format: 'modern' })
+
+  /** Pioneer and Modern lists, with every write held until `answer` is called. */
+  async function setup() {
+    const w = await mountPage('admin', (m, path) =>
+      m === 'GET' && path.includes('format=modern')
+        ? json(200, { archetypes: [MURKTIDE, TEMPO] })
+        : undefined,
+    )
+    const reads = w.fetch.getMockImplementation()!
+    let release!: (r: Response) => void
+    w.fetch.mockImplementation((url, init) =>
+      (init?.method ?? 'GET') === 'GET'
+        ? reads(url, init)
+        : new Promise<Response>((resolve) => (release = resolve)),
+    )
+    const goTo = async (format: string) => {
+      await w.router.push({ query: { format } }) // as Back does, without a click on the page
+      await flushPromises()
+      expect(rows()).toEqual(
+        format === 'modern' ? ['Murktide', 'Izzet Tempo'] : LIST.map((a) => a.displayName),
+      )
+    }
+    const answer = async (r: Response) => {
+      release(r)
+      await flushPromises()
+    }
+    return { w, goTo, answer }
+  }
+  const isOpen = () => sheet().hasAttribute('open')
+  const merged = () =>
+    json(200, { target: asArchetype(PHOENIX), merged: [asArchetype(TYPO, PHOENIX.id)] })
+  const options = async () => {
+    sheet().querySelector('[role="combobox"]')!.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    return sheet().querySelectorAll('[role="option"]').length
+  }
+
+  it.each(['Rename Izzet Pheonix', 'Merge Izzet Pheonix into another archetype'])(
+    'closes an idle dialog and focuses the heading: %s',
+    async (button) => {
+      const { goTo } = await setup()
+      await click(byLabel(button))
+      expect(isOpen()).toBe(true)
+      await goTo('modern')
+      expect(isOpen()).toBe(false)
+      expect(document.activeElement?.textContent).toBe('Archetypes')
+    },
+  )
+
+  it('keeps a merge that is saving, then closes it with no notice under the other format', async () => {
+    const { w, goTo, answer } = await setup()
+    await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    await click(byText('Merge archetypes', sheet()))
+    await goTo('modern')
+    expect(isOpen()).toBe(true)
+    await answer(merged())
+    expect(isOpen()).toBe(false)
+    expect(w.text()).not.toContain('Merged into')
+    expect(document.activeElement?.textContent).toBe('Archetypes')
+  })
+
+  it('shows the failure of a merge that was saving, and only its own format', async () => {
+    const { goTo, answer } = await setup()
+    await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    await click(byText('Merge archetypes', sheet()))
+    await goTo('modern')
+    await answer(refusal('targetId', ARCHETYPE_MERGE_FORMAT_MISMATCH))
+    expect(isOpen()).toBe(true)
+    expect(sheet().textContent).toContain('in the same format (Pioneer).')
+    expect(sheet().textContent).toContain('Only Pioneer archetypes are listed.')
+    await click(sheet().querySelector<HTMLElement>('[aria-label="Clear merge target"]')!)
+    expect(await options()).toBe(0)
+    await type(sheet().querySelector<HTMLInputElement>('[role="combobox"]')!, 'zzz')
+    expect(sheet().textContent).not.toContain('No Pioneer archetype matches') // it has Modern's list
+    await goTo('pioneer') // an idle dialog again, so this closes it
+    expect(isOpen()).toBe(false)
+  })
+
+  it.each([
+    ['had saved', true],
+    ['was merged elsewhere', false],
+  ])('checks the merge’s own format when a try after Back says it %s', async (_, saved) => {
+    const alias = { id: TYPO.id, displayName: TYPO.displayName }
+    const [phoenix, rakdos] = [PHOENIX, RAKDOS].map((a) =>
+      (a === PHOENIX) === saved ? { ...a, aliases: [alias] } : a,
+    )
+    const { w, goTo, answer } = await setup()
+    await pickTarget('Izzet Pheonix', 'Izzet Phoenix')
+    await click(byText('Merge archetypes', sheet()))
+    await goTo('modern')
+    await answer(new Response('<html>', { status: 502 })) // saved, but the answer is unreadable
+    expect(sheet().textContent).toContain("Couldn't merge.")
+
+    const reads = w.fetch.getMockImplementation()!
+    w.fetch.mockImplementation((url, init) =>
+      url.includes('format=pioneer')
+        ? Promise.resolve(json(200, { archetypes: [phoenix, rakdos] }))
+        : reads(url, init),
+    )
+    await click(byText('Merge archetypes', sheet()))
+    await answer(json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } }))
+    expect(isOpen()).toBe(!saved)
+    expect(w.text()).not.toContain('Merged into')
+    expect(rows()).toEqual(['Murktide', 'Izzet Tempo'])
+  })
+
+  it('never offers the other format’s archetype for a duplicate name', async () => {
+    const { goTo, answer } = await setup()
+    await click(byLabel('Rename Izzet Pheonix'))
+    await type(sheet().querySelector<HTMLInputElement>('#aa-rename')!, 'izzet tempo')
+    await click(byText('Save name', sheet()))
+    await goTo('modern')
+    await answer(refusal('displayName', ARCHETYPE_NAME_TAKEN))
+    expect(isOpen()).toBe(true)
+    expect(sheet().textContent).toContain('Pioneer already has an archetype called “izzet tempo”.')
+    expect(sheet().textContent).not.toContain('Merge')
+  })
+
+  it('leaves focus alone when no dialog is open', async () => {
+    const { goTo } = await setup()
+    const nav = document.querySelector<HTMLElement>('nav a')!
+    nav.focus()
+    await goTo('modern')
+    expect(document.activeElement).toBe(nav)
   })
 })

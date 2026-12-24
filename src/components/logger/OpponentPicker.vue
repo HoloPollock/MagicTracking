@@ -8,6 +8,9 @@ const props = withDefaults(
   defineProps<{
     /** The chosen deck's format catalog, most-logged first. */
     archetypes: readonly Archetype[]
+    /** `archetypes` is the whole list, so a name missing from it really has no match. */
+    listLoaded: boolean
+    /** The format's name, or "all" when the list covers every format. */
     formatLabel: string
     value: DraftOpponent | null
     error?: string | undefined
@@ -67,6 +70,8 @@ const showCreate = computed(
     ),
 )
 const optionCount = computed(() => matches.value.length + (showCreate.value ? 1 : 0))
+/** With only "Create …" to offer, the list holds its space, open or closed, so it covers nothing below. */
+const onlyCreate = computed(() => showCreate.value && !matches.value.length)
 
 /** Splits a name around the typed text so it can be highlighted. */
 function parts(name: string) {
@@ -97,7 +102,9 @@ let refocus = false
 watch(
   () => props.value,
   async (value) => {
-    if (!value || !refocus) return
+    if (!value) return
+    query.value = '' // the next search starts empty, however the choice was made
+    if (!refocus) return
     refocus = false
     await nextTick()
     clearButton.value?.focus()
@@ -106,7 +113,6 @@ watch(
 function pick(opponent: DraftOpponent) {
   refocus = true
   emit('select', opponent)
-  query.value = ''
   expanded.value = false
 }
 function choose(archetype: Archetype) {
@@ -116,7 +122,7 @@ function create() {
   if (props.creating) return
   refocus = true // once the page selects the new archetype, focus moves to Clear
   expanded.value = false
-  emit('create', createName.value) // the query stays, so a failed create keeps the name
+  emit('create', createName.value) // the query stays until a choice is set, so a failed create keeps the name
 }
 function onKey(event: KeyboardEvent) {
   const last = Math.max(optionCount.value - 1, 0)
@@ -217,9 +223,11 @@ defineExpose({
         />
       </div>
       <ul
-        v-show="expanded && optionCount > 0"
+        v-show="onlyCreate || (expanded && optionCount > 0)"
         :id="id('list')"
         class="mt-listbox opp-popover"
+        :class="{ 'opp-popover--holds-space': onlyCreate }"
+        :style="{ visibility: expanded ? undefined : 'hidden' }"
         role="listbox"
         :aria-label="`${formatLabel} archetypes`"
       >
@@ -258,14 +266,16 @@ defineExpose({
           >
         </li>
       </ul>
+      <p
+        v-if="listLoaded && query.trim() && !matches.length"
+        class="mt-listbox__empty"
+        :role="showCreate ? undefined : 'status'"
+      >
+        No {{ formatLabel === 'all' ? '' : `${formatLabel} ` }}archetype matches “{{
+          query.trim()
+        }}”.
+      </p>
     </div>
-    <p
-      v-if="expanded && query.trim() && !matches.length"
-      class="mt-listbox__empty"
-      :role="showCreate ? undefined : 'status'"
-    >
-      No {{ formatLabel }} archetype matches “{{ query.trim() }}”.
-    </p>
     <FieldError v-if="error" :id="id('error')">{{ error }}</FieldError>
     <slot />
     <button
@@ -306,6 +316,8 @@ mark {
 }
 .opp-anchor {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 /* The mockup's floating list card, over the fields below rather than pushing them down. */
 .opp-popover {
@@ -318,5 +330,19 @@ mark {
   border: var(--mt-border-width) solid var(--mt-color-border);
   border-radius: var(--mt-radius-lg);
   box-shadow: var(--mt-shadow-raised);
+}
+/* The list and the no-match line share one cell, as tall as the taller of the two. */
+.opp-popover--holds-space,
+.mt-listbox__empty {
+  grid-area: 2 / 1;
+  align-self: start;
+}
+.opp-popover--holds-space {
+  position: relative;
+  top: 0;
+  margin-top: var(--mt-space-1);
+}
+.mt-listbox__empty {
+  margin-top: var(--mt-space-2);
 }
 </style>

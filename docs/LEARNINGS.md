@@ -6,6 +6,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 
 ## Everyone
 
+- Don't run `bun run test:unit` alongside `bun run test:e2e`: `tests/integration/server.test.ts` rebuilds the `.output/` folder the e2e server runs from, so the server fails with `.output/server/index.mjs` missing (#562).
 - Vancouver stays on UTC−7 all year (BC dropped the clock change), so 20:53 Vancouver is 03:53 UTC. Don't treat it as PST.
 - Screenshots on issues and PRs: the `github.com/user-attachments/...` links return 403 from agent sessions. Get the comment with `-H 'Accept: application/vnd.github.full+json' --jq .body_html`, take the `private-user-images.githubusercontent.com` `src` (a signed URL that lasts a few minutes, so replace `&amp;` with `&`), `curl` it to a file, then Read the image.
 
@@ -19,6 +20,8 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - Previews have no sign-in: OAuth needs fixed callback addresses, so real sign-in is only tested on staging (#147).
 - `.mt-sr-only` text is absolutely positioned: inside an `overflow-x: auto` table wrapper that isn't `position: relative`, it escapes the wrapper and widens the whole page at 390px. Give scroll wrappers `position: relative` (#160).
 - To run e2e against a deployed preview or staging instead of a local build: export `VERCEL_AUTOMATION_BYPASS_SECRET` from a secret store (never inline or echoed), then `PW_BASE_URL=<url> bunx playwright test --trace off --project=mobile --project=desktop tests/e2e/acceptance-*`. Nothing is built or started locally; traces record the secret, so never pass `--trace on` with it set (#347).
+- `PW_BASE_URL` also turns off the guard that fails a test on an unstubbed API call (`tests/e2e/fixtures.ts`), so don't use it to speed up a local run. Start the built server yourself, then use an uncommitted config that spreads `playwright.config.ts` with `webServer: undefined` and its own `use.baseURL`; with `--fully-parallel --workers=4` the suite takes about a minute (#598).
+- axe's `label-content-name-mismatch` joins text exactly as the DOM has it, and Vue drops whitespace that contains a line break between elements. Words that only layout keeps apart are read as one ("deckChoose") until the template has a real `{{ ' ' }}` between them (#600).
 
 ## Dev Backend
 
@@ -36,6 +39,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 
 - Vercel Authentication answers before Vercel Firewall custom rules, so a burst against a protected staging or preview deployment never gets a rate-limit `429` (all `302`s, no `waf_rule_id`). Agent sessions also send requests from many IPs. Prove a `429` from one machine on an unprotected deployment ([#305](https://github.com/HoloPollock/MagicTracking/issues/305)).
 - The Vercel connector reads the firewall config but returns `403` on `update_firewall_config`; `PATCH /v1/security/firewall/config` through the proxy-injected token works ([#233](https://github.com/HoloPollock/MagicTracking/issues/233#issuecomment-7651160963)).
+- In a script with `set -o pipefail`, `cmd | grep -q …` can report "not found" for a line that is there: `grep -q` exits at the first match and `cmd` dies of SIGPIPE. It depends on timing and input size, so it looks like a flake. Use `grep … >/dev/null` ([#569](https://github.com/HoloPollock/MagicTracking/issues/569)).
 
 ## Auditor
 

@@ -57,6 +57,14 @@ describe('statementsToReview', () => {
       `ALTER TABLE "deck" ADD COLUMN "a" text DEFAULT 'x' NOT NULL;`,
     ],
     [
+      'a default with commas',
+      'ALTER TABLE "deck" ADD COLUMN "a" int DEFAULT greatest(1, 2) NOT NULL;',
+    ],
+    [
+      'a composite foreign key on a new column',
+      'ALTER TABLE "deck" ADD COLUMN "a" uuid; ALTER TABLE "deck" ADD CONSTRAINT "f" FOREIGN KEY ("a","team_id") REFERENCES "public"."membership"("id","team_id") ON DELETE set null;',
+    ],
+    [
       'a column named like a keyword',
       'ALTER TABLE "public"."deck" ADD COLUMN "drop" numeric(10, 2);',
     ],
@@ -80,6 +88,38 @@ describe('statementsToReview', () => {
     [
       'a foreign key on an existing column',
       'ALTER TABLE "deck" ADD CONSTRAINT "f" FOREIGN KEY ("team_id") REFERENCES "team"("id");',
+    ],
+    [
+      'a second added column without a space',
+      'ALTER TABLE "deck" ADD COLUMN "a" int DEFAULT 0,ADD COLUMN "b" int NOT NULL;',
+    ],
+    [
+      'any other second action',
+      'ALTER TABLE "deck" ADD COLUMN "a" int, DISABLE ROW LEVEL SECURITY;',
+    ],
+    [
+      'a second action after a foreign key on a new column',
+      'ALTER TABLE "deck" ADD COLUMN "a" uuid; ALTER TABLE "deck" ADD CONSTRAINT "f" FOREIGN KEY ("a") REFERENCES "team"("id"), DISABLE TRIGGER ALL;',
+    ],
+    [
+      'a drop on a table that may already exist',
+      'CREATE TABLE IF NOT EXISTS "deck" ("id" uuid); ALTER TABLE "deck" DROP COLUMN "name";',
+    ],
+    [
+      'a foreign key on a column that may already exist',
+      'ALTER TABLE "deck" ADD COLUMN IF NOT EXISTS "team_id" uuid; ALTER TABLE "deck" ADD CONSTRAINT "f" FOREIGN KEY ("team_id") REFERENCES "team"("id");',
+    ],
+    [
+      'a drop on a table whose name differs only in case from a new one',
+      'CREATE TABLE "Deck" ("id" uuid); ALTER TABLE "deck" DROP COLUMN "name";',
+    ],
+    [
+      'a required column whose default is null',
+      'ALTER TABLE "deck" ADD COLUMN "a" text DEFAULT NULL NOT NULL;',
+    ],
+    [
+      'a full-match foreign key, which rejects rows the live code writes',
+      'ALTER TABLE "deck" ADD COLUMN "a" uuid; ALTER TABLE "deck" ADD CONSTRAINT "f" FOREIGN KEY ("a","team_id") REFERENCES "membership"("id","team_id") MATCH FULL;',
     ],
     ['data changes', 'UPDATE "deck" SET "name" = null;'],
     ['deletes', 'DELETE FROM "match";'],

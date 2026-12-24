@@ -107,22 +107,30 @@ const deckLabel = (d: TeamDeck) =>
     .join(' · ')
 
 const catalogFailed = ref(false)
+/** False too when one of several formats failed: the list then can't say a name has no match. */
+const catalogLoaded = ref(false)
 async function loadArchetypes() {
   const format = draft.format
   catalogFailed.value = false
+  catalogLoaded.value = false
   try {
-    const list = await loadFilterArchetypes(format)
+    const { archetypes: list, complete } = await loadFilterArchetypes(format)
     for (const a of list) formatOf.set(a.id, a.format)
-    if (draft.format === format) catalog.value = list
+    if (draft.format !== format) return
+    catalog.value = list
+    catalogLoaded.value = complete
+    catalogFailed.value = !complete
   } catch {
     if (draft.format === format) catalogFailed.value = true
   }
 }
 watch(() => draft.format, loadArchetypes, { immediate: true })
-async function retryArchetypes() {
-  await loadArchetypes()
-  // The alert holding the focused Try again button is gone now; keep focus in the sheet.
-  if (!catalogFailed.value) dialog.value?.querySelector<HTMLElement>('#rs-f-own-input')?.focus()
+const choicesHelp = ref<HTMLElement | null>(null)
+function retryArchetypes() {
+  // Try again's alert goes away as the reload starts; keep focus in the sheet, on text, so a
+  // repeated Enter presses nothing and a phone opens no keyboard.
+  choicesHelp.value?.focus()
+  return loadArchetypes()
 }
 // With All formats, a name can exist in several formats, so each option names its format.
 const pickable = computed(() =>
@@ -246,6 +254,7 @@ function showResults() {
 
       <OpponentPicker
         :archetypes="pickable"
+        :list-loaded="catalogLoaded"
         :format-label="formatLabel"
         :value="chip(draft.ownArchetype)"
         label="Own archetype"
@@ -259,6 +268,7 @@ function showResults() {
       />
       <OpponentPicker
         :archetypes="pickable"
+        :list-loaded="catalogLoaded"
         :format-label="formatLabel"
         :value="chip(draft.opponentArchetype)"
         label="Opposing archetype"
@@ -276,7 +286,7 @@ function showResults() {
         </button>
       </p>
 
-      <p class="mt-help">
+      <p ref="choicesHelp" class="mt-help" tabindex="-1">
         <template v-if="!team">Team results also have a Player filter. </template>Choices only list
         what exists in the selected format.
       </p>
@@ -302,6 +312,10 @@ function showResults() {
 }
 .rs-seg4 {
   grid-template-columns: repeat(4, 1fr);
+}
+/* Safari's own button padding pushes the four options past a 320px screen. */
+.rs-seg4 .mt-segmented__option {
+  padding-inline: 0;
 }
 .rs-select {
   padding-left: var(--mt-space-3);

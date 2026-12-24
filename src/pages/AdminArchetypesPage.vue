@@ -76,19 +76,48 @@ function close() {
   sheet.value = null
   ;(opener?.isConnected ? opener : heading.value)?.focus()
 }
+// A refresh after a lost answer can remove or move the row whose button has focus; both drop it.
+watch(archetypes, async () => {
+  const focused = document.activeElement as HTMLElement | null
+  await nextTick()
+  ;(focused?.isConnected ? focused : heading.value)?.focus()
+})
+/** Back can change the format under an open dialog; a save still waiting keeps its dialog for the answer. */
+watch(format, () => {
+  if (sheet.value) close()
+})
+/** The open dialog's archetype is in another format than the page: a save that waited through Back. */
+const offPage = computed(() => !!sheet.value && sheet.value.archetype.format !== format.value)
+const sheetFormatLabel = computed(() => FORMATS[sheet.value?.archetype.format ?? format.value])
+/** A second Esc closes a native dialog even when cancel is prevented: reopen while saving. */
+function onNativeClose() {
+  if (!pending.value) {
+    if (sheet.value) close()
+    return
+  }
+  dialog.value?.showModal()
+  // Not on Close, where the next Enter would dismiss a failure.
+  dialog.value?.querySelector<HTMLElement>('[aria-busy]')?.focus()
+}
 
+/** A failed rename may have saved, so from then on a name is sent even when it matches the list (as when `stale`). */
+let renameFailed = false
 async function save() {
   const s = sheet.value
   if (s?.kind !== 'rename' || pending.value) return
   const parsed = renameArchetypeRequestSchema.safeParse({ displayName: s.name })
   if (!parsed.success) return void (problem.value = 'invalid')
-  if (parsed.data.displayName === s.archetype.displayName) return close()
+  if (parsed.data.displayName === s.archetype.displayName && !renameFailed && !stale.value)
+    return close()
   pending.value = true
   problem.value = null
   const result = await admin
     .rename(s.archetype, parsed.data.displayName)
     .finally(() => (pending.value = false))
-  if (!result.ok) return void (problem.value = result.problem)
+  if (!result.ok) {
+    renameFailed = true
+    return void (problem.value = result.problem)
+  }
   close()
 }
 
@@ -101,14 +130,15 @@ const duplicate = computed(() => {
   if (s?.kind !== 'rename') return undefined
   const name = normalizeArchetypeName(s.name)
   const same = (x: { displayName: string }) => normalizeArchetypeName(x.displayName) === name
-  return archetypes.value.find((a) => a.id !== s.archetype.id && (same(a) || a.aliases.some(same)))
+  return admin.targetsFor(s.archetype).find((a) => same(a) || a.aliases.some(same))
 })
 const renameError = computed(() => {
   const s = sheet.value
   if (s?.kind !== 'rename' || !problem.value) return undefined
   if (problem.value === ARCHETYPE_NAME_TAKEN) {
     const name = duplicate.value?.displayName ?? s.name.trim()
-    return `${formatLabel.value} already has an archetype called “${name}”. Merge them instead.`
+    const taken = `${sheetFormatLabel.value} already has an archetype called “${name}”.`
+    return offPage.value ? taken : `${taken} Merge them instead.`
   }
   if (problem.value === 'invalid') return `Enter a name of up to ${ARCHETYPE_NAME_MAX} characters.`
   return "Couldn't save the name. Check your connection, then try again."
@@ -128,7 +158,7 @@ const targets = computed(() => {
 function chooseTarget(id: string) {
   const s = sheet.value
   if (s?.kind !== 'merge') return
-  s.target = archetypes.value.find((a) => a.id === id) ?? null
+  s.target = admin.targetsFor(s.archetype).find((a) => a.id === id) ?? null
   problem.value = null
 }
 const mergeError = computed(() => {
@@ -137,7 +167,7 @@ const mergeError = computed(() => {
   const target = s.target?.displayName ?? 'That archetype'
   switch (problem.value) {
     case ARCHETYPE_MERGE_FORMAT_MISMATCH:
-      return `“${target}” is in another format. You can only merge archetypes in the same format (${formatLabel.value}).`
+      return `“${target}” is in another format. You can only merge archetypes in the same format (${sheetFormatLabel.value}).`
     case ARCHETYPE_MERGE_SELF:
       return "An archetype can't be merged into itself. Choose another archetype."
     case ARCHETYPE_MERGE_TARGET_ALIAS:
@@ -157,7 +187,7 @@ async function merge() {
   const result = await admin.merge(s.archetype, target).finally(() => (pending.value = false))
   if (!result.ok) return void (problem.value = result.problem)
   close()
-  notice.value = target.displayName
+  if (s.archetype.format === format.value) notice.value = target.displayName
 }
 
 const sheetTitle = computed(() => {
@@ -320,6 +350,7 @@ const sheetTitle = computed(() => {
       class="mt-sheet aa-sheet"
       aria-labelledby="aa-sheet-title"
       @cancel.prevent="close"
+      @close="onNativeClose"
     >
       <template v-if="sheet">
         <div class="mt-sheet__header">
@@ -364,7 +395,7 @@ const sheetTitle = computed(() => {
             {{ pending ? 'Saving…' : 'Save name' }}
           </button>
           <button
-            v-if="problem === ARCHETYPE_NAME_TAKEN"
+            v-if="problem === ARCHETYPE_NAME_TAKEN && !offPage"
             class="mt-button mt-button--secondary mt-button--block"
             type="button"
             @click="mergeInstead"
@@ -376,7 +407,8 @@ const sheetTitle = computed(() => {
         <div v-else class="aa-form">
           <OpponentPicker
             :archetypes="targets"
-            :format-label="formatLabel"
+            :list-loaded="!offPage"
+            :format-label="sheetFormatLabel"
             :value="
               sheet.target
                 ? {
@@ -395,8 +427,8 @@ const sheetTitle = computed(() => {
             @clear="chooseTarget('')"
           >
             <p class="mt-help">
-              Only {{ formatLabel }} archetypes are listed. Archetypes in different formats can't be
-              merged.
+              Only {{ sheetFormatLabel }} archetypes are listed. Archetypes in different formats
+              can't be merged.
             </p>
           </OpponentPicker>
           <template v-if="sheet.target">
@@ -501,6 +533,10 @@ const sheetTitle = computed(() => {
 }
 /* The design system's table (mockup 95-admin-archetypes); this is its first use in the app. */
 .mt-table-wrap {
+  /* Contains the absolutely positioned screen-reader text, so it can't widen the page. */
+  position: relative;
+  /* Lets the caption size to the visible card (cqi), not the wider scrolling table. */
+  container-type: inline-size;
   overflow-x: auto;
   border: var(--mt-border-width) solid var(--mt-color-border);
   border-radius: var(--mt-radius-lg);
@@ -520,6 +556,7 @@ const sheetTitle = computed(() => {
 }
 .mt-table caption span {
   display: block;
+  max-width: calc(100cqi - 2 * var(--mt-space-4));
   font-weight: var(--mt-weight-regular);
   font-size: var(--mt-text-sm);
   color: var(--mt-color-text-muted);

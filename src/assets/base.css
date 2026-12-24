@@ -25,6 +25,11 @@ button,
 textarea {
   font: inherit;
 }
+/* Alerts and field errors name archetypes, which may have no space to wrap at. */
+.mt-alert__body,
+.mt-error {
+  overflow-wrap: anywhere;
+}
 :focus-visible {
   outline: var(--mt-focus-width) solid var(--mt-color-focus);
   outline-offset: var(--mt-focus-offset);

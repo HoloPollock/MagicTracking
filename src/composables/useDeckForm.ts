@@ -74,7 +74,7 @@ export function useDeckForm(options: { deck?: Deck | undefined; ownDecks: () => 
     errors.value = next
   }
 
-  function toCreateRequest(): CreateDeckRequest {
+  function toCreateRequest(): Omit<CreateDeckRequest, 'idempotencyKey'> {
     return { name: draft.name.trim(), format: draft.format!, archetypeId: draft.archetype!.id }
   }
 
