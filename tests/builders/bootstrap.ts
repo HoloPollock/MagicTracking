@@ -8,7 +8,6 @@ import { FLAG_KEYS, type FlagKey } from '../../shared/flags'
 
 export type FlagOverrides = Partial<Record<FlagKey, boolean>>
 
-/** Every declared flag, off unless `over` turns it on. */
 export const buildFlags = (over: FlagOverrides = {}) =>
   flagsSchema.parse({ ...Object.fromEntries(FLAG_KEYS.map((key) => [key, false])), ...over })
 
@@ -17,10 +16,6 @@ export type BootstrapOverrides = Partial<Omit<BootstrapResponse, 'viewer' | 'fla
   flags?: FlagOverrides
 }
 
-/**
- * `GET /bootstrap`: a member with no decks. `viewer` and `flags` are merged into the defaults, and
- * the capabilities follow the viewer's role as on the server (PRODUCT_DESIGN §4).
- */
 export function buildBootstrap({
   viewer,
   flags,

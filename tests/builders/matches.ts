@@ -7,7 +7,6 @@ import {
   type MatchListResponse,
 } from '../../shared/contracts/matches'
 
-/** A match as `POST /matches` returns it: Sam's 2–1 win against an Unknown archetype. */
 export const buildMatch = (over: Partial<Match> = {}): Match =>
   matchSchema.parse({
     id: 'x1',
@@ -27,14 +26,12 @@ export const buildMatch = (over: Partial<Match> = {}): Match =>
     ...over,
   } satisfies Match)
 
-/** `GET /matches/:id`, and one item of `GET /matches`: the viewer's own unless `isOwn` is false. */
 export const buildListedMatch = ({
   isOwn = true,
   ...over
 }: Partial<ListedMatch> = {}): ListedMatch =>
   listedMatchSchema.parse({ ...buildMatch(over), isOwn } satisfies ListedMatch)
 
-/** `GET /matches`: an empty last page. */
 export const buildMatchList = (over: Partial<MatchListResponse> = {}): MatchListResponse =>
   matchListResponseSchema.parse({
     items: [],

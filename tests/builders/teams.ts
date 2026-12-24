@@ -9,7 +9,6 @@ import { buildFlags, type FlagOverrides } from './bootstrap'
 
 export const TEAM_ID = '00000000-0000-4000-8000-0000000000aa'
 
-/** One of the caller's teams, as `GET /teams` lists it and `POST /teams` returns it. */
 export const buildTeam = (over: Partial<TeamSummary> = {}): TeamSummary =>
   teamSummarySchema.parse({
     teamId: TEAM_ID,
@@ -19,7 +18,6 @@ export const buildTeam = (over: Partial<TeamSummary> = {}): TeamSummary =>
     ...over,
   } satisfies TeamSummary)
 
-/** `GET /teams`: one team, with every flag off unless `flags` turns it on. */
 export const buildTeams = ({
   flags,
   ...over
@@ -31,7 +29,6 @@ export const buildTeams = ({
     ...over,
   } satisfies TeamsResponse)
 
-/** `POST /join` with this outcome; each one carries only the team fields the contract gives it. */
 export function buildJoin(
   outcome: JoinResponse['outcome'] = 'joined',
   { teamId = TEAM_ID, teamName = 'Team Thursday' } = {},

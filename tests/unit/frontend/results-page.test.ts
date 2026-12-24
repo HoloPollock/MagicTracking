@@ -18,7 +18,6 @@ import {
   buildSummary,
 } from '../../builders/reports'
 
-/** 6–3–1: 9 decisive, 66.7%, and an interval of 35.4–87.9%. */
 const decisive = { wins: 6, losses: 3, draws: 1 }
 const decisiveSummary = buildSummary(decisive)
 const json = (status: number, body: unknown) =>
