@@ -262,6 +262,16 @@ describe('createMatch', () => {
       ])
     })
 
+    it('replays a match saved before match details existed with them unspecified (#548)', async () => {
+      const req = request()
+      const first = await createMatch(db, u('me'), teams.a, req)
+      expect(first).toMatchObject({ platform: null, playContext: null, playDraw: null })
+      await db.execute(sql`UPDATE idempotency_record
+        SET response = response - 'platform' - 'playContext' - 'playDraw'
+        WHERE key = ${req.idempotencyKey}`)
+      expect(await createMatch(db, u('me'), teams.a, req)).toEqual(first)
+    })
+
     it('keeps the note only on the match, treats an omitted drawConfirmed as false, and replays after archiving', async () => {
       const req = request({ deckId: d.burn, result: { mode: 'games', games: ['W'] } })
       const first = await createMatch(db, u('me'), teams.a, req)

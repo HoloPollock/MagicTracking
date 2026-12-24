@@ -14,6 +14,24 @@ export const FORMATS = { modern: 'Modern', standard: 'Standard', pioneer: 'Pione
 export const formatSchema = z.enum(['modern', 'standard', 'pioneer'])
 export type Format = z.infer<typeof formatSchema>
 
+/** Optional match details (PRODUCT_DESIGN §2 P0.5): each key is stored and sent, its label shown. */
+export const PLATFORMS = {
+  paper: 'Paper',
+  magic_online: 'Magic Online',
+  magic_arena: 'Magic Arena',
+} as const
+export const PLAY_CONTEXTS = {
+  testing: 'Testing',
+  league_or_ladder: 'League or ladder',
+  tournament: 'Tournament',
+} as const
+/** Who started game one. */
+export const PLAY_DRAW = { play: 'On the play', draw: 'On the draw' } as const
+const keysOf = <K extends string>(labels: Record<K, string>) => Object.keys(labels) as K[]
+export const platformSchema = z.enum(keysOf(PLATFORMS))
+export const playContextSchema = z.enum(keysOf(PLAY_CONTEXTS))
+export const playDrawSchema = z.enum(keysOf(PLAY_DRAW))
+
 /** One completed game, or a match-only outcome. */
 export const resultSchema = z.enum(['W', 'L', 'D'])
 

@@ -8,6 +8,10 @@ export const FLAGS = {
     description: 'Several teams per user: create, switch, leave, and join a second team.',
     ticket: '#447',
   },
+  matchDetails: {
+    description: 'Optional platform, play context, and game-one play/draw on a match.',
+    ticket: '#548',
+  },
 } as const satisfies Record<string, { description: string; ticket: string }>
 
 export type FlagKey = keyof typeof FLAGS

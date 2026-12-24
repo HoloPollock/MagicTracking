@@ -20,7 +20,7 @@ import { resolveMembership, type ResolvedMembership } from '../policies/membersh
 import { canManageOwn } from '../policies/permissions'
 import { AppError, fieldError, notFound } from '../utils/errors'
 import { claimKey, hashRequest } from './idempotency'
-import { getMatch } from './match-list'
+import { getMatch, NO_MATCH_DETAILS } from './match-list'
 
 const OPERATION = 'match.create'
 
@@ -141,7 +141,10 @@ export async function createMatch(
     if (previous) {
       // Unedited: the original response, with note and teammate read from the match (notes live
       // only there; an erased teammate shows as a former member). Edited since: the current match.
-      const replay = previous as Omit<Match, 'note' | 'opponentMember'>
+      const replay = previous as Omit<
+        Match,
+        'note' | 'opponentMember' | keyof typeof NO_MATCH_DETAILS
+      >
       const [saved] = await tx
         .select({
           version: match.version,
@@ -163,7 +166,7 @@ export async function createMatch(
         saved.mateId !== null && saved.mateName !== null
           ? { membershipId: saved.mateId, displayName: saved.mateName }
           : null
-      return { ...replay, note: saved.note, opponentMember }
+      return { ...NO_MATCH_DETAILS, ...replay, note: saved.note, opponentMember }
     }
 
     // FOR SHARE: a concurrent edit or archive waits, so the snapshot matches the checked deck.
@@ -233,6 +236,7 @@ export async function createMatch(
       outcome: checked.outcome,
       note: request.note ?? null,
       opponentMember,
+      ...NO_MATCH_DETAILS,
       loggedAt: row.loggedAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       version: row.version,

@@ -69,20 +69,48 @@ afterAll(async () => {
 
 describe('readFlags and bootstrap', () => {
   it('every declared flag is off with no rows, in bootstrap too', async () => {
-    expect(await readFlags(db, me)).toEqual({ example: false, multiTeam: false })
-    expect((await readBootstrap(db, viewer)).flags).toEqual({ example: false, multiTeam: false })
+    expect(await readFlags(db, me)).toEqual({
+      example: false,
+      multiTeam: false,
+      matchDetails: false,
+    })
+    expect((await readBootstrap(db, viewer)).flags).toEqual({
+      example: false,
+      multiTeam: false,
+      matchDetails: false,
+    })
   })
 
   it('a team row turns it on for the team only; a membership row overrides it', async () => {
     await isolated(async (tx) => {
       await setFlag(tx, 'example', true, { scope: 'team', id: teamA })
-      expect(await readFlags(tx, me)).toEqual({ example: true, multiTeam: false })
-      expect(await readFlags(tx, mate)).toEqual({ example: true, multiTeam: false })
-      expect(await readFlags(tx, other)).toEqual({ example: false, multiTeam: false })
+      expect(await readFlags(tx, me)).toEqual({
+        example: true,
+        multiTeam: false,
+        matchDetails: false,
+      })
+      expect(await readFlags(tx, mate)).toEqual({
+        example: true,
+        multiTeam: false,
+        matchDetails: false,
+      })
+      expect(await readFlags(tx, other)).toEqual({
+        example: false,
+        multiTeam: false,
+        matchDetails: false,
+      })
 
       await setFlag(tx, 'example', false, { scope: 'membership', id: me.membershipId })
-      expect((await readBootstrap(tx, viewer)).flags).toEqual({ example: false, multiTeam: false })
-      expect(await readFlags(tx, mate)).toEqual({ example: true, multiTeam: false })
+      expect((await readBootstrap(tx, viewer)).flags).toEqual({
+        example: false,
+        multiTeam: false,
+        matchDetails: false,
+      })
+      expect(await readFlags(tx, mate)).toEqual({
+        example: true,
+        multiTeam: false,
+        matchDetails: false,
+      })
     })
   })
 
@@ -90,10 +118,22 @@ describe('readFlags and bootstrap', () => {
     await isolated(async (tx) => {
       await setFlag(tx, 'example', true, { scope: 'global' })
       await setFlag(tx, 'example', false, { scope: 'team', id: teamB })
-      expect(await readFlags(tx, me)).toEqual({ example: true, multiTeam: false })
-      expect(await readFlags(tx, other)).toEqual({ example: false, multiTeam: false })
+      expect(await readFlags(tx, me)).toEqual({
+        example: true,
+        multiTeam: false,
+        matchDetails: false,
+      })
+      expect(await readFlags(tx, other)).toEqual({
+        example: false,
+        multiTeam: false,
+        matchDetails: false,
+      })
     })
-    expect(await readFlags(db, me)).toEqual({ example: false, multiTeam: false })
+    expect(await readFlags(db, me)).toEqual({
+      example: false,
+      multiTeam: false,
+      matchDetails: false,
+    })
   })
 
   it('requireFlag throws the unknown-route 404 when off and passes when on', async () => {
