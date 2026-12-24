@@ -1,10 +1,22 @@
 import type { Locator, Page } from '@playwright/test'
-import { ARCHETYPE_NAME_MAX } from '../../shared/contracts/archetypes'
+import {
+  ARCHETYPE_NAME_MAX,
+  createArchetypeResponseSchema,
+} from '../../shared/contracts/archetypes'
 import { listDecksResponseSchema } from '../../shared/contracts/decks'
 import { matchupsResponseSchema, summaryResponseSchema } from '../../shared/contracts/reports'
 import { summarizeRecord } from '../../shared/domain/record-summary'
 import { expect, test } from './fixtures'
-import { chosenOpponent, endpointPath, opponentBox, options, signedInLogger } from './logger-stub'
+import {
+  archetype,
+  chosenOpponent,
+  endpointPath,
+  gameButton,
+  opponentBox,
+  options,
+  savedMessage,
+  signedInLogger,
+} from './logger-stub'
 
 // #598: names with no space to wrap at widened the page, and the floating "Create …" option
 // covered "Mark as Unknown". Only a real layout shows either.
@@ -17,11 +29,13 @@ const unknownButton = (page: Page) =>
 
 /** What scrolls sideways: the page, an open sheet, or the suggestions. */
 const sideways = (page: Page) =>
-  page.evaluate(() =>
-    [document.documentElement, ...document.querySelectorAll('dialog[open], [role="listbox"]')]
-      .filter((el) => el.scrollWidth > el.clientWidth)
-      .map((el) => `${el.tagName} ${el.scrollWidth} > ${el.clientWidth}`),
-  )
+  page
+    .locator('html, dialog[open], [role="listbox"]')
+    .evaluateAll((els) =>
+      els
+        .filter((el) => el.scrollWidth > el.clientWidth)
+        .map((el) => `${el.tagName} ${el.scrollWidth} > ${el.clientWidth}`),
+    )
 
 for (const width of [320, 390, 1280]) {
   for (const name of [FORTY, LONGEST]) {
@@ -42,6 +56,12 @@ for (const width of [320, 390, 1280]) {
       await opponentBox(page).click()
       await options(page).click()
       await expect(chosenOpponent(page)).toContainText(name)
+      expect(await sideways(page)).toEqual([])
+
+      await gameButton(page, 'Win').click()
+      await gameButton(page, 'Win').click()
+      await page.getByRole('button', { name: 'Save match' }).click()
+      await expect(savedMessage(page)).toBeVisible()
       expect(await sideways(page)).toEqual([])
     })
   }
@@ -79,6 +99,11 @@ test('deck sheet and results filters: the longest name never scrolls sideways at
   await page.route('**/api/v1/**', (route) => {
     const { pathname, searchParams } = new URL(route.request().url())
     const path = endpointPath(pathname)
+    if (path === '/archetypes' && route.request().method() === 'POST') {
+      // Already there, so the deck sheet's note repeats the name.
+      const existing = { archetype: archetype(9, 'modern', LONGEST), created: false }
+      return route.fulfill({ json: createArchetypeResponseSchema.parse(existing) })
+    }
     if (path === '/decks') {
       return route.fulfill({ json: listDecksResponseSchema.parse({ decks: [] }) })
     }
@@ -106,6 +131,10 @@ test('deck sheet and results filters: the longest name never scrolls sideways at
   expect(await sideways(page)).toEqual([])
   await deck.getByRole('combobox').press('Tab')
   await expect(noMatch(page, LONGEST)).toBeVisible()
+  expect(await sideways(page)).toEqual([])
+  await deck.getByRole('combobox').click()
+  await options(page).click()
+  await expect(deck.getByText('already exists in Modern')).toBeVisible()
   expect(await sideways(page)).toEqual([])
 
   await page.goto('/results')
