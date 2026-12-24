@@ -6,11 +6,11 @@ import { loadTeamList, signOut } from '../composables/useSession'
 import { leftTeam } from '../composables/useWelcome'
 
 const router = useRouter()
-/** The team whose access was removed (#109), from `GET /teams`; if the call fails, the generic copy is still right. */
+/** The team whose access was removed (#109), from `GET /teams`. */
 const removedFrom = ref<string | null>(null)
 const checking = ref(true)
-/** With `multiTeam` on, this is the no-team page (mockup 441); the flag comes from `GET /teams`. */
-const multiTeam = ref(false)
+/** `GET /teams` confirmed there is no team (mockup 441). */
+const noTeam = ref(false)
 onMounted(async () => {
   leftTeam.value = null // the next team's logger is a new team's, not the one left
   try {
@@ -19,7 +19,7 @@ onMounted(async () => {
     // spinner stays up until the page unloads.
     if (list.teams.length > 0) return window.location.assign('/')
     removedFrom.value = list.removedFrom?.teamName ?? null
-    multiTeam.value = list.flags.multiTeam
+    noTeam.value = true
   } catch {
     // A failed list falls through to the generic copy.
   }
@@ -38,7 +38,7 @@ async function onSignOut() {
       <span class="mt-spinner mt-spinner--lg" aria-hidden="true"></span>
       <h1 class="mt-page-title">Checking your access…</h1>
     </div>
-    <template v-else-if="multiTeam">
+    <template v-else-if="noTeam">
       <div class="mt-auth__intro">
         <h1 class="mt-page-title">You're not on a team yet</h1>
         <p>Create a team for the people you play with, or join one with an invite link.</p>
@@ -66,13 +66,6 @@ async function onSignOut() {
       >
       <p class="mt-help">Have an invite? Open the link you were sent on this device.</p>
     </template>
-    <div v-else-if="removedFrom" class="mt-auth__intro">
-      <h1 class="mt-page-title">Your team access was removed</h1>
-      <p>
-        An admin removed you from {{ removedFrom }}. Your past matches stay in the team's results.
-        Signing in again won't restore access. To come back, ask an admin for a new invite link.
-      </p>
-    </div>
     <div v-else class="mt-auth__intro">
       <h1 class="mt-page-title">You're not on the team yet</h1>
       <p>

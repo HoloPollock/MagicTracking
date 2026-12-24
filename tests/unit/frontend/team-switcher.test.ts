@@ -22,15 +22,13 @@ const teams = [
   }),
 ]
 
-/** Mounts the app at a page of the test team, with `GET /teams` answering these flags. */
-async function mountAt(path: string, multiTeam: boolean) {
+/** Mounts the app at a page of the test team. */
+async function mountAt(path: string, list = () => Response.json(buildTeams({ teams }))) {
   await readySession()
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) =>
-      url === '/api/v1/teams'
-        ? Response.json(buildTeams({ teams, flags: { multiTeam } }))
-        : new Response(null, { status: 503 }),
+      url === '/api/v1/teams' ? list() : new Response(null, { status: 503 }),
     ),
   )
   const router = createAppRouter(createMemoryHistory())
@@ -48,16 +46,16 @@ afterEach(() => {
 })
 
 describe('team switcher (#456)', () => {
-  it('is absent with multiTeam off: the sidebar keeps the plain team name', async () => {
-    const w = await mountAt('/', false)
+  it('is absent when the teams list fails: the sidebar keeps the plain team name', async () => {
+    const w = await mountAt('/', () => new Response(null, { status: 503 }))
     expect(w.find('.team-switch').exists()).toBe(false)
     expect(w.get('.sidebar__brand').text()).toContain('Test Team')
     await w.get('button[aria-controls="more-menu"]').trigger('click')
     expect(w.get('#more-menu').find('.team-switch').exists()).toBe(false)
   })
 
-  it('with multiTeam on, lists every team, marks the current one, and focuses it', async () => {
-    const w = await mountAt('/results', true)
+  it('lists every team, marks the current one, and focuses it', async () => {
+    const w = await mountAt('/results')
     const trigger = w.get('.sidebar .team-switch')
     expect(trigger.text().replace(/\s+/g, ' ')).toBe('Current team Test Team')
     expect(trigger.attributes('aria-haspopup')).toBe('dialog')
@@ -80,13 +78,13 @@ describe('team switcher (#456)', () => {
   })
 
   it("opens another team's Log from a page that holds one team's record", async () => {
-    const w = await mountAt('/matches/m1', true)
+    const w = await mountAt('/matches/m1')
     await w.get('.sidebar .team-switch').trigger('click')
     expect(w.get('dialog').findAll('.ts-team')[1]!.attributes('href')).toBe(`/t/${OTHER}`)
   })
 
   it('the current team and the close button just close it, focus back on the trigger', async () => {
-    const w = await mountAt('/', true)
+    const w = await mountAt('/')
     const trigger = w.get('.sidebar .team-switch')
     await trigger.trigger('click')
     await w.get('dialog [aria-current="true"]').trigger('click')
@@ -103,7 +101,7 @@ describe('team switcher (#456)', () => {
   })
 
   it('is the first row of the mobile More menu, and closes the menu when opened', async () => {
-    const w = await mountAt('/', true)
+    const w = await mountAt('/')
     const more = w.get('button[aria-controls="more-menu"]')
     await more.trigger('click')
     const row = w.get('#more-menu li:first-child .team-switch')
@@ -117,7 +115,7 @@ describe('team switcher (#456)', () => {
   })
 
   it('is unavailable while a write is pending, and says why', async () => {
-    const w = await mountAt('/', true)
+    const w = await mountAt('/')
     let settle!: (r: Response) => void
     vi.stubGlobal(
       'fetch',
