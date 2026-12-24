@@ -996,7 +996,191 @@ describe('results filters sheet', () => {
     alert()!.querySelector('button')!.click()
     await flushPromises()
     expect(alert()).toBeNull()
-    expect(document.activeElement?.id).toBe('rs-f-own-input')
+    expect(document.activeElement?.textContent).toContain('Choices only list')
+    w.unmount()
+  })
+
+  it("says when one format's archetypes could not load, and adds them on a retry (#610)", async () => {
+    const archetypes = routes.find(([prefix]) => prefix === `${TEAM_API}/archetypes`)![1]
+    let down = true
+    const flaky: Route[] = [
+      [
+        `${TEAM_API}/archetypes`,
+        (url) => (down && url.includes('format=modern') ? json(500, {}) : archetypes(url)),
+      ],
+      ...routes,
+    ]
+    const w = await mountAt('/results', () => json(200, decisiveSummary), true, flaky)
+    filtersButton(w).click()
+    await flushPromises()
+    const alert = () => sheet()!.querySelector('[role="alert"]')
+    const retry = async () => {
+      const button = alert()!.querySelector('button')!
+      button.focus()
+      button.click()
+      await flushPromises()
+    }
+    const options = (id: string) =>
+      [...sheet()!.querySelectorAll(`#${id} [role="option"]`)].map((o) => o.textContent!.trim())
+    const chips = () =>
+      [...sheet()!.querySelectorAll('.mt-selection__text')].map((c) => c.textContent)
+    const pioneer = ['Rakdos Midrange · Pioneer', 'Izzet Phoenix · Pioneer']
+
+    expect(alert()!.textContent).toContain("Couldn't load the archetypes")
+    expect(options('rs-f-own-list')).toEqual(pioneer)
+    await choose('rs-f-own-input', 'Rakdos Midrange · Pioneer')
+    const deck = sheet()!.querySelector<HTMLSelectElement>('#rs-f-deck')!
+    deck.value = ids.pioDeck
+    deck.dispatchEvent(new Event('change'))
+
+    await retry() // fails again
+    expect(document.activeElement?.textContent).toContain('Choices only list')
+    expect(alert()!.textContent).toContain("Couldn't load the archetypes")
+    expect(options('rs-f-opp-list')).toEqual(pioneer)
+    expect(chips()).toEqual(['Rakdos Midrange'])
+
+    down = false
+    await retry()
+    expect(alert()).toBeNull()
+    expect(options('rs-f-opp-list')).toEqual(['Murktide · Modern', ...pioneer])
+    expect(chips()).toEqual(['Rakdos Midrange'])
+    expect(deck.value).toBe(ids.pioDeck)
+    expect(radio('All').getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement?.textContent).toContain('Choices only list')
+
+    const opponent = sheet()!.querySelector<HTMLInputElement>('#rs-f-opp-input')!
+    opponent.value = 'Zzz'
+    opponent.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(sheet()!.querySelector('.mt-listbox__empty')!.textContent!.trim()).toBe(
+      'No archetype matches “Zzz”.',
+    )
+    w.unmount()
+  })
+
+  it('leaves focus where the player moved it while the archetypes were retried (#610)', async () => {
+    const archetypes = routes.find(([prefix]) => prefix === `${TEAM_API}/archetypes`)![1]
+    let answer: ((response: Response) => void) | undefined
+    const slow: Route[] = [
+      [
+        `${TEAM_API}/archetypes`,
+        (url) =>
+          url.includes('format=modern')
+            ? new Promise<Response>((resolve) => (answer = resolve))
+            : archetypes(url),
+      ],
+      ...routes,
+    ]
+    const w = await mountAt('/results', () => json(200, decisiveSummary), true, slow)
+    filtersButton(w).click()
+    await flushPromises()
+    answer!(json(500, {}))
+    await flushPromises()
+    sheet()!.querySelector<HTMLButtonElement>('[role="alert"] button')!.click()
+    await flushPromises()
+    sheet()!.querySelector<HTMLElement>('#rs-f-deck')!.focus()
+    answer!(json(200, { archetypes: catalogs.modern }))
+    await flushPromises()
+    expect(sheet()!.querySelector('[role="alert"]')).toBeNull()
+    expect(document.activeElement?.id).toBe('rs-f-deck')
+    w.unmount()
+  })
+
+  it('says nothing matches, in either archetype field, only once every list has loaded (#599)', async () => {
+    const archetypes = routes.find(([prefix]) => prefix === `${TEAM_API}/archetypes`)![1]
+    let modern: (() => void) | undefined
+    let modernDown = true
+    const slow: Route[] = [
+      [
+        `${TEAM_API}/archetypes`,
+        async (url) => {
+          if (!url.includes('format=modern')) return archetypes(url)
+          await new Promise<void>((resolve) => (modern = resolve))
+          return modernDown ? json(500, {}) : archetypes(url)
+        },
+      ],
+      ...routes,
+    ]
+    const w = await mountAt('/results', () => json(200, decisiveSummary), true, slow)
+    filtersButton(w).click()
+    await flushPromises()
+    const type = async () => {
+      for (const id of ['rs-f-own-input', 'rs-f-opp-input']) {
+        const input = sheet()!.querySelector<HTMLInputElement>(`#${id}`)!
+        input.value = 'Zzz'
+        input.dispatchEvent(new Event('input'))
+      }
+      await flushPromises()
+    }
+    const lines = () =>
+      [...sheet()!.querySelectorAll('.mt-listbox__empty')].map((p) => p.textContent!.trim())
+    await type()
+    expect(lines()).toEqual([])
+    modern!() // Modern fails, so the other formats' lists can't speak for it
+    await flushPromises()
+    expect(lines()).toEqual([])
+
+    modernDown = false
+    radio('Modern').click()
+    await flushPromises()
+    expect(lines()).toEqual([])
+    modern!()
+    await flushPromises()
+    expect(lines()).toEqual(Array(2).fill('No Modern archetype matches “Zzz”.'))
+    radio('Standard').click() // loaded, and empty
+    await flushPromises()
+    expect(lines()).toEqual(Array(2).fill('No Standard archetype matches “Zzz”.'))
+    w.unmount()
+  })
+
+  it('says nothing about a list that failed, is still loading, or answers for an old format (#599)', async () => {
+    const archetypes = routes.find(([prefix]) => prefix === `${TEAM_API}/archetypes`)![1]
+    const held = new Map<string, (down?: boolean) => void>()
+    const slow: Route[] = [
+      [
+        `${TEAM_API}/archetypes`,
+        async (url) => {
+          const format = new URL(url, 'http://x').searchParams.get('format')!
+          const down = await new Promise<boolean>((r) => held.set(format, (d = false) => r(d)))
+          return down ? json(500, {}) : archetypes(url)
+        },
+      ],
+      ...routes,
+    ]
+    const w = await mountAt('/results', () => json(200, decisiveSummary), true, slow)
+    filtersButton(w).click()
+    await flushPromises()
+    for (const id of ['rs-f-own-input', 'rs-f-opp-input']) {
+      const input = sheet()!.querySelector<HTMLInputElement>(`#${id}`)!
+      input.value = 'Zzz'
+      input.dispatchEvent(new Event('input'))
+    }
+    const lines = () =>
+      [...sheet()!.querySelectorAll('.mt-listbox__empty')].map((p) => p.textContent!.trim())
+    const choose = async (name: string) => {
+      radio(name).click()
+      await flushPromises()
+    }
+    const answer = async (format: string) => {
+      held.get(format)!()
+      await flushPromises()
+    }
+
+    for (const fail of held.values()) fail(true)
+    await flushPromises()
+    expect(sheet()!.textContent).toContain("Couldn't load the archetypes")
+    expect(lines()).toEqual([])
+
+    await choose('Pioneer')
+    await answer('pioneer')
+    expect(lines()).toEqual(Array(2).fill('No Pioneer archetype matches “Zzz”.'))
+    await choose('Modern') // from a loaded format to one still loading
+    expect(lines()).toEqual([])
+    await choose('Standard')
+    await answer('modern') // too late: Standard is chosen, and still loading
+    expect(lines()).toEqual([])
+    await answer('standard')
+    expect(lines()).toEqual(Array(2).fill('No Standard archetype matches “Zzz”.'))
     w.unmount()
   })
 

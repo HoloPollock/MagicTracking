@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { isPathId } from '../../shared/contracts/common'
 import { and, eq, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
@@ -20,21 +19,10 @@ import type { Db } from '../db/types'
 import { resolveMembership, type ResolvedMembership } from '../policies/membership'
 import { canManageOwn } from '../policies/permissions'
 import { AppError, fieldError, notFound } from '../utils/errors'
+import { claimKey, hashRequest } from './idempotency'
 import { getMatch } from './match-list'
 
 const OPERATION = 'match.create'
-
-/** Key order must not change the hash, so objects are serialized with sorted keys. */
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`
-  }
-  return JSON.stringify(value)
-}
 
 type ResultInput = CreateMatchRequest['result']
 
@@ -138,36 +126,22 @@ export async function createMatch(
 ): Promise<Match> {
   const { idempotencyKey, ...request } = input
   const domainInput = toDomainResult(request.result)
-  const requestHash = createHash('sha256')
-    .update(canonicalJson({ ...request, result: domainInput }))
-    .digest('hex')
+  const requestHash = hashRequest({ ...request, result: domainInput })
 
   return db.transaction(async (tx) => {
     const viewer = await resolveMembership(tx, user, teamId)
     const checked = checkResult(domainInput)
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${viewer.membershipId}:${OPERATION}:${idempotencyKey}`}, 0))`,
-    )
-    const [previous] = await tx
-      .select({ requestHash: idempotencyRecord.requestHash, response: idempotencyRecord.response })
-      .from(idempotencyRecord)
-      .where(
-        and(
-          eq(idempotencyRecord.actorMembershipId, viewer.membershipId),
-          eq(idempotencyRecord.operation, OPERATION),
-          eq(idempotencyRecord.key, idempotencyKey),
-        ),
-      )
+    const claim = {
+      actorMembershipId: viewer.membershipId,
+      operation: OPERATION,
+      key: idempotencyKey,
+      requestHash,
+    }
+    const previous = await claimKey(tx, claim, 'match')
     if (previous) {
-      if (previous.requestHash !== requestHash) {
-        throw new AppError(
-          'idempotency_conflict',
-          'This submission ID was already used for a different match.',
-        )
-      }
       // Unedited: the original response, with note and teammate read from the match (notes live
       // only there; an erased teammate shows as a former member). Edited since: the current match.
-      const replay = previous.response as Omit<Match, 'note' | 'opponentMember'>
+      const replay = previous as Omit<Match, 'note' | 'opponentMember'>
       const [saved] = await tx
         .select({
           version: match.version,
@@ -267,13 +241,7 @@ export async function createMatch(
     const stored: Partial<Match> = { ...response }
     delete stored.note
     delete stored.opponentMember
-    await tx.insert(idempotencyRecord).values({
-      actorMembershipId: viewer.membershipId,
-      operation: OPERATION,
-      key: idempotencyKey,
-      requestHash,
-      response: stored,
-    })
+    await tx.insert(idempotencyRecord).values({ ...claim, response: stored })
     return response
   })
 }

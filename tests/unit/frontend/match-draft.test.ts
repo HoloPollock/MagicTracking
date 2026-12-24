@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { effectScope } from 'vue'
 import { listedMatchSchema } from '../../../shared/contracts/matches'
 import { SAVE_TIMEOUT_MS, useMatchDraft } from '../../../src/composables/useMatchDraft'
+import { useOpponentCatalog } from '../../../src/composables/useMatchForm'
 import { TEAM_API } from './session-fixture'
 
 const pioneer = { id: 'd1', format: 'pioneer' as const }
@@ -47,6 +49,33 @@ function readyDraft() {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+describe('the opponent picker of a draft', () => {
+  // `inert` already keeps the player out while a save waits; this is the guard behind it.
+  it('creates no archetype while a save is pending', async () => {
+    const creates: unknown[] = []
+    let answerSave!: (answer: Response) => void
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url === `${TEAM_API}/matches`) return new Promise((resolve) => (answerSave = resolve))
+      if (init?.method !== 'POST') return json(200, { archetypes: [] })
+      creates.push(JSON.parse(init.body as string))
+      return json(500, {})
+    })
+    const draft = readyDraft()
+    const scope = effectScope()
+    const picker = scope.run(() => useOpponentCatalog(() => 'pioneer', draft))!
+    const saving = draft.save()
+    expect(draft.pending.value).toBe(true)
+    await picker.create('Rhinos')
+    expect(creates).toEqual([])
+
+    answerSave(json(201, savedMatch))
+    await saving
+    await picker.create('Rhinos')
+    expect(creates).toEqual([{ format: 'pioneer', displayName: 'Rhinos' }])
+    scope.stop()
+  })
+})
 
 describe('match draft', () => {
   it('stops adding games once either side has two wins', () => {

@@ -39,6 +39,7 @@ const disclosure = ref<HTMLButtonElement | null>(null)
 const ownHeading = ref<HTMLHeadingElement | null>(null)
 const unarchiving = ref<string | null>(null)
 const unarchiveError = ref('')
+let unarchiveFailed = ''
 async function unarchive(deck: Pick<Deck, 'id' | 'name' | 'version'>) {
   if (unarchiving.value) return
   unarchiving.value = deck.id
@@ -46,16 +47,30 @@ async function unarchive(deck: Pick<Deck, 'id' | 'name' | 'version'>) {
   const res = await decks.setArchived(deck, false)
   unarchiving.value = null
   if (!res.ok) {
-    unarchiveError.value = decks.stale.value
-      ? `“${deck.name}” changed somewhere else. Reload the list, then try again.`
-      : errorText(res.error)
+    unarchiveFailed = deck.id
+    // Not `decks.stale`: an earlier refusal, for another deck, can still have it set.
+    unarchiveError.value =
+      res.error.code === 'stale_edit'
+        ? `“${deck.name}” changed somewhere else. Reload the list, then try again.`
+        : errorText(res.error)
     return
   }
   notice.value = null
-  // The row leaves the archived list: focus the disclosure, or the heading once the list is gone.
   await nextTick()
-  ;(disclosure.value ?? ownHeading.value)?.focus()
+  focusAfterUnarchive()
 }
+/** The row leaves the archived list: focus the disclosure, or the heading once the list is gone. */
+const focusAfterUnarchive = () => (disclosure.value ?? ownHeading.value)?.focus()
+// An unarchive can save without its answer arriving; the refreshed list then no longer has the deck.
+watch(archived, async (list) => {
+  if (!unarchiveError.value || list.some((d) => d.id === unarchiveFailed)) return
+  unarchiveError.value = ''
+  notice.value = null
+  const focused = document.activeElement
+  await nextTick()
+  // Browsers move focus to the body when the busy Unarchive button is disabled.
+  if (!focused?.isConnected || focused === document.body) focusAfterUnarchive()
+})
 async function reload() {
   unarchiveError.value = ''
   await decks.load()
@@ -303,17 +318,17 @@ async function retry() {
                 class="mt-deck-picker"
                 :data-deck-id="d.id"
                 :to="{ query: { edit: d.id } }"
-                :aria-label="`Edit ${d.name}`"
-                :aria-describedby="`deck-meta-${d.id}`"
               >
                 <span class="mt-deck-picker__body">
-                  <span class="mt-deck-picker__name">{{ d.name }}</span>
-                  <span :id="`deck-meta-${d.id}`" class="mt-deck-picker__meta"
+                  <span class="mt-deck-picker__name">{{ d.name }}</span>{{ ' '
+                  }}<span class="mt-deck-picker__meta"
                     ><span class="mt-badge">{{ FORMATS[d.format] }}</span>
                     {{ d.archetype.displayName }} · {{ usage(d) }}</span
                   >
                 </span>
-                <span class="mt-deck-picker__action" aria-hidden="true">Edit</span>
+                <!-- The link's name is its text; the spaces keep apart words that only layout separates. -->{{
+                  ' '
+                }}<span class="mt-deck-picker__action">Edit</span>
               </RouterLink>
             </li>
           </ul>
@@ -449,6 +464,7 @@ async function retry() {
   align-items: center;
   margin-top: var(--mt-space-1);
   font-size: var(--mt-text-sm);
+  overflow-wrap: anywhere;
   color: var(--mt-color-text-muted);
 }
 .mt-deck-picker__action {
@@ -472,6 +488,8 @@ async function retry() {
 }
 .dk-cols {
   display: grid;
+  /* Not auto, which grows to fit the longest deck name instead of cutting it off. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mt-space-6);
 }
 @media (min-width: 960px) {
@@ -492,6 +510,10 @@ async function retry() {
    gap is the only spacing here. */
 .dk-page :is(h1, h2, p) {
   margin: 0;
+}
+/* These repeat the search, which may have no space to wrap at. */
+.dk-page p {
+  overflow-wrap: anywhere;
 }
 .dk-section h2 {
   font-size: var(--mt-text-lg);

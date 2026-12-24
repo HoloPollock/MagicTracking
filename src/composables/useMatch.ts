@@ -1,8 +1,7 @@
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { z } from 'zod'
 import { matchResponseSchema, type ListedMatch } from '../../shared/contracts/matches'
-import { ApiError, apiRequest, teamPath } from '../lib/api'
-import { LOAD_TIMEOUT_MS } from './useResults'
+import { ApiError, apiRequest, teamPath, LOAD_TIMEOUT_MS } from '../lib/api'
 
 /** The "Match deleted" text for Results to show once, then forget (mockup 71). */
 let deletedNotice: string | null = null

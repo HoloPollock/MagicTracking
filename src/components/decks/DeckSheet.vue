@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Archetype } from '../../../shared/contracts/archetypes'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { FORMATS, type Format } from '../../../shared/contracts/common'
 import { DECK_HAS_MATCHES, type Deck, type TeamDeck } from '../../../shared/contracts/decks'
-import { createArchetype, loadCatalog } from '../../composables/useArchetypes'
+import { useArchetypePicker } from '../../composables/useArchetypePicker'
 import { useDeckForm, type DeckField } from '../../composables/useDeckForm'
 import type { useDecks } from '../../composables/useDecks'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
@@ -65,59 +64,35 @@ function onBackdropClick(event: MouseEvent) {
 }
 
 // ---- Archetype: the logger's combobox, scoped to the chosen format, with inline create.
-const catalog = ref<readonly Archetype[]>([])
-const archetypeProblem = ref<string | null>(null)
 /** The server matched an existing archetype instead of creating a duplicate (mockup 121). */
 const conflictNote = ref('')
-watch(
-  () => draft.format,
-  async (format) => {
-    catalog.value = []
-    archetypeProblem.value = null
-    if (!format) return
-    try {
-      const list = await loadCatalog(format)
-      if (draft.format === format) catalog.value = list
-    } catch {
-      if (draft.format === format)
-        archetypeProblem.value = "Couldn't load the archetypes. Close this and try again."
-    }
+const {
+  catalog,
+  listLoaded,
+  problem: archetypeProblem,
+  creating,
+  create: createNamed,
+} = useArchetypePicker({
+  format: () => draft.format,
+  chosen: () => draft.archetype,
+  onCreated: (archetype, created) => {
+    selectArchetype({ kind: 'known', archetype })
+    if (!created)
+      conflictNote.value = `“${archetype.displayName}” already exists in ${FORMATS[archetype.format]}, so it's selected instead of creating a duplicate.`
   },
-  { immediate: true },
-)
+  loadFailedText: "Couldn't load the archetypes. Close this and try again.",
+})
 const archetypeValue = computed<DraftOpponent | null>(() =>
   draft.archetype ? { kind: 'known', archetype: draft.archetype } : null,
 )
 function selectArchetype(value: DraftOpponent) {
   if (value.kind !== 'known') return
   draft.archetype = value.archetype
-  archetypeProblem.value = null
   conflictNote.value = ''
 }
 function clearArchetype() {
   draft.archetype = null
   conflictNote.value = ''
-}
-const creating = ref(false)
-async function createNamed(displayName: string) {
-  const format = draft.format
-  if (!format || creating.value) return
-  creating.value = true
-  archetypeProblem.value = null
-  try {
-    const { archetype, created } = await createArchetype(format, displayName)
-    if (draft.format !== format) return // the format changed meanwhile
-    selectArchetype({ kind: 'known', archetype })
-    if (!created)
-      conflictNote.value = `“${archetype.displayName}” already exists in ${FORMATS[format]}, so it's selected instead of creating a duplicate.`
-    // createArchetype already added it to the cached catalog; a failure here is harmless.
-    catalog.value = await loadCatalog(format).catch(() => catalog.value)
-  } catch {
-    if (draft.format === format)
-      archetypeProblem.value = "Couldn't create the archetype. Check your connection and try again."
-  } finally {
-    creating.value = false
-  }
 }
 
 // ---- Format: a radio group with one tab stop and arrow keys.
@@ -205,6 +180,15 @@ async function onActionFailure(error: ApiError) {
   if (!stale.value && !invalid.value.length) saveButton.value?.focus()
 }
 
+/** Creates the deck, unless an earlier unanswered create did: then null, with the name's error set. */
+async function createOnce() {
+  const { unanswered, load, create } = props.decks
+  if (unanswered.value) {
+    if (!(await load())) return { ok: false as const, error: unanswered.value }
+    if (!form.validate()) return null
+  }
+  return create(form.toCreateRequest())
+}
 async function save() {
   if (saving.value || stale.value) return
   failure.value = null
@@ -212,10 +196,9 @@ async function save() {
   if (!form.validate()) return focusFirstInvalid()
   showSummary.value = false
   startSaving()
-  const res = props.deck
-    ? await props.decks.edit(props.deck, form.toEditRequest())
-    : await props.decks.create(form.toCreateRequest())
+  const res = await (props.deck ? props.decks.edit(props.deck, form.toEditRequest()) : createOnce())
   saving.value = false
+  if (!res) return focusFirstInvalid()
   if (res.ok) return emit('done', { kind: editing ? 'saved' : 'created', deck: res.deck! })
   saveFailed.value = !res.error.fieldErrors && res.error.code !== 'stale_edit'
   await onActionFailure(res.error)
@@ -435,9 +418,10 @@ const deckName = props.deck?.name ?? ''
             v-if="draft.format"
             ref="picker"
             :archetypes="catalog"
+            :list-loaded="listLoaded"
             :format-label="FORMATS[draft.format]"
             :value="archetypeValue"
-            :error="errors.archetype ?? archetypeProblem ?? undefined"
+            :error="archetypeProblem ?? errors.archetype"
             :creating="creating"
             label="Archetype"
             clear-label="Clear archetype"
@@ -621,6 +605,10 @@ const deckName = props.deck?.name ?? ''
 /* The mockup's margin reset (see DecksPage): spacing comes from the flex gaps. */
 .dk-sheet :is(h2, p) {
   margin: 0;
+}
+/* Some repeat a deck or archetype name, which may have no space to wrap at. */
+.dk-sheet p {
+  overflow-wrap: anywhere;
 }
 .dk-arch {
   display: flex;

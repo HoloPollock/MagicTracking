@@ -23,12 +23,19 @@ function statements(sql: string): string[] {
       s
         .replace(/'(?:[^']|'')*'/g, 'literal')
         .replace(/"public"\./g, '')
-        .replace(/"(\w+)"/g, 'id_$1') // a column called "drop" must not read as a keyword
+        // A column called "drop" must not read as a keyword. "Deck" keeps its quotes, so it is held:
+        // in lower case it would pass for "deck".
+        .replace(/"([a-z0-9_]+)"/g, 'id_$1')
         .replace(/\s+/g, ' ')
         .trim()
         .toLowerCase(),
     )
     .filter((s) => s !== '')
+}
+
+function withoutBrackets(s: string): string {
+  const inner = s.replace(/\([^()]*\)/g, '')
+  return inner === s ? s : withoutBrackets(inner)
 }
 
 /**
@@ -40,34 +47,38 @@ function statements(sql: string): string[] {
 export function statementsToReview(sql: string, created = new Set<string>()): string[] {
   return statements(sql).filter((s) => {
     if (/--|\/\*|\$|'|"/.test(s)) return true // inline comments, function bodies, unmatched quotes
+    if (/\bif not exists\b/.test(s)) return true // may already exist, so it isn't known to be new
 
-    const table = /^create table (?:if not exists )?(\w+) \(/.exec(s)
+    const table = /^create table (\w+) \(/.exec(s)
     if (table) {
       created.add(table[1]!)
       return false
     }
     if (/^create type \w+ as enum/.test(s)) return false
 
-    const index = /^create (unique )?index (?:if not exists )?\w+ on (\w+)/.exec(s)
+    const index = /^create (unique )?index \w+ on (\w+)/.exec(s)
     if (index) return !!index[1] && !created.has(index[2]!)
 
     const alter = /^alter table (\w+) (.+)$/.exec(s)
     if (!alter) return true
     const [name, action] = [alter[1]!, alter[2]!]
     if (created.has(name)) return false
-    // One statement can hold several actions ("add column a int, drop column b").
-    if (/\b(drop|rename|alter)\b|, add\b/.test(action)) return true
+    // A comma outside brackets starts a second action ("add column a int, drop column b").
+    if (withoutBrackets(action).includes(',')) return true
 
-    const column = /^add column (?:if not exists )?(\w+) (.+)$/.exec(action)
+    const column = /^add column (\w+) (.+)$/.exec(action)
     if (column) {
       const type = column[2]!
       if (/\b(unique|primary|check)\b/.test(type)) return true
-      if (/\bnot null\b/.test(type) && !/\bdefault\b/.test(type)) return true
+      if (/\bnot null\b/.test(type) && !/\bdefault\b(?! null\b)/.test(type)) return true
       created.add(`${name}.${column[1]}`)
       return false
     }
     const foreignKey = /^add constraint \w+ foreign key \(([^)]+)\)/.exec(action)
-    if (foreignKey) return !foreignKey[1]!.split(/, ?/).some((c) => created.has(`${name}.${c}`))
+    if (foreignKey) {
+      if (/\bmatch full\b/.test(action)) return true // rejects rows that leave the new column empty
+      return !foreignKey[1]!.split(/, ?/).some((c) => created.has(`${name}.${c}`))
+    }
     return true
   })
 }

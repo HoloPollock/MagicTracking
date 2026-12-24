@@ -11,8 +11,15 @@ import {
   type Member,
   type UpdateMemberRequest,
 } from '../../shared/contracts/team'
-import { ApiError, apiRequest, reportAuthFailure, teamPath } from '../lib/api'
-import { LOAD_TIMEOUT_MS } from './useResults'
+import {
+  ApiError,
+  apiRequest,
+  mayHaveSaved,
+  reportAuthFailure,
+  teamPath,
+  LOAD_TIMEOUT_MS,
+} from '../lib/api'
+import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 import { localStore } from '../lib/storage'
 import {
   forgetTeam,
@@ -79,7 +86,10 @@ export function useTeam(canInvite: () => boolean) {
     try {
       await run()
     } catch (error) {
-      return failure(error)
+      const result = failure(error)
+      // For example, a saved link nobody has seen.
+      if (mayHaveSaved(result.error)) void load()
+      return result
     }
     await load()
     return { ok: true }
@@ -98,6 +108,7 @@ export function useTeam(canInvite: () => boolean) {
         method: 'POST',
         body: { expiresIn },
         schema: createInviteResponseSchema,
+        timeoutMs: SAVE_TIMEOUT_MS,
       })
     })
     if (!result.ok) return result
@@ -111,6 +122,7 @@ export function useTeam(canInvite: () => boolean) {
       apiRequest(teamPath(`/invites/${encodeURIComponent(invite.id)}`), {
         method: 'DELETE',
         schema: z.undefined(),
+        timeoutMs: SAVE_TIMEOUT_MS,
       }),
     )
 
@@ -124,20 +136,26 @@ export function useTeam(canInvite: () => boolean) {
         method: 'PATCH',
         body: change,
         schema: memberSchema,
+        timeoutMs: SAVE_TIMEOUT_MS,
       })
     if (!member.isSelf) return write(send)
+    // Capabilities first, so the reload asks only for what the new role may see.
+    const refresh = async () => {
+      await refreshSession()
+      if (useSession().status.value === 'ready') await load() // the refresh may have ended access
+    }
     try {
       await send()
     } catch (error) {
-      return failure(error)
+      const result = failure(error)
+      if (mayHaveSaved(result.error)) void refresh() // as in write()
+      return result
     }
     if ('status' in change && change.status === 'removed') {
       // Shows this team's access-removed page, as any request that finds access gone.
       reportAuthFailure('access_removed')
     } else {
-      // Capabilities first, so the reload asks only for what the new role may see.
-      await refreshSession()
-      if (useSession().status.value === 'ready') await load() // the refresh may have ended access
+      await refresh()
     }
     return { ok: true } as const
   }
@@ -149,7 +167,11 @@ export function useTeam(canInvite: () => boolean) {
   async function leave(): Promise<TeamWriteResult> {
     const left = sessionTeam()
     try {
-      await apiRequest(teamPath('/me'), { method: 'DELETE', schema: z.undefined() })
+      await apiRequest(teamPath('/me'), {
+        method: 'DELETE',
+        schema: z.undefined(),
+        timeoutMs: SAVE_TIMEOUT_MS,
+      })
     } catch (error) {
       return failure(error)
     }

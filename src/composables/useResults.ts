@@ -5,10 +5,9 @@ import type { Archetype } from '../../shared/contracts/archetypes'
 import { FORMATS, type Format } from '../../shared/contracts/common'
 import { matchListResponseSchema, type ListedMatch } from '../../shared/contracts/matches'
 import { reportFiltersSchema, type ReportFilters } from '../../shared/contracts/reports'
-import { ApiError, apiRequest, teamPath } from '../lib/api'
+import { ApiError, apiRequest, LOAD_TIMEOUT_MS, teamPath } from '../lib/api'
 import { loadCatalog } from './useArchetypes'
 
-export const LOAD_TIMEOUT_MS = 15_000
 const FILTER_KEYS = Object.keys(reportFiltersSchema.shape) as (keyof ReportFilters)[]
 
 /**
@@ -45,13 +44,15 @@ export function filtersToQuery(filters: ReportFilters): Record<string, string> {
 }
 
 /** The archetypes a filter can name: one format's catalog, or every format's with no format. */
-export async function loadFilterArchetypes(format: Format | undefined): Promise<Archetype[]> {
+export async function loadFilterArchetypes(
+  format: Format | undefined,
+): Promise<{ archetypes: Archetype[]; complete: boolean }> {
   const formats = format ? [format] : (Object.keys(FORMATS) as Format[])
-  // One format failing keeps the others; the sheet reports a failure only when none loaded.
+  // One format failing keeps the others, with `complete` false; this throws only when none loaded.
   const settled = await Promise.allSettled(formats.map(loadCatalog))
   const loaded = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
   if (loaded.length === 0) throw (settled[0] as PromiseRejectedResult).reason
-  return loaded.flat()
+  return { archetypes: loaded.flat(), complete: loaded.length === formats.length }
 }
 
 type Key = () => { viewer: string; filters: ReportFilters }

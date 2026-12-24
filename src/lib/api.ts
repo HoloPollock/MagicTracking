@@ -5,6 +5,9 @@ import { readonly, ref } from 'vue'
 import type { z } from 'zod'
 import { errorBodySchema, type ErrorCode, type FieldErrors } from '../../shared/contracts/errors'
 
+/** How long a page waits for data before it shows its failure message. */
+export const LOAD_TIMEOUT_MS = 15_000
+
 /** Client-side failures that never came from the API's error format. */
 export type ClientErrorCode = 'network_error' | 'bad_response'
 
@@ -22,6 +25,10 @@ export class ApiError extends Error {
     super(message)
   }
 }
+
+/** The write got no answer, or an unreadable one, so the server may have saved it anyway. */
+export const mayHaveSaved = (error: ApiError) =>
+  error.code === 'network_error' || error.code === 'bad_response'
 
 export interface ApiRequestOptions<S extends z.ZodType> {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
