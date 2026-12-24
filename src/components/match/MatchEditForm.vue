@@ -160,9 +160,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
         :archetypes="catalog"
         :format-label="FORMATS[match.format]"
         :value="draft.opponent.value"
-        :error="opponentError ?? opponentProblem ?? undefined"
+        :error="opponentProblem ?? opponentError"
         :creating="creating"
-        @select="opponents.select"
+        @select="draft.selectOpponent"
         @clear="draft.clearOpponent"
         @create="opponents.create"
       />

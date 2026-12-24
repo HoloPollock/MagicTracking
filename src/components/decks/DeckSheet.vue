@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { Archetype } from '../../../shared/contracts/archetypes'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { FORMATS, type Format } from '../../../shared/contracts/common'
 import { DECK_HAS_MATCHES, type Deck, type TeamDeck } from '../../../shared/contracts/decks'
-import { createArchetype, loadCatalog } from '../../composables/useArchetypes'
+import { useArchetypePicker } from '../../composables/useArchetypePicker'
 import { useDeckForm, type DeckField } from '../../composables/useDeckForm'
 import type { useDecks } from '../../composables/useDecks'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
@@ -65,78 +64,34 @@ function onBackdropClick(event: MouseEvent) {
 }
 
 // ---- Archetype: the logger's combobox, scoped to the chosen format, with inline create.
-const catalog = ref<readonly Archetype[]>([])
-const listFailed = ref(false)
-const createFailed = ref(false)
-const archetypeProblem = computed(() => {
-  if (draft.archetype) return undefined
-  if (createFailed.value)
-    return "Couldn't create the archetype. Check your connection and try again."
-  if (listFailed.value) return "Couldn't load the archetypes. Close this and try again."
-  return undefined
-})
 /** The server matched an existing archetype instead of creating a duplicate (mockup 121). */
 const conflictNote = ref('')
-async function refreshCatalog(format: Format) {
-  try {
-    const list = await loadCatalog(format)
-    if (draft.format !== format) return // ignore a superseded load
-    catalog.value = list
-    listFailed.value = false
-  } catch {
-    if (draft.format === format) listFailed.value = true
-  }
-}
-watch(
-  () => draft.format,
-  (format) => {
-    catalog.value = []
-    listFailed.value = false
-    createFailed.value = false
-    if (format) void refreshCatalog(format)
+const {
+  catalog,
+  problem: archetypeProblem,
+  creating,
+  create: createNamed,
+} = useArchetypePicker({
+  format: () => draft.format,
+  chosen: () => draft.archetype,
+  onCreated: (archetype, created) => {
+    selectArchetype({ kind: 'known', archetype })
+    if (!created)
+      conflictNote.value = `“${archetype.displayName}” already exists in ${FORMATS[archetype.format]}, so it's selected instead of creating a duplicate.`
   },
-  { immediate: true },
-)
+  loadFailedText: "Couldn't load the archetypes. Close this and try again.",
+})
 const archetypeValue = computed<DraftOpponent | null>(() =>
   draft.archetype ? { kind: 'known', archetype: draft.archetype } : null,
 )
 function selectArchetype(value: DraftOpponent) {
   if (value.kind !== 'known') return
   draft.archetype = value.archetype
-  createFailed.value = false
   conflictNote.value = ''
 }
 function clearArchetype() {
   draft.archetype = null
   conflictNote.value = ''
-}
-const creating = ref(false)
-async function createNamed(displayName: string) {
-  const format = draft.format
-  if (!format || creating.value) return
-  creating.value = true
-  createFailed.value = false
-  // The picker stays usable while this waits. Any pick or clear since wins over this create.
-  let superseded = false
-  const stop = watch(
-    () => draft.archetype,
-    () => (superseded = true),
-  )
-  try {
-    const { archetype, created } = await createArchetype(format, displayName)
-    if (draft.format !== format) return // the format changed meanwhile
-    if (!superseded) {
-      selectArchetype({ kind: 'known', archetype })
-      if (!created)
-        conflictNote.value = `“${archetype.displayName}” already exists in ${FORMATS[format]}, so it's selected instead of creating a duplicate.`
-    }
-    void refreshCatalog(format) // only suggestions: selecting never waits for the list
-  } catch {
-    if (draft.format === format && !superseded) createFailed.value = true
-  } finally {
-    stop()
-    creating.value = false
-  }
 }
 
 // ---- Format: a radio group with one tab stop and arrow keys.
