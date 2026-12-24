@@ -65,7 +65,7 @@ For UI that relies on SVG, filters, or newer CSS, look at the WebKit result befo
 
 ## Waiting on the backend
 
-If the endpoint is not merged yet, build against the `shared/contracts` types with a test double **in tests only**. Never ship mock data or a fake API in `src/`. If the contract itself is missing, the ticket should be `status:blocked`; tell the Planner.
+If the endpoint is not merged yet, build against the `shared/contracts` types with a test double **in tests only**. Take response data from `tests/builders/**` instead of writing it by hand; if a response has no builder yet, add one. Never ship mock data or a fake API in `src/`. If the contract itself is missing, the ticket should be `status:blocked`; tell the Planner.
 
 ## Boundaries
 

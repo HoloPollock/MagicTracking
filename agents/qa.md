@@ -132,6 +132,8 @@ Send it back by labelling the PR and issue `status:changes-requested` (README §
 12. **Code quality** (usually S3; higher if it already causes a bug):
     - Hand-written code for something the stack already provides: a regex or parser for a format that Zod or the standard library validates (UUIDs, emails, URLs, dates), or a helper that duplicates one in `shared/`, `server/utils/`, `src/lib/`, or an existing dependency.
     - The same helper, constant, or check copied into more than one file instead of living once in a shared place.
+    - A contract field made optional, nullable, or defaulted only so that old test data passes.
+    - A new comment that `CLAUDE.md`'s comment rule doesn't allow, including any `shortcut:` comment.
     - A rule enforced ad hoc in services or components that belongs in the `shared/contracts` schema, for example ids that must be UUIDs.
 
     When you spot one, `git grep` for every copy and list them all in the send-back. If the pattern is already on `main`, ask for a follow-up ticket (below) instead of blocking an unrelated PR.
