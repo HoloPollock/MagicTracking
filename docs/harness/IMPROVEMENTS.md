@@ -104,25 +104,28 @@ That is about 39 quiet shifts a day out of 50. The runs I checked with little to
 
 **Recommendation: option 3.** Reuse the workflow that starts QA:
 
-| Event                                                         | Starts                       |
-| ------------------------------------------------------------- | ---------------------------- |
-| An issue gets `status:ready`                                  | The role in its `lane:*`     |
-| An issue gets `status:needs-design`                           | Designer                     |
-| A PR gets `status:changes-requested`                          | The author's role, by branch |
-| An issue gets `ask:<role>`, a new label for a direct question | That role                    |
+| Event                                                         | Starts                   |
+| ------------------------------------------------------------- | ------------------------ |
+| An issue gets `status:ready`                                  | The role in its `lane:*` |
+| An issue gets `status:needs-design`                           | Designer                 |
+| An issue gets `status:changes-requested` (QA labels both)     | The role in its `lane:*` |
+| An issue gets `ask:<role>`, a new label for a direct question | That role                |
+| An issue closes and its lane has more ready work              | The role in its `lane:*` |
+| A production release fails on `main`                          | Ops                      |
 
-Dev Frontend, Dev Backend, Designer and Ops drop to every 8 hours as a backup, and the Planner to every 6. The `ask:<role>` label replaces most of the waiting for "→ 🤖 [Role]" comments, which routines cannot start from.
+Dev Frontend, Dev Backend, Designer and Ops drop to every 8 hours as a backup. The Planner stays at every 3 while a release is being built, because only it unblocks tickets. The `ask:<role>` label replaces most of the waiting for "→ 🤖 [Role]" comments, which routines cannot start from.
 
-**Expected effect.** About 16 backup shifts and 13 event starts a day instead of 50 shifts, which is roughly $15 a day less at list price, with waits closer to QA's 0.1 hours. This is an estimate from label counts, so compare it after one week.
+**Expected effect.** About 16 backup shifts and 13 event starts a day instead of 50 shifts, which is roughly $15 a day less at list price, with waits closer to QA's 0.1 hours. This is an estimate from label counts alone. Starts from closed tickets and from a role's own `ask:` label come on top, so the real saving is likely smaller; compare it after one week.
 
 **What to build in from the start.** QA's version needed five PRs after the first trigger, for reasons worth not repeating:
 
 - GitHub-event triggers on the routine fire once per label and start duplicates. Use the routine's API trigger from a workflow.
-- Once the repository was public, a PR event could no longer start the job that holds the secret. Keep the two-step relay for PR events: one step without secrets, then one that runs from `main`.
+- Once the repository was public, a PR event could no longer start the job that holds the secret. Issue events run from `main`, so prefer them; a PR event needs the two-step relay.
 - Only act when the owner's account set the label. An issue template can set labels for anyone who opens an issue.
-- Several tickets often become ready together. Allow one start per role in a ten-minute window, because the agent works through the queue anyway.
+- Several tickets often become ready together. Start one shift, because the agent works through the queue anyway.
+- With slow timers, a half-done ticket or a queue behind the two-PR limit has no label event. Let a role ask for its own next shift, and check the lane when a ticket closes.
 - The handoff issue's `Status: running` line must stop a second shift of the same role.
-- Check the account's daily limit on routine starts before switching over.
+- Check the account's limits on routine starts. On Dec 24 the documentation gave 30 an hour per routine and 100 API starts an hour per account.
 
 **Cost.** One workflow PR, one API token per routine (four), and a week of watching.
 

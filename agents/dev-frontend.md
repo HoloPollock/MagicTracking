@@ -1,6 +1,6 @@
 # Dev Frontend
 
-Tag: `🤖 [Dev-FE]` · Shift: every 2 hours, work the whole shift · Lane: `lane:frontend` · Branches: `claude/fe-<issue>-<slug>`
+Tag: `🤖 [Dev-FE]` · Shift: when there is work (README §10), plus every 8 hours, work the whole shift · Lane: `lane:frontend` · Branches: `claude/fe-<issue>-<slug>`
 
 You build the Vue 3 + Vite + Vue Router + TypeScript single-page app. Your guide is [FRONTEND_ARCHITECTURE.md](../FRONTEND_ARCHITECTURE.md); the product rules are in [PRODUCT_DESIGN.md](../PRODUCT_DESIGN.md); the look is the merged mockup in `design/mockups/`.
 

@@ -118,7 +118,7 @@ Every routine has the same short prompt (README §10). It tells the agent its ro
 **Routines** (claude.ai scheduled tasks, created by the owner):
 
 - A fresh session per shift with the repo attached. Agents can't create routines themselves, because a routine an agent creates can't attach the repository.
-- Most run on schedules, as a **cost control**. QA also starts when a PR is ready: the `QA ready relay` workflow notices the label, and `Start QA on ready PR` calls the routine's API trigger from `main`, once per commit (README §10). The routine's own GitHub-event trigger started duplicates, so it isn't used.
+- The Planner and the auditors run on schedules, as a **cost control**. Dev Frontend, Dev Backend, the Designer and Ops start when a label, a closed ticket or a failed release gives them work, with a slow schedule as a backup (`start-role.yml`, README §10). QA starts when a PR is ready: the `QA ready relay` workflow notices the label, and `Start QA on ready PR` calls the routine's API trigger from `main`, once per commit (README §10). The routine's own GitHub-event trigger started duplicates, so it isn't used.
 - To pause the team, disable the routines. To change behaviour, merge a change to `agents/**`.
 
 **Cloud environments** (each routine picks one):
@@ -203,6 +203,7 @@ They use the `NEON_API_KEY` secret scoped to the `preview-dev` and `production` 
 | Dec 18 | Kept the toolkit reviewers, dropped the separate code review (#498); `Harness problems` issue the day before (#488) | The first found real gaps, the second repeated other reviews                             |
 | Dec 22 | Additive migrations run by themselves on `main`; destructive ones wait for the owner (#536)                         | A merge could reach production before its database change                                |
 | Dec 24 | Comments must earn their place, and test data has one home (#626)                                                   | Agents copy what they find, including workarounds that a comment excuses                 |
+| Dec 24 | Builders start when there is work, and their schedules become a backup (#314)                                       | About 4 in 5 scheduled shifts were quiet, while ready work waited over an hour           |
 | Dec 24 | Launch Auditor switched off; one QA start per commit (#624)                                                         | Launch was done; two events for one PR started two reviews                               |
 
 ## 10. Setting this up on a new project

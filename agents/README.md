@@ -1,15 +1,15 @@
 # MagicTracking agent team
 
-MagicTracking is designed, built, tested, deployed, and audited by eight scheduled Claude agents; a ninth, the Launch Auditor, is switched off now that the product is live. One human owner, **@HoloPollock**, sets direction and approves the big decisions. Each agent has one job, runs on its own schedule, and coordinates with the others **only through GitHub issues, pull requests, and labels** in `HoloPollock/MagicTracking`.
+MagicTracking is designed, built, tested, deployed, and audited by eight scheduled Claude agents; a ninth, the Launch Auditor, is switched off now that the product is live. One human owner, **@HoloPollock**, sets direction and approves the big decisions. Each agent has one job, starts on a schedule or when an event gives it work, and coordinates with the others **only through GitHub issues, pull requests, and labels** in `HoloPollock/MagicTracking`.
 
 | Agent            | Role file                                    | Lane label                 | Shift                                                 |
 | ---------------- | -------------------------------------------- | -------------------------- | ----------------------------------------------------- |
 | Planner          | [planner.md](./planner.md)                   | none (all lanes)           | Every 3 hours                                         |
-| Designer         | [designer.md](./designer.md)                 | `lane:design`              | Every 4 hours                                         |
-| Dev Frontend     | [dev-frontend.md](./dev-frontend.md)         | `lane:frontend`            | Every 2 hours                                         |
-| Dev Backend      | [dev-backend.md](./dev-backend.md)           | `lane:backend`             | Every 2 hours                                         |
+| Designer         | [designer.md](./designer.md)                 | `lane:design`              | When there is work (§10), plus every 8 hours          |
+| Dev Frontend     | [dev-frontend.md](./dev-frontend.md)         | `lane:frontend`            | When there is work (§10), plus every 8 hours          |
+| Dev Backend      | [dev-backend.md](./dev-backend.md)           | `lane:backend`             | When there is work (§10), plus every 8 hours          |
 | QA               | [qa.md](./qa.md)                             | none (reviews all PRs)     | When a PR is marked ready, plus every 6 hours         |
-| Ops (Vercel)     | [ops.md](./ops.md)                           | `lane:ops`                 | Every 2 hours                                         |
+| Ops (Vercel)     | [ops.md](./ops.md)                           | `lane:ops`                 | When there is work (§10), plus every 8 hours          |
 | Auditor          | [auditor.md](./auditor.md)                   | none (inspects everything) | 4×/day (America/Vancouver 02:53, 08:53, 14:53, 20:53) |
 | Security Auditor | [security-auditor.md](./security-auditor.md) | none (inspects everything) | Daily 11:23 UTC; weekly audit on Saturdays            |
 | Launch Auditor   | [launch-auditor.md](./launch-auditor.md)     | none (inspects everything) | Off since 2026-12-24 (launch is done)                 |
@@ -45,26 +45,27 @@ flowchart LR
 
 Labels are the board. Each open ticket has exactly **one** `status:*` label, **one** `lane:*` label, one `type:*` label, and one `release:*` label. Run [`scripts/agents/setup-labels.sh`](../scripts/agents/setup-labels.sh) once to create them.
 
-| Label                                                         | Meaning                                                                                                 | Who sets it       |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------- |
-| `status:blocked`                                              | Has an open dependency (`Depends on #N`)                                                                | Planner           |
-| `status:needs-design`                                         | Needs a mockup before a dev can start                                                                   | Planner           |
-| `status:ready`                                                | Fully specified, dependencies closed, design done; any agent in the lane may claim it                   | Planner, Designer |
-| `status:in-progress`                                          | Claimed by the lane's agent                                                                             | Lane agent        |
-| `status:in-review`                                            | PR open and ready for QA (label goes on the issue **and** the PR)                                       | Lane agent        |
-| `status:changes-requested`                                    | QA sent the PR back (issue **and** PR)                                                                  | QA                |
-| `status:needs-owner`                                          | Waiting on an owner decision; nobody proceeds on that item                                              | Any agent         |
-| `lane:frontend` / `lane:backend` / `lane:design` / `lane:ops` | Which agent owns the work                                                                               | Planner           |
-| `type:feature` / `type:bug` / `type:chore` / `type:spike`     | Kind of work. A spike produces a written recommendation, not product code                               | Planner, QA       |
-| `release:P0` / `release:P0.5` / `release:P1`                  | Release from PRODUCT_DESIGN §2                                                                          | Planner           |
-| `priority:urgent`                                             | Take before anything else (broken `main`, blocker for several tickets)                                  | Planner, QA       |
-| `board`                                                       | The pinned owner summary issue                                                                          | Auditor           |
-| `from:auditor`                                                | A problem found by the Auditor; the Planner triages it into a lane                                      | Auditor           |
-| `from:security`                                               | A vulnerability or open security question from the Security Auditor; the Planner triages it into a lane | Security Auditor  |
-| `from:launch`                                                 | A gap blocking go-live, found by the Launch Auditor; the Planner triages it into a lane                 | Launch Auditor    |
-| `launch`                                                      | The Launch Auditor's `Launch readiness` go/no-go issue                                                  | Launch Auditor    |
-| `report`                                                      | The Auditor's weekly report issues                                                                      | Auditor           |
-| `escaped-defect`                                              | A bug found in code QA had already merged; QA records the root cause                                    | QA                |
+| Label                                                         | Meaning                                                                                                 | Who sets it                          |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `status:blocked`                                              | Has an open dependency (`Depends on #N`)                                                                | Planner                              |
+| `status:needs-design`                                         | Needs a mockup before a dev can start                                                                   | Planner                              |
+| `status:ready`                                                | Fully specified, dependencies closed, design done; any agent in the lane may claim it                   | Planner, Designer                    |
+| `status:in-progress`                                          | Claimed by the lane's agent                                                                             | Lane agent                           |
+| `status:in-review`                                            | PR open and ready for QA (label goes on the issue **and** the PR)                                       | Lane agent                           |
+| `status:changes-requested`                                    | QA sent the PR back (issue **and** PR)                                                                  | QA                                   |
+| `status:needs-owner`                                          | Waiting on an owner decision; nobody proceeds on that item                                              | Any agent                            |
+| `lane:frontend` / `lane:backend` / `lane:design` / `lane:ops` | Which agent owns the work                                                                               | Planner                              |
+| `ask:frontend` / `ask:backend` / `ask:design` / `ask:ops`     | Starts that role's next shift for this issue (§3)                                                       | Any agent; the asked role removes it |
+| `type:feature` / `type:bug` / `type:chore` / `type:spike`     | Kind of work. A spike produces a written recommendation, not product code                               | Planner, QA                          |
+| `release:P0` / `release:P0.5` / `release:P1`                  | Release from PRODUCT_DESIGN §2                                                                          | Planner                              |
+| `priority:urgent`                                             | Take before anything else (broken `main`, blocker for several tickets)                                  | Planner, QA                          |
+| `board`                                                       | The pinned owner summary issue                                                                          | Auditor                              |
+| `from:auditor`                                                | A problem found by the Auditor; the Planner triages it into a lane                                      | Auditor                              |
+| `from:security`                                               | A vulnerability or open security question from the Security Auditor; the Planner triages it into a lane | Security Auditor                     |
+| `from:launch`                                                 | A gap blocking go-live, found by the Launch Auditor; the Planner triages it into a lane                 | Launch Auditor                       |
+| `launch`                                                      | The Launch Auditor's `Launch readiness` go/no-go issue                                                  | Launch Auditor                       |
+| `report`                                                      | The Auditor's weekly report issues                                                                      | Auditor                              |
+| `escaped-defect`                                              | A bug found in code QA had already merged; QA records the root cause                                    | QA                                   |
 
 **Picking order** for every lane agent: your PRs in `status:changes-requested` → your issues in `status:in-progress` → `priority:urgent` + `status:ready` → lowest-numbered `release:P0` `status:ready` → later releases.
 
@@ -80,6 +81,8 @@ All agents post through the owner's GitHub account, so **every** issue body, PR 
 
 - Be brief and factual: what changed, evidence, what is next, and who acts next.
 - Mention another agent by its tag (for example "→ 🤖 [Dev-BE]"). Never use `@` mentions except `@HoloPollock`, and only when asking the owner something.
+- **A comment doesn't start anyone; an `ask:` label does.** When Dev Frontend, Dev Backend, the Designer or Ops must answer or act before their next backup shift, write the comment on the **issue** (not only its PR), then add `ask:<role>` to that issue. Don't use it for thanks or FYIs, or for a ticket whose labels already start the role (§10).
+- **When you handle an `ask:` label with your role on it, remove the label first**, then answer. If it is still there when your shift ends, nothing starts you for it again until your backup shift.
 - Write findings and decisions on the issue or PR, not only in your session.
 - Report broken tooling (a workflow, script, skill, or connector that doesn't work) as a comment on the standing issue #488, with what you ran and the error.
 
@@ -193,12 +196,13 @@ A scheduled task starts each shift in a fresh cloud session (§10), so nothing f
 2. Read your handoff issue (§8b) and your section of `docs/LEARNINGS.md` plus its "Everyone" section (§8d), then the board: open issues and PRs, their labels, and only the comments since your handoff's time (§8c).
 3. Check your `status:needs-owner` items for a verified owner reply (§4).
 4. Do your role's work. Developers keep working through the whole shift, up to about 50 minutes, picking the next ticket after opening a PR. Hold at most **two** of your own PRs in review at once. A PR labelled `status:needs-owner`, which waits only on the owner, doesn't count toward the two.
-5. Leave state clean: labels match reality, any half-done work is pushed to its branch with a progress comment on the issue, and no local-only changes remain.
-6. Update your handoff issue (§8b), then end with a short summary: what you did and what is next. Don't restate what you already posted on GitHub.
+5. **Hand over to yourself.** If you stop with a ticket half-done, or with ready work you could take now, add your own `ask:<role>` label to that ticket: your next shift starts soon after this one ends. Don't add it when you are waiting for someone else, at the two-PR limit (a merge starts you), or stopping for usage (§8a).
+6. Leave state clean: labels match reality, any half-done work is pushed to its branch with a progress comment on the issue, and no local-only changes remain.
+7. Update your handoff issue (§8b), then end with a short summary: what you did and what is next. Don't restate what you already posted on GitHub.
 
 If you have nothing to do, end the shift quickly. Do not invent work outside the roadmap.
 
-**Shifts started by a GitHub event.** Some routines also start a shift when a GitHub event happens (§10), for example QA when a PR gets `status:in-review`. Your first message then describes the event. Run the shift exactly as above, but in step 4 handle that PR or issue first, then carry on with your normal picking order. If the handoff check (§8b) says another shift of yours is running, end as that section says: the running shift or the next one will pick the item up.
+**Shifts started by a GitHub event.** Some routines also start a shift when a GitHub event happens (§10), for example QA when a PR gets `status:in-review`, or a developer when a ticket becomes ready. Your first message then describes the event. Run the shift exactly as above, but in step 4 handle that PR or issue first, then carry on with your normal picking order. If the handoff check (§8b) says another shift of yours is running, end as that section says: the running shift or the next one will pick the item up.
 
 ## 8a. Usage limit: skip work at 90%
 
@@ -277,28 +281,47 @@ Each agent is a **routine** the owner creates on claude.ai: a schedule that star
 
 **Routine settings:**
 
-| Role             | Environment         | Connectors | Schedule (cron)                                                            |
-| ---------------- | ------------------- | ---------- | -------------------------------------------------------------------------- |
-| Planner          | MagicTrackingGitHub | none       | `5 */3 * * *` (UTC)                                                        |
-| Designer         | MagicTrackingGitHub | none       | `40 */4 * * *` (UTC); `40 */12 * * *` while there's no design work (below) |
-| Dev Frontend     | MagicTrackingGitHub | Vercel     | `15 */2 * * *` (UTC)                                                       |
-| Dev Backend      | MagicTrackingGitHub | Vercel     | `15 */2 * * *` (UTC)                                                       |
-| QA               | MagicTrackingGitHub | Vercel     | `15 1-23/6 * * *` (UTC), plus the start-on-ready workflow below            |
-| Ops (Vercel)     | MagicTracking Ops   | Vercel     | `50 1-23/2 * * *` (UTC)                                                    |
-| Security Auditor | MagicTrackingGitHub | none       | `23 11 * * *` (UTC)                                                        |
-| Launch Auditor   | MagicTrackingGitHub | Vercel     | off; for the next launch, `CRON_TZ=America/Vancouver 41 10,16 * * *`       |
-| Auditor          | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 53 2,8,14,20 * * *`                             |
+| Role             | Environment         | Connectors | Schedule (cron)                                                      |
+| ---------------- | ------------------- | ---------- | -------------------------------------------------------------------- |
+| Planner          | MagicTrackingGitHub | none       | `5 */3 * * *` (UTC)                                                  |
+| Designer         | MagicTrackingGitHub | none       | `40 7-23/8 * * *` (UTC), plus the start-on-work workflow below       |
+| Dev Frontend     | MagicTrackingGitHub | Vercel     | `15 1-23/8 * * *` (UTC), plus the start-on-work workflow below       |
+| Dev Backend      | MagicTrackingGitHub | Vercel     | `15 3-23/8 * * *` (UTC), plus the start-on-work workflow below       |
+| QA               | MagicTrackingGitHub | Vercel     | `15 1-23/6 * * *` (UTC), plus the start-on-ready workflow below      |
+| Ops (Vercel)     | MagicTracking Ops   | Vercel     | `50 5-23/8 * * *` (UTC), plus the start-on-work workflow below       |
+| Security Auditor | MagicTrackingGitHub | none       | `23 11 * * *` (UTC)                                                  |
+| Launch Auditor   | MagicTrackingGitHub | Vercel     | off; for the next launch, `CRON_TZ=America/Vancouver 41 10,16 * * *` |
+| Auditor          | MagicTrackingGitHub | Vercel     | `CRON_TZ=America/Vancouver 53 2,8,14,20 * * *`                       |
 
-**QA starts when a PR is ready.** When a non-draft PR gets the `status:in-review` label, or a PR that already has it leaves draft, the `QA ready relay` workflow (`.github/workflows/qa-ready-relay.yml`, no secrets) passes, and that starts the `Start QA on ready PR` workflow (`.github/workflows/qa-dispatch.yml`), which runs from `main` and starts QA's routine once through its API trigger, so a review starts within minutes instead of waiting for the next scheduled shift. QA's schedule stays as a backup. It only reacts to that one label, so adding other labels starts nothing. If the label and leaving draft land together, the second event is ignored: one start per commit within 5 minutes. Don't add a GitHub-event trigger to QA's routine: it fires once per label and starts duplicate reviews. Other roles stay on schedules, because their work is building rather than reacting, and the owner keeps schedules as the cost control (3-day review, #313).
+**QA starts when a PR is ready.** When a non-draft PR gets the `status:in-review` label, or a PR that already has it leaves draft, the `QA ready relay` workflow (`.github/workflows/qa-ready-relay.yml`, no secrets) passes, and that starts the `Start QA on ready PR` workflow (`.github/workflows/qa-dispatch.yml`), which runs from `main` and starts QA's routine once through its API trigger, so a review starts within minutes instead of waiting for the next scheduled shift. QA's schedule stays as a backup. It only reacts to that one label, so adding other labels starts nothing. If the label and leaving draft land together, the second event is ignored: one start per commit within 5 minutes. Don't add a GitHub-event trigger to QA's routine: it fires once per label and starts duplicate reviews.
 
 Owner setup, once:
 
 1. In QA's routine: Edit → Trigger → **+** → **API** → Generate token. Remove any GitHub-event trigger.
 2. In GitHub, go to Settings → Environments → **New environment** named `routines`. Set its deployment branches to `main` only, and add the secret `QA_ROUTINE_TOKEN` with that token.
 
-**Designer when there's no design work.** After 24 hours with no open `lane:design` or `status:needs-design` ticket, the owner sets the Designer to every 12 hours (`40 */12 * * *`), and back to `40 */4 * * *` when design tickets open. The Planner adds a line to `Owner: what needs you` when it's time to switch either way.
+**The builders start when there is work.** The `Start agent on work` workflow (`.github/workflows/start-role.yml`, logic in `scripts/agents/start-role.sh`) starts these roles through their API triggers. Their schedules are only a backup.
 
-**Planner and Ops after P0.5.** They run this often while P0.5 is being built. Once it ships, the owner slows both to every 6 hours: Planner `5 */6 * * *`, Ops `50 3-23/6 * * *`.
+| Event                                                                     | Starts                                       |
+| ------------------------------------------------------------------------- | -------------------------------------------- |
+| An issue gets `status:ready` or `status:changes-requested`                | The role in its `lane:*`                     |
+| An issue gets `status:needs-design`                                       | Designer                                     |
+| An issue gets `ask:<role>`                                                | That role                                    |
+| An issue closes and its lane has more ready work                          | The role in its `lane:*` (a PR slot is free) |
+| `production-release` or another job of `Migrate database` fails on `main` | Ops                                          |
+
+- **One shift per role at a time.** If the role began a shift after the event, nothing starts. If its shift began before the event, the workflow waits for it to end, then starts a new one only if the work is still waiting. It reads the handoff's `Status:` line (§8b), so keep that line exact.
+- It reacts only to labels set by the owner's account, and only on issues. QA puts `status:changes-requested` on the issue as well as the PR.
+- Don't add GitHub-event triggers to these routines: they fire once per label and start duplicates.
+- To stop event starts, disable the workflow under Actions → `Start agent on work`, and put the schedules back to every 2 hours (Designer: 4).
+
+Owner setup, once, in this order:
+
+1. In each of the four routines: Edit → Trigger → **+** → **API** → Generate token. Save each token in GitHub under Settings → Environments → `routines` as `FRONTEND_ROUTINE_TOKEN`, `BACKEND_ROUTINE_TOKEN`, `DESIGN_ROUTINE_TOKEN` and `OPS_ROUTINE_TOKEN`.
+2. Merge the workflow, and create the `ask:` labels with `scripts/agents/setup-labels.sh`.
+3. After the first event start works, change the four schedules to the ones in the table above.
+
+**Planner after P0.5.** It stays at every 3 hours while P0.5 is being built, because only it moves `status:blocked` tickets to ready. Once P0.5 ships, the owner slows it to every 6 hours: `5 */6 * * *`.
 
 Only the Ops environment holds the Vercel and Neon credentials. Keep push notifications off; the Auditor's daily summary sends its own.
 
