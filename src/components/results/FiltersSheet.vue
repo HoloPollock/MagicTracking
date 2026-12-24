@@ -125,10 +125,11 @@ async function loadArchetypes() {
   }
 }
 watch(() => draft.format, loadArchetypes, { immediate: true })
-const ownPicker = ref<InstanceType<typeof OpponentPicker> | null>(null)
+const choicesHelp = ref<HTMLElement | null>(null)
 function retryArchetypes() {
-  // Try again's alert goes away as the reload starts; keep focus in the sheet.
-  ownPicker.value?.focus({ safe: true })
+  // Try again's alert goes away as the reload starts; keep focus in the sheet, on text, so a
+  // repeated Enter presses nothing and a phone opens no keyboard.
+  choicesHelp.value?.focus()
   return loadArchetypes()
 }
 // With All formats, a name can exist in several formats, so each option names its format.
@@ -252,7 +253,6 @@ function showResults() {
       </div>
 
       <OpponentPicker
-        ref="ownPicker"
         :archetypes="pickable"
         :list-loaded="catalogLoaded"
         :format-label="formatLabel"
@@ -286,7 +286,7 @@ function showResults() {
         </button>
       </p>
 
-      <p class="mt-help">
+      <p ref="choicesHelp" class="mt-help" tabindex="-1">
         <template v-if="!team">Team results also have a Player filter. </template>Choices only list
         what exists in the selected format.
       </p>

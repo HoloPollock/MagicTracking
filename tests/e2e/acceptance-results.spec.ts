@@ -254,7 +254,7 @@ for (const held of [true, false]) {
       await expect(retry).toHaveCount(recovers ? 0 : 1)
       expect(calls).toBe(before + 1)
       await expect(chosen).toContainText('Boros Energy')
-      await expect(chosen).toBeFocused()
+      await expect(filters.getByText('Choices only list')).toBeFocused()
       await expect(filters).toBeVisible()
     })
   }

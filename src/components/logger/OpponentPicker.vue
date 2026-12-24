@@ -153,12 +153,10 @@ async function clear() {
   await nextTick()
   input.value?.focus()
 }
-const choice = ref<HTMLElement | null>(null)
 defineExpose({
-  /** `safe`: a repeated or held Enter must not press Clear, so the choice itself takes focus. */
-  focus: ({ safe = false } = {}) => {
+  focus: () => {
     // With a choice shown (edit mode, or a server error after one), Clear is the control.
-    if (!input.value) return (safe ? choice : clearButton).value?.focus()
+    if (!input.value) return clearButton.value?.focus()
     quietFocus = true
     input.value.focus()
   },
@@ -168,10 +166,8 @@ defineExpose({
 <template>
   <div
     v-if="value"
-    ref="choice"
     class="mt-field"
     role="group"
-    tabindex="-1"
     :aria-labelledby="id('label')"
     :aria-describedby="error ? id('error') : undefined"
   >
