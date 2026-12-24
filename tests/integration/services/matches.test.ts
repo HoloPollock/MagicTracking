@@ -225,6 +225,14 @@ describe('createMatch', () => {
   })
 
   describe('idempotency', () => {
+    // Literal operation names in these tests: a renamed one would orphan every stored record.
+    const recordOf = async (key: string) =>
+      (
+        await db.execute(
+          sql`SELECT operation, request_hash FROM idempotency_record WHERE key = ${key}`,
+        )
+      ).rows
+
     it('an identical retry returns the original response and stores nothing new', async () => {
       const req = request()
       const first = await createMatch(db, u('me'), teams.a, req)
@@ -240,9 +248,18 @@ describe('createMatch', () => {
       expect(await count('match', sql`id = ${first.id}`)).toBe(1)
       const { idempotencyKey, ...hashed } = req
       const hash = hashRequest({ ...hashed, result: { ...req.result, drawConfirmed: false } })
-      expect(
-        await count('idempotency_record', sql`key = ${idempotencyKey} AND request_hash = ${hash}`),
-      ).toBe(1)
+      expect(await recordOf(idempotencyKey)).toEqual([
+        { operation: 'match.create', request_hash: hash },
+      ])
+    })
+
+    it('stores the plain request hash for a match-only result too', async () => {
+      const req = request({ result: { mode: 'match_only', outcome: 'W' } })
+      await createMatch(db, u('me'), teams.a, req)
+      const { idempotencyKey, ...hashed } = req
+      expect(await recordOf(idempotencyKey)).toEqual([
+        { operation: 'match.create', request_hash: hashRequest(hashed) },
+      ])
     })
 
     it('keeps the note only on the match, treats an omitted drawConfirmed as false, and replays after archiving', async () => {
