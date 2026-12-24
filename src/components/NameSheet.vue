@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
+import { useDialog } from '../composables/useDialog'
 import { updateName, useSession } from '../composables/useSession'
 import { ApiError } from '../lib/api'
 import { memberNameError } from '../lib/memberName'
@@ -17,31 +18,16 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const field = ref<InstanceType<typeof NameField> | null>(null)
 const saveButton = ref<HTMLButtonElement | null>(null)
 
+const { open, close, on } = useDialog(dialog, {
+  first: () => field.value,
+  saving: () => saving.value,
+  onClose: () => emit('close'),
+  tapOutside: true,
+})
 onMounted(async () => {
-  dialog.value?.showModal()
-  await nextTick()
-  field.value?.focus()
+  await open()
   field.value?.select() // typing replaces the old name
 })
-let unmounting = false
-onBeforeUnmount(() => {
-  unmounting = true
-  dialog.value?.close()
-})
-function requestClose() {
-  if (!saving.value) emit('close')
-}
-/** A second Esc can close a native dialog even when cancel is prevented: reopen while saving. */
-function onNativeClose() {
-  if (unmounting) return
-  if (saving.value) dialog.value?.showModal()
-  else emit('close')
-}
-let pressedBackdrop = false
-function onBackdropClick(event: MouseEvent) {
-  if (pressedBackdrop && event.target === dialog.value) requestClose()
-  pressedBackdrop = false
-}
 
 async function showError(message: string) {
   error.value = message
@@ -55,7 +41,7 @@ async function save() {
   if (problem) return showError(problem)
   error.value = null
   const trimmed = name.value.trim()
-  if (trimmed === bootstrap.value?.viewer.displayName) return emit('close')
+  if (trimmed === bootstrap.value?.viewer.displayName) return close()
   saveButton.value?.focus() // the field goes inert while saving
   saving.value = true
   try {
@@ -77,15 +63,7 @@ async function save() {
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    class="mt-sheet ns-sheet"
-    aria-labelledby="name-sheet-title"
-    @cancel.prevent="requestClose"
-    @close="onNativeClose"
-    @pointerdown="pressedBackdrop = $event.target === dialog"
-    @click="onBackdropClick"
-  >
+  <dialog ref="dialog" class="mt-sheet ns-sheet" aria-labelledby="name-sheet-title" v-on="on">
     <div class="mt-sheet__header">
       <h2 id="name-sheet-title" class="mt-sheet__title">Your name</h2>
     </div>
@@ -123,7 +101,7 @@ async function save() {
         class="mt-button mt-button--secondary mt-button--block"
         type="button"
         :aria-disabled="saving || undefined"
-        @click="requestClose"
+        @click="close"
       >
         Cancel
       </button>

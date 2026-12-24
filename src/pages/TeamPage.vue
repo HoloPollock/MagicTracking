@@ -6,6 +6,7 @@ import type { Role } from '../../shared/contracts/bootstrap'
 import type { Invite, Member } from '../../shared/contracts/team'
 import { useSession } from '../composables/useSession'
 import { useFlag } from '../composables/useFlag'
+import { useDialog } from '../composables/useDialog'
 import { useTeam, type TeamWriteResult } from '../composables/useTeam'
 import { leftTeam } from '../composables/useWelcome'
 import { copyText } from '../lib/clipboard'
@@ -85,34 +86,24 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const pending = ref(false)
 const problem = ref<ApiError | 'last_admin' | null>(null)
 const notice = ref<{ title: string; text: string } | null>(null)
-let opener: HTMLElement | null = null
+const confirmation = computed(() => ['revoke', 'remove', 'leave'].includes(sheet.value?.kind ?? ''))
+const {
+  open: openDialog,
+  close,
+  on: dialogEvents,
+} = useDialog(dialog, {
+  // Confirmations start on Cancel; the others on their first control.
+  first: () =>
+    dialog.value?.querySelector<HTMLElement>(confirmation.value ? '[data-cancel]' : '[data-first]'),
+  saving: () => pending.value,
+  onClose: () => (sheet.value = null),
+})
 
-async function open(next: Sheet, event: Event) {
-  opener = event.currentTarget as HTMLElement
+function open(next: Sheet, event: Event) {
   sheet.value = next
   problem.value = null
   notice.value = null
-  dialog.value?.showModal()
-  await nextTick()
-  // Confirmations start on Cancel; the others on their first control.
-  const first = ['revoke', 'remove', 'leave'].includes(next.kind) ? '[data-cancel]' : '[data-first]'
-  dialog.value?.querySelector<HTMLElement>(first)?.focus()
-}
-function close() {
-  if (pending.value) return
-  dialog.value?.close()
-  sheet.value = null
-  ;(opener?.isConnected ? opener : document.getElementById('main'))?.focus()
-}
-/** A second Esc closes a native dialog even when cancel is prevented: reopen while saving. */
-function onNativeClose() {
-  if (!pending.value) {
-    if (sheet.value) close()
-    return
-  }
-  dialog.value?.showModal()
-  // Not on Close, where the next Enter would dismiss a failure.
-  dialog.value?.querySelector<HTMLElement>('[aria-busy]')?.focus()
+  void openDialog(event)
 }
 
 async function run(write: () => Promise<TeamWriteResult>, done: () => void = close) {
@@ -251,7 +242,6 @@ const sheetTitle = computed(() => {
   if (s.kind === 'leave') return `Leave ${bootstrap.value?.team.name}?`
   return `Remove ${s.member.displayName} from the team?`
 })
-const confirmation = computed(() => ['revoke', 'remove', 'leave'].includes(sheet.value?.kind ?? ''))
 const toMembers = () => document.getElementById('tm-members')?.focus()
 </script>
 
@@ -488,8 +478,7 @@ const toMembers = () => document.getElementById('tm-members')?.focus()
       :role="confirmation ? 'alertdialog' : undefined"
       aria-labelledby="tm-sheet-title"
       :aria-describedby="confirmation ? 'tm-sheet-desc' : undefined"
-      @cancel.prevent="close"
-      @close="onNativeClose"
+      v-on="dialogEvents"
     >
       <template v-if="sheet">
         <div class="mt-sheet__header">
