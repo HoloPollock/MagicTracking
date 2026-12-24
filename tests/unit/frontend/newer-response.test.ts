@@ -9,7 +9,7 @@ import { FLAG_KEYS } from '../../../shared/flags'
 import { apiRequest } from '../../../src/lib/api'
 
 const flags = Object.fromEntries(FLAG_KEYS.map((key) => [key, true]))
-const [first, ...others] = FLAG_KEYS
+const [first] = FLAG_KEYS
 const without = (key: string) =>
   Object.fromEntries(Object.entries(flags).filter(([name]) => name !== key))
 const team = { teamId: 't1', name: 'Test Team', role: 'member', displayName: 'Sam' }
@@ -44,6 +44,16 @@ const summary = (wins: number) => ({
   ...record(wins),
   excludedTeammateGames: 0,
 })
+const boot = {
+  viewer: { membershipId: 'p1', displayName: 'Sam', role: 'member' },
+  team: { name: 'Test Team' },
+  capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
+  formats: [],
+  decks: [],
+  rememberedDeckId: null,
+  archetypes: [],
+  flags,
+}
 const NEW = { added: { later: 1 } }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -98,25 +108,22 @@ describe('a response from a newer server', () => {
     expect(await answer(schema, body)).toEqual(expected)
   })
 
-  it('reads a flag the server no longer sends as off, and keeps the others', async () => {
-    const body = { ...teams, ...NEW, flags: { ...without(first!), added: true } }
+  it.each(FLAG_KEYS)('reads %s as off once the server stops sending it', async (key) => {
+    const body = { ...teams, ...NEW, flags: { ...without(key), added: true } }
     expect(await answer(teamsResponseSchema, body)).toEqual({
       ...teams,
-      flags: { ...Object.fromEntries(others.map((key) => [key, true])), [first!]: false },
+      flags: { ...flags, [key]: false },
+    })
+  })
+
+  it('reads every flag as off when the server sends none', async () => {
+    expect(await answer(teamsResponseSchema, { ...teams, flags: {} })).toEqual({
+      ...teams,
+      flags: Object.fromEntries(FLAG_KEYS.map((key) => [key, false])),
     })
   })
 
   it('reads a missing flag in the bootstrap as off', async () => {
-    const boot = {
-      viewer: { membershipId: 'p1', displayName: 'Sam', role: 'member' },
-      team: { name: 'Test Team' },
-      capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
-      formats: [],
-      decks: [],
-      rememberedDeckId: null,
-      archetypes: [],
-      flags,
-    }
     expect(await answer(bootstrapResponseSchema, { ...boot, flags: without(first!) })).toEqual({
       ...boot,
       flags: { ...flags, [first!]: false },
@@ -125,6 +132,16 @@ describe('a response from a newer server', () => {
 
   it.each<[string, z.ZodType, unknown]>([
     ['a missing field', teamsResponseSchema, { ...teams, ...NEW, teams: undefined }],
+    [
+      'a missing true/false field that is not a flag',
+      matchListResponseSchema,
+      { ...matches, items: [{ ...match, isOwn: undefined }] },
+    ],
+    [
+      'a missing capability',
+      bootstrapResponseSchema,
+      { ...boot, capabilities: { canInvite: true, canManageMembers: true } },
+    ],
     ['no flags at all', teamsResponseSchema, { ...teams, flags: undefined }],
     [
       'a flag of the wrong type',
