@@ -164,7 +164,7 @@ export async function signedInLogger(
           json: { error: { code: 'unavailable', message: 'x', requestId: 'r' } },
         })
       }
-      const played = [ENERGY, PHOENIX].find((d) => d.id === body.deckId)!
+      const played = decks.find((d) => d.id === body.deckId)!
       const teammate = ROSTER.members.find((m) => m.membershipId === body.opponentMember)
       const opponent = body.opponent as { kind: 'known'; archetypeId: string } | { kind: 'unknown' }
       const result = body.result as

@@ -1,10 +1,12 @@
 import type { Locator, Page } from '@playwright/test'
 import {
   adminArchetypeCatalogResponseSchema,
+  ARCHETYPE_MERGE_TARGET_ALIAS,
   ARCHETYPE_NAME_MAX,
   createArchetypeResponseSchema,
 } from '../../shared/contracts/archetypes'
 import { listDecksResponseSchema } from '../../shared/contracts/decks'
+import { errorBodySchema } from '../../shared/contracts/errors'
 import { matchupsResponseSchema, summaryResponseSchema } from '../../shared/contracts/reports'
 import { summarizeRecord } from '../../shared/domain/record-summary'
 import { expect, test } from './fixtures'
@@ -225,6 +227,17 @@ for (const width of [320, 390, 1280]) {
       }))
       return route.fulfill({ json: adminArchetypeCatalogResponseSchema.parse({ archetypes }) })
     })
+    // Refused with the message that names the target.
+    await page.route('**/api/v1/**/merge', (route) => {
+      const refused = { code: ARCHETYPE_MERGE_TARGET_ALIAS, message: 'x' }
+      const error = {
+        code: 'validation_failed',
+        message: 'x',
+        requestId: 'r',
+        fieldErrors: { targetId: [refused] },
+      }
+      return route.fulfill({ status: 422, json: errorBodySchema.parse({ error }) })
+    })
     await page.goto('/admin/archetypes')
     for (const [source, target] of [
       [LONGEST, 'Boros Energy'],
@@ -238,6 +251,9 @@ for (const width of [320, 390, 1280]) {
       await expect(dialog.getByText('What happens')).toBeVisible()
       expect(await sideways(page), `${source} into ${target}`).toEqual([])
       await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCSS('width', '44px')
+      await dialog.getByRole('button', { name: 'Merge archetypes' }).click()
+      await expect(dialog.getByText('is already merged into another')).toBeVisible()
+      expect(await sideways(page), `${source} into ${target}, refused`).toEqual([])
       await dialog.getByRole('button', { name: 'Cancel' }).click()
     }
   })
