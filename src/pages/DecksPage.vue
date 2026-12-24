@@ -511,6 +511,10 @@ async function retry() {
 .dk-page :is(h1, h2, p) {
   margin: 0;
 }
+/* These repeat the search, which may have no space to wrap at. */
+.dk-page p {
+  overflow-wrap: anywhere;
+}
 .dk-section h2 {
   font-size: var(--mt-text-lg);
   line-height: var(--mt-leading-tight);

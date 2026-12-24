@@ -173,8 +173,8 @@ async function expectWhole(page: Page, name: string, count: number) {
   expect(cut).toBe(0)
 }
 
-/** The Decks page with `deck` as an own, an archived (list open) and a teammate's deck. */
-async function openDecks(page: Page, deck: Deck) {
+/** The Decks page with `deck` as `own` own decks, an archived (list open) and a teammate's deck. */
+async function openDecks(page: Page, deck: Deck, own = 1) {
   await signedInLogger(page)
   const row = (n: number, more = {}) => ({
     ...deck,
@@ -184,7 +184,9 @@ async function openDecks(page: Page, deck: Deck) {
     ...more,
   })
   const decks = [
-    row(1),
+    ...Array.from({ length: own }, (_, i) =>
+      row(1, { id: `d1000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}` }),
+    ),
     row(2, { archivedAt: '2026-12-01T00:00:00.000Z' }),
     row(3, { owner: { ...TEAMMATE, formerMember: true } }),
   ]
@@ -289,4 +291,39 @@ for (const width of [320, 390, 1280]) {
       }
     })
   }
+}
+
+// #618: texts that repeat the search or a deck's name wrap a word with no spaces.
+for (const width of [320, 390, 1280]) {
+  const name = 'W'.repeat(DECK_NAME_MAX)
+  const other = 'M'.repeat(DECK_NAME_MAX)
+  /** Ten own decks and two others: the search shows with more than 10. */
+  const openLongDecks = async (page: Page) => {
+    await page.setViewportSize({ width, height: 844 })
+    await openDecks(page, { ...ENERGY, name }, 10)
+  }
+
+  test(`Decks page: a long search that matches wraps at ${width}`, async ({ page }) => {
+    await openLongDecks(page)
+    await page.getByRole('searchbox', { name: 'Search decks' }).fill(name)
+    await expect(page.getByText(`11 of 11 decks match “${name}”`)).toBeVisible()
+    expect(await sideways(page)).toEqual([])
+  })
+
+  test(`Decks page: a long search that matches nothing wraps at ${width}`, async ({ page }) => {
+    await openLongDecks(page)
+    await page.getByRole('searchbox', { name: 'Search decks' }).fill(other)
+    await expect(page.getByText(`No decks match “${other}”`)).toBeVisible()
+    await expectWhole(page, other, 2) // here and in "0 of 11 decks match"
+  })
+
+  test(`deck sheet: a long name wraps in the discard dialog at ${width}`, async ({ page }) => {
+    await openLongDecks(page)
+    await page.getByRole('link', { name: /Edit$/ }).first().click()
+    await page.getByRole('textbox', { name: 'Deck name' }).fill('Renamed')
+    await page.keyboard.press('Escape')
+    const discard = page.getByRole('alertdialog', { name: 'Discard your changes?' })
+    await expect(discard.getByText(`Your changes to “${name}”`)).toBeVisible()
+    expect(await sideways(page)).toEqual([])
+  })
 }

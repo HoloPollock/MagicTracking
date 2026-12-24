@@ -606,12 +606,13 @@ const deckName = props.deck?.name ?? ''
 .dk-sheet :is(h2, p) {
   margin: 0;
 }
+/* Some repeat a deck or archetype name, which may have no space to wrap at. */
+.dk-sheet p {
+  overflow-wrap: anywhere;
+}
 .dk-arch {
   display: flex;
   flex-direction: column;
-}
-.dk-note {
-  overflow-wrap: anywhere;
 }
 .dk-note:empty {
   margin: 0;
