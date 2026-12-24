@@ -2,15 +2,15 @@
 
 Spike [#546](https://github.com/HoloPollock/MagicTracking/issues/546) for ROADMAP M11. PRODUCT_DESIGN §9 is agreed and not reopened here: seasons are named date ranges per format, admins manage them, the logged-at date alone decides a match's season, decks carry on across seasons, and Results shows one season or all of them.
 
-**Status: recommendations, waiting for the owner.** The approved answers go in the table below before this document merges.
+**Status: approved.** On 2026-12-24 the owner approved all five recommendations ([comment](https://github.com/HoloPollock/MagicTracking/issues/546#issuecomment-8034490386)).
 
-| #   | Question                                  | Recommendation                                                                                       | Owner's answer |
-| --- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------- |
-| 1   | Can two seasons in one format overlap?    | No                                                                                                   | Pending        |
-| 2   | Does a season stay open? What about gaps? | Open until the next one starts, or until an optional last day; gap matches count only in All seasons | Pending        |
-| 3   | Which timezone decides the date?          | One named timezone per team, chosen by an admin with the first season                                | Pending        |
-| 4   | What do edits and deletion do to results? | Results regroup at once; no match is ever changed or deleted                                         | Pending        |
-| 5   | What does Results show first?             | All seasons with no format selected; picking a format selects that format's running season           | Pending        |
+| #   | Question                                  | Recommendation                                                                                       | Owner's answer       |
+| --- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------- |
+| 1   | Can two seasons in one format overlap?    | No                                                                                                   | Approved, 2026-12-24 |
+| 2   | Does a season stay open? What about gaps? | Open until the next one starts, or until an optional last day; gap matches count only in All seasons | Approved, 2026-12-24 |
+| 3   | Which timezone decides the date?          | One named timezone per team, chosen by an admin with the first season                                | Approved, 2026-12-24 |
+| 4   | What do edits and deletion do to results? | Results regroup at once; no match is ever changed or deleted                                         | Approved, 2026-12-24 |
+| 5   | What does Results show first?             | All seasons with no format selected; picking a format selects that format's running season           | Approved, 2026-12-24 |
 
 The examples use one Modern team in Vancouver with these seasons:
 
