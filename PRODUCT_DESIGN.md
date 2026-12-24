@@ -226,7 +226,7 @@ The owner approved these rules on 2026-12-24; [docs/seasons/SEASONS.md](./docs/s
 
 1. **No overlap.** Two seasons in the same format never cover the same day. Seasons in different formats are independent.
 2. **Open until the next one.** A season runs until the day before the format's next season starts, or until an optional last day. A match in a gap, or before the first season, counts only in All seasons.
-3. **One timezone per team.** It decides which day a match falls on. An admin chooses it with the team's first season and can change it later.
+3. **One timezone per team.** It decides which day a match falls on. An admin chooses it with the team's first season. Changing it later moves every season's boundaries, so past results can regroup.
 4. **Changes regroup results at once.** Adding, editing, or deleting a season never changes or deletes a match. A confirmation says so when dates change, a season is deleted, or a new one starts in the past.
 5. **Results opens on All seasons.** Picking a format also picks that format's running season, if there is one.
 
