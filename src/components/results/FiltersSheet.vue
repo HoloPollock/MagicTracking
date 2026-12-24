@@ -125,17 +125,11 @@ async function loadArchetypes() {
   }
 }
 watch(() => draft.format, loadArchetypes, { immediate: true })
-async function retryArchetypes() {
-  const before = document.activeElement
-  await loadArchetypes()
-  if (catalogFailed.value) return
-  // The alert holding the focused Try again button is gone now; keep focus in the sheet, unless the
-  // player has moved on to another field. A chosen archetype has a Clear button, not an input.
-  const now = document.activeElement
-  if (now !== before && dialog.value?.contains(now)) return
-  dialog.value
-    ?.querySelector<HTMLElement>('#rs-f-own-input, [aria-label="Clear own archetype"]')
-    ?.focus()
+const ownPicker = ref<InstanceType<typeof OpponentPicker> | null>(null)
+function retryArchetypes() {
+  // Try again's alert goes away as the reload starts; keep focus in the sheet.
+  ownPicker.value?.focus()
+  return loadArchetypes()
 }
 // With All formats, a name can exist in several formats, so each option names its format.
 const pickable = computed(() =>
@@ -258,6 +252,7 @@ function showResults() {
       </div>
 
       <OpponentPicker
+        ref="ownPicker"
         :archetypes="pickable"
         :list-loaded="catalogLoaded"
         :format-label="formatLabel"

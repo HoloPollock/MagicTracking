@@ -1034,6 +1034,7 @@ describe('results filters sheet', () => {
     deck.dispatchEvent(new Event('change'))
 
     await retry() // fails again
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear own archetype')
     expect(alert()!.textContent).toContain("Couldn't load the archetypes")
     expect(options('rs-f-opp-list')).toEqual(pioneer)
     expect(chips()).toEqual(['Rakdos Midrange'])
