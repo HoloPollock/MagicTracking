@@ -28,6 +28,7 @@ import {
   memberListResponseSchema,
   memberSchema,
 } from '../../shared/contracts/team'
+import { errorBodySchema } from '../../shared/contracts/errors'
 import { FLAG_KEYS } from '../../shared/flags'
 import { teamsResponseSchema } from '../../shared/contracts/teams'
 import { databaseUrl } from './db/test-database'
@@ -104,6 +105,19 @@ describe('built server', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store')
     expect(await res.json()).toEqual({ status: 'ok' })
   })
+
+  // `%zz` is no escape; `%ff` is one, but no UTF-8 text. Vercel's edge stops only the first kind.
+  it.each(['/api/v1/%zz', '/api/v1/teams/%zz/bootstrap', '/api/auth/%zz', '/%zz', '/api/v1/%ff'])(
+    '%s, a path that cannot be decoded, is a 404 and not a server error (#655)',
+    async (path) => {
+      const res = await fetch(base + path)
+      expect(res.status).toBe(404)
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      const { error } = errorBodySchema.parse(await res.json())
+      expect(error.code).toBe('not_found')
+      expect(error.requestId).toBe(res.headers.get('x-request-id'))
+    },
+  )
 
   it('GET /api/v1/health/db reports the latest migration, privately, with no other data', async () => {
     const res = await fetch(`${base}/api/v1/health/db`)

@@ -7,6 +7,7 @@ import { teamsResponseSchema } from '../../../shared/contracts/teams'
 import { summarizeRecord } from '../../../shared/domain/record-summary'
 import { FLAG_KEYS } from '../../../shared/flags'
 import { apiRequest } from '../../../src/lib/api'
+import { buildListedMatch } from '../../builders/matches'
 
 const flags = Object.fromEntries(FLAG_KEYS.map((key) => [key, true]))
 const [first] = FLAG_KEYS
@@ -14,23 +15,9 @@ const without = (key: string) =>
   Object.fromEntries(Object.entries(flags).filter(([name]) => name !== key))
 const team = { teamId: 't1', name: 'Test Team', role: 'member', displayName: 'Sam' }
 const teams = { teams: [team], flags, removedFrom: { teamName: 'Old Team' } }
-const match = {
-  id: 'm1',
-  reporter: { membershipId: 'p1', displayName: 'Sam' },
-  deck: { id: 'd1', name: 'Rakdos' },
-  format: 'pioneer',
-  ownArchetype: { id: 'a1', displayName: 'Rakdos Midrange' },
+const match = buildListedMatch({
   opponent: { kind: 'known', archetype: { id: 'a2', displayName: 'Izzet Phoenix' } },
-  mode: 'games',
-  games: ['W', 'W'],
-  outcome: 'W',
-  note: null,
-  opponentMember: null,
-  loggedAt: '2026-12-02T20:10:00.000Z',
-  updatedAt: '2026-12-02T20:10:00.000Z',
-  version: 1,
-  isOwn: true,
-}
+})
 const matches = { items: [match, match], nextCursor: null }
 const record = (wins: number) => summarizeRecord({ wins, losses: 0, draws: 1 })
 const players = (...summaries: object[]) => ({
