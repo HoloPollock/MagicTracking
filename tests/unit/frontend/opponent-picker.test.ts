@@ -137,6 +137,11 @@ describe('opponent picker', () => {
     )
     // With Create offered, the line isn't announced as a dead end.
     expect(wrapper.get('.mt-listbox__empty').attributes('role')).toBeUndefined()
+
+    // Leaving the field closes the list but keeps the line, so nothing below it moves (#589).
+    await wrapper.get('#opp-input').trigger('blur')
+    expect(wrapper.get('#opp-input').attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('.mt-listbox__empty').exists()).toBe(true)
   })
 
   it('marks the opponent as Unknown', async () => {

@@ -19,6 +19,24 @@ test('one click marks the opponent Unknown after a name with no match', async ({
   await expect(chosenOpponent(page)).toContainText('Unknown archetype')
 })
 
+// The floating "Create …" option grows with the name and must never cover the button.
+const LONG_NAME = 'Mono-Green Devotion Ramp Combo'
+for (const [name, width] of [
+  [LONG_NAME, undefined],
+  [LONG_NAME, 320],
+  ['Zzz', 320],
+] as const) {
+  test(`one click marks Unknown after "${name}" at ${width ?? 'the usual'} width`, async ({
+    page,
+  }) => {
+    if (width) await page.setViewportSize({ width, height: 568 })
+    await opponentBox(page).fill(name)
+    await expect(page.getByText(`No Modern archetype matches “${name}”.`)).toBeVisible()
+    await unknownButton(page).click({ timeout: 5000 })
+    await expect(chosenOpponent(page)).toContainText('Unknown archetype')
+  })
+}
+
 test('the first click on a result counts after a name with no match', async ({ page }) => {
   await gameButton(page, 'Win').click()
   await expect(page.getByRole('group', { name: 'Add game 2 result' })).toBeVisible()
