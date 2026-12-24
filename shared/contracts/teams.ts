@@ -27,9 +27,7 @@ export type TeamSummary = z.infer<typeof teamSummarySchema>
 export const teamsResponseSchema = z.strictObject({
   teams: z.array(teamSummarySchema),
   flags: flagsSchema,
-  // shortcut: a missing field parses as null so frontend test mocks written before #477 still
-  // parse; the server always sends it. Drop the default once those mocks include it.
-  removedFrom: z.strictObject({ teamName: z.string() }).nullable().default(null),
+  removedFrom: z.strictObject({ teamName: z.string() }).nullable(),
 })
 export type TeamsResponse = z.infer<typeof teamsResponseSchema>
 
