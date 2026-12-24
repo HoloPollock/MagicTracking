@@ -4,11 +4,13 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Archetype } from '../../../shared/contracts/archetypes'
 import type { TeamDeck } from '../../../shared/contracts/decks'
+import { LOAD_TIMEOUT_MS } from '../../../src/lib/api'
 import { CONNECTION_TEXT, SERVER_TEXT } from '../../../src/lib/errorText'
 import DecksPage from '../../../src/pages/DecksPage.vue'
 import {
   bootstrapFixture,
   readySession,
+  stallRequests,
   API_PREFIX,
   teamRoute,
   teamTestRoutes,
@@ -53,6 +55,7 @@ type Route = (
   method: string,
   path: string,
   body: unknown,
+  init?: RequestInit,
 ) => Response | Promise<Response> | undefined
 const catalogs: Record<string, Archetype[]> = {
   pioneer: [arch('p1', 'Rakdos Midrange'), arch('p2', 'Boros Convoke')],
@@ -65,7 +68,7 @@ async function setup(url: string, list: TeamDeck[], route: Route = () => undefin
     const method = init?.method ?? 'GET'
     const path = u.replace(API_PREFIX, '')
     const body = init?.body ? JSON.parse(init.body as string) : undefined
-    const answer = route(method, path, body)
+    const answer = route(method, path, body, init)
     if (answer) return answer
     if (path.startsWith('/archetypes?format=')) {
       return json(200, { archetypes: catalogs[path.split('=')[1]!] })
@@ -101,6 +104,7 @@ beforeAll(() => {
 })
 afterEach(() => {
   document.body.innerHTML = ''
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -169,6 +173,7 @@ describe('deck sheet: create', () => {
       name: 'Boros Convoke',
       format: 'pioneer',
       archetypeId: 'p2',
+      idempotencyKey: expect.any(String),
     })
     expect(calls().slice(-2)).toEqual(['POST /decks', 'GET /decks'])
     expect(router.currentRoute.value.query).toEqual({})
@@ -227,6 +232,21 @@ describe('deck sheet: create', () => {
     expect((wrapper.get('#deck-name').element as HTMLInputElement).value).toBe('Mono-Red')
     expect(sheet()?.hasAttribute('open')).toBe(true)
   })
+})
+
+it('says so when the archetypes never load, and keeps the fields (#574)', async () => {
+  const { silent, expire } = stallRequests(LOAD_TIMEOUT_MS)
+  const { wrapper } = await setup('/decks?new=1', [], (_m, path, _body, init) =>
+    path.startsWith('/archetypes?') ? silent(init) : undefined,
+  )
+  await wrapper.get('#deck-name').setValue('My deck')
+  await wrapper.get('[role="radio"]').trigger('click')
+  expect(sheet()!.textContent).not.toContain("Couldn't load the archetypes")
+  expire()
+  await flushPromises()
+  expect(sheet()!.textContent).toContain("Couldn't load the archetypes")
+  expect(wrapper.get<HTMLInputElement>('#deck-name').element.value).toBe('My deck')
+  expect(wrapper.get('[role="radio"]').attributes('aria-checked')).toBe('true')
 })
 
 describe('deck sheet: fixed error text', () => {

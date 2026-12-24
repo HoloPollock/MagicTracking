@@ -48,9 +48,11 @@ async function unarchive(deck: Pick<Deck, 'id' | 'name' | 'version'>) {
   unarchiving.value = null
   if (!res.ok) {
     unarchiveFailed = deck.id
-    unarchiveError.value = decks.stale.value
-      ? `“${deck.name}” changed somewhere else. Reload the list, then try again.`
-      : errorText(res.error)
+    // Not `decks.stale`: an earlier refusal, for another deck, can still have it set.
+    unarchiveError.value =
+      res.error.code === 'stale_edit'
+        ? `“${deck.name}” changed somewhere else. Reload the list, then try again.`
+        : errorText(res.error)
     return
   }
   notice.value = null

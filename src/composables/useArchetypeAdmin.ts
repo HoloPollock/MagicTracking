@@ -10,10 +10,9 @@ import {
   type AdminArchetype,
 } from '../../shared/contracts/archetypes'
 import type { Format } from '../../shared/contracts/common'
-import { ApiError, apiRequest, mayHaveSaved, teamPath } from '../lib/api'
+import { ApiError, apiRequest, mayHaveSaved, teamPath, LOAD_TIMEOUT_MS } from '../lib/api'
 import { forgetCatalog } from './useArchetypes'
 import { SAVE_TIMEOUT_MS } from './useMatchDraft'
-import { LOAD_TIMEOUT_MS } from './useResults'
 import { onClearTeamState } from './useSession'
 
 /** The contract's field-error codes this page explains; anything else is a generic failure. */
