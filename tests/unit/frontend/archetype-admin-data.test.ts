@@ -212,6 +212,17 @@ describe('archetype admin data', () => {
     expect(calls(fetch).at(-1)).toBe('GET /archetypes?format=modern')
   })
 
+  it('forgets the catalog of the archetype, not of the page, on a try after Back (#581)', async () => {
+    const fetch = stub((m) =>
+      m === 'GET' ? undefined : json(200, { archetype: canonical(LIST[0]!) }),
+    )
+    seedCatalog('modern', [canonical(LIST[0]!)])
+    await rename(useArchetypeAdmin(() => 'pioneer'))
+    fetch.mockImplementation(async () => json(200, { archetypes: [] }))
+    await loadCatalog('modern')
+    expect(calls(fetch).at(-1)).toBe('GET /archetypes?format=modern')
+  })
+
   it('handles the format changing while a rename waits for its answer', async () => {
     let format: 'modern' | 'pioneer' = 'modern'
     const fetch = stub(() => {
