@@ -59,10 +59,13 @@ const quiet = computed(() => failed.value || serverError.value !== null)
       :failed-before="serverError === 'sign_in_failed'"
       @failed="failed = true"
     />
-    <AlertBox v-if="!conflict" tone="info" title="Always use the same one">
-      Google and Discord make separate accounts, and they can't be joined later. If you've signed in
-      before, pick the one you used then.
-    </AlertBox>
+    <div v-if="!conflict" class="mt-hint">
+      <p class="mt-hint__title">Always use the same one</p>
+      <p class="mt-help">
+        Google and Discord make separate accounts, and they can't be joined later. If you've signed
+        in before, pick the one you used then.
+      </p>
+    </div>
     <p v-if="!quiet" class="mt-help">New to the team? Open the invite link a teammate sent you.</p>
     <RouterLink class="mt-button mt-button--tertiary privacy-link" :to="{ name: 'privacy' }"
       >Privacy</RouterLink

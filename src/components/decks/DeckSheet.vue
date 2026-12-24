@@ -443,15 +443,10 @@ const deckName = props.deck?.name ?? ''
           <p class="mt-help dk-note" role="status">{{ conflictNote }}</p>
         </div>
 
-        <div v-if="editing" class="mt-alert mt-alert--info">
-          <div class="mt-alert__body">
-            <span
-              >Renaming changes this deck's name everywhere, including on past matches. A new
-              archetype applies to future matches only: past matches keep the archetype they were
-              logged with.</span
-            >
-          </div>
-        </div>
+        <p v-if="editing" class="mt-help">
+          Renaming changes this deck's name everywhere, including on past matches. A new archetype
+          applies to future matches only: past matches keep the archetype they were logged with.
+        </p>
       </div>
 
       <div class="dk-actions" :inert="stale || undefined">

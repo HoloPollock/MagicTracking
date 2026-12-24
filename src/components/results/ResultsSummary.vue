@@ -60,23 +60,16 @@ const countLabel = computed(() => {
       >
     </p>
     <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
-    <div v-if="team" class="mt-alert mt-alert--info">
-      <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="9" cy="8" r="3.5" />
-        <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
-        <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
-      </svg>
-      <div class="mt-alert__body">
-        <span v-if="includeTeammates"
-          >Counts player reports, not unique matches. A match between two teammates can appear
-          twice, once from each side.</span
-        >
-        <span v-else
-          >Counts player reports, not unique matches. Matches marked as against a teammate are left
-          out; a match only one side marked still counts once.</span
-        >
-      </div>
-    </div>
+    <p v-if="team" class="mt-help">
+      Counts player reports, not unique matches.
+      <template v-if="includeTeammates"
+        >A match between two teammates can appear twice, once from each side.</template
+      >
+      <template v-else
+        >Matches marked as against a teammate are left out; a match only one side marked still
+        counts once.</template
+      >
+    </p>
     <button
       class="rs-disclosure"
       type="button"

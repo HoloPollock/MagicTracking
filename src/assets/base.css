@@ -27,8 +27,13 @@ textarea {
 }
 /* Alerts and field errors name archetypes, which may have no space to wrap at. */
 .mt-alert__body,
+.mt-hint,
 .mt-error {
   overflow-wrap: anywhere;
+}
+/* The mockups reset paragraph margins; the hint's flex gap is its only spacing. */
+.mt-hint p {
+  margin: 0;
 }
 :focus-visible {
   outline: var(--mt-focus-width) solid var(--mt-color-focus);

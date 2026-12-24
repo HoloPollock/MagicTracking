@@ -111,7 +111,17 @@ function reloadSheet() {
 const ownDecks = computed(() => [...decks.own.value, ...decks.ownArchived.value])
 /** Bumped by "Reload latest version", so the sheet starts again from the server's copy. */
 const sheetVersion = ref(0)
+/** The one "New deck" on the page: under the hint with no active decks, otherwise in the header. */
 const newDeckLink = ref<{ $el: HTMLElement } | null>(null)
+// A late refresh can swap one for the other while it has focus.
+watch(
+  () => decks.own.value.length > 0,
+  async () => {
+    if (!newDeckLink.value || document.activeElement !== newDeckLink.value.$el) return
+    await nextTick()
+    newDeckLink.value?.$el.focus()
+  },
+)
 
 /** Back, or a link elsewhere, with unsaved changes asks first, as Close does (mockup 121). */
 const sheetRef = ref<InstanceType<typeof DeckSheet> | null>(null)
@@ -178,7 +188,7 @@ async function retry() {
     <div class="dk-head">
       <h1 class="mt-page-title">Decks</h1>
       <RouterLink
-        v-if="decks.status.value === 'ready'"
+        v-if="decks.own.value.length"
         ref="newDeckLink"
         class="mt-button mt-button--primary"
         :to="{ query: { new: '1' } }"
@@ -294,13 +304,14 @@ async function retry() {
             </button>
           </div>
           <template v-if="decks.own.value.length === 0">
-            <div class="mt-alert mt-alert--info">
-              <div class="mt-alert__body">
-                <span class="mt-alert__title">Add a deck to start logging</span>
-                <span>A deck is a name, a format and an archetype. No card list needed.</span>
-              </div>
+            <div class="mt-hint">
+              <p class="mt-hint__title">Add a deck to start logging</p>
+              <p class="mt-help">
+                A deck is a name, a format and an archetype. No card list needed.
+              </p>
             </div>
             <RouterLink
+              ref="newDeckLink"
               class="mt-button mt-button--primary mt-button--block"
               :to="{ query: { new: '1' } }"
             >
@@ -505,6 +516,9 @@ async function retry() {
   display: flex;
   flex-direction: column;
   gap: var(--mt-space-2);
+}
+.dk-section > .mt-hint {
+  margin-bottom: var(--mt-space-3);
 }
 /* The mockup resets heading and paragraph margins; the app's base.css doesn't, so the section
    gap is the only spacing here. */
