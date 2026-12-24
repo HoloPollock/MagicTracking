@@ -442,16 +442,9 @@ const toMembers = () => document.getElementById('tm-members')?.focus()
             </button>
           </li>
         </ul>
-        <div v-else class="mt-alert mt-alert--info">
-          <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="9" cy="8" r="3.5" />
-            <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
-            <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
-          </svg>
-          <div class="mt-alert__body">
-            <span class="mt-alert__title">No invite links yet</span
-            ><span>Create a link and send it to a teammate through any chat app.</span>
-          </div>
+        <div v-else class="mt-hint">
+          <p class="mt-hint__title">No invite links yet</p>
+          <p class="mt-help">Create a link and send it to a teammate through any chat app.</p>
         </div>
       </section>
 
@@ -780,9 +773,12 @@ const toMembers = () => document.getElementById('tm-members')?.focus()
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--mt-space-2);
+  background: var(--mt-color-surface);
+  border: var(--mt-border-width) solid var(--mt-color-border);
+  border-radius: var(--mt-radius-lg);
+}
+.tm-section > .mt-hint {
+  margin-top: var(--mt-space-2);
 }
 .mt-deck-picker {
   display: flex;
@@ -790,9 +786,9 @@ const toMembers = () => document.getElementById('tm-members')?.focus()
   gap: var(--mt-space-3);
   min-height: 60px;
   padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) var(--mt-space-4);
-  background: var(--mt-color-surface);
-  border: var(--mt-border-width) solid var(--mt-color-border-strong);
-  border-radius: var(--mt-radius-md);
+}
+.mt-deck-picker + .mt-deck-picker {
+  border-top: var(--mt-border-width) solid var(--mt-color-border);
 }
 .mt-deck-picker__body {
   flex: 1;

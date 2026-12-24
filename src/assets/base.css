@@ -25,10 +25,14 @@ button,
 textarea {
   font: inherit;
 }
-/* Alerts and field errors name archetypes, which may have no space to wrap at. */
+/* Alerts, hints and field errors name archetypes, which may have no space to wrap at. */
 .mt-alert__body,
+.mt-hint,
 .mt-error {
   overflow-wrap: anywhere;
+}
+.mt-hint p {
+  margin: 0;
 }
 :focus-visible {
   outline: var(--mt-focus-width) solid var(--mt-color-focus);

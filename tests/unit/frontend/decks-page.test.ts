@@ -197,13 +197,29 @@ describe('decks page', () => {
     expect(alert).not.toContain('boom')
   })
 
-  it('invites a first deck when I have none, and still shows the team', async () => {
+  it('invites a first deck in plain text, not an alert, and still shows the team (#632)', async () => {
     const { wrapper } = await setup([teammate('3')])
-    expect(wrapper.text()).toContain('Add a deck to start logging')
-    expect(
-      wrapper.find(`[aria-labelledby="h-own"] a[href="${TEAM_ROUTE}/decks?new=1"]`).exists(),
-    ).toBe(true)
+    const hint = wrapper.get('#h-own ~ .mt-hint')
+    expect(hint.get('p.mt-hint__title').text()).toBe('Add a deck to start logging')
+    expect(hint.element.closest('[role="status"], [role="alert"], [aria-live]')).toBeNull()
+    expect(wrapper.find('.mt-alert').exists()).toBe(false)
     expect(wrapper.get('#h-team').text()).toBe('Team decks · 1')
+  })
+
+  const archivedAt = '2026-12-01T00:00:00Z'
+  it.each([
+    ['under the hint with no decks', [], '[aria-labelledby="h-own"]'],
+    [
+      'under the hint with only archived decks',
+      [deck('1', { archivedAt })],
+      '[aria-labelledby="h-own"]',
+    ],
+    ['in the header with an active deck', [deck('1')], '.dk-head'],
+  ])('shows one New deck button, %s (#632)', async (_, list, place) => {
+    const { wrapper } = await setup([...list, teammate('3')])
+    const buttons = wrapper.findAll(`a[href="${TEAM_ROUTE}/decks?new=1"]`)
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0]!.element.closest(place)).not.toBeNull()
   })
 
   it('searches across both lists once there are more than 10 decks', async () => {

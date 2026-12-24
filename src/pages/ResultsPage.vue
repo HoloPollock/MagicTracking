@@ -387,15 +387,12 @@ const summaryLabel = computed(
           Clear filters
         </button>
       </div>
-      <div v-else-if="summary.total === 0" class="mt-alert mt-alert--info">
-        <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 20V10M12 20V4M19 20v-7" />
-        </svg>
-        <div class="mt-alert__body">
-          <span class="mt-alert__title">No matches yet</span>
-          <span>Results appear after you log your first match.</span>
-          <span><RouterLink :to="{ name: 'logger' }">Log a match</RouterLink></span>
-        </div>
+      <div v-else-if="summary.total === 0" class="mt-hint">
+        <p class="mt-hint__title">No matches yet</p>
+        <p class="mt-help">Results appear after you log your first match.</p>
+        <RouterLink class="mt-button mt-button--tertiary" :to="{ name: 'logger' }"
+          >Log a match</RouterLink
+        >
       </div>
       <template v-else>
         <ResultsSummary

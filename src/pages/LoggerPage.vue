@@ -235,11 +235,9 @@ onBeforeUnmount(() => {
     <h1 id="logger-title" class="mt-page-title">Log a match</h1>
 
     <template v-if="decks.length === 0">
-      <div class="mt-alert mt-alert--info">
-        <div class="mt-alert__body">
-          <span class="mt-alert__title">Add a deck to start logging</span>
-          <span>A deck is a name, a format and an archetype. No card list needed.</span>
-        </div>
+      <div class="mt-hint">
+        <p class="mt-hint__title">Add a deck to start logging</p>
+        <p class="mt-help">A deck is a name, a format and an archetype. No card list needed.</p>
       </div>
       <RouterLink :to="{ name: 'decks' }" class="mt-button mt-button--primary mt-button--block"
         >Create a deck</RouterLink

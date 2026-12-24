@@ -432,30 +432,23 @@ const sheetTitle = computed(() => {
             </p>
           </OpponentPicker>
           <template v-if="sheet.target">
-            <div class="mt-alert mt-alert--info">
-              <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 11v5.5M12 7.5v.01" />
-              </svg>
-              <div class="mt-alert__body">
-                <span class="mt-alert__title">What happens</span>
-                <span
-                  >“{{ sheet.archetype.displayName }}” ({{ counts(sheet.archetype) }}) will be
-                  reported as “{{ sheet.target.displayName }}” ({{ counts(sheet.target) }} →
-                  {{
-                    counts({
-                      deckCount: sheet.target.deckCount + sheet.archetype.deckCount,
-                      matchCount: sheet.target.matchCount + sheet.archetype.matchCount,
-                    })
-                  }}).</span
-                >
-                <span
-                  >History is kept: every deck and match keeps its original record, and reports
-                  combine them under “{{ sheet.target.displayName }}”. “{{
-                    sheet.archetype.displayName
-                  }}” disappears from suggestions.</span
-                >
-              </div>
+            <div class="mt-hint">
+              <p class="mt-hint__title">What happens</p>
+              <p class="mt-help">
+                “{{ sheet.archetype.displayName }}” ({{ counts(sheet.archetype) }}) will be reported
+                as “{{ sheet.target.displayName }}” ({{ counts(sheet.target) }} →
+                {{
+                  counts({
+                    deckCount: sheet.target.deckCount + sheet.archetype.deckCount,
+                    matchCount: sheet.target.matchCount + sheet.archetype.matchCount,
+                  })
+                }}).
+              </p>
+              <p class="mt-help">
+                History is kept: every deck and match keeps its original record, and reports combine
+                them under “{{ sheet.target.displayName }}”. “{{ sheet.archetype.displayName }}”
+                disappears from suggestions.
+              </p>
             </div>
             <button
               class="mt-button mt-button--primary mt-button--block"
