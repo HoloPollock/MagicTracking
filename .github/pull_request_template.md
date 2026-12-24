@@ -36,7 +36,7 @@ bun run check
 bun run test:unit
 ```
 
-<!-- Paste the summary lines. Add e2e/integration commands when they exist. -->
+<!-- Paste the summary lines. Add the e2e or integration commands you ran. -->
 
 ## Red-before-green
 
