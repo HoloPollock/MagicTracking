@@ -97,5 +97,5 @@ test('a deck that saves late is still made once when tried again', async ({ page
   await sheet.getByRole('button', { name: 'Try again' }).click()
   await expect(sheet).toBeHidden()
   await expect(page.getByText('Deck created: Friday Energy')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Edit Friday Energy' })).toHaveCount(1)
+  await expect(page.getByRole('link', { name: /^Friday Energy .*Edit$/ })).toHaveCount(1)
 })

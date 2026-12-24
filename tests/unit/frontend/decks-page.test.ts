@@ -70,15 +70,19 @@ describe('decks page', () => {
     ])
     expect(wrapper.get('#h-own').text()).toBe('My decks · 3 active')
     const links = wrapper.findAll('#h-own ~ .dk-list a')
-    expect(links.map((a) => a.attributes('aria-label'))).toEqual([
-      'Edit Deck 1',
-      'Edit Deck 2',
-      'Edit Deck 5',
+    // The link's name is its text, so voice control matches the words on it (WCAG 2.5.3), and
+    // nothing repeats them (#609).
+    expect(links.map((a) => a.text().replace(/\s+/g, ' '))).toEqual([
+      'Deck 1 Pioneer Rakdos Midrange · 14 matches Edit',
+      'Deck 2 Pioneer Rakdos Midrange · No matches yet Edit',
+      'Deck 5 Pioneer Rakdos Midrange · 1 match Edit',
     ])
+    for (const link of links) {
+      for (const attribute of ['aria-label', 'aria-labelledby', 'aria-describedby'])
+        expect(link.attributes(attribute)).toBeUndefined()
+      expect(link.find('span[aria-hidden]').exists()).toBe(false)
+    }
     expect(links[0]!.attributes('href')).toBe(`${TEAM_ROUTE}/decks?edit=1`)
-    expect(links[0]!.text()).toContain('· 14 matches')
-    expect(links[1]!.text()).toContain('· No matches yet')
-    expect(links[2]!.text()).toContain('· 1 matchEdit')
 
     const team = wrapper.get('[aria-labelledby="h-team"]')
     expect(team.findAll('a, button')).toHaveLength(0)
