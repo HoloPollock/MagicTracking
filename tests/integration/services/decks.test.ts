@@ -256,6 +256,8 @@ describe('createDeck with an idempotency key (#575)', () => {
     const { idempotencyKey, ...hashed } = req
     expect(rows[0]).toMatchObject({
       actorMembershipId: m.me,
+      // Literal: a renamed operation would orphan every stored record.
+      operation: 'deck.create',
       key: idempotencyKey,
       requestHash: hashRequest(hashed),
       response: { id: deckId },
