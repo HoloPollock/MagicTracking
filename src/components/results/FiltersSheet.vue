@@ -119,15 +119,18 @@ async function loadArchetypes() {
     if (draft.format !== format) return
     catalog.value = list
     catalogLoaded.value = complete
+    catalogFailed.value = !complete
   } catch {
     if (draft.format === format) catalogFailed.value = true
   }
 }
 watch(() => draft.format, loadArchetypes, { immediate: true })
-async function retryArchetypes() {
-  await loadArchetypes()
-  // The alert holding the focused Try again button is gone now; keep focus in the sheet.
-  if (!catalogFailed.value) dialog.value?.querySelector<HTMLElement>('#rs-f-own-input')?.focus()
+const choicesHelp = ref<HTMLElement | null>(null)
+function retryArchetypes() {
+  // Try again's alert goes away as the reload starts; keep focus in the sheet, on text, so a
+  // repeated Enter presses nothing and a phone opens no keyboard.
+  choicesHelp.value?.focus()
+  return loadArchetypes()
 }
 // With All formats, a name can exist in several formats, so each option names its format.
 const pickable = computed(() =>
@@ -283,7 +286,7 @@ function showResults() {
         </button>
       </p>
 
-      <p class="mt-help">
+      <p ref="choicesHelp" class="mt-help" tabindex="-1">
         <template v-if="!team">Team results also have a Player filter. </template>Choices only list
         what exists in the selected format.
       </p>
