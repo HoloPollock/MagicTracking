@@ -2,7 +2,6 @@ import { expect, test, type Page } from './fixtures'
 import { adminArchetypeCatalogResponseSchema } from '../../shared/contracts/archetypes'
 import type { Role } from '../../shared/contracts/bootstrap'
 import { listDecksResponseSchema } from '../../shared/contracts/decks'
-import { matchResponseSchema } from '../../shared/contracts/matches'
 import {
   inviteListResponseSchema,
   memberListResponseSchema,
@@ -18,6 +17,7 @@ import {
   signedInLogger,
   endpointPath,
 } from './logger-stub'
+import { buildListedMatch } from '../builders/matches'
 
 // M9 acceptance, permissions (PRODUCT_DESIGN §10 bullets 9–10, §4's capability table). The server
 // enforces every rule (backend integration tests); these tests check the UI offers only what the
@@ -27,21 +27,13 @@ const JO = { membershipId: '33333333-3333-4333-8333-333333333333', displayName: 
 const ROLES: Role[] = ['member', 'team_sharer', 'admin']
 
 const match = (n: number, isOwn: boolean) =>
-  matchResponseSchema.parse({
+  buildListedMatch({
     id: `e${n}000000-0000-4000-8000-000000000001`,
     reporter: isOwn ? ME : JO,
     deck: { id: ENERGY.id, name: ENERGY.name },
     format: 'modern',
     ownArchetype: ENERGY.archetype,
-    opponent: { kind: 'unknown' },
-    mode: 'games',
     games: ['W', 'W'],
-    outcome: 'W',
-    note: null,
-    opponentMember: null,
-    loggedAt: '2026-12-05T20:00:00.000Z',
-    updatedAt: '2026-12-05T20:00:00.000Z',
-    version: 1,
     isOwn,
   })
 const OWN_MATCH = match(1, true)

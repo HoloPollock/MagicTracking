@@ -20,6 +20,7 @@ import {
   TEST_TEAM_ID,
   teamRoute,
 } from './session-fixture'
+import { buildJoin, buildTeam, buildTeams } from '../../builders/teams'
 
 async function mountAt(path: string, { settle = true } = {}) {
   const router = createAppRouter(createMemoryHistory())
@@ -136,10 +137,8 @@ describe('login', () => {
 const TOKEN = 'k'.repeat(40) // a well-formed invite token (base64url, 32-128 characters)
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-const teamsOf = (teams: unknown[]) => json(200, { teams, flags: bootstrapFixture.flags })
-const myTeams = () =>
-  teamsOf([{ teamId: TEST_TEAM_ID, name: 'Test Team', role: 'member', displayName: 'Sam' }])
-const noTeams = () => teamsOf([])
+const myTeams = () => json(200, buildTeams({ teams: [buildTeam({ teamId: TEST_TEAM_ID })] }))
+const noTeams = () => json(200, buildTeams({ teams: [] }))
 /** Stubs the API by path; records request bodies so tests can check what was sent. */
 function api(routes: Record<string, (init?: RequestInit) => Response>) {
   const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
@@ -370,13 +369,7 @@ describe('join: redeeming the invite', () => {
     expect(JSON.stringify({ ...sessionStorage })).not.toContain('Mina')
     expect(router.currentRoute.value.fullPath).toBe('/join')
 
-    answer(
-      json(200, {
-        outcome: 'joined',
-        teamId: TEST_TEAM_ID,
-        teamName: 'Team Thursday',
-      }),
-    )
+    answer(json(200, buildJoin('joined', { teamId: TEST_TEAM_ID })))
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
     await vi.waitFor(() =>
       expect(wrapper.get('[role="status"] .mt-alert__title').text()).toBe(
@@ -412,13 +405,7 @@ describe('join: redeeming the invite', () => {
           ? myTeams()
           : json(404, {}),
     )
-    answer(
-      json(200, {
-        outcome: 'already_member',
-        teamId: TEST_TEAM_ID,
-        teamName: 'Team Thursday',
-      }),
-    )
+    answer(json(200, buildJoin('already_member', { teamId: TEST_TEAM_ID })))
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
     await flushPromises()
     expect(wrapper.text()).not.toContain('Welcome to')
@@ -482,9 +469,7 @@ describe('join: redeeming the invite', () => {
   })
 
   it('shows the removed-access screen and does not restore access', async () => {
-    const { router } = await returnFromProvider(() =>
-      json(200, { outcome: 'access_removed', teamName: 'Team Thursday' }),
-    )
+    const { router } = await returnFromProvider(() => json(200, buildJoin('access_removed')))
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('access-required'))
   })
 
@@ -492,12 +477,15 @@ describe('join: redeeming the invite', () => {
     ['expired', 'This invite link has expired'],
     ['revoked', 'This invite link was turned off'],
     ['invalid', "This invite link doesn't work"],
-  ])('shows the %s screen from POST /join without the team name', async (outcome, heading) => {
-    const { wrapper } = await returnFromProvider(() => json(200, { outcome }))
-    expect(wrapper.get('h1').text()).toBe(heading)
-    expect(document.activeElement).toBe(wrapper.get('h1').element)
-    expect(wrapper.text()).not.toContain('Team Thursday')
-  })
+  ] as const)(
+    'shows the %s screen from POST /join without the team name',
+    async (outcome, heading) => {
+      const { wrapper } = await returnFromProvider(() => json(200, buildJoin(outcome)))
+      expect(wrapper.get('h1').text()).toBe(heading)
+      expect(document.activeElement).toBe(wrapper.get('h1').element)
+      expect(wrapper.text()).not.toContain('Team Thursday')
+    },
+  )
 
   it('treats a refused join as a broken link, and lost access as removed access, without retrying', async () => {
     const bad = await returnFromProvider(() =>
@@ -590,7 +578,7 @@ describe('join: redeeming the invite', () => {
       '/bootstrap': NO_ACCESS,
       '/join': () =>
         up
-          ? json(200, { outcome: 'invalid' })
+          ? json(200, buildJoin('invalid'))
           : json(503, { error: { code: 'internal', message: 'x', requestId: 'r' } }),
     })
     vi.spyOn(authClient, 'signOut').mockResolvedValue()
@@ -630,7 +618,7 @@ describe('join: redeeming the invite', () => {
   })
 
   it('back from the provider, Not you? Sign out asks for the invite link again', async () => {
-    const { wrapper } = await returnFromProvider(() => json(200, { outcome: 'invalid' }), {
+    const { wrapper } = await returnFromProvider(() => json(200, buildJoin('invalid')), {
       submit: false,
     })
     const signOut = vi.spyOn(authClient, 'signOut').mockResolvedValue()
@@ -654,7 +642,7 @@ describe('join: redeeming the invite', () => {
     const NEXT = 'n'.repeat(40)
     await router.push(`/join#${NEXT}`)
     await flushPromises()
-    answer(json(200, { outcome: 'expired' }))
+    answer(json(200, buildJoin('expired')))
     await flushPromises()
     expect(wrapper.get('h1').text()).toBe('Join Team Thursday') // the new link, not "expired"
     await submitName(wrapper)
@@ -682,11 +670,7 @@ describe('join: redeeming the invite', () => {
     let up = false
     const { fetch, wrapper, router } = await returnFromProvider(() =>
       up
-        ? json(200, {
-            outcome: 'joined',
-            teamId: TEST_TEAM_ID,
-            teamName: 'Team Thursday',
-          })
+        ? json(200, buildJoin('joined', { teamId: TEST_TEAM_ID }))
         : new Response('<html>', { status: 502 }),
     )
     expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't join Team Thursday")
@@ -736,11 +720,14 @@ describe('access required', () => {
   const noTeamsFrom =
     (removedFrom: string | null, multiTeam = false) =>
     () =>
-      json(200, {
-        teams: [],
-        flags: { ...bootstrapFixture.flags, multiTeam },
-        removedFrom: removedFrom && { teamName: removedFrom },
-      })
+      json(
+        200,
+        buildTeams({
+          teams: [],
+          flags: { multiTeam },
+          removedFrom: removedFrom ? { teamName: removedFrom } : null,
+        }),
+      )
 
   it('signs out, clears private state, and goes to login', async () => {
     await readySession()

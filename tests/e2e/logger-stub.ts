@@ -3,16 +3,13 @@ import {
   createArchetypeRequestSchema,
   createArchetypeResponseSchema,
 } from '../../shared/contracts/archetypes'
-import {
-  bootstrapResponseSchema,
-  preferencesRequestSchema,
-  type Role,
-} from '../../shared/contracts/bootstrap'
+import { preferencesRequestSchema, type Role } from '../../shared/contracts/bootstrap'
 import type { Deck } from '../../shared/contracts/decks'
-import { createMatchRequestSchema, matchSchema } from '../../shared/contracts/matches'
+import { createMatchRequestSchema } from '../../shared/contracts/matches'
 import { memberListResponseSchema } from '../../shared/contracts/team'
-import type { FlagKey } from '../../shared/flags'
-import { teamsResponseSchema } from '../../shared/contracts/teams'
+import { buildBootstrap, type FlagOverrides } from '../builders/bootstrap'
+import { buildMatch } from '../builders/matches'
+import { buildTeam, buildTeams } from '../builders/teams'
 
 /** An API pathname without `/api/v1` and the `/teams/:teamId` prefix (MULTI_TEAM §8). */
 export const endpointPath = (pathname: string) =>
@@ -80,12 +77,14 @@ type Body = Record<string, unknown>
 /** `GET /teams`: the stubbed player's one team, or none (a signed-in non-member). */
 export const teamsList = (
   role: Role | null = 'member',
-  flags: Partial<Record<FlagKey, boolean>> = {},
+  flags: FlagOverrides = {},
   displayName = ME.displayName,
 ) =>
-  teamsResponseSchema.parse({
-    teams: role ? [{ teamId: E2E_TEAM_ID, name: 'Team Thursday', role, displayName }] : [],
-    flags: { example: false, multiTeam: false, ...flags },
+  buildTeams({
+    teams: role
+      ? [buildTeam({ teamId: E2E_TEAM_ID, name: 'Team Thursday', role, displayName })]
+      : [],
+    flags,
   })
 
 /**
@@ -95,7 +94,7 @@ export const teamsList = (
 export async function signedInLogger(
   page: Page,
   role: Role = 'member',
-  flags: Partial<Record<FlagKey, boolean>> = {},
+  flags: FlagOverrides = {},
   decks: Deck[] = [PHOENIX, ENERGY],
 ) {
   const sent = { matches: [] as Body[], archetypes: [] as Body[], preferences: [] as Body[] }
@@ -110,15 +109,10 @@ export async function signedInLogger(
     if (path === '/teams') return route.fulfill({ json: teamsList(role, flags) })
     if (path === '/bootstrap') {
       return route.fulfill({
-        json: bootstrapResponseSchema.parse({
+        json: buildBootstrap({
           viewer: { ...ME, role },
           team: { name: 'Team Thursday' },
-          // As the server derives them from the role (PRODUCT_DESIGN §4).
-          capabilities: {
-            canInvite: role !== 'member',
-            canManageMembers: role === 'admin',
-            canManageArchetypes: role === 'admin',
-          },
+
           formats: [
             { key: 'modern', label: 'Modern' },
             { key: 'pioneer', label: 'Pioneer' },
@@ -127,7 +121,7 @@ export async function signedInLogger(
           decks,
           rememberedDeckId: decks.at(-1)!.id,
           archetypes: catalog.modern,
-          flags: { example: false, multiTeam: false, ...flags },
+          flags,
         }),
       })
     }
@@ -177,7 +171,7 @@ export async function signedInLogger(
         .find((a) => opponent.kind === 'known' && a.id === opponent.archetypeId)
       return route.fulfill({
         status: 201,
-        json: matchSchema.parse({
+        json: buildMatch({
           id: 'e1000000-0000-4000-8000-000000000001',
           reporter: ME,
           deck: { id: played.id, name: played.name },
@@ -194,9 +188,6 @@ export async function signedInLogger(
           opponentMember: teammate
             ? { membershipId: teammate.membershipId, displayName: teammate.displayName }
             : null,
-          loggedAt: '2026-12-05T20:00:00.000Z',
-          updatedAt: '2026-12-05T20:00:00.000Z',
-          version: 1,
         }),
       })
     }

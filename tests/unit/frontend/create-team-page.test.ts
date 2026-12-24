@@ -5,13 +5,14 @@ import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
 import { LAST_TEAM_KEY, resetSessionForTests } from '../../../src/composables/useSession'
 import { createAppRouter } from '../../../src/router'
-import { bootstrapFixture, TEST_TEAM_ID } from './session-fixture'
+import { TEST_TEAM_ID } from './session-fixture'
+import { buildTeam, buildTeams } from '../../builders/teams'
 
 const NEW_ID = '00000000-0000-4000-8000-0000000000dd'
 const OTHER = '00000000-0000-4000-8000-0000000000bb'
 const teams = [
-  { teamId: TEST_TEAM_ID, name: 'Test Team', role: 'member', displayName: 'Sam' },
-  { teamId: OTHER, name: 'Friday Testing', role: 'admin', displayName: 'Mina Torres' },
+  buildTeam({ teamId: TEST_TEAM_ID }),
+  buildTeam({ teamId: OTHER, name: 'Friday Testing', role: 'admin', displayName: 'Mina Torres' }),
 ]
 const json = (status: number, body: unknown) => Response.json(body, { status })
 const fail = (status: number, code: string, fieldErrors?: unknown) =>
@@ -34,7 +35,7 @@ function api(routes: Record<string, Route>) {
 const teamList =
   (multiTeam = true) =>
   () =>
-    json(200, { teams, flags: { ...bootstrapFixture.flags, multiTeam } })
+    json(200, buildTeams({ teams, flags: { multiTeam } }))
 
 async function mountCreate() {
   const router = createAppRouter(createMemoryHistory())
@@ -154,8 +155,7 @@ describe('create a team (#456)', () => {
   it('on success, remembers the new team and opens its logger', async () => {
     const sent = api({
       'GET /teams': teamList(),
-      'POST /teams': () =>
-        json(201, { teamId: NEW_ID, name: 'Friday', role: 'admin', displayName: 'Sam' }),
+      'POST /teams': () => json(201, buildTeam({ teamId: NEW_ID, name: 'Friday', role: 'admin' })),
     })
     const w = await mountCreate()
     await fill(w, '  Friday  ', ' Sam ')

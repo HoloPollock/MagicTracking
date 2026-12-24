@@ -34,10 +34,9 @@ export function initialDeck(bootstrap: Boot): InitialDeck {
 /** Remembers the chosen deck locally at once, and on the server without blocking anything. */
 export function rememberDeck(bootstrap: Boot, deckId: string) {
   localStore.set(keyFor(bootstrap), deckId)
-  // shortcut: response schema not in the contracts yet (asked on #94); any 2xx is fine.
   void apiRequest(teamPath('/me/preferences'), {
     method: 'PATCH',
     body: { lastDeckId: deckId } satisfies PreferencesRequest,
-    schema: z.unknown(),
+    schema: z.undefined(),
   }).catch(() => undefined) // a lost preference only means picking the deck once more
 }

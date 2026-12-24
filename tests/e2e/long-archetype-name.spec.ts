@@ -7,8 +7,7 @@ import {
 } from '../../shared/contracts/archetypes'
 import { type Deck, DECK_NAME_MAX, listDecksResponseSchema } from '../../shared/contracts/decks'
 import { errorBodySchema } from '../../shared/contracts/errors'
-import { matchupsResponseSchema, summaryResponseSchema } from '../../shared/contracts/reports'
-import { summarizeRecord } from '../../shared/domain/record-summary'
+import type { MatchupGroup } from '../../shared/contracts/reports'
 import { expect, test } from './fixtures'
 import {
   archetype,
@@ -23,6 +22,8 @@ import {
   signedInLogger,
   TEAMMATE,
 } from './logger-stub'
+import { buildMatchList } from '../builders/matches'
+import { buildMatchups, buildSummary } from '../builders/reports'
 
 // #598: names with no space to wrap at widened the page, and the floating "Create …" option
 // covered "Mark as Unknown". Only a real layout shows either.
@@ -118,18 +119,17 @@ test('deck sheet and results filters: the longest name never scrolls sideways at
       return route.fulfill({ json: listDecksResponseSchema.parse({ decks: [] }) })
     }
     if (path === '/reports/summary') {
-      const none = summarizeRecord({ wins: 0, losses: 0, draws: 0 })
       return route.fulfill({
-        json: summaryResponseSchema.parse({ ...none, excludedTeammateGames: 0 }),
+        json: buildSummary(),
       })
     }
     if (path === '/reports/matchups') {
-      const groupBy = searchParams.get('groupBy')
+      const groupBy = searchParams.get('groupBy') as MatchupGroup
       return route.fulfill({
-        json: matchupsResponseSchema.parse({ groupBy, rows: [], excludedTeammateGames: 0 }),
+        json: buildMatchups({ groupBy }),
       })
     }
-    if (path === '/matches') return route.fulfill({ json: { items: [], nextCursor: null } })
+    if (path === '/matches') return route.fulfill({ json: buildMatchList() })
     return route.fallback()
   })
 

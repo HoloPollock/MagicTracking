@@ -13,19 +13,11 @@ import {
 import { clearPrivateState } from '../../../src/composables/useSession'
 import { LOAD_TIMEOUT_MS } from '../../../src/lib/api'
 import { stallRequests, TEAM_API } from './session-fixture'
+import { buildListedMatch, buildMatchList } from '../../builders/matches'
+import { buildSummary } from '../../builders/reports'
 
-/** A summary response, with the teammate-games count the server always sends. */
-const summary = (wins: number, losses: number, draws: number) => ({
-  wins,
-  losses,
-  draws,
-  total: wins + losses + draws,
-  decisive: wins + losses,
-  winRate: wins / (wins + losses),
-  ciLower: 0.1,
-  ciUpper: 0.9,
-  excludedTeammateGames: 0,
-})
+const summary = (wins: number, losses: number, draws: number) =>
+  buildSummary({ wins, losses, draws })
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), {
     status: 200,
@@ -132,29 +124,13 @@ describe('results summary', () => {
 })
 
 describe('recent matches', () => {
-  const match = (id: string, isOwn = true) => ({
-    id,
-    reporter: { membershipId: 'm-me', displayName: 'Sam' },
-    deck: { id: 'd1', name: 'Rakdos' },
-    format: 'pioneer',
-    ownArchetype: { id: 'a1', displayName: 'Rakdos Midrange' },
-    opponent: { kind: 'unknown' },
-    mode: 'match_only',
-    games: [],
-    outcome: 'W',
-    note: null,
-    opponentMember: null,
-    loggedAt: '2026-12-01T10:00:00Z',
-    updatedAt: '2026-12-01T10:00:00Z',
-    version: 1,
-    isOwn,
-  })
+  const match = (id: string) => buildListedMatch({ id, mode: 'match_only', games: [] })
 
   it('appends the next page with the cursor, and restarts when the filters change', async () => {
     const fetch = vi.fn(async (url: string) =>
       url.includes('cursor=c1')
-        ? json({ items: [match('m2')], nextCursor: null })
-        : json({ items: [match('m1')], nextCursor: 'c1' }),
+        ? json(buildMatchList({ items: [match('m2')] }))
+        : json(buildMatchList({ items: [match('m1')], nextCursor: 'c1' })),
     )
     vi.stubGlobal('fetch', fetch)
     const filters = ref<ReportFilters>({ view: 'my' })
@@ -185,7 +161,12 @@ describe('recent matches', () => {
             init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
           })
         : Promise.resolve(
-            json({ items: [match(url.includes('team') ? 't1' : 'm1')], nextCursor: 'c1' }),
+            json(
+              buildMatchList({
+                items: [match(url.includes('team') ? 't1' : 'm1')],
+                nextCursor: 'c1',
+              }),
+            ),
           ),
     )
     vi.stubGlobal('fetch', fetch)
@@ -196,7 +177,7 @@ describe('recent matches', () => {
     const more = r.loadMore()
     filters.value = { view: 'team' }
     await flushPromises()
-    pending[0]?.(json({ items: [match('old')], nextCursor: null }))
+    pending[0]?.(json(buildMatchList({ items: [match('old')] })))
     await more
     await flushPromises()
     expect(r.items.value.map((m) => m.id)).toEqual(['t1'])

@@ -1,41 +1,19 @@
 import { expect, test, type Page } from './fixtures'
-import { matchResponseSchema } from '../../shared/contracts/matches'
 import { E2E_TEAM_ID, ENERGY, ME, endpointPath, teamsList } from './logger-stub'
+import { buildBootstrap } from '../builders/bootstrap'
+import { buildListedMatch } from '../builders/matches'
 
 const TEAM = `/t/${E2E_TEAM_ID}`
 
-// A signed-in member, shaped like the bootstrap contract (#39), until the real endpoint exists.
-const bootstrap = {
-  viewer: {
-    membershipId: '11111111-1111-4111-8111-111111111111',
-    displayName: 'Sam',
-    role: 'member',
-  },
-  team: { name: 'Test Team' },
-  capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
-  formats: [],
-  decks: [],
-  rememberedDeckId: null,
-  archetypes: [],
-  flags: { example: false, multiTeam: false },
-}
+const bootstrap = buildBootstrap()
 
-const match = matchResponseSchema.parse({
+const match = buildListedMatch({
   id: 'e1000000-0000-4000-8000-000000000001',
   reporter: ME,
   deck: { id: ENERGY.id, name: ENERGY.name },
   format: ENERGY.format,
   ownArchetype: ENERGY.archetype,
-  opponent: { kind: 'unknown' },
-  mode: 'games',
   games: ['W', 'W'],
-  outcome: 'W',
-  note: null,
-  opponentMember: null,
-  loggedAt: '2026-12-05T20:00:00.000Z',
-  updatedAt: '2026-12-05T20:00:00.000Z',
-  version: 1,
-  isOwn: true,
 })
 
 // The page's API calls; the guard in fixtures.ts fails the test on any other (#371).

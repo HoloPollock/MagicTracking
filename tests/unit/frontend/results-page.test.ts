@@ -2,23 +2,25 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
+import type { ListedMatch } from '../../../shared/contracts/matches'
+import type { MatchupGroup, MatchupRow } from '../../../shared/contracts/reports'
 import App from '../../../src/App.vue'
 import { createAppRouter } from '../../../src/router'
 import { refreshSession } from '../../../src/composables/useSession'
 import { bootstrapFixture, readySession, TEAM_API, teamRoute, TEAM_ROUTE } from './session-fixture'
+import { buildBootstrap } from '../../builders/bootstrap'
+import { buildListedMatch, buildMatchList } from '../../builders/matches'
+import {
+  buildMatchupRow,
+  buildMatchups,
+  buildPlayerRow,
+  buildPlayers,
+  buildSummary,
+} from '../../builders/reports'
 
-const decisive = {
-  wins: 6,
-  losses: 3,
-  draws: 1,
-  total: 10,
-  decisive: 9,
-  winRate: 6 / 9,
-  ciLower: 0.354,
-  ciUpper: 0.879,
-}
-/** A summary response: the record plus the teammate-games count the server always sends. */
-const decisiveSummary = { ...decisive, excludedTeammateGames: 0 }
+/** 6–3–1: 9 decisive, 66.7%, and an interval of 35.4–87.9%. */
+const decisive = { wins: 6, losses: 3, draws: 1 }
+const decisiveSummary = buildSummary(decisive)
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -36,16 +38,17 @@ async function mountAt(
     const extra = routes.find(([prefix]) => url.startsWith(prefix))
     if (extra) return extra[1](url)
     if (url.startsWith(`${TEAM_API}/reports/matchups`)) {
-      return json(200, {
-        groupBy: new URL(url, 'http://x').searchParams.get('groupBy'),
-        rows: [],
-        excludedTeammateGames: 0,
-      })
+      return json(
+        200,
+        buildMatchups({
+          groupBy: new URL(url, 'http://x').searchParams.get('groupBy') as MatchupGroup,
+        }),
+      )
     }
     if (url.startsWith(`${TEAM_API}/reports/players`)) {
-      return json(200, { rows: [], excludedTeammateGames: 0 })
+      return json(200, buildPlayers())
     }
-    if (url.startsWith(`${TEAM_API}/matches`)) return json(200, { items: [], nextCursor: null })
+    if (url.startsWith(`${TEAM_API}/matches`)) return json(200, buildMatchList())
     return json(200, { decks: [] })
   })
   vi.stubGlobal('fetch', fetch)
@@ -65,23 +68,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const match = (id: string, isOwn: boolean) => ({
-  id,
-  reporter: { membershipId: isOwn ? 'm1' : 'm2', displayName: isOwn ? 'Sam' : 'Alex Rivera' },
-  deck: { id: 'd1', name: 'Rakdos Midrange' },
-  format: 'pioneer',
-  ownArchetype: { id: 'a1', displayName: 'Rakdos Midrange' },
-  opponent: { kind: 'unknown' },
-  mode: 'games',
-  games: ['W', 'L', 'W'],
-  outcome: 'W',
-  note: null,
-  opponentMember: null,
-  loggedAt: '2026-12-02T20:10:00Z',
-  updatedAt: '2026-12-02T20:10:00Z',
-  version: 1,
-  isOwn,
-})
+const match = (id: string, isOwn: boolean, over: Partial<ListedMatch> = {}) =>
+  buildListedMatch({
+    id,
+    reporter: { membershipId: isOwn ? 'm1' : 'm2', displayName: isOwn ? 'Sam' : 'Alex Rivera' },
+    isOwn,
+    ...over,
+  })
 
 describe('results page', () => {
   it('shows a 6–3–1 record as 66.7%, 10 matches, and 9 decisive, with the interval', async () => {
@@ -96,19 +89,7 @@ describe('results page', () => {
   })
 
   it('shows no percentage or interval without decisive matches, never 0%', async () => {
-    const w = await mountAt('/results', () =>
-      json(200, {
-        wins: 0,
-        losses: 0,
-        draws: 2,
-        total: 2,
-        decisive: 0,
-        winRate: null,
-        ciLower: null,
-        ciUpper: null,
-        excludedTeammateGames: 0,
-      }),
-    )
+    const w = await mountAt('/results', () => json(200, buildSummary({ draws: 2 })))
     const text = w.get('.rs-stat').text()
     expect(text).toContain('No win % yet')
     expect(text).not.toContain('0%')
@@ -147,7 +128,7 @@ describe('results page', () => {
       [
         [
           `${TEAM_API}/reports/players`,
-          () => json(200, { rows: [{ player: sam, summary: decisive }], excludedTeammateGames: 0 }),
+          () => json(200, buildPlayers({ rows: [buildPlayerRow({ player: sam, ...decisive })] })),
         ],
       ],
     )
@@ -162,9 +143,7 @@ describe('results page', () => {
   })
 
   it('shows the empty states and clears filters', async () => {
-    const none = { ...decisive, wins: 0, losses: 0, draws: 0, total: 0, decisive: 0 }
-    const empty = { ...none, winRate: null, ciLower: null, ciUpper: null, excludedTeammateGames: 0 }
-    const w = await mountAt('/results?format=modern', () => json(200, empty), true)
+    const w = await mountAt('/results?format=modern', () => json(200, buildSummary()), true)
     expect(w.text()).toContain('No matches for these filters')
     await w.get('.rs-empty button').trigger('click')
     await flushPromises()
@@ -215,32 +194,27 @@ describe('results page', () => {
   })
 
   it('shows grouped tables with the Unknown row and no percentage without decisive matches', async () => {
-    const row = (group: object, wins: number, losses: number, draws: number) => ({
-      group,
-      wins,
-      losses,
-      draws,
-      total: wins + losses + draws,
-      decisive: wins + losses,
-      winRate: wins + losses ? wins / (wins + losses) : null,
-    })
+    const row = (group: MatchupRow['group'], wins: number, losses: number, draws: number) =>
+      buildMatchupRow({ group, wins, losses, draws })
     const w = await mountAt('/results', () => json(200, decisiveSummary), false, [
       [
         `${TEAM_API}/reports/matchups?groupBy=opponentArchetype`,
         () =>
-          json(200, {
-            groupBy: 'opponentArchetype',
-            rows: [
-              row(
-                { kind: 'archetype', id: 'a2', displayName: 'Izzet Phoenix', format: 'pioneer' },
-                4,
-                2,
-                1,
-              ),
-              row({ kind: 'unknown' }, 0, 0, 1),
-            ],
-            excludedTeammateGames: 0,
-          }),
+          json(
+            200,
+            buildMatchups({
+              groupBy: 'opponentArchetype',
+              rows: [
+                row(
+                  { kind: 'archetype', id: 'a2', displayName: 'Izzet Phoenix', format: 'pioneer' },
+                  4,
+                  2,
+                  1,
+                ),
+                row({ kind: 'unknown' }, 0, 0, 1),
+              ],
+            }),
+          ),
       ],
     ])
     const table = w.get('[aria-label="By opposing archetype (my)"]')
@@ -256,24 +230,23 @@ describe('results page', () => {
   })
 
   it('sorts most decisive first by default, with Win % and Decisive sort buttons', async () => {
-    const row = (id: string, name: string, wins: number, losses: number) => ({
-      group: { kind: 'archetype', id, displayName: name, format: 'pioneer' },
-      wins,
-      losses,
-      draws: 0,
-      total: wins + losses,
-      decisive: wins + losses,
-      winRate: wins + losses ? wins / (wins + losses) : null,
-    })
+    const row = (id: string, name: string, wins: number, losses: number) =>
+      buildMatchupRow({
+        group: { kind: 'archetype', id, displayName: name, format: 'pioneer' },
+        wins,
+        losses,
+      })
     const w = await mountAt('/results', () => json(200, decisiveSummary), false, [
       [
         `${TEAM_API}/reports/matchups?groupBy=opponentArchetype`,
         () =>
-          json(200, {
-            groupBy: 'opponentArchetype',
-            rows: [row('a', 'Alpha', 3, 2), row('n', 'None', 0, 0), row('b', 'Beta', 10, 10)],
-            excludedTeammateGames: 0,
-          }),
+          json(
+            200,
+            buildMatchups({
+              groupBy: 'opponentArchetype',
+              rows: [row('a', 'Alpha', 3, 2), row('n', 'None', 0, 0), row('b', 'Beta', 10, 10)],
+            }),
+          ),
       ],
     ])
     const table = () => w.get('[aria-label="By opposing archetype (my)"]')
@@ -322,15 +295,17 @@ describe('results page', () => {
       [
         `${TEAM_API}/reports/players`,
         () =>
-          json(200, {
-            rows: [
-              {
-                player: { membershipId: 'm2', displayName: 'Jordan Lee', formerMember: true },
-                summary: decisive,
-              },
-            ],
-            excludedTeammateGames: 0,
-          }),
+          json(
+            200,
+            buildPlayers({
+              rows: [
+                buildPlayerRow({
+                  player: { membershipId: 'm2', displayName: 'Jordan Lee', formerMember: true },
+                  ...decisive,
+                }),
+              ],
+            }),
+          ),
       ],
     ])
     const players = w.get('[aria-label="Players (team)"]')
@@ -346,8 +321,14 @@ describe('results page', () => {
         `${TEAM_API}/matches`,
         (url) =>
           url.includes('cursor=c1')
-            ? json(200, { items: [match('x3', true)], nextCursor: null })
-            : json(200, { items: [match('x1', true), match('x2', false)], nextCursor: 'c1' }),
+            ? json(200, buildMatchList({ items: [match('x3', true)], nextCursor: null }))
+            : json(
+                200,
+                buildMatchList({
+                  items: [match('x1', true), match('x2', false)],
+                  nextCursor: 'c1',
+                }),
+              ),
       ],
     ])
     const recent = () => w.get('[aria-label="Recent matches (team)"]')
@@ -377,11 +358,11 @@ describe('results page', () => {
         async (url) => {
           if (url.includes('cursor=c2')) {
             await new Promise<void>((resolve) => (release = resolve))
-            return json(200, { items: [match('x3', true)], nextCursor: null })
+            return json(200, buildMatchList({ items: [match('x3', true)], nextCursor: null }))
           }
           if (url.includes('cursor=c1'))
-            return json(200, { items: [match('x2', true)], nextCursor: 'c2' })
-          return json(200, { items: [match('x1', true)], nextCursor: 'c1' })
+            return json(200, buildMatchList({ items: [match('x2', true)], nextCursor: 'c2' }))
+          return json(200, buildMatchList({ items: [match('x1', true)], nextCursor: 'c1' }))
         },
       ],
     ])
@@ -409,13 +390,13 @@ describe('results page', () => {
         `${TEAM_API}/matches`,
         (url) => {
           if (!url.includes('cursor=c1')) {
-            return json(200, { items: [match('x1', true)], nextCursor: 'c1' })
+            return json(200, buildMatchList({ items: [match('x1', true)], nextCursor: 'c1' }))
           }
           if (failNext) {
             failNext = false
             return json(500, { error: { code: 'internal', message: 'boom' } })
           }
-          return json(200, { items: [match('x2', true)], nextCursor: null })
+          return json(200, buildMatchList({ items: [match('x2', true)], nextCursor: null }))
         },
       ],
     ])
@@ -443,7 +424,7 @@ describe('results: include games between teammates (#422)', () => {
   it('is off by default in the team view, says how many were left out, and sends nothing', async () => {
     const w = await mountAt(
       '/results?view=team',
-      () => json(200, { ...decisiveSummary, excludedTeammateGames: 12 }),
+      () => json(200, buildSummary({ ...decisive, excludedTeammateGames: 12 })),
       true,
     )
     const input = w.get<HTMLInputElement>('input[role="switch"]')
@@ -468,7 +449,7 @@ describe('results: include games between teammates (#422)', () => {
   ])('says so for %i left out', async (n, text) => {
     const w = await mountAt(
       '/results?view=team',
-      () => json(200, { ...decisiveSummary, excludedTeammateGames: n }),
+      () => json(200, buildSummary({ ...decisive, excludedTeammateGames: n })),
       true,
     )
     expect(line()).toBe(text)
@@ -592,10 +573,9 @@ describe('results: include games between teammates (#422)', () => {
   it("forgets the previous viewer's player names when the account changes", async () => {
     const sam = { membershipId: 'm-sam', displayName: 'Sam Okafor', formerMember: false }
     let hold = false
-    const other = {
-      ...bootstrapFixture,
-      viewer: { ...bootstrapFixture.viewer, membershipId: '22222222-2222-4222-8222-222222222222' },
-    }
+    const other = buildBootstrap({
+      viewer: { membershipId: '22222222-2222-4222-8222-222222222222' },
+    })
     const w = await mountAt(
       '/results?view=team&player=m-sam',
       () => json(200, decisiveSummary),
@@ -607,7 +587,7 @@ describe('results: include games between teammates (#422)', () => {
           () =>
             hold
               ? new Promise<Response>(() => {})
-              : json(200, { rows: [{ player: sam, summary: decisive }], excludedTeammateGames: 0 }),
+              : json(200, buildPlayers({ rows: [buildPlayerRow({ player: sam, ...decisive })] })),
         ],
       ],
     )
@@ -632,21 +612,21 @@ describe('results: include games between teammates (#422)', () => {
 })
 
 describe('results: teammate line in Recent matches (#432)', () => {
-  const vsTeammate = (id: string, isOwn: boolean, membershipId: string, displayName: string) => ({
-    ...match(id, isOwn),
-    opponent: { kind: 'known', archetype: { id: 'a2', displayName: 'Izzet Phoenix' } },
-    opponentMember: { membershipId, displayName },
-  })
+  const vsTeammate = (id: string, isOwn: boolean, membershipId: string, displayName: string) =>
+    match(id, isOwn, {
+      opponent: { kind: 'known', archetype: { id: 'a2', displayName: 'Izzet Phoenix' } },
+      opponentMember: { membershipId, displayName },
+    })
   const items = [
     vsTeammate('t1', true, 'm2', 'Alex Rivera'),
-    { ...match('t2', false), opponentMember: null },
-    { ...match('t3', true), opponentMember: null },
+    match('t2', false),
+    match('t3', true),
     // m9 is a former member: shown by stored name, like a former reporter in the Player column.
     vsTeammate('t4', false, 'm9', 'Jordan Former'),
   ]
   const mountList = (path: string) =>
     mountAt(path, () => json(200, decisiveSummary), true, [
-      [`${TEAM_API}/matches`, () => json(200, { items, nextCursor: null })],
+      [`${TEAM_API}/matches`, () => json(200, buildMatchList({ items }))],
     ])
   const opponentCells = (w: Awaited<ReturnType<typeof mountList>>, view: string) => {
     const table = w.get(`[aria-label="Recent matches (${view})"]`)
@@ -759,15 +739,17 @@ describe('results filters sheet', () => {
     [
       `${TEAM_API}/reports/players`,
       () =>
-        json(200, {
-          rows: [
-            {
-              player: { membershipId: ids.alex, displayName: 'Alex Rivera', formerMember: true },
-              summary: { ...decisive, winRate: 6 / 9 },
-            },
-          ],
-          excludedTeammateGames: 0,
-        }),
+        json(
+          200,
+          buildPlayers({
+            rows: [
+              buildPlayerRow({
+                player: { membershipId: ids.alex, displayName: 'Alex Rivera', formerMember: true },
+                ...decisive,
+              }),
+            ],
+          }),
+        ),
     ],
   ]
   const sheet = () =>

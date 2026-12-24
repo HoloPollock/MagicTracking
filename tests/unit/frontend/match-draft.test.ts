@@ -1,30 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
-import { listedMatchSchema } from '../../../shared/contracts/matches'
 import { SAVE_TIMEOUT_MS, useMatchDraft } from '../../../src/composables/useMatchDraft'
 import { useOpponentCatalog } from '../../../src/composables/useMatchForm'
 import { TEAM_API } from './session-fixture'
+import { buildListedMatch, buildMatch } from '../../builders/matches'
 
 const pioneer = { id: 'd1', format: 'pioneer' as const }
 const modern = { id: 'd2', format: 'modern' as const }
 const boros = { kind: 'known' as const, archetype: { id: 'a1', displayName: 'Boros Convoke' } }
 
-const savedMatch = {
+const savedMatch = buildMatch({
   id: 'm1',
-  reporter: { membershipId: 'p1', displayName: 'Sam' },
-  deck: { id: 'd1', name: 'Rakdos' },
-  format: 'pioneer',
-  ownArchetype: { id: 'a0', displayName: 'Rakdos Midrange' },
-  opponent: { kind: 'known', archetype: { id: 'a1', displayName: 'Boros Convoke' } },
-  mode: 'games',
+  opponent: boros,
   games: ['W', 'W'],
-  outcome: 'W',
-  note: null,
-  opponentMember: null,
-  loggedAt: '2026-12-03T06:00:00Z',
-  updatedAt: '2026-12-03T06:00:00Z',
   version: 0,
-}
+})
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -280,7 +270,9 @@ describe('match draft', () => {
   })
 
   it('sends Unknown and match-only results in the contract shape', async () => {
-    const { fetch } = stubSaves(() => json(201, { ...savedMatch, mode: 'match_only', games: [] }))
+    const { fetch } = stubSaves(() =>
+      json(201, buildMatch({ ...savedMatch, mode: 'match_only', games: [] })),
+    )
     const draft = useMatchDraft()
     draft.selectDeck(pioneer)
     draft.selectOpponent({ kind: 'unknown' })
@@ -304,7 +296,7 @@ describe('match draft: teammate opponent (#421)', () => {
   it('sends the teammate, keeps it across a deck change and a failed save, and clears it on success', async () => {
     const { fetch } = stubSaves(
       () => json(503, { error: { code: 'unavailable', message: 'x', requestId: 'r' } }),
-      () => json(201, { ...savedMatch, opponentMember: priya }),
+      () => json(201, buildMatch({ ...savedMatch, opponentMember: priya })),
     )
     const draft = readyDraft()
     draft.selectTeammate(priya)
@@ -357,7 +349,7 @@ describe('match draft: teammate opponent (#421)', () => {
 })
 
 describe('useMatchDraft: edit mode', () => {
-  const editing = listedMatchSchema.parse({ ...savedMatch, note: 'Kept', version: 4, isOwn: true })
+  const editing = buildListedMatch({ ...savedMatch, note: 'Kept', version: 4 })
 
   it('is dirty only while it differs from the saved match', () => {
     const draft = useMatchDraft(editing)
@@ -388,7 +380,7 @@ describe('useMatchDraft: edit mode', () => {
 
   it('starts from the stored teammate, is dirty once it changes, and sends a replacement or a clear', async () => {
     const jordan = { membershipId: 'p3', displayName: 'Jordan Lee' }
-    const withTeammate = listedMatchSchema.parse({ ...editing, opponentMember: jordan })
+    const withTeammate = buildListedMatch({ ...editing, opponentMember: jordan })
     const { fetch } = stubSaves(
       () => json(200, { ...withTeammate, version: 5 }),
       () => json(200, { ...withTeammate, version: 5 }),

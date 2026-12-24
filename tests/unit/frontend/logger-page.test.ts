@@ -2,7 +2,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import type { BootstrapResponse } from '../../../shared/contracts/bootstrap'
 import type { Deck } from '../../../shared/contracts/decks'
 import { loadSession, resetSessionForTests } from '../../../src/composables/useSession'
 import { newTeam, welcomeTeam } from '../../../src/composables/useWelcome'
@@ -16,6 +15,9 @@ import {
   teamTestRoutes,
   TEAM_ROUTE,
 } from './session-fixture'
+import { buildBootstrap, type BootstrapOverrides } from '../../builders/bootstrap'
+import { buildMatch } from '../../builders/matches'
+import { buildTeam, buildTeams } from '../../builders/teams'
 
 const deck: Deck = {
   id: 'd1',
@@ -27,27 +29,12 @@ const deck: Deck = {
   hasMatches: true,
   version: 1,
 }
-const savedMatch = {
-  id: 'm1',
-  reporter: { membershipId: 'p1', displayName: 'Sam' },
-  deck: { id: 'd1', name: 'Rakdos Midrange' },
-  format: 'pioneer',
-  ownArchetype: { id: 'a0', displayName: 'Rakdos Midrange' },
-  opponent: { kind: 'unknown' },
-  mode: 'games',
-  games: ['W', 'L', 'W'],
-  outcome: 'W',
-  note: null,
-  opponentMember: null,
-  loggedAt: '2026-12-03T06:00:00Z',
-  updatedAt: '2026-12-03T06:00:00Z',
-  version: 0,
-}
+const savedMatch = buildMatch()
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 async function setup(
-  boot: Partial<BootstrapResponse>,
+  boot: BootstrapOverrides,
   onSave: () => Response | Promise<Response> = () => json(201, savedMatch),
   onOther: (url: string, init?: RequestInit) => Response | Promise<Response> = () =>
     new Response(null, { status: 204 }),
@@ -59,7 +46,7 @@ async function setup(
   before()
   const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) =>
     url.endsWith('/bootstrap')
-      ? json(200, { ...bootstrapFixture, ...boot })
+      ? json(200, buildBootstrap(boot))
       : url.endsWith('/matches')
         ? onSave()
         : onOther(url, init),
@@ -762,13 +749,15 @@ describe('logger page', () => {
 describe('logger page: switching teams', () => {
   const TEAM_B = '00000000-0000-4000-8000-0000000000bb'
   const teams = () =>
-    json(200, {
-      teams: [
-        { teamId: TEST_TEAM_ID, name: 'Test Team', role: 'member', displayName: 'Sam' },
-        { teamId: TEAM_B, name: 'Friday Testing', role: 'member', displayName: 'Sam' },
-      ],
-      flags: bootstrapFixture.flags,
-    })
+    json(
+      200,
+      buildTeams({
+        teams: [
+          buildTeam({ teamId: TEST_TEAM_ID }),
+          buildTeam({ teamId: TEAM_B, name: 'Friday Testing' }),
+        ],
+      }),
+    )
   const discard = () => document.querySelector<HTMLDialogElement>('dialog[role="alertdialog"]')!
   const asking = () => document.querySelector('dialog[role="alertdialog"]') !== null
   const sheetButton = (text: string) =>
@@ -817,13 +806,15 @@ describe('logger page: switching teams', () => {
     await flushPromises()
     void router.push(`/t/${TEAM_C}`)
     await flushPromises()
-    const both = json(200, {
-      teams: [
-        { teamId: TEAM_B, name: 'Friday Testing', role: 'member', displayName: 'Sam' },
-        { teamId: TEAM_C, name: 'Team C', role: 'member', displayName: 'Sam' },
-      ],
-      flags: bootstrapFixture.flags,
-    })
+    const both = json(
+      200,
+      buildTeams({
+        teams: [
+          buildTeam({ teamId: TEAM_B, name: 'Friday Testing' }),
+          buildTeam({ teamId: TEAM_C, name: 'Team C' }),
+        ],
+      }),
+    )
     lists[1]!(both.clone())
     await flushPromises()
     lists[0]!(both)
@@ -921,7 +912,7 @@ describe('logger page: teammate opponent (#421)', () => {
     const priya = { membershipId: 'p2', displayName: 'Priya Nair' }
     const { wrapper, button, fetch } = await setup(
       { decks: [deck], rememberedDeckId: 'd1' },
-      () => json(201, { ...savedMatch, opponentMember: priya }),
+      () => json(201, buildMatch({ opponentMember: priya })),
       members,
     )
     await button('Opponent was a teammate').trigger('click')

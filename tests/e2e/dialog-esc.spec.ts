@@ -2,20 +2,16 @@ import {
   adminArchetypeCatalogResponseSchema,
   renameArchetypeResponseSchema,
 } from '../../shared/contracts/archetypes'
-import { matchListResponseSchema, matchResponseSchema } from '../../shared/contracts/matches'
-import {
-  matchupsResponseSchema,
-  playersResponseSchema,
-  summaryResponseSchema,
-} from '../../shared/contracts/reports'
 import {
   inviteListResponseSchema,
   memberListResponseSchema,
   memberSchema,
 } from '../../shared/contracts/team'
-import { summarizeRecord } from '../../shared/domain/record-summary'
+import type { MatchupGroup } from '../../shared/contracts/reports'
 import { expect, test, type Page } from './fixtures'
 import { CATALOG, ENERGY, ME, TEAMMATE, endpointPath, signedInLogger } from './logger-stub'
+import { buildListedMatch, buildMatchList } from '../builders/matches'
+import { buildMatchups, buildPlayers, buildSummary } from '../builders/reports'
 
 // A dialog stays open while its save runs, so a failure is always seen (#562). Browsers let a page
 // cancel Esc only once per user action, so the second real key press closes a native dialog.
@@ -65,22 +61,13 @@ async function signedInWithHeldWrite(page: Page) {
     if (method !== 'GET') return route.fallback()
     if (path === `/matches/${MATCH_ID}`) {
       return route.fulfill({
-        json: matchResponseSchema.parse({
+        json: buildListedMatch({
           id: MATCH_ID,
           reporter: ME,
           deck: { id: ENERGY.id, name: ENERGY.name },
-          format: 'modern',
+          format: ENERGY.format,
           ownArchetype: ENERGY.archetype,
-          opponent: { kind: 'unknown' },
-          mode: 'games',
           games: ['W', 'W'],
-          outcome: 'W',
-          note: null,
-          opponentMember: null,
-          loggedAt: '2026-12-05T20:00:00.000Z',
-          updatedAt: '2026-12-05T20:00:00.000Z',
-          version: 1,
-          isOwn: true,
         }),
       })
     }
@@ -104,23 +91,22 @@ async function signedInWithHeldWrite(page: Page) {
     }
     // Results, where a deleted match lands.
     if (path === '/matches') {
-      return route.fulfill({ json: matchListResponseSchema.parse({ items: [], nextCursor: null }) })
+      return route.fulfill({ json: buildMatchList() })
     }
     if (path === '/reports/summary') {
-      const summary = summarizeRecord({ wins: 0, losses: 0, draws: 0 })
       return route.fulfill({
-        json: summaryResponseSchema.parse({ ...summary, excludedTeammateGames: 0 }),
+        json: buildSummary(),
       })
     }
     if (path === '/reports/matchups') {
-      const groupBy = searchParams.get('groupBy')
+      const groupBy = searchParams.get('groupBy') as MatchupGroup
       return route.fulfill({
-        json: matchupsResponseSchema.parse({ groupBy, rows: [], excludedTeammateGames: 0 }),
+        json: buildMatchups({ groupBy }),
       })
     }
     if (path === '/reports/players') {
       return route.fulfill({
-        json: playersResponseSchema.parse({ rows: [], excludedTeammateGames: 0 }),
+        json: buildPlayers(),
       })
     }
     return route.fallback()

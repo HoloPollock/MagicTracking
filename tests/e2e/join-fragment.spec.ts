@@ -1,5 +1,7 @@
 import { expect, test, type Request } from './fixtures'
 import { E2E_TEAM_ID, teamsList } from './logger-stub'
+import { buildBootstrap } from '../builders/bootstrap'
+import { buildJoin } from '../builders/teams'
 
 // A synthetic invite token: it rides in the URL fragment, which browsers never send (#159, #202).
 const TOKEN = 'e2e-synthetic-invite-token-6f1c2a9b'
@@ -51,20 +53,7 @@ test('a signed-in non-member names themselves, joins, and can rename from "Your 
   await page.route('**/api/v1/teams/*/bootstrap', (route) =>
     joined
       ? route.fulfill({
-          json: {
-            viewer: {
-              membershipId: '11111111-1111-4111-8111-111111111111',
-              displayName,
-              role: 'member',
-            },
-            team: { name: 'Team Thursday' },
-            capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
-            formats: [],
-            decks: [],
-            rememberedDeckId: null,
-            archetypes: [],
-            flags: { example: false, multiTeam: false },
-          },
+          json: buildBootstrap({ viewer: { displayName }, team: { name: 'Team Thursday' } }),
         })
       : route.fulfill({
           status: 403,
@@ -77,11 +66,7 @@ test('a signed-in non-member names themselves, joins, and can rename from "Your 
     displayName = body.displayName
     joined = true
     return route.fulfill({
-      json: {
-        outcome: 'joined',
-        teamId: E2E_TEAM_ID,
-        teamName: 'Team Thursday',
-      },
+      json: buildJoin('joined', { teamId: E2E_TEAM_ID }),
     })
   })
 

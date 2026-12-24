@@ -1,50 +1,46 @@
 import { expect, test, type Page } from './fixtures'
-import {
-  matchupsResponseSchema,
-  playersResponseSchema,
-  summaryResponseSchema,
-  type MatchupRow,
-} from '../../shared/contracts/reports'
-import { summarizeRecord } from '../../shared/domain/record-summary'
+import type { MatchupGroup } from '../../shared/contracts/reports'
 import { CATALOG, ENERGY, signedInLogger, endpointPath } from './logger-stub'
+import { buildMatchList } from '../builders/matches'
+import {
+  buildMatchupRow,
+  buildMatchups,
+  buildPlayerRow,
+  buildPlayers,
+  buildSummary,
+} from '../builders/reports'
 
 // M9 acceptance, results (PRODUCT_DESIGN §10 bullets 11–14). The server computes every number, so
-// the reports are stubbed with the server's own `summarizeRecord` and checked against the contracts;
+// the builders use the server's own `summarizeRecord` and check the reports against the contracts;
 // these tests check what the page shows.
 
-const record = (wins: number, losses: number, draws: number) =>
-  summarizeRecord({ wins, losses, draws })
+const record = (wins: number, losses: number, draws: number) => ({ wins, losses, draws })
 const SIX_THREE_ONE = record(6, 3, 1) // Wilson, 6 of 9: 0.3542–0.8794
 const ONLY_DRAWS = record(0, 0, 2)
 
-/** A matchup row's numbers: the summary's, without an interval (PRODUCT_DESIGN §8). */
-const counts = (wins: number, losses: number, draws: number) => {
-  const { total, decisive, winRate } = record(wins, losses, draws)
-  return { wins, losses, draws, total, decisive, winRate }
-}
 // Old Burn is archived: it is not in the bootstrap's deck list, but its matches still count.
-const deckRows: MatchupRow[] = [
-  {
+const deckRows = [
+  buildMatchupRow({
     group: {
       kind: 'deck',
       id: 'd9000000-0000-4000-8000-000000000001',
       name: 'Old Burn',
       format: 'modern',
     },
-    ...counts(2, 1, 0),
-  },
-  {
+    ...record(2, 1, 0),
+  }),
+  buildMatchupRow({
     group: { kind: 'deck', id: ENERGY.id, name: ENERGY.name, format: 'modern' },
-    ...counts(4, 2, 1),
-  },
+    ...record(4, 2, 1),
+  }),
 ]
 const AMULET = CATALOG.modern[1]!
-const opponentRows: MatchupRow[] = [
-  {
+const opponentRows = [
+  buildMatchupRow({
     group: { kind: 'archetype', id: AMULET.id, displayName: AMULET.displayName, format: 'modern' },
-    ...counts(4, 2, 0),
-  },
-  { group: { kind: 'unknown' }, ...counts(2, 1, 1) },
+    ...record(4, 2, 0),
+  }),
+  buildMatchupRow(record(2, 1, 1)),
 ]
 const players = [
   { membershipId: '11111111-1111-4111-8111-111111111111', displayName: 'Sam', formerMember: false },
@@ -66,30 +62,30 @@ async function results(page: Page, summary: ReturnType<typeof record>, view: 'my
     if (path === '/reports/summary') {
       summaryViews.push(searchParams.get('view') ?? 'my')
       return route.fulfill({
-        json: summaryResponseSchema.parse({ ...summary, excludedTeammateGames: left ? 2 : 0 }),
+        json: buildSummary({ ...summary, excludedTeammateGames: left ? 2 : 0 }),
       })
     }
     if (path === '/reports/matchups') {
-      const groupBy = searchParams.get('groupBy')
+      const groupBy = searchParams.get('groupBy') as MatchupGroup
       const rows =
         groupBy === 'deck' ? deckRows : groupBy === 'opponentArchetype' ? opponentRows : []
       return route.fulfill({
-        json: matchupsResponseSchema.parse({ groupBy, rows, excludedTeammateGames: left ? 2 : 0 }),
+        json: buildMatchups({ groupBy, rows, excludedTeammateGames: left ? 2 : 0 }),
       })
     }
     if (path === '/reports/players') {
       return route.fulfill({
-        json: playersResponseSchema.parse({
+        json: buildPlayers({
           rows: [
-            { player: players[0], summary },
-            { player: players[1], summary: record(1, 2, 0) },
+            buildPlayerRow({ player: players[0]!, ...summary }),
+            buildPlayerRow({ player: players[1]!, ...record(1, 2, 0) }),
           ],
           excludedTeammateGames: left ? 2 : 0,
         }),
       })
     }
     if (path === '/matches' && request.method() === 'GET') {
-      return route.fulfill({ json: { items: [], nextCursor: null } })
+      return route.fulfill({ json: buildMatchList() })
     }
     return route.fallback()
   })

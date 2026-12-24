@@ -1,18 +1,19 @@
 import { adminArchetypeCatalogResponseSchema } from '../../shared/contracts/archetypes'
-import { matchListResponseSchema } from '../../shared/contracts/matches'
-import {
-  matchupsResponseSchema,
-  playersResponseSchema,
-  summaryResponseSchema,
-} from '../../shared/contracts/reports'
-import { summarizeRecord } from '../../shared/domain/record-summary'
+import type { MatchupGroup } from '../../shared/contracts/reports'
 import { expect, test, type Page } from './fixtures'
 import { CATALOG, ENERGY, TEAMMATE, endpointPath, signedInLogger } from './logger-stub'
+import { buildListedMatch, buildMatchList } from '../builders/matches'
+import {
+  buildMatchupRow,
+  buildMatchups,
+  buildPlayerRow,
+  buildPlayers,
+  buildSummary,
+} from '../builders/reports'
 
 // Every caption line is readable without swiping its table, on phones narrower than it (#561).
 
-const summary = summarizeRecord({ wins: 6, losses: 3, draws: 1 })
-const { total, decisive, winRate } = summary
+const record = { wins: 6, losses: 3, draws: 1 }
 
 /** Signs in as an admin, with one row in every table on Results and Admin → Archetypes. */
 async function signedInWithTables(page: Page) {
@@ -23,50 +24,37 @@ async function signedInWithTables(page: Page) {
     const path = endpointPath(pathname)
     if (path === '/reports/summary') {
       return route.fulfill({
-        json: summaryResponseSchema.parse({ ...summary, excludedTeammateGames: 0 }),
+        json: buildSummary(record),
       })
     }
     if (path === '/reports/matchups') {
-      const group = { kind: 'deck', id: ENERGY.id, name: ENERGY.name, format: 'modern' }
+      const group = { kind: 'deck', id: ENERGY.id, name: ENERGY.name, format: 'modern' } as const
       return route.fulfill({
-        json: matchupsResponseSchema.parse({
-          groupBy: searchParams.get('groupBy'),
-          rows: [{ group, wins: 6, losses: 3, draws: 1, total, decisive, winRate }],
-          excludedTeammateGames: 0,
+        json: buildMatchups({
+          groupBy: searchParams.get('groupBy') as MatchupGroup,
+          rows: [buildMatchupRow({ group, ...record })],
         }),
       })
     }
     if (path === '/reports/players') {
       return route.fulfill({
-        json: playersResponseSchema.parse({
-          rows: [{ player: { ...TEAMMATE, formerMember: false }, summary }],
-          excludedTeammateGames: 0,
-        }),
+        json: buildPlayers({ rows: [buildPlayerRow({ player: TEAMMATE, ...record })] }),
       })
     }
     if (path === '/matches') {
       return route.fulfill({
-        json: matchListResponseSchema.parse({
+        json: buildMatchList({
           items: [
-            {
+            buildListedMatch({
               id: 'e1000000-0000-4000-8000-000000000001',
               reporter: TEAMMATE,
               deck: { id: ENERGY.id, name: ENERGY.name },
-              format: 'modern',
+              format: ENERGY.format,
               ownArchetype: ENERGY.archetype,
-              opponent: { kind: 'unknown' },
-              mode: 'games',
               games: ['W', 'W'],
-              outcome: 'W',
-              note: null,
-              opponentMember: null,
-              loggedAt: '2026-12-05T20:00:00.000Z',
-              updatedAt: '2026-12-05T20:00:00.000Z',
-              version: 1,
               isOwn: false,
-            },
+            }),
           ],
-          nextCursor: null,
         }),
       })
     }

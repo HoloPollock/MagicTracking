@@ -7,7 +7,8 @@ import { onClearPrivateState, resetSessionForTests } from '../../../src/composab
 import { authClient } from '../../../src/lib/auth'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
-import { API_PREFIX, bootstrapFixture, TEST_TEAM_ID } from './session-fixture'
+import { API_PREFIX, TEST_TEAM_ID } from './session-fixture'
+import { buildTeam, buildTeams } from '../../builders/teams'
 
 const OTHER = '00000000-0000-4000-8000-0000000000bb'
 const json = (status: number, body: unknown) =>
@@ -21,10 +22,7 @@ async function openTeam(boot: Response, teams: { teamId: string; name: string }[
     'fetch',
     vi.fn(async (url: string) =>
       url.replace(API_PREFIX, '') === '/teams'
-        ? json(200, {
-            teams: teams.map((t) => ({ ...t, role: 'admin', displayName: 'Sam' })),
-            flags: bootstrapFixture.flags,
-          })
+        ? json(200, buildTeams({ teams: teams.map((t) => buildTeam({ ...t, role: 'admin' })) }))
         : boot,
     ),
   )

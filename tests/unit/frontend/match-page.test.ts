@@ -3,70 +3,43 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createWebHistory } from 'vue-router'
 import type { ListedMatch } from '../../../shared/contracts/matches'
+import type { MatchupGroup } from '../../../shared/contracts/reports'
 import App from '../../../src/App.vue'
 import { createAppRouter } from '../../../src/router'
-import { bootstrapFixture, readySession, TEAM_API, teamRoute } from './session-fixture'
+import { readySession, TEAM_API, teamRoute } from './session-fixture'
+import { buildListedMatch, buildMatchList } from '../../builders/matches'
+import { buildMatchups, buildPlayers, buildSummary } from '../../builders/reports'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const apiError = (status: number, code: string) =>
   json(status, { error: { code, message: 'Not allowed.', requestId: 'r' } })
 
-const match = (over: Partial<ListedMatch> = {}): ListedMatch => ({
-  id: 'x1',
-  reporter: { membershipId: bootstrapFixture.viewer.membershipId, displayName: 'Sam' },
-  deck: { id: 'd1', name: 'Rakdos Midrange' },
-  format: 'pioneer',
-  ownArchetype: { id: 'a1', displayName: 'Rakdos Midrange' },
-  opponent: { kind: 'known', archetype: { id: 'a2', displayName: 'Izzet Phoenix' } },
-  mode: 'games',
-  games: ['W', 'L', 'W'],
-  outcome: 'W',
-  note: 'Boarded in 2 Duress.',
-  opponentMember: null,
-  loggedAt: '2026-12-02T20:10:00.000Z',
-  updatedAt: '2026-12-02T20:10:00.000Z',
-  version: 1,
-  isOwn: true,
-  ...over,
-})
+const match = (over: Partial<ListedMatch> = {}) =>
+  buildListedMatch({
+    opponent: { kind: 'known', archetype: { id: 'a2', displayName: 'Izzet Phoenix' } },
+    note: 'Boarded in 2 Duress.',
+    ...over,
+  })
 const teammate = (over: Partial<ListedMatch> = {}) =>
   match({ reporter: { membershipId: 'm-alex', displayName: 'Alex Rivera' }, isOwn: false, ...over })
 
 type Answer = (method: string, url: string) => Response | undefined
 
 async function mountAt(path: string, answer: Answer, admin = false, web = false, back?: string) {
-  await readySession(
-    admin
-      ? {
-          viewer: { ...bootstrapFixture.viewer, role: 'admin' },
-          capabilities: { canInvite: true, canManageMembers: true, canManageArchetypes: true },
-        }
-      : {},
-  )
+  await readySession(admin ? { viewer: { role: 'admin' } } : {})
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const res = answer(method, url)
     if (res) return res
-    if (url.startsWith(`${TEAM_API}/matches?`)) return json(200, { items: [], nextCursor: null })
-    if (url.startsWith(`${TEAM_API}/reports/summary`))
-      return json(200, {
-        wins: 0,
-        losses: 0,
-        draws: 0,
-        total: 0,
-        decisive: 0,
-        winRate: null,
-        ciLower: null,
-        ciUpper: null,
-        excludedTeammateGames: 0,
-      })
+    if (url.startsWith(`${TEAM_API}/matches?`)) return json(200, buildMatchList())
+    if (url.startsWith(`${TEAM_API}/reports/summary`)) return json(200, buildSummary())
     if (url.startsWith(`${TEAM_API}/reports/matchups`)) {
-      const groupBy = new URL(url, 'http://x').searchParams.get('groupBy')
-      return json(200, { groupBy, rows: [], excludedTeammateGames: 0 })
+      const groupBy = new URL(url, 'http://x').searchParams.get('groupBy') as MatchupGroup
+      return json(200, buildMatchups({ groupBy }))
     }
     if (url.startsWith(`${TEAM_API}/reports/players`)) {
-      return json(200, { rows: [], excludedTeammateGames: 0 })
+      return json(200, buildPlayers())
     }
     return json(200, { decks: [] })
   })
