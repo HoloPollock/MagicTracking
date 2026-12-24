@@ -303,6 +303,10 @@ function showResults() {
 .rs-seg4 {
   grid-template-columns: repeat(4, 1fr);
 }
+/* Safari's own button padding pushes the four options past a 320px screen. */
+.rs-seg4 .mt-segmented__option {
+  padding-inline: 0;
+}
 .rs-select {
   padding-left: var(--mt-space-3);
 }
