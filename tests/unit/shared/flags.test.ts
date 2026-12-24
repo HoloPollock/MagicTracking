@@ -4,7 +4,7 @@ import { FLAG_KEYS, FLAGS } from '../../../shared/flags'
 describe('flag registry', () => {
   // Adding or removing a flag changes this list, so it shows up in review (#260).
   it('declares exactly these flags', () => {
-    expect([...FLAG_KEYS].sort()).toEqual(['example', 'multiTeam'])
+    expect([...FLAG_KEYS].sort()).toEqual(['example', 'multiTeam', 'seasons'])
   })
 
   it('gives every flag a description and a ticket', () => {

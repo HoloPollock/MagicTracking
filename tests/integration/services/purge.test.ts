@@ -146,6 +146,8 @@ async function teamWithData(emptiedAt: Date | null, memberStatus: 'active' | 're
     VALUES (${m}, ${t}, ${u}, 'M', 'admin', ${memberStatus}, ${memberStatus === 'removed' ? now : null})`)
   await db.execute(sql`INSERT INTO archetype (id, team_id, format, display_name, normalized_name, canonical_id)
     VALUES (${canonical}, ${t}, 'modern', 'A', 'a', ${canonical}), (${merged}, ${t}, 'modern', 'B', 'b', ${canonical})`)
+  await db.execute(sql`INSERT INTO season (team_id, format, name, starts_on)
+    VALUES (${t}, 'modern', 'S', '2027-01-04')`)
   await db.execute(sql`INSERT INTO deck (id, team_id, owner_membership_id, name, format, archetype_id)
     VALUES (${d}, ${t}, ${m}, 'D', 'modern', ${canonical})`)
   await db.execute(sql`INSERT INTO match (id, team_id, reporter_membership_id, deck_id, format,
@@ -169,6 +171,7 @@ async function rowsOf(teamId: string) {
     (SELECT count(*) FROM team WHERE id = ${teamId})::int AS team,
     (SELECT count(*) FROM membership WHERE team_id = ${teamId})::int AS membership,
     (SELECT count(*) FROM archetype WHERE team_id = ${teamId})::int AS archetype,
+    (SELECT count(*) FROM season WHERE team_id = ${teamId})::int AS season,
     (SELECT count(*) FROM deck WHERE team_id = ${teamId})::int AS deck,
     (SELECT count(*) FROM match WHERE team_id = ${teamId})::int AS match,
     (SELECT count(*) FROM game g JOIN match m ON m.id = g.match_id WHERE m.team_id = ${teamId})::int AS game,
@@ -184,6 +187,7 @@ const full = {
   team: 1,
   membership: 1,
   archetype: 2,
+  season: 1,
   deck: 1,
   match: 1,
   game: 1,
