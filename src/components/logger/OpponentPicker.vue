@@ -10,6 +10,7 @@ const props = withDefaults(
     archetypes: readonly Archetype[]
     /** `archetypes` is the whole list, so a name missing from it really has no match. */
     listLoaded: boolean
+    /** The format's name, or "all" when the list covers every format. */
     formatLabel: string
     value: DraftOpponent | null
     error?: string | undefined
@@ -270,7 +271,9 @@ defineExpose({
         class="mt-listbox__empty"
         :role="showCreate ? undefined : 'status'"
       >
-        No {{ formatLabel }} archetype matches “{{ query.trim() }}”.
+        No {{ formatLabel === 'all' ? '' : `${formatLabel} ` }}archetype matches “{{
+          query.trim()
+        }}”.
       </p>
     </div>
     <FieldError v-if="error" :id="id('error')">{{ error }}</FieldError>

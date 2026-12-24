@@ -48,7 +48,7 @@ export async function loadFilterArchetypes(
   format: Format | undefined,
 ): Promise<{ archetypes: Archetype[]; complete: boolean }> {
   const formats = format ? [format] : (Object.keys(FORMATS) as Format[])
-  // One format failing keeps the others; the sheet reports a failure only when none loaded.
+  // One format failing keeps the others, with `complete` false; this throws only when none loaded.
   const settled = await Promise.allSettled(formats.map(loadCatalog))
   const loaded = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
   if (loaded.length === 0) throw (settled[0] as PromiseRejectedResult).reason

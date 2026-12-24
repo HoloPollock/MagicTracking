@@ -119,15 +119,23 @@ async function loadArchetypes() {
     if (draft.format !== format) return
     catalog.value = list
     catalogLoaded.value = complete
+    catalogFailed.value = !complete
   } catch {
     if (draft.format === format) catalogFailed.value = true
   }
 }
 watch(() => draft.format, loadArchetypes, { immediate: true })
 async function retryArchetypes() {
+  const before = document.activeElement
   await loadArchetypes()
-  // The alert holding the focused Try again button is gone now; keep focus in the sheet.
-  if (!catalogFailed.value) dialog.value?.querySelector<HTMLElement>('#rs-f-own-input')?.focus()
+  if (catalogFailed.value) return
+  // The alert holding the focused Try again button is gone now; keep focus in the sheet, unless the
+  // player has moved on to another field. A chosen archetype has a Clear button, not an input.
+  const now = document.activeElement
+  if (now !== before && dialog.value?.contains(now)) return
+  dialog.value
+    ?.querySelector<HTMLElement>('#rs-f-own-input, [aria-label="Clear own archetype"]')
+    ?.focus()
 }
 // With All formats, a name can exist in several formats, so each option names its format.
 const pickable = computed(() =>
