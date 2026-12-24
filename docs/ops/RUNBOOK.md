@@ -251,7 +251,7 @@ First production migration: 2026-12-12 ([run 48971028177](https://github.com/Hol
 Production must have a migration before it serves the code that needs it. On 2026-12-14 it didn't for about 87 minutes (`0007_match_opponent_member`, [#428](https://github.com/HoloPollock/MagicTracking/issues/428#issuecomment-7711973481), [#442](https://github.com/HoloPollock/MagicTracking/issues/442)). Two parts keep the order now:
 
 - The **`production-release`** job (`migrate.yml`) passes only when production has every migration on that commit.
-- A Vercel **Deployment Check** on that job keeps the production domains on the old deployment until it passes. **Until the owner adds it** (to-do list below), the migration still runs by itself, but the new code can be live for a minute or two before it.
+- A Vercel **Deployment Check** on that job keeps the production domains on the old deployment until it passes (on since 2026-12-24).
 
 **What runs by itself:** new tables, types, and plain indexes, new columns that are nullable or have a default, and foreign keys on new columns (`scripts/ops/pending-migrations.ts`). Everything else is held, for example drops, renames, type changes, `NOT NULL`, data updates, new checks or unique rules on existing tables, anything with `IF NOT EXISTS`, and several actions in one `ALTER TABLE`, because the code that is still live might not cope with it.
 
@@ -453,5 +453,5 @@ After a flag has been on for everyone and nobody wants it off again (spike #260)
 - [x] Add the **Erase member** workflow from #265 (owner, #327 and #328); rehearsal green on 2026-12-08.
 - [x] Go-live approved (owner, 2026-12-12, #306).
 - [x] Production first admin bootstrapped (owner, 2026-12-12): `main` target added to `bootstrap-admin.yml` (#398), then run 48977753877 succeeded.
-- [ ] Make Vercel wait for the production migration (#442), once `production-release` has run on `main`: Vercel → goodbyte → magictracking → Settings → Build and Deployment → **Deployment Checks** → **Add Checks** → **GitHub** → `production-release`. Ops confirms it on the next merge and removes the "Until the owner adds it" note above.
+- [x] Vercel waits for the production migration (owner, 2026-12-24, #442): Deployment Check on `production-release`, under Settings → Build and Deployment → Deployment Checks.
 - [x] Deleted `Bootstrap first admin` runs 48977753877 and 47583265831, whose public logs showed the typed names, and masked typed names and ids in `bootstrap-admin.yml`, `erase-member.yml`, and `set-flag.yml` (owner, #535, #508).
