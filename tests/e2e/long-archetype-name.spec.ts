@@ -5,7 +5,7 @@ import {
   ARCHETYPE_NAME_MAX,
   createArchetypeResponseSchema,
 } from '../../shared/contracts/archetypes'
-import { listDecksResponseSchema } from '../../shared/contracts/decks'
+import { type Deck, DECK_NAME_MAX, listDecksResponseSchema } from '../../shared/contracts/decks'
 import { errorBodySchema } from '../../shared/contracts/errors'
 import { matchupsResponseSchema, summaryResponseSchema } from '../../shared/contracts/reports'
 import { summarizeRecord } from '../../shared/domain/record-summary'
@@ -173,6 +173,31 @@ async function expectWhole(page: Page, name: string, count: number) {
   expect(cut).toBe(0)
 }
 
+/** The Decks page with `deck` as an own, an archived (list open) and a teammate's deck. */
+async function openDecks(page: Page, deck: Deck) {
+  await signedInLogger(page)
+  const row = (n: number, more = {}) => ({
+    ...deck,
+    id: `d${n}000000-0000-4000-8000-000000000001`,
+    owner: { ...ENERGY.owner, formerMember: false },
+    matchCount: 12,
+    ...more,
+  })
+  const decks = [
+    row(1),
+    row(2, { archivedAt: '2026-12-01T00:00:00.000Z' }),
+    row(3, { owner: { ...TEAMMATE, formerMember: true } }),
+  ]
+  await page.route('**/decks', (route) =>
+    endpointPath(new URL(route.request().url()).pathname) === '/decks' &&
+    route.request().resourceType() !== 'document'
+      ? route.fulfill({ json: listDecksResponseSchema.parse({ decks }) })
+      : route.fallback(),
+  )
+  await page.goto('/decks')
+  await page.getByRole('button', { name: /^Archived decks/ }).click()
+}
+
 for (const width of [320, 390, 1280]) {
   test(`logger: the deck button wraps its deck's long archetype at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
@@ -183,27 +208,7 @@ for (const width of [320, 390, 1280]) {
 
   test(`Decks page: long archetypes wrap on every kind of deck at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
-    await signedInLogger(page)
-    const row = (n: number, more = {}) => ({
-      ...LONG_DECK,
-      id: `d${n}000000-0000-4000-8000-000000000001`,
-      owner: { ...ENERGY.owner, formerMember: false },
-      matchCount: 12,
-      ...more,
-    })
-    const decks = [
-      row(1),
-      row(2, { archivedAt: '2026-12-01T00:00:00.000Z' }),
-      row(3, { owner: { ...TEAMMATE, formerMember: true } }),
-    ]
-    await page.route('**/decks', (route) =>
-      endpointPath(new URL(route.request().url()).pathname) === '/decks' &&
-      route.request().resourceType() !== 'document'
-        ? route.fulfill({ json: listDecksResponseSchema.parse({ decks }) })
-        : route.fallback(),
-    )
-    await page.goto('/decks')
-    await page.getByRole('button', { name: /^Archived decks/ }).click()
+    await openDecks(page, LONG_DECK)
     await expectWhole(page, LONGEST, 3)
     await expect(page.getByText('Edit', { exact: true })).toBeInViewport({ ratio: 1 })
     const unarchive = page.getByRole('button', { name: /^Unarchive/ })
@@ -257,4 +262,31 @@ for (const width of [320, 390, 1280]) {
       await dialog.getByRole('button', { name: 'Cancel' }).click()
     }
   })
+}
+
+// #616: a deck's own name is cut off with "…" instead, so it never pushes its action off the screen.
+for (const width of [320, 390, 1280]) {
+  for (const [kind, name] of [
+    ['with spaces', 'Boros Energy '.repeat(DECK_NAME_MAX).slice(0, DECK_NAME_MAX - 1) + 'x'],
+    ['without spaces', 'W'.repeat(DECK_NAME_MAX)],
+  ] as const) {
+    test(`Decks page: the longest deck name ${kind} is cut off at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await openDecks(page, { ...ENERGY, name })
+      expect(await sideways(page)).toEqual([])
+      const names = page.getByText(name, { exact: true })
+      await expect(names).toHaveCount(3)
+      for (const el of await names.all()) {
+        await expect(el).toHaveCSS('text-overflow', 'ellipsis')
+        expect(await el.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true)
+      }
+      for (const action of [
+        page.getByText('Edit', { exact: true }),
+        page.getByRole('button', { name: /^Unarchive/ }),
+      ]) {
+        await action.scrollIntoViewIfNeeded()
+        await expect(action).toBeInViewport({ ratio: 1 })
+      }
+    })
+  }
 }

@@ -488,6 +488,8 @@ async function retry() {
 }
 .dk-cols {
   display: grid;
+  /* Not auto, which grows to fit the longest deck name instead of cutting it off. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mt-space-6);
 }
 @media (min-width: 960px) {
