@@ -558,6 +558,7 @@ describe('logger page', () => {
       expect(wrapper.findAll('#opp-list [role="option"]').map((o) => o.text())).toEqual([
         'Izzet Phoenix',
         'Rhinos',
+        'Zzz',
       ])
     },
   )
