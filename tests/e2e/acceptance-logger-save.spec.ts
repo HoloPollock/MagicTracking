@@ -1,3 +1,4 @@
+import { buildMatch } from '../builders/matches'
 import { expect, test, type Page } from './fixtures'
 import {
   CATALOG,
@@ -5,7 +6,6 @@ import {
   deckButton,
   ENERGY,
   gameButton,
-  ME,
   opponentBox,
   options,
   PHOENIX,
@@ -64,25 +64,8 @@ test('a save succeeds when a newer server adds a field to the response (#631)', 
   page,
 }) => {
   await signedInLogger(page)
-  const saved = {
-    id: 'e1000000-0000-4000-8000-000000000001',
-    reporter: ME,
-    deck: { id: ENERGY.id, name: ENERGY.name },
-    format: ENERGY.format,
-    ownArchetype: ENERGY.archetype,
-    opponent: { kind: 'unknown' },
-    mode: 'games',
-    games: ['W', 'W'],
-    outcome: 'W',
-    note: null,
-    opponentMember: null,
-    loggedAt: '2026-12-05T20:00:00.000Z',
-    updatedAt: '2026-12-05T20:00:00.000Z',
-    version: 1,
-    addedLater: 'arena',
-  }
   await page.route('**/api/v1/teams/*/matches', (route) =>
-    route.fulfill({ status: 201, json: saved }),
+    route.fulfill({ status: 201, json: { ...buildMatch(), addedLater: 'arena' } }),
   )
   await pickOpponent(page)
   await enterGames(page, 'Win', 'Win')
