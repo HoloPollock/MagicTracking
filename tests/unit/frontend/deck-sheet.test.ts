@@ -863,7 +863,7 @@ describe('deck sheet: a save whose answer was lost (#568)', () => {
     let release: (() => void) | undefined
     const { wrapper } = await setup('/decks?new=1', list, (m, path) => {
       if (m === 'POST') {
-        list.push(deck('d9', { name: 'Mono-Red' })) // saved, but the answer is lost
+        list.push(deck('d9', { name: 'Mono-Red' }))
         throw new TypeError('Failed to fetch')
       }
       if (path !== '/decks' || !list.length) return undefined

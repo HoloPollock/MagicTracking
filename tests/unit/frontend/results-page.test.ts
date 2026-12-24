@@ -111,7 +111,6 @@ describe('results page', () => {
       json(200, decisiveSummary),
     )
     expect(w.router.currentRoute.value.query).toEqual({})
-    // It says something just happened, so it stays an alert (#632).
     expect(w.get('.mt-alert--info .mt-alert__title').text()).toBe('Some filters were removed')
     const urls = w.fetch.mock.calls.map(([url]) => url)
     expect(urls.filter((u) => u.startsWith(`${TEAM_API}/reports/summary`)).at(-1)).toBe(

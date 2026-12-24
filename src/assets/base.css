@@ -25,13 +25,12 @@ button,
 textarea {
   font: inherit;
 }
-/* Alerts and field errors name archetypes, which may have no space to wrap at. */
+/* Alerts, hints and field errors name archetypes, which may have no space to wrap at. */
 .mt-alert__body,
 .mt-hint,
 .mt-error {
   overflow-wrap: anywhere;
 }
-/* The mockups reset paragraph margins; the hint's flex gap is its only spacing. */
 .mt-hint p {
   margin: 0;
 }

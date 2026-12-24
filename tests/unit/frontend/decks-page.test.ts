@@ -197,9 +197,8 @@ describe('decks page', () => {
     expect(alert).not.toContain('boom')
   })
 
-  it('invites a first deck when I have none, and still shows the team', async () => {
+  it('invites a first deck in plain text, not an alert, and still shows the team (#632)', async () => {
     const { wrapper } = await setup([teammate('3')])
-    // Guidance is plain text, not an alert, and its title isn't a heading (#632).
     const hint = wrapper.get('#h-own ~ .mt-hint')
     expect(hint.get('p.mt-hint__title').text()).toBe('Add a deck to start logging')
     expect(hint.element.closest('[role="status"], [role="alert"], [aria-live]')).toBeNull()

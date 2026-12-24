@@ -111,17 +111,13 @@ function reloadSheet() {
 const ownDecks = computed(() => [...decks.own.value, ...decks.ownArchived.value])
 /** Bumped by "Reload latest version", so the sheet starts again from the server's copy. */
 const sheetVersion = ref(0)
-/** The one "New deck" on the page: under the hint with no active decks, otherwise in the header. */
 const newDeckLink = ref<{ $el: HTMLElement } | null>(null)
-// A late refresh can swap one for the other while it has focus.
-watch(
-  () => decks.own.value.length > 0,
-  async () => {
-    if (!newDeckLink.value || document.activeElement !== newDeckLink.value.$el) return
-    await nextTick()
-    newDeckLink.value?.$el.focus()
-  },
-)
+async function keepFocusOnNewDeck() {
+  if (!newDeckLink.value || document.activeElement !== newDeckLink.value.$el) return
+  await nextTick()
+  newDeckLink.value?.$el.focus()
+}
+watch(() => decks.own.value.length > 0, keepFocusOnNewDeck)
 
 /** Back, or a link elsewhere, with unsaved changes asks first, as Close does (mockup 121). */
 const sheetRef = ref<InstanceType<typeof DeckSheet> | null>(null)
