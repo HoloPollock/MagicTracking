@@ -297,6 +297,9 @@ mark {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.mt-listbox__empty {
+  margin: 0;
+}
 .mt-unknown-link {
   align-self: flex-start;
 }
