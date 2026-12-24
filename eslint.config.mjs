@@ -5,6 +5,19 @@ import { defineConfig } from 'eslint/config'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
+// `no-warning-comments` sees script comments only; this covers `<!-- -->` in Vue templates.
+const noShortcutInTemplate = {
+  create: (context) => ({
+    Program(program) {
+      for (const comment of program.templateBody?.comments ?? []) {
+        if (/shortcut:/i.test(comment.value)) {
+          context.report({ loc: comment.loc, message: 'Fix the shortcut or open a ticket.' })
+        }
+      }
+    },
+  }),
+}
+
 export default defineConfig([
   {
     ignores: [
@@ -50,6 +63,14 @@ export default defineConfig([
     files: ['server/**/*.ts'],
     ignores: ['server/utils/log.ts'],
     rules: { 'no-console': 'error' },
+  },
+  {
+    files: ['{src,server,shared,db,scripts,tests}/**/*.{ts,js,mjs,vue}'],
+    plugins: { local: { rules: { 'no-shortcut-in-template': noShortcutInTemplate } } },
+    rules: {
+      'no-warning-comments': ['error', { terms: ['shortcut:'], location: 'anywhere' }],
+      'local/no-shortcut-in-template': 'error',
+    },
   },
   {
     files: ['**/*.vue'],
