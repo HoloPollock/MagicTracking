@@ -99,7 +99,9 @@ let refocus = false
 watch(
   () => props.value,
   async (value) => {
-    if (!value || !refocus) return
+    if (!value) return
+    query.value = '' // the next search starts empty, however the choice was made
+    if (!refocus) return
     refocus = false
     await nextTick()
     clearButton.value?.focus()
@@ -108,7 +110,6 @@ watch(
 function pick(opponent: DraftOpponent) {
   refocus = true
   emit('select', opponent)
-  query.value = ''
   expanded.value = false
 }
 function choose(archetype: Archetype) {
@@ -118,7 +119,7 @@ function create() {
   if (props.creating) return
   refocus = true // once the page selects the new archetype, focus moves to Clear
   expanded.value = false
-  emit('create', createName.value) // the query stays, so a failed create keeps the name
+  emit('create', createName.value) // the query stays until a choice is set, so a failed create keeps the name
 }
 function onKey(event: KeyboardEvent) {
   const last = Math.max(optionCount.value - 1, 0)

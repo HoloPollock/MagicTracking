@@ -522,6 +522,46 @@ describe('logger page', () => {
     expect(wrapper.text()).toContain(LOAD_FAILED)
   })
 
+  it.each(['saving the match', 'pressing Clear'])(
+    'empties the search box after creating an archetype and %s (#606)',
+    async (how) => {
+      const arch = (id: string, displayName: string) => ({
+        id,
+        format: 'pioneer',
+        displayName,
+        canonicalId: id,
+      })
+      const { wrapper, button } = await setup(
+        { decks: [deck], rememberedDeckId: 'd1' },
+        undefined,
+        (url, init) =>
+          url.includes('/archetypes?')
+            ? json(200, { archetypes: [arch('a1', 'Izzet Phoenix'), arch('a9', 'Rhinos')] })
+            : init?.method === 'POST' && url.endsWith('/archetypes')
+              ? json(201, { archetype: arch('a8', 'Zzz'), created: true })
+              : new Response(null, { status: 204 }),
+      )
+      const box = () => wrapper.get<HTMLInputElement>('input[role="combobox"]')
+      await box().setValue('Zzz')
+      await box().trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(wrapper.get('.mt-selection').text()).toBe('Zzz')
+
+      if (how === 'pressing Clear') {
+        await wrapper.get('[aria-label="Clear opponent"]').trigger('click')
+      } else {
+        for (const r of ['Win', 'Win']) await button(r).trigger('click')
+        await wrapper.get('form').trigger('submit')
+        await flushPromises()
+      }
+      expect(box().element.value).toBe('')
+      expect(wrapper.findAll('#opp-list [role="option"]').map((o) => o.text())).toEqual([
+        'Izzet Phoenix',
+        'Rhinos',
+      ])
+    },
+  )
+
   it('offers a created archetype from then on, but never under another format', async () => {
     const arch = (id: string, format: string, displayName: string) => ({
       id,

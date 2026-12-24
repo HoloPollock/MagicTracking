@@ -326,6 +326,17 @@ describe('deck sheet: an archetype created while the player waits (#591)', () =>
     expect(first.wrapper.text()).toContain('“Izzet Phoenix” already exists in Pioneer')
   })
 
+  it('keeps the typed name after a failed create, and drops it once one succeeds (#606)', async () => {
+    const { wrapper, clear, finish } = await createPhoenix()
+    const box = () => wrapper.get<HTMLInputElement>('#deck-arch-input').element.value
+    await finish(boom())
+    expect(box()).toBe('Izzet Phoenix')
+    await chooseArchetype(wrapper, 'Izzet Phoenix', 'Create')
+    await finish(exists())
+    await clear()
+    expect(box()).toBe('')
+  })
+
   it('selects it, and allows another create, while the list never answers', async () => {
     const { wrapper, clear, finish } = await createPhoenix(() => new Promise(() => {}))
     await finish(exists())

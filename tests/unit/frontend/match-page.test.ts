@@ -491,6 +491,24 @@ describe('match details: edit', () => {
     ])
   })
 
+  it('empties the search box when a created archetype is cleared (#606)', async () => {
+    const rhinos = { id: 'a9', format: 'pioneer', displayName: 'Rhinos', canonicalId: 'a9' }
+    const w = await mountEdit(() => json(200, match()))
+    const base = w.fetch.getMockImplementation()!
+    w.fetch.mockImplementation(async (url, init) =>
+      init?.method === 'POST' && url === `${TEAM_API}/archetypes`
+        ? json(201, { archetype: rhinos, created: true })
+        : base(url, init),
+    )
+    const clear = () => w.get('[aria-label="Clear opponent"]').trigger('click')
+    await clear()
+    await w.get('#opp-input').setValue('Rhinos')
+    await w.get('#opp-input').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    await clear()
+    expect(w.get<HTMLInputElement>('#opp-input').element.value).toBe('')
+  })
+
   it('opens a match-only record with Unknown opponent and no note, and Cancel leaves directly', async () => {
     const ask = confirm(false)
     const w = await mountEdit(
