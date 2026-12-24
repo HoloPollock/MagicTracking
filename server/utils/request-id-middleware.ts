@@ -1,6 +1,7 @@
 import { defineMiddleware, HTTPError, type H3Event } from 'nitro/h3'
 import { toErrorResponse } from './errors'
 import { createRequestId } from './request-id'
+import { serverLog } from './log'
 
 /** Requests at least this slow are logged whatever their status (#244). */
 export const SLOW_REQUEST_MS = 1000
@@ -70,10 +71,8 @@ function logRequest(
     durationMs: Math.round(durationMs),
     ...error,
   })
-  // eslint-disable-next-line no-console -- in tests/integration/log-redaction.test.ts
-  if (status >= 500) console.error(line)
-  // eslint-disable-next-line no-console -- in tests/integration/log-redaction.test.ts
-  else console.warn(line)
+  if (status >= 500) serverLog('error', line)
+  else serverLog('warn', line)
 }
 
 /** pg's connection failures carry no `code`; these fixed messages map to one (#412). */

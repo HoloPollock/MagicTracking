@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
+import { globSync, readFileSync } from 'node:fs'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { H3, type HTTPError, type HTTPEvent } from 'nitro/h3'
@@ -15,11 +16,24 @@ import { databaseUrl } from './db/test-database'
 
 /*
  * The redaction test (#500, #91): no server log line and no operator CLI output holds personal
- * data. Every `console.*` call under `server/` is driven into its log branch here, on this file's
- * own database, with the synthetic values below in the rows, the requests, and the errors. A new
- * `console.*` call needs an `eslint-disable-next-line no-console` naming this file, and a case
- * here that reaches it.
+ * data. Every `serverLog` call under `server/` is driven into its log branch here, on this file's
+ * own database, with the synthetic values below in the rows, the requests, and the errors. The
+ * last test fails if a call has no case here that reaches it.
  */
+
+const LOG_MODULE = 'server/utils/log.ts'
+// `file:line` of every call that ran, recorded on the way into the real function.
+const reached = vi.hoisted(() => new Set<string>())
+vi.mock(import('../../server/utils/log'), async (importActual) => {
+  const { serverLog } = await importActual()
+  return {
+    serverLog: (...args) => {
+      const caller = new Error().stack?.split('\n')[2] ?? ''
+      reached.add(/server\/[^?]+?\.ts:\d+/.exec(caller)?.[0] ?? caller)
+      serverLog(...args)
+    },
+  }
+})
 
 const SEEDED = {
   email: 'canary.okonkwo@mail-canary.example',
@@ -384,4 +398,20 @@ describe('set-flag CLI', () => {
       output: 'Deleted 0 row(s) for undeclared flags.',
     })
   })
+})
+
+it('every log call in server/ was reached by a case above', () => {
+  const calls = globSync('server/**/*.ts')
+    .filter((file) => file !== LOG_MODULE)
+    .flatMap((file) =>
+      readFileSync(file, 'utf8')
+        .split('\n')
+        .flatMap((line, i) =>
+          /\bserverLog\b|\bconsole\b/.test(line) && !line.startsWith('import { serverLog } from ')
+            ? [`${file}:${i + 1}`]
+            : [],
+        ),
+    )
+  expect(calls).not.toEqual([])
+  expect([...reached].sort()).toEqual(calls.sort())
 })

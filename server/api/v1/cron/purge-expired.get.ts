@@ -1,6 +1,7 @@
 import { defineHandler } from 'nitro/h3'
 import { purgeExpired } from '../../../services/purge'
 import { requireCronSecret } from '../../../utils/cron-auth'
+import { serverLog } from '../../../utils/log'
 
 /**
  * GET /api/v1/cron/purge-expired: deletes expired retry, session, sign-in, and invite rows
@@ -12,8 +13,8 @@ export default defineHandler(async (event) => {
   const { db } = await import('../../../db/client')
   const counts = await purgeExpired(db, new Date())
   // One line so Ops can see the schedule ran (#297): the request ID and counts only, no row data.
-  // eslint-disable-next-line no-console -- in tests/integration/log-redaction.test.ts
-  console.info(
+  serverLog(
+    'info',
     JSON.stringify({ msg: 'purge expired', requestId: event.context.requestId, ...counts }),
   )
   return counts
