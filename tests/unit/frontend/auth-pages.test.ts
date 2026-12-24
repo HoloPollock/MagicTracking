@@ -784,6 +784,7 @@ describe('access required', () => {
       const { wrapper } = await mountAt('/access-required')
 
       expect(wrapper.get('h1').text()).toBe("You're not on a team yet")
+      expect(wrapper.get('p.mt-wordmark').text()).toBe('MagicTracking')
       expect(wrapper.get('.mt-alert__title').text()).toBe(
         'Your access to Team Thursday was removed',
       )

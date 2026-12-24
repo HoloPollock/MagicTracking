@@ -75,6 +75,13 @@ describe('create a team (#456)', () => {
     expect(w.router.currentRoute.value.query.next).toBe('/teams/new')
   })
 
+  it('still shows the form, with no name filled in, when the teams list fails', async () => {
+    api({ 'GET /teams': () => fail(503, 'internal') })
+    const w = await mountCreate()
+    expect(w.router.currentRoute.value.name).toBe('create-team')
+    expect((w.get('#team-display-name').element as HTMLInputElement).value).toBe('')
+  })
+
   it('checks both fields on submit, trimmed, and focuses the first invalid one', async () => {
     const sent = api({ 'GET /teams': teamList })
     const w = await mountCreate()
