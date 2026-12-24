@@ -996,6 +996,9 @@
         padding: 0;
         font-size: var(--mt-text-sm);
       }
+      .dk-section > .mt-hint {
+        margin-bottom: var(--mt-space-3);
+      }
     </style>
   </head>
   <body>
@@ -1123,20 +1126,16 @@
           <div class="dk-page">
             <div class="dk-head">
               <h2 class="mt-page-title">Decks</h2>
-              <button class="mt-button mt-button--primary" type="button">
-                <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
-              </button>
             </div>
 
             <div class="dk-cols">
               <section class="dk-section">
                 <h3 id="h-own-empty">My decks</h3>
-                <div class="mt-alert mt-alert--info">
-                  <svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>
-                  <div class="mt-alert__body">
-                    <span class="mt-alert__title">Add a deck to start logging</span>
-                    <span>A deck is a name, a format and an archetype. No card list needed.</span>
-                  </div>
+                <div class="mt-hint">
+                  <p class="mt-hint__title">Add a deck to start logging</p>
+                  <p class="mt-help">
+                    A deck is a name, a format and an archetype. No card list needed.
+                  </p>
                 </div>
                 <button class="mt-button mt-button--primary mt-button--block" type="button">
                   <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>New deck
@@ -2693,16 +2692,11 @@
                     Groups this deck with teammates' decks of the same archetype in results.
                   </p>
                 </div>
-                <div class="mt-alert mt-alert--info">
-                  <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
-                  <div class="mt-alert__body">
-                    <span
-                      >Renaming changes this deck's name everywhere, including on past matches. A
-                      new archetype applies to future matches only: past matches keep the archetype
-                      they were logged with.</span
-                    >
-                  </div>
-                </div>
+                <p class="mt-help">
+                  Renaming changes this deck's name everywhere, including on past matches. A new
+                  archetype applies to future matches only: past matches keep the archetype they
+                  were logged with.
+                </p>
               </div>
               <div class="dk-actions">
                 <button
@@ -2901,16 +2895,11 @@
                     Groups this deck with teammates' decks of the same archetype in results.
                   </p>
                 </div>
-                <div class="mt-alert mt-alert--info">
-                  <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
-                  <div class="mt-alert__body">
-                    <span
-                      >Renaming changes this deck's name everywhere, including on past matches. A
-                      new archetype applies to future matches only: past matches keep the archetype
-                      they were logged with.</span
-                    >
-                  </div>
-                </div>
+                <p class="mt-help">
+                  Renaming changes this deck's name everywhere, including on past matches. A new
+                  archetype applies to future matches only: past matches keep the archetype they
+                  were logged with.
+                </p>
               </div>
               <div class="dk-actions">
                 <button
@@ -3254,9 +3243,10 @@
             §5, BACKEND_ARCHITECTURE §5).
           </li>
           <li>
-            <strong>Focus order:</strong> page title area → New deck → search (when shown) → My
-            decks rows → Archived disclosure → Team decks (no stops). In the sheet: Close → Deck
-            name → Format → Archetype → Save → Archive/Delete.
+            <strong>Focus order:</strong> page title area → New deck (with no active decks, the only
+            one is under the hint) → search (when shown) → My decks rows → Archived disclosure →
+            Team decks (no stops). In the sheet: Close → Deck name → Format → Archetype → Save →
+            Archive/Delete.
           </li>
         </ul>
       </div>

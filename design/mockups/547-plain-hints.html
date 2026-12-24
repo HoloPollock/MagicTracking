@@ -955,25 +955,11 @@
       .ds-frame:not(:has(> .lg-content)) {
         display: block;
       }
-      .mt-hint {
-        display: flex;
-        flex-direction: column;
-        gap: var(--mt-space-1);
-      }
-      .mt-hint__title {
-        font-weight: var(--mt-weight-semibold);
-      }
       .dk-section > .mt-hint {
         margin-bottom: var(--mt-space-3);
       }
       .tm-section > .mt-hint {
         margin-top: var(--mt-space-2);
-      }
-      .pt-link {
-        align-self: flex-start;
-        padding-left: 0;
-        text-decoration: underline;
-        text-underline-offset: 2px;
       }
       .tm-list--divided {
         gap: 0;
@@ -1727,7 +1713,7 @@
               <div class="mt-hint">
                 <p class="mt-hint__title">No matches yet</p>
                 <p class="mt-help">Results appear after you log your first match.</p>
-                <a class="mt-button mt-button--tertiary pt-link" href="#">Log a match</a>
+                <a class="mt-button mt-button--tertiary" href="#">Log a match</a>
               </div>
             </div>
           </div>
@@ -3999,15 +3985,16 @@
         <h2 class="ds-section-title" id="notes-title">Notes for the frontend</h2>
         <div class="ds-notes">
           <p>
-            <strong>Pending the owner's answer on #547.</strong> Each item is approved or declined
-            on its own. Declined items are removed from this file before the PR goes to QA.
+            <strong>All three items approved by the owner on 2026-12-24 (#547).</strong> The older
+            mockups for these screens now show the “after”.
           </p>
           <h3>Item 4: hints and empty states as plain text</h3>
           <ul>
             <li>
               <strong>The rule:</strong> guidance that is always true for the screen is plain text:
               a semibold title at 16px, then help text. No box, icon or coloured edge. A hint
-              without a title is one help paragraph.
+              without a title is one help paragraph. The styles are <code>mt-hint</code> in
+              <code>components.css</code>.
             </li>
             <li>
               <strong>Changes on:</strong> sign-in, join, Log a match with no decks, Decks with no

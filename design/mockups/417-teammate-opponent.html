@@ -643,6 +643,8 @@
 
       /* Data table */
       .mt-table-wrap {
+        /* Lets the caption wrap to the visible card, not to the wider scrolling table. */
+        container-type: inline-size;
         overflow-x: auto;
         border: var(--mt-border-width) solid var(--mt-color-border);
         border-radius: var(--mt-radius-lg);
@@ -661,6 +663,7 @@
         font-size: var(--mt-text-md);
       }
       .mt-table caption span {
+        max-width: calc(100cqi - 2 * var(--mt-space-4));
         display: block;
         font-weight: var(--mt-weight-regular);
         font-size: var(--mt-text-sm);
@@ -3104,15 +3107,10 @@ Boarded in 2 Duress. They had Fable on turn 2 both games.</textarea>
                   ><span><strong>222</strong> decisive</span>
                 </p>
                 <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
-                <div class="mt-alert mt-alert--info">
-                  <svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>
-                  <div class="mt-alert__body">
-                    <span
-                      >Counts player reports, not unique matches. Matches marked as against a
-                      teammate are left out; a match only one side marked still counts once.</span
-                    >
-                  </div>
-                </div>
+                <p class="mt-help">
+                  Counts player reports, not unique matches. Matches marked as against a teammate
+                  are left out; a match only one side marked still counts once.
+                </p>
                 <button
                   class="mt-disclosure"
                   type="button"
@@ -3336,15 +3334,10 @@ Boarded in 2 Duress. They had Fable on turn 2 both games.</textarea>
                   ><span><strong>238</strong> decisive</span>
                 </p>
                 <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
-                <div class="mt-alert mt-alert--info">
-                  <svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>
-                  <div class="mt-alert__body">
-                    <span
-                      >Counts player reports, not unique matches. Matches marked as against a
-                      teammate are left out; a match only one side marked still counts once.</span
-                    >
-                  </div>
-                </div>
+                <p class="mt-help">
+                  Counts player reports, not unique matches. Matches marked as against a teammate
+                  are left out; a match only one side marked still counts once.
+                </p>
                 <button
                   class="mt-disclosure"
                   type="button"
@@ -3568,15 +3561,10 @@ Boarded in 2 Duress. They had Fable on turn 2 both games.</textarea>
                   ><span><strong>240</strong> decisive</span>
                 </p>
                 <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
-                <div class="mt-alert mt-alert--info">
-                  <svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>
-                  <div class="mt-alert__body">
-                    <span
-                      >Counts player reports, not unique matches. Matches marked as against a
-                      teammate are left out; a match only one side marked still counts once.</span
-                    >
-                  </div>
-                </div>
+                <p class="mt-help">
+                  Counts player reports, not unique matches. Matches marked as against a teammate
+                  are left out; a match only one side marked still counts once.
+                </p>
                 <button
                   class="mt-disclosure"
                   type="button"
@@ -3800,15 +3788,10 @@ Boarded in 2 Duress. They had Fable on turn 2 both games.</textarea>
                   ><span><strong>246</strong> decisive</span>
                 </p>
                 <p class="mt-help">Win % = wins ÷ (wins + losses). Draws are not counted.</p>
-                <div class="mt-alert mt-alert--info">
-                  <svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>
-                  <div class="mt-alert__body">
-                    <span
-                      >Counts player reports, not unique matches. A match between two teammates can
-                      appear twice, once from each side.</span
-                    >
-                  </div>
-                </div>
+                <p class="mt-help">
+                  Counts player reports, not unique matches. A match between two teammates can
+                  appear twice, once from each side.
+                </p>
                 <button
                   class="mt-disclosure"
                   type="button"
@@ -4201,10 +4184,10 @@ Boarded in 2 Duress. They had Fable on turn 2 both games.</textarea>
               each side.” Hide the line while results load.
             </li>
             <li>
-              <strong>Team info alert</strong> under the summary: off → “Counts player reports, not
-              unique matches. Matches marked as against a teammate are left out; a match only one
-              side marked still counts once.” On → today's text. Update the “Team totals” bullet in
-              “How to read these numbers” the same way.
+              <strong>Team results note</strong> under the summary: off → “Counts player reports,
+              not unique matches. Matches marked as against a teammate are left out; a match only
+              one side marked still counts once.” On → today's text. Update the “Team totals” bullet
+              in “How to read these numbers” the same way.
             </li>
             <li>
               The per-player table follows the switch too (Planner's reading on #411; the owner may

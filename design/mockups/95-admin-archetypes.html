@@ -643,6 +643,8 @@
 
       /* Data table */
       .mt-table-wrap {
+        /* Lets the caption wrap to the visible card, not to the wider scrolling table. */
+        container-type: inline-size;
         overflow-x: auto;
         border: var(--mt-border-width) solid var(--mt-color-border);
         border-radius: var(--mt-radius-lg);
@@ -661,6 +663,7 @@
         font-size: var(--mt-text-md);
       }
       .mt-table caption span {
+        max-width: calc(100cqi - 2 * var(--mt-space-4));
         display: block;
         font-weight: var(--mt-weight-regular);
         font-size: var(--mt-text-sm);
@@ -1836,20 +1839,16 @@
                   merged.
                 </p>
               </div>
-              <div class="mt-alert mt-alert--info">
-                <svg class="mt-icon" aria-hidden="true"><use href="#i-info" /></svg>
-                <div class="mt-alert__body">
-                  <span class="mt-alert__title">What happens</span>
-                  <span
-                    >“Izzet Pheonix” (1 deck, 3 matches) will be reported as “Izzet Phoenix” (8
-                    decks, 41 matches → 9 decks, 44 matches).</span
-                  >
-                  <span
-                    >History is kept: every deck and match keeps its original record, and reports
-                    combine them under “Izzet Phoenix”. “Izzet Pheonix” disappears from
-                    suggestions.</span
-                  >
-                </div>
+              <div class="mt-hint">
+                <p class="mt-hint__title">What happens</p>
+                <p class="mt-help">
+                  “Izzet Pheonix” (1 deck, 3 matches) will be reported as “Izzet Phoenix” (8 decks,
+                  41 matches → 9 decks, 44 matches).
+                </p>
+                <p class="mt-help">
+                  History is kept: every deck and match keeps its original record, and reports
+                  combine them under “Izzet Phoenix”. “Izzet Pheonix” disappears from suggestions.
+                </p>
               </div>
               <button class="mt-button mt-button--primary mt-button--block" type="button">
                 Merge archetypes
