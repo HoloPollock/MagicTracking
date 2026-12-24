@@ -7,7 +7,10 @@ import { authClient } from '../../../src/lib/auth'
 import { bootstrapFixture, readySession, TEAM_ROUTE, teamRoute } from './session-fixture'
 import { createAppRouter } from '../../../src/router'
 
-const admin = { viewer: { role: 'admin' as const } }
+// Still a member: only the capability may open Archetypes, never the role name (PRODUCT_DESIGN §4).
+const admin = {
+  capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: true },
+}
 
 async function mountAt(
   path: string,

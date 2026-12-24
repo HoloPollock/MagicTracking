@@ -13,7 +13,7 @@ export const buildMatch = (over: Partial<Match> = {}): Match =>
     reporter: { membershipId: '11111111-1111-4111-8111-111111111111', displayName: 'Sam' },
     deck: { id: 'd1', name: 'Rakdos Midrange' },
     format: 'pioneer',
-    ownArchetype: { id: 'a1', displayName: 'Rakdos Midrange' },
+    ownArchetype: { id: 'a0', displayName: 'Rakdos Midrange' },
     opponent: { kind: 'unknown' },
     mode: 'games',
     games: ['W', 'L', 'W'],

@@ -363,7 +363,9 @@ describe('useMatchDraft: edit mode', () => {
   })
 
   it('PATCHes the match without a deck or idempotency key, clearing a removed note', async () => {
-    const { fetch } = stubSaves(() => json(200, { ...editing, note: null, version: 5 }))
+    const { fetch } = stubSaves(() =>
+      json(200, buildListedMatch({ ...editing, note: null, version: 5 })),
+    )
     const draft = useMatchDraft(editing)
     draft.setNote('')
     const saved = await draft.saveEdit()
@@ -382,8 +384,8 @@ describe('useMatchDraft: edit mode', () => {
     const jordan = { membershipId: 'p3', displayName: 'Jordan Lee' }
     const withTeammate = buildListedMatch({ ...editing, opponentMember: jordan })
     const { fetch } = stubSaves(
-      () => json(200, { ...withTeammate, version: 5 }),
-      () => json(200, { ...withTeammate, version: 5 }),
+      () => json(200, buildListedMatch({ ...withTeammate, version: 5 })),
+      () => json(200, buildListedMatch({ ...withTeammate, version: 5 })),
     )
     const draft = useMatchDraft(withTeammate)
     expect(draft.teammate.value).toEqual(jordan)
