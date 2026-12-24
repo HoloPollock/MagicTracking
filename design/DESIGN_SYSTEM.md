@@ -272,6 +272,8 @@ QA repeats steps 1–3 on the built screen. Developers should also smoke-test th
 | play context               | Why you played: Testing, League or ladder, Tournament    | event type, category                        |
 | On the play, On the draw   | Who started game 1; “play or draw” names the choice      | went first, OTP, OTD                        |
 | Not set                    | A detail nobody recorded                                 | Unspecified, None, N/A                      |
+| season                     | A named date range for one format                        | period, event, set                          |
+| All seasons                | Results with no season selected                          | All time, No season                         |
 | reports                    | Team totals: each member’s report of a match             | matches (in team totals), mirrored reports  |
 | team                       | The group that shares results                            | group, club                                 |
 | member                     | Anyone on the team                                       | user, player (outside results)              |
