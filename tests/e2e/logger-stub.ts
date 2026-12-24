@@ -112,7 +112,6 @@ export async function signedInLogger(
         json: buildBootstrap({
           viewer: { ...ME, role },
           team: { name: 'Team Thursday' },
-
           formats: [
             { key: 'modern', label: 'Modern' },
             { key: 'pioneer', label: 'Pioneer' },

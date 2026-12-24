@@ -12,9 +12,14 @@ import { summarizeRecord, type RecordCounts } from '../../shared/domain/record-s
 
 type PlayerRow = PlayersResponse['rows'][number]
 
-/** The server's own arithmetic, so a test gives only wins, losses, and draws. */
-const record = ({ wins = 0, losses = 0, draws = 0 }: Partial<RecordCounts>) =>
-  summarizeRecord({ wins, losses, draws })
+/**
+ * The server's own arithmetic, so a test gives only wins, losses, and draws. Anything else is
+ * passed on for the contract to refuse.
+ */
+const record = ({ wins = 0, losses = 0, draws = 0, ...unknown }: Partial<RecordCounts>) => ({
+  ...summarizeRecord({ wins, losses, draws }),
+  ...unknown,
+})
 
 /** `GET /reports/summary`: no matches unless `over` counts some. */
 export const buildSummary = ({
@@ -28,16 +33,11 @@ export function buildMatchupRow({
   group = { kind: 'unknown' },
   ...counts
 }: Partial<RecordCounts & Pick<MatchupRow, 'group'>> = {}): MatchupRow {
-  const { wins, losses, draws, total, decisive, winRate } = record(counts)
-  return matchupRowSchema.parse({
-    group,
-    wins,
-    losses,
-    draws,
-    total,
-    decisive,
-    winRate,
-  } satisfies MatchupRow)
+  // A row has no interval (BACKEND_ARCHITECTURE §9).
+  const row: Partial<ReturnType<typeof record>> = record(counts)
+  delete row.ciLower
+  delete row.ciUpper
+  return matchupRowSchema.parse({ group, ...row })
 }
 
 /** `GET /reports/matchups`: no rows. */
