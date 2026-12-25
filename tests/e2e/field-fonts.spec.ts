@@ -1,8 +1,11 @@
 import { listDecksResponseSchema } from '../../shared/contracts/decks'
-import { expect, test, type Locator } from './fixtures'
+import { expect, test, type Locator, type Page } from './fixtures'
 import { ENERGY, opponentBox, signedInLogger } from './logger-stub'
 import { buildMatchList } from '../builders/matches'
 import { buildMatchups, buildSummary } from '../builders/reports'
+
+// Deployments send a CSP that blocks the style one test injects; the local server and CI don't.
+test.use({ bypassCSP: true })
 
 const font = (el: Locator) =>
   el.evaluate((node) => {
@@ -37,7 +40,8 @@ test('text fields and lists use the page font, big enough that iOS does not zoom
   expect(list.px).toBeGreaterThanOrEqual(16)
 })
 
-test('an empty deck search leaves its whole width to the hint (#741)', async ({ page }) => {
+/** Opens Decks with enough decks that its search field shows. */
+async function deckSearch(page: Page) {
   await signedInLogger(page)
   const decks = Array.from({ length: 11 }, (_, i) => ({
     ...ENERGY,
@@ -49,11 +53,23 @@ test('an empty deck search leaves its whole width to the hint (#741)', async ({ 
     r.fulfill({ json: listDecksResponseSchema.parse({ decks }) }),
   )
   await page.goto('/decks')
-  const search = page.getByRole('searchbox', { name: 'Search decks' })
+  return page.getByRole('searchbox', { name: 'Search decks' })
+}
+
+test('an empty deck search leaves its whole width to the hint (#741)', async ({ page }) => {
+  const search = await deckSearch(page)
   await search.evaluate((el) => el.setAttribute('placeholder', 'Search decks '.repeat(20)))
   const hint = await search.screenshot()
   await page.addStyleTag({
     content: 'input::-webkit-search-cancel-button { display: none !important }',
   })
   expect((await search.screenshot()).equals(hint)).toBe(true)
+})
+
+test('the clear button empties a deck search that has text (#741)', async ({ page }) => {
+  const search = await deckSearch(page)
+  await search.fill('energy')
+  const { width, height } = (await search.boundingBox())!
+  await search.click({ position: { x: width - 20, y: height / 2 } })
+  await expect(search).toHaveValue('')
 })

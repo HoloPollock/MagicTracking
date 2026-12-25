@@ -29,6 +29,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - Safari ignores `focus()` on an element that mounted while a modal dialog was open and hasn't been laid out since; focusing it again doesn't help, but reading its layout first does. It shows up only when the API answers within a frame, so a routed e2e stub hits it now and then; answer inside the page (`first-deck.spec.ts`) to hit it every time (#649, #693).
 - Safari's engine does run in an agent session: `apt-get install webkit2gtk-driver xvfb` gives WebKitGTK, driven by `WebKitWebDriver` with `/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser --automation`. Playwright can't use it, so script the flow over WebDriver. Use it to find a cause; the `webkit` check is still the proof (#649).
 - After you edit a stylesheet that a component loads with `<style scoped src>` (`season-sheet.css`), the next local Vitest run can fail every test of that page with "Cannot read properties of undefined (reading 'scoped')". Vitest's file cache still holds the component compiled with the old CSS. Run `bunx vitest --clearCache`; CI starts without the cache (#741).
+- `page.addStyleTag` throws against a preview, staging or production, whose CSP blocks inline styles. The local server and CI don't send that header, so the test passes there. Use `test.use({ bypassCSP: true })`, or don't inject styles (#741).
 
 ## Dev Backend
 
