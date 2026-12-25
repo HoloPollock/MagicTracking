@@ -19,7 +19,7 @@ import {
 import { isPathId, type Format } from '../../shared/contracts/common'
 import { normalizeArchetypeName } from '../../shared/domain/archetype-name'
 import { archetype } from '../db/schema/catalog'
-import type { ResolvedMembership } from '../policies/membership'
+import { recheckMembership, type ResolvedMembership } from '../policies/membership'
 import { canManageArchetypes } from '../policies/permissions'
 import { AppError, fieldError } from '../utils/errors'
 
@@ -179,18 +179,21 @@ export async function renameArchetype(
   const displayName = cleanName(input.displayName)
   let row
   try {
-    ;[row] = await db
-      .update(archetype)
-      .set({ displayName, normalizedName: normalizeArchetypeName(displayName) })
-      .where(
-        and(
-          eq(archetype.id, id),
-          eq(archetype.teamId, viewer.teamId),
-          // A merged alias keeps its original name as history; only canonical entries rename.
-          eq(archetype.canonicalId, archetype.id),
-        ),
-      )
-      .returning(columns)
+    ;[row] = await db.transaction(async (tx) => {
+      assertAdmin(await recheckMembership(tx, viewer))
+      return tx
+        .update(archetype)
+        .set({ displayName, normalizedName: normalizeArchetypeName(displayName) })
+        .where(
+          and(
+            eq(archetype.id, id),
+            eq(archetype.teamId, viewer.teamId),
+            // A merged alias keeps its original name as history; only canonical entries rename.
+            eq(archetype.canonicalId, archetype.id),
+          ),
+        )
+        .returning(columns)
+    })
   } catch (err) {
     const e = err as { code?: string; cause?: { code?: string } }
     if ((e.cause?.code ?? e.code) !== '23505') throw err
@@ -220,6 +223,7 @@ export async function mergeArchetype(
     throw fieldError('targetId', ARCHETYPE_MERGE_SELF, 'An archetype cannot merge into itself.')
   }
   return db.transaction(async (tx) => {
+    assertAdmin(await recheckMembership(tx, viewer))
     const rows = await tx
       .select(columns)
       .from(archetype)
