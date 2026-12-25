@@ -485,13 +485,7 @@ describe('join: redeeming the invite', () => {
   })
 
   it('titles the page like its heading when the team list fails after sign-in, then names the team', async () => {
-    api({ '/invites/preview': valid })
-    vi.spyOn(authClient, 'signIn').mockResolvedValue()
-    const first = await mountAt(`/join#${TOKEN}`)
-    await button(first.wrapper, 'Continue with Google').trigger('click')
-    first.wrapper.unmount()
-    resetSessionForTests()
-
+    sessionStorage.setItem('mt:joining-team', 'Team Thursday')
     api({ '/teams': () => json(500, {}) })
     const { wrapper } = await mountAt('/join')
     expect(wrapper.get('h1').text()).toBe('Join your team')
