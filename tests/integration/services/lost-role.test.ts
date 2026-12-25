@@ -3,7 +3,7 @@ import { eq, sql } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { eraseMember } from '../../../server/cli/erase-member'
+import { EraseRefused, eraseMember } from '../../../server/cli/erase-member'
 import { user } from '../../../server/db/schema/auth'
 import { archetype } from '../../../server/db/schema/catalog'
 import { season } from '../../../server/db/schema/seasons'
@@ -21,6 +21,7 @@ import {
 } from '../../../server/services/seasons'
 import { leaveTeam } from '../../../server/services/teams'
 import { AppError } from '../../../server/utils/errors'
+import { LAST_ADMIN } from '../../../shared/contracts/team'
 import { databaseUrl } from '../db/test-database'
 
 const pool = new pg.Pool({ connectionString: databaseUrl, max: 5 })
@@ -61,7 +62,8 @@ const outcome = (p: Promise<unknown>) =>
   p.then(
     () => 'saved',
     (e: unknown) => {
-      if (e instanceof AppError) return e.code
+      if (e instanceof AppError) return e.fieldErrors?.body?.[0]?.code ?? e.code
+      if (e instanceof EraseRefused) return e.message
       throw e
     },
   )
@@ -162,6 +164,11 @@ describe('at the same time as the role is lost', () => {
   const leave = () => leaveTeam(db, resolved)
   const join = () =>
     redeemInvite(db, { id: 'joiner', displayName: 'Joiner' }, { inviteId: ownLink })
+  let joined: unknown
+  const joining = async () => {
+    joined = await join()
+  }
+  const erase = () => eraseMember(db, caller)
   const joiner = () =>
     db
       .select({ role: membership.role, status: membership.status })
@@ -183,13 +190,9 @@ describe('at the same time as the role is lost', () => {
   describe.each([
     ['is demoted', demote],
     ['leaves', leave],
-    ['is erased', () => eraseMember(db, caller)],
+    ['is erased', erase],
   ])("a link's creator %s while someone joins with it", (_, lose) => {
     it('creator first: the join finds the link revoked', async () => {
-      let joined: unknown
-      const joining = async () => {
-        joined = await join()
-      }
       expect(await queued(lose, joining)).toEqual(['saved', 'saved'])
       expect(joined).toEqual({ outcome: 'revoked' })
       expect(await joiner()).toEqual([])
@@ -198,6 +201,42 @@ describe('at the same time as the role is lost', () => {
     it('join first: both finish', async () => {
       expect(await queued(join, lose)).toEqual(['saved', 'saved'])
       expect(await joiner()).toEqual([{ role: 'member', status: 'active' }])
+    })
+  })
+
+  describe.each([
+    ['leaves', leave, LAST_ADMIN],
+    ['is erased', erase, expect.stringContaining(`${caller} is the last active admin`)],
+  ])("the team's only admin %s while someone joins with their link", (_, lose, refusal) => {
+    const active = () =>
+      db
+        .select({ userId: membership.userId, role: membership.role })
+        .from(membership)
+        .where(eq(membership.status, 'active'))
+        .orderBy(membership.userId)
+    const emptiedAt = async () => (await db.select().from(team))[0]?.emptiedAt
+
+    beforeEach(() =>
+      db
+        .update(membership)
+        .set({ status: 'removed', removedAt: new Date() })
+        .where(eq(membership.id, boss)),
+    )
+
+    it('admin first: the join finds the link revoked, and the team is marked empty', async () => {
+      expect(await queued(lose, joining)).toEqual(['saved', 'saved'])
+      expect(joined).toEqual({ outcome: 'revoked' })
+      expect(await active()).toEqual([])
+      expect(await emptiedAt()).toBeInstanceOf(Date)
+    })
+
+    it('join first: the admin is refused and stays, and the team is not marked empty', async () => {
+      expect(await queued(join, lose)).toEqual(['saved', refusal])
+      expect(await active()).toEqual([
+        { userId: 'caller', role: 'admin' },
+        { userId: 'joiner', role: 'member' },
+      ])
+      expect(await emptiedAt()).toBeNull()
     })
   })
 
