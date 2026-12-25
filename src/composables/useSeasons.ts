@@ -81,6 +81,7 @@ export function useSeasons() {
         schema: seasonResponseSchema,
         timeoutMs: SAVE_TIMEOUT_MS,
       })
+      seasons.value = [...seasons.value, season] // still listed if the refresh fails
       await load()
       return { ok: true, season }
     } catch (error) {

@@ -31,7 +31,7 @@ async function retry() {
   retrying.value = true
   await load()
   retrying.value = false
-  if (status.value === 'ready') heading.value?.focus()
+  if (status.value === 'ready' && !stale.value) heading.value?.focus()
 }
 
 const newButton = ref<HTMLButtonElement | null>(null)
@@ -95,7 +95,12 @@ onBeforeRouteLeave(guardSheet)
     <div class="tm-live" role="status">
       <p v-if="stale" class="mt-help">
         Couldn't refresh the list, so it may be out of date.
-        <button class="mt-button mt-button--tertiary" type="button" @click="retry">
+        <button
+          class="mt-button mt-button--tertiary"
+          type="button"
+          :aria-busy="retrying || undefined"
+          @click="retry"
+        >
           Try again
         </button>
       </p>

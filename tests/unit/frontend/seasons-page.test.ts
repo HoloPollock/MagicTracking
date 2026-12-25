@@ -292,6 +292,10 @@ describe('adding a season', () => {
     await press('New season')
     await submit(page, MAY)
     expect(text(main())).toContain("Couldn't refresh the list, so it may be out of date.")
+    expect(text(main().querySelector('ul'))).toContain('May testing')
+    button('Try again')!.focus()
+    await press('Try again')
+    expect(document.activeElement).toBe(button('Try again'))
     state = 'up'
     await press('Try again')
     expect(text(main())).not.toContain('out of date')
@@ -535,6 +539,20 @@ describe('the first season', () => {
       'POST /seasons',
       'POST /seasons',
     ])
+  })
+
+  it('never replaces a timezone another admin set since the page loaded, and checks their seasons', async () => {
+    let theirs = false
+    const page = await open((call, body) =>
+      call === 'GET /seasons' && theirs ? json(200, FULL) : empty(call, body),
+    )
+    await press('New season')
+    theirs = true
+    await submit(page, { ...MAY, first: '2027-04-15', zone: 'Europe/London' })
+    expect(document.querySelector('#season-zone')).toBeNull()
+    expect(text(document.getElementById('season-first-error'))).toContain('Spring already covers')
+    await submit(page, { first: '2027-05-03' })
+    expect(page.writes().map((w) => w.call)).toEqual(['POST /seasons'])
   })
 
   it('shows a refused timezone on its field and does not send the season', async () => {

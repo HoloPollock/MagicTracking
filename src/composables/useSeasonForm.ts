@@ -13,7 +13,7 @@ import { fieldErrorText, summarizeFields } from '../lib/errorText'
 import { browserTimeZone, dayBefore, formatDay, formatDays, todayIn } from '../lib/seasonDates'
 import { isSeasonOverlap, type Seasons } from './useSeasons'
 
-export type SeasonField = 'format' | 'name' | 'startsOn' | 'endsOn' | 'timeZone'
+type SeasonField = 'format' | 'name' | 'startsOn' | 'endsOn' | 'timeZone'
 type Errors = Partial<Record<SeasonField, string>>
 
 const FIELDS: SeasonField[] = ['format', 'name', 'startsOn', 'endsOn', 'timeZone']

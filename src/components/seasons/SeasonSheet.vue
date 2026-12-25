@@ -41,19 +41,23 @@ async function save() {
   if (saving.value) return
   failure.value = null
   const request = form.validate(lastDay.value?.validity.badInput ?? false)
-  if (!request || form.overlaps()) return focusFirstInvalid()
+  if (!request) return focusFirstInvalid()
+  // Another admin may have set the timezone since the page loaded; sending ours would replace it.
+  if (!timeZone.value) await whileSaving(props.seasons.load())
+  if (form.overlaps()) return focusFirstInvalid()
   const effect = form.pastEffect(request)
   if (!effect) return send(request)
   past.value = { request, effect }
   return askPast()
 }
-async function send(request: CreateSeasonRequest) {
-  // The fields go inert while saving, so focus inside them moves first.
+/** The fields go inert meanwhile, so focus inside them moves to the button first. */
+function whileSaving<T>(work: Promise<T>): Promise<T> {
   saveButton.value?.focus()
   saving.value = true
-  const result = await props.seasons
-    .add(request, draft.timeZone)
-    .finally(() => (saving.value = false))
+  return work.finally(() => (saving.value = false))
+}
+async function send(request: CreateSeasonRequest) {
+  const result = await whileSaving(props.seasons.add(request, draft.timeZone))
   if (result.ok) return emit('added', result.season)
   if (form.applyRefusal(result.error)) return focusFirstInvalid()
   failure.value = `Your entry is still here. ${errorText(result.error)}`
@@ -199,6 +203,7 @@ defineExpose({ dirty, requestClose })
             class="mt-input ss-input"
             :class="{ 'mt-input--invalid': errors.startsOn }"
             type="date"
+            max="9999-12-31"
             :aria-invalid="errors.startsOn ? 'true' : undefined"
             :aria-describedby="
               errors.startsOn ? 'season-first-error season-first-help' : 'season-first-help'
@@ -225,6 +230,7 @@ defineExpose({ dirty, requestClose })
             class="mt-input ss-input"
             :class="{ 'mt-input--invalid': errors.endsOn }"
             type="date"
+            max="9999-12-31"
             :aria-invalid="errors.endsOn ? 'true' : undefined"
             :aria-describedby="
               errors.endsOn ? 'season-last-error season-last-help' : 'season-last-help'
@@ -346,7 +352,7 @@ defineExpose({ dirty, requestClose })
 .ss-fields {
   display: flex;
   flex-direction: column;
-  gap: var(--mt-space-5);
+  gap: var(--mt-space-4);
 }
 .ss-fields[inert] {
   opacity: 0.6;
