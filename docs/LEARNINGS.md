@@ -23,6 +23,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - To run e2e against a deployed preview or staging instead of a local build: export `VERCEL_AUTOMATION_BYPASS_SECRET` from a secret store (never inline or echoed), then `PW_BASE_URL=<url> bunx playwright test --trace off --project=mobile --project=desktop tests/e2e/acceptance-*`. Nothing is built or started locally; traces record the secret, so never pass `--trace on` with it set (#347).
 - `PW_BASE_URL` also turns off the guard that fails a test on an unstubbed API call (`tests/e2e/fixtures.ts`), so don't use it to speed up a local run. Start the built server yourself, then use an uncommitted config that spreads `playwright.config.ts` with `webServer: undefined` and its own `use.baseURL`; with `--fully-parallel --workers=4` the suite takes about a minute (#598).
 - axe's `label-content-name-mismatch` joins text exactly as the DOM has it, and Vue drops whitespace that contains a line break between elements. Words that only layout keeps apart are read as one ("deckChoose") until the template has a real `{{ ' ' }}` between them (#600).
+- Under Playwright's `forcedColors: 'active'`, Chromium's `getComputedStyle` still reports the author's colours, so a test comparing them passes even when nothing shows on screen. Compare screenshots instead (#550).
 
 ## Dev Backend
 
