@@ -1266,6 +1266,35 @@ describe('logger page: optional details (#550)', () => {
     expect(page.router.currentRoute.value.name).toBe('logger')
   })
 
+  it('keeps the entry when details are switched off before the save, and saves it without them (#705)', async () => {
+    const page = await open()
+    const base = page.fetch.getMockImplementation()!
+    page.fetch.mockImplementation(async (url, init) => {
+      if (url.endsWith('/bootstrap'))
+        return json(200, buildBootstrap({ decks: [deck], rememberedDeckId: 'd1' }))
+      if (url.endsWith('/matches') && FIELDS.some((f) => f in JSON.parse(String(init!.body))))
+        return json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } })
+      return base(url, init)
+    })
+    await chooseAll(page)
+    await logMatch(page)
+    const alert = page.wrapper.get('[role="alert"]').text()
+    expect(alert).toContain("Couldn't save the match")
+    expect(alert).toContain(
+      "Your entry is still here, except the details, which can't be saved right now. Try again to save the rest.",
+    )
+    expect(page.wrapper.text()).toContain('Unknown archetype')
+    await save(page)
+    expect(sent(page)).toHaveLength(2)
+    expect(sent(page)[1]).toMatchObject({
+      deckId: 'd1',
+      opponent: { kind: 'unknown' },
+      result: { mode: 'games', games: ['W', 'W'] },
+    })
+    for (const field of FIELDS) expect(sent(page)[1]).not.toHaveProperty(field)
+    expect(page.wrapper.get('form > [role="status"]').text()).toContain('Saved: Win')
+  })
+
   describe('carried over from the last match (#678)', () => {
     const HOUR = 60 * 60 * 1000
     const KEY = `mt:last-details:${bootstrapFixture.viewer.membershipId}`
