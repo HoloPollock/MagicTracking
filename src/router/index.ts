@@ -30,16 +30,31 @@ const landing = { component: { render: () => null }, meta: { landing: true } }
 // The logger and login screens are the entry points, so they ship in the main
 // bundle. Every other page is a separate chunk loaded on first visit.
 const teamPages: RouteRecordRaw[] = [
-  { path: '', name: 'logger', component: LoggerPage },
-  { path: 'results', name: 'results', component: () => import('../pages/ResultsPage.vue') },
+  { path: '', name: 'logger', component: LoggerPage, meta: { title: 'Log a match' } },
+  {
+    path: 'results',
+    name: 'results',
+    component: () => import('../pages/ResultsPage.vue'),
+    meta: { title: 'Results' },
+  },
   {
     path: 'matches/:id',
     name: 'match',
     component: () => import('../pages/MatchPage.vue'),
     meta: { title: 'Match details', nav: 'results' },
   },
-  { path: 'decks', name: 'decks', component: () => import('../pages/DecksPage.vue') },
-  { path: 'team', name: 'team', component: () => import('../pages/TeamPage.vue') },
+  {
+    path: 'decks',
+    name: 'decks',
+    component: () => import('../pages/DecksPage.vue'),
+    meta: { title: 'Decks' },
+  },
+  {
+    path: 'team',
+    name: 'team',
+    component: () => import('../pages/TeamPage.vue'),
+    meta: { title: 'Team' },
+  },
   {
     path: 'seasons',
     name: 'seasons',
@@ -50,11 +65,13 @@ const teamPages: RouteRecordRaw[] = [
     path: 'admin/archetypes',
     name: 'admin-archetypes',
     component: () => import('../pages/AdminArchetypesPage.vue'),
+    meta: { title: 'Archetypes' },
   },
   {
     path: ':pathMatch(.*)*',
     name: 'team-not-found',
     component: () => import('../pages/NotFoundPage.vue'),
+    meta: { title: 'Page not found' },
   },
 ]
 
@@ -72,7 +89,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/join',
     name: 'join',
     component: () => import('../pages/JoinPage.vue'),
-    meta: { bare: true },
+    meta: { bare: true, title: 'Join your team' },
   },
   { path: '/join/:legacy(.*)', redirect: { name: 'join' } },
   // In the pre-access layout like /join, so it works from the switcher and with no team yet.
@@ -98,7 +115,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('../pages/NotFoundPage.vue'),
-    meta: { bare: true },
+    meta: { bare: true, title: 'Page not found' },
   },
 ]
 

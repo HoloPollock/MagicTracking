@@ -11,12 +11,18 @@ import {
   markTeamRemoved,
   sessionTeam,
   useSession,
+  type SessionStatus,
 } from '../composables/useSession'
 
 /** A return path from the query, only if it is local to this app. */
 export function safeNextPath(raw: unknown): string {
   // Control characters are rejected because browsers strip them (`/\t/evil` becomes `//evil`).
   return typeof raw === 'string' && /^\/(?![/\\])/.test(raw) && !/\p{Cc}/u.test(raw) ? raw : '/'
+}
+
+const UNAVAILABLE_TEAM_TITLES: Partial<Record<SessionStatus, string>> = {
+  'team-not-found': 'Team not found',
+  'team-removed': 'No longer on this team',
 }
 
 /**
@@ -83,8 +89,14 @@ export function installSessionGuards(router: Router) {
     return true // otherwise App shows the page, "Try again", or the team's failure page
   })
 
-  router.afterEach((to) => {
-    document.title = to.meta.title ? `${to.meta.title} · MagicTracking` : 'MagicTracking'
+  function setTitle() {
+    const { meta } = router.currentRoute.value
+    const title = (!meta.bare && UNAVAILABLE_TEAM_TITLES[liveStatus.value]) || meta.title
+    document.title = title ? `${title} · MagicTracking` : 'MagicTracking'
+  }
+
+  router.afterEach((_to, _from, failure) => {
+    if (!failure) setTitle()
   })
 
   setAuthFailureHandler((code, team) => {
@@ -92,12 +104,13 @@ export function installSessionGuards(router: Router) {
     if (liveStatus.value !== 'ready') return
     // A late answer for the team before a switch says nothing about this one.
     if (code === 'access_removed' && team && team !== sessionTeam()) return
-    const { fullPath } = router.currentRoute.value
+    const { fullPath, meta } = router.currentRoute.value
     if (code === 'unauthenticated') {
       clearPrivateState('unauthenticated')
       void router.push({ name: 'login', query: { next: fullPath } })
     } else {
       markTeamRemoved() // App shows this team's access-removed page in place
+      if (!meta.bare) setTitle()
     }
   })
 }
