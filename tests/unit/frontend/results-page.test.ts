@@ -1428,6 +1428,32 @@ describe('results: platform and play context filters (#639)', () => {
     expect(asked(w)).toEqual(Array(4).fill(['magic_online', 'not_set']))
   })
 
+  it("narrows the sheet's Player choices by the values picked so far", async () => {
+    const w = await openFilters('/results?view=team')
+    w.fetch.mockClear()
+    await w.get('#rs-f-platform').setValue('paper')
+    await w.get('#rs-f-context').setValue('testing')
+    await flushPromises()
+    const calls = w.fetch.mock.calls.map(([url]) => url)
+    expect(calls.at(-1)).toContain(`${TEAM_API}/reports/players?`)
+    expect(asked(w).at(-1)).toEqual(['paper', 'testing'])
+  })
+
+  it('closes the sheet and drops both when the flag goes off while it is open', async () => {
+    const w = await openFilters('/results?platform=paper')
+    const answer = w.fetch.getMockImplementation()!
+    w.fetch.mockClear()
+    w.fetch.mockImplementation(async (url) =>
+      url === `${TEAM_API}/bootstrap` ? json(200, buildBootstrap()) : answer(url),
+    )
+    await refreshSession()
+    await flushPromises()
+    expect(w.find('dialog').exists()).toBe(false)
+    expect(showing(w)).toBe('All formats, all decks')
+    expect(new Set(asked(w).map(String))).toEqual(new Set([',']))
+    expect(w.text()).not.toContain('Some filters were removed')
+  })
+
   it('opens a link with them chosen, and names them last in "Showing"', async () => {
     const w = await openFilters(
       '/results?opponentArchetype=unknown&platform=paper&context=tournament',
