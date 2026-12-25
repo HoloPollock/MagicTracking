@@ -207,10 +207,13 @@ describe('logger page', () => {
   describe('which team the saved message names (#742)', () => {
     const one = [buildTeam({ teamId: TEST_TEAM_ID, name: 'Team Thursday' })]
     const two = [buildTeam({ teamId: 'other', name: 'Friday Testing' }), ...one]
-    async function saveOn(teamList: Parameters<typeof setup>[4]) {
+    async function saveOn(
+      teamList: Parameters<typeof setup>[4],
+      onSave?: Parameters<typeof setup>[1],
+    ) {
       const { wrapper, button } = await setup(
         { decks: [deck], rememberedDeckId: 'd1', team: { name: 'Team Thursday' } },
-        undefined,
+        onSave,
         undefined,
         undefined,
         teamList,
@@ -228,6 +231,19 @@ describe('logger page', () => {
     ])('names %s', async (_what, teams, text) => {
       const title = await saveOn(shallowRef(buildTeams({ teams })))
       expect(title()).toBe(text)
+    })
+
+    it('names the team the save started on, whatever is loaded when it answers', async () => {
+      let answer!: (r: Response) => void
+      const pending = new Promise<Response>((resolve) => (answer = resolve))
+      const title = await saveOn(shallowRef(buildTeams({ teams: two })), () => pending)
+      vi.mocked(fetch).mockResolvedValueOnce(
+        json(200, buildBootstrap({ decks: [deck], team: { name: 'Friday Testing' } })),
+      )
+      await refreshSession()
+      answer(json(201, savedMatch))
+      await flushPromises()
+      expect(title()).toBe('Saved to Team Thursday: Win 2–1 vs Unknown archetype')
     })
 
     it('keeps its words when the teams list loads later, so it is announced once', async () => {

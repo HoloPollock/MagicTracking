@@ -90,14 +90,14 @@ watch(
   },
 )
 
-function savedTitle(match: Match) {
+function savedTitle(match: Match, team: string | undefined) {
   const word = RESULT_WORDS[match.outcome]
   const scored = match.mode === 'games' ? scoreGames(match.games) : null
   const score = scored ? ` ${scored.text}` : ''
   const vs =
     match.opponent.kind === 'known' ? match.opponent.archetype.displayName : 'Unknown archetype'
   const manyTeams = (teamList?.value?.teams.length ?? 0) > 1
-  const to = manyTeams ? ` to ${bootstrap.value!.team.name}` : ''
+  const to = manyTeams ? ` to ${team}` : ''
   return `Saved${to}: ${word}${score} vs ${vs}`
 }
 
@@ -115,10 +115,11 @@ async function onSubmit() {
   saveAttempted.value = true
   saved.value = null
   const deck = selectedDeck.value
+  const team = bootstrap.value?.team.name
   const match = await draft.save()
   await nextTick()
   if (match && deck) {
-    saved.value = { match, deck, title: savedTitle(match) }
+    saved.value = { match, deck, title: savedTitle(match, team) }
     newTeam.value = null // the first match is logged
     saveAttempted.value = false
     noteOpen.value = false
