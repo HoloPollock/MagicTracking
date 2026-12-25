@@ -16,7 +16,12 @@ import { archetype, deck } from '../db/schema/catalog'
 import { game, idempotencyRecord, match } from '../db/schema/matches'
 import { membership } from '../db/schema/team'
 import type { Db } from '../db/types'
-import { lockTeam, resolveMembership, type ResolvedMembership } from '../policies/membership'
+import {
+  lockTeam,
+  recheckMembership,
+  resolveMembership,
+  type ResolvedMembership,
+} from '../policies/membership'
 import { canManageOwn } from '../policies/permissions'
 import { AppError, fieldError, notFound } from '../utils/errors'
 import { requireFlag } from './flags'
@@ -80,7 +85,7 @@ async function resolveOpponent(
 /**
  * The teammate opponent (#411, #419): an active member of the viewer's team other than themself, or, on
  * an edit, the teammate already stored even if since removed. Another team's id gets the same 422.
- * FOR SHARE: a concurrent removal waits, so a member can't be named as they are removed.
+ * Callers lock the teammate first, with `recheckMembership`.
  */
 async function resolveOpponentMember(
   tx: Db,
@@ -98,7 +103,6 @@ async function resolveOpponentMember(
         })
         .from(membership)
         .where(and(eq(membership.id, id), eq(membership.teamId, viewer.teamId)))
-        .for('share')
     : []
   // Compare the id the DB resolved: Postgres matches uuids in any letter case.
   const self = m && validateOpponentMember(viewer.membershipId, m.membershipId)
@@ -186,6 +190,7 @@ export async function createMatch(
     }
 
     await lockTeam(tx, viewer.teamId)
+    await recheckMembership(tx, viewer, request.opponentMember)
     // FOR SHARE: a concurrent edit or archive waits, so the snapshot matches the checked deck.
     const [d] = isPathId(request.deckId)
       ? await tx
@@ -305,6 +310,7 @@ export async function deleteMatch(
   id: string,
 ): Promise<void> {
   await db.transaction(async (tx) => {
+    await recheckMembership(tx, viewer)
     await lockOwnMatch(tx, viewer, id)
     await tx.delete(match).where(eq(match.id, id))
   })
@@ -325,6 +331,7 @@ export async function editMatch(
 ): Promise<ListedMatch> {
   return db.transaction(async (tx) => {
     await checkDetailsFlag(tx, viewer, input)
+    await recheckMembership(tx, viewer, input.opponentMember)
     const row = await lockOwnMatch(tx, viewer, id)
     if (input.version !== row.version) {
       throw new AppError('stale_edit', 'This match changed since you opened it. Reload and retry.')
