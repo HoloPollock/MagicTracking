@@ -39,6 +39,14 @@ export const BOOTSTRAP_TIMEOUT_MS = 15_000
 export const LAST_TEAM_KEY = 'mt:last-team'
 onClearPrivateState(() => localStore.removeByPrefix(LAST_TEAM_KEY))
 
+const askedAgain = new Set<string>()
+onClearPrivateState(() => askedAgain.clear())
+
+/** True once per team: a second automatic try could loop if the server's answers disagree (#760). */
+export function mayAskAgain(teamId: string) {
+  return !askedAgain.has(teamId) && !!askedAgain.add(teamId)
+}
+
 /** The team the loaded (or loading) bootstrap is for, or null before the first team page. */
 export function sessionTeam() {
   return team

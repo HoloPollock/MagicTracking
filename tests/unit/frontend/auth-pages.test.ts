@@ -140,7 +140,7 @@ const json = (status: number, body: unknown) =>
 const myTeams = () => json(200, buildTeams({ teams: [buildTeam({ teamId: TEST_TEAM_ID })] }))
 const noTeams = () => json(200, buildTeams({ teams: [] }))
 /** Stubs the API by path; records request bodies so tests can check what was sent. */
-function api(routes: Record<string, (init?: RequestInit) => Response>) {
+function api(routes: Record<string, (init?: RequestInit) => Response | Promise<Response>>) {
   const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
     const path = url.replace(API_PREFIX, '')
     if (path === '/bootstrap' && !routes[path]) {
@@ -148,7 +148,7 @@ function api(routes: Record<string, (init?: RequestInit) => Response>) {
     }
     // `GET /teams` follows the bootstrap route: a member has the test team, a 403 has none.
     if (path === '/teams' && !routes[path]) {
-      const boot = routes['/bootstrap']?.(init)
+      const boot = await routes['/bootstrap']?.(init)
       if (!boot)
         return json(401, { error: { code: 'unauthenticated', message: 'x', requestId: 'r' } })
       return boot.status === 200 ? myTeams() : boot.status === 403 ? noTeams() : boot
@@ -783,13 +783,82 @@ describe('access required', () => {
     expect(wrapper.get('[role="status"]').text()).toBe('Checking your access…')
   })
 
-  it('keeps the not-on-the-team copy and Sign out when the list fails', async () => {
-    await readySession()
-    api({ '/teams': () => new Response('<html>', { status: 502 }) })
-    const { wrapper } = await mountAt('/access-required')
-    expect(wrapper.get('h1').text()).toBe("You're not on the team yet")
-    expect(wrapper.text()).not.toContain('Create a team')
-    expect(button(wrapper, 'Sign out')).toBeDefined()
+  describe('when the teams list fails', () => {
+    const offline = () => Promise.reject(new TypeError('Failed to fetch'))
+    const down = () => new Response('<html>', { status: 500 })
+
+    function expectFailure(wrapper: ReturnType<typeof mount>) {
+      expect(wrapper.get('h1').text()).toBe("Couldn't load MagicTracking")
+      expect(wrapper.get('[role="alert"]').text()).toContain(
+        'Check your connection, then try again.',
+      )
+      expect(wrapper.text()).not.toMatch(/not on (a|the) team|Create a team/)
+      expect(button(wrapper, 'Try again')).toBeDefined()
+      expect(button(wrapper, 'Sign out')).toBeDefined()
+      expect(document.activeElement).toBe(wrapper.get('h1').element)
+    }
+
+    it.each([
+      ['offline', offline],
+      ['a 429', () => new Response('slow down', { status: 429 })],
+      ['a 500', down],
+    ])('says so on %s, without claiming there is no team', async (_what, answer) => {
+      api({ '/teams': answer })
+      const { wrapper } = await mountAt('/access-required')
+      expectFailure(wrapper)
+    })
+
+    it('says so when / found no team and only the second read fails', async () => {
+      const answers = [noTeamsFrom(null), down]
+      api({ '/teams': () => answers.shift()!() })
+      const { wrapper, router } = await mountAt('/')
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('access-required'))
+      await vi.waitFor(() => expectFailure(wrapper))
+    })
+
+    it('reads the list again on Try again: another failure, then no team', async () => {
+      const answers = [down, offline, noTeamsFrom(null)]
+      api({ '/teams': () => answers.shift()!() })
+      const { wrapper } = await mountAt('/access-required')
+
+      await button(wrapper, 'Try again').trigger('click')
+      expect(wrapper.get('[role="status"]').text()).toBe('Checking your access…')
+      await flushPromises()
+      expectFailure(wrapper)
+
+      await button(wrapper, 'Try again').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe("You're not on a team yet")
+      expect(document.activeElement).toBe(wrapper.get('h1').element)
+    })
+
+    it('opens the team that Try again finds', async () => {
+      const assign = vi.fn()
+      vi.stubGlobal('location', { ...window.location, assign })
+      const answers = [down, myTeams]
+      api({ '/teams': () => answers.shift()!() })
+      const { wrapper } = await mountAt('/access-required')
+      expect(assign).not.toHaveBeenCalled()
+      await button(wrapper, 'Try again').trigger('click')
+      await flushPromises()
+      expect(assign).toHaveBeenCalledExactlyOnceWith('/')
+    })
+
+    it('goes to sign-in when the answer is that they are signed out', async () => {
+      api({ '/teams': () => new Response('<html>', { status: 401 }) })
+      const { router } = await mountAt('/access-required')
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    })
+
+    it('leaves them where they went when the answer comes after they left the page', async () => {
+      let answer!: (res: Response) => void
+      api({ '/teams': () => new Promise<Response>((resolve) => (answer = resolve)) })
+      const { router } = await mountAt('/access-required')
+      await router.push('/privacy')
+      answer(new Response('<html>', { status: 401 }))
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('privacy')
+    })
   })
 
   describe('no team', () => {
