@@ -40,7 +40,6 @@ async function submit() {
     const check = await props.seasons.load()
     saving.value = false
     if (!check.ok) return void (failure.value = check.error ? errorText(check.error) : '')
-    await nextTick()
   }
   if (choice.value === props.current) return close()
   void confirmation.value?.open()

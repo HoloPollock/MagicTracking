@@ -1474,7 +1474,7 @@ describe('changing the timezone', () => {
     expect(document.activeElement).toBe(zone())
     await choose(page, 'America/Vancouver')
     expect(zoneSheet()).toBeNull()
-    expect(page.writes()).toEqual([])
+    expect(page.calls).toHaveLength(1)
     expect(document.activeElement).toBe(button('Change timezone'))
   })
 
