@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { Archetype } from '../../shared/contracts/archetypes'
-import { FORMATS } from '../../shared/contracts/common'
+import { FORMATS, PLATFORMS, PLAY_CONTEXTS } from '../../shared/contracts/common'
 import {
   matchupsResponseSchema,
   playersResponseSchema,
@@ -40,10 +40,15 @@ const { bootstrap } = useSession()
 const viewer = () => bootstrap.value?.viewer.membershipId ?? ''
 
 const seasonsOn = useFlag('seasons')
+const detailsOn = useFlag('matchDetails')
 /** Filters live in the URL (FRONTEND_ARCHITECTURE §6); invalid values are dropped with a notice. */
 const parsed = computed(() => {
   const query = { ...route.query }
   if (!seasonsOn.value) delete query.season
+  if (!detailsOn.value) {
+    delete query.platform
+    delete query.context
+  }
   return parseFilters(query)
 })
 const filters = computed(() => parsed.value.filters)
@@ -211,6 +216,9 @@ const filterNames = computed(() => {
         : `vs ${archetypeName(f.opponentArchetype)}`,
     )
   }
+  if (f.platform) names.push(f.platform === 'not_set' ? 'Platform not set' : PLATFORMS[f.platform])
+  if (f.context)
+    names.push(f.context === 'not_set' ? 'Play context not set' : PLAY_CONTEXTS[f.context])
   return names
 })
 // Grouped tables (mockup 43): My view groups by deck or own archetype, unless one deck is chosen;
@@ -348,6 +356,7 @@ const summaryLabel = computed(
       :viewer="viewer()"
       :decks="decks.decks.value"
       :seasons="seasonsOn ? seasons : null"
+      :details="detailsOn"
       @close="closeFilters()"
       @apply="closeFilters"
     />
