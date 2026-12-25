@@ -309,7 +309,11 @@ describe('after an admin changes a season (SEASONS.md decision 4)', () => {
     const renamed = await editSeason(db, admin, added.id, newName)
     expect(await totals(renamed), 'renamed').toEqual({ winter: 4, spring: 1, all: 7 })
 
-    const back = { name: 'Spring RCQ', ...dates, version: renamed.version }
+    const noLastDay = { ...newName, endsOn: null, version: renamed.version }
+    const reopened = await editSeason(db, admin, added.id, noLastDay)
+    expect(await totals(reopened), 'last day cleared').toEqual({ winter: 4, spring: 2, all: 7 })
+
+    const back = { name: 'Spring RCQ', ...dates, version: reopened.version }
     const restored = await editSeason(db, admin, added.id, back)
     expect(await totals(restored), 'dates put back').toEqual({ winter: 2, spring: 3, all: 7 })
 

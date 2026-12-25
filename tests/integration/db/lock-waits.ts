@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { expect } from 'vitest'
+import type { user } from '../../../server/db/schema/auth'
 import type { archetype } from '../../../server/db/schema/catalog'
 import type { membership } from '../../../server/db/schema/team'
 
@@ -18,7 +19,7 @@ export const waitForLocks = (db: NodePgDatabase, n: number) =>
 /** Both wait for a lock while row `id` is held, then it is released; `first` is served first. */
 export async function queued(
   db: NodePgDatabase,
-  table: typeof membership | typeof archetype,
+  table: typeof membership | typeof archetype | typeof user,
   id: string,
   first: () => Promise<string>,
   second: () => Promise<string>,
