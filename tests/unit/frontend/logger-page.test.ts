@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Deck } from '../../../shared/contracts/decks'
+import type { TeamsResponse } from '../../../shared/contracts/teams'
 import {
   clearPrivateState,
   loadSession,
   refreshSession,
   resetSessionForTests,
+  TEAM_LIST,
 } from '../../../src/composables/useSession'
 import { newTeam, welcomeTeam } from '../../../src/composables/useWelcome'
 import { LOAD_TIMEOUT_MS } from '../../../src/lib/api'
@@ -47,6 +50,7 @@ async function setup(
     new Response(null, { status: 204 }),
   /** Runs after the session reset, before the page mounts. */
   before: () => void = () => undefined,
+  teamList = shallowRef<TeamsResponse | null>(null),
 ) {
   resetSessionForTests()
   localStorage.clear()
@@ -67,7 +71,10 @@ async function setup(
   await router.push(teamRoute())
   const wrapper = mount(
     { template: '<RouterView />' },
-    { global: { plugins: [router] }, attachTo: document.body },
+    {
+      global: { plugins: [router], provide: { [TEAM_LIST as symbol]: teamList } },
+      attachTo: document.body,
+    },
   )
   await flushPromises()
   const button = (name: string) => wrapper.findAll('button').find((b) => b.text().startsWith(name))!
@@ -98,7 +105,9 @@ describe('logger page', () => {
   it('asks for a first deck when there are none, with no Save button', async () => {
     const { wrapper } = await setup({ decks: [] })
     expect(wrapper.text()).toContain('Add a deck to start logging')
-    expect(wrapper.get(`a[href="${TEAM_ROUTE}/decks"]`).text()).toBe('Create a deck')
+    const create = wrapper.get(`a[href="${TEAM_ROUTE}/decks"]`)
+    expect(create.text()).toBe('Create a deck')
+    expect(create.get('svg').attributes('aria-hidden')).toBe('true')
     expect(wrapper.find('button[type="submit"]').exists()).toBe(false)
   })
 
@@ -193,6 +202,41 @@ describe('logger page', () => {
     expect(wrapper.text()).toContain('Enter at least one game result, or switch to Match only.')
     expect(document.activeElement?.id).toBe('opp-input')
     expect(fetch.mock.calls.filter(([u]) => String(u).endsWith('/matches'))).toHaveLength(0)
+  })
+
+  describe('which team the saved message names (#742)', () => {
+    const one = [buildTeam({ teamId: TEST_TEAM_ID, name: 'Team Thursday' })]
+    const two = [buildTeam({ teamId: 'other', name: 'Friday Testing' }), ...one]
+    async function saveOn(teamList: Parameters<typeof setup>[4]) {
+      const { wrapper, button } = await setup(
+        { decks: [deck], rememberedDeckId: 'd1', team: { name: 'Team Thursday' } },
+        undefined,
+        undefined,
+        undefined,
+        teamList,
+      )
+      await button("Don't know?").trigger('click')
+      for (const r of ['Win', 'Loss', 'Win']) await button(r).trigger('click')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      return () => wrapper.get('form > [role="status"] .mt-alert__title').text()
+    }
+
+    it.each([
+      ['no team on one team', one, 'Saved: Win 2–1 vs Unknown archetype'],
+      ['this team on two', two, 'Saved to Team Thursday: Win 2–1 vs Unknown archetype'],
+    ])('names %s', async (_what, teams, text) => {
+      const title = await saveOn(shallowRef(buildTeams({ teams })))
+      expect(title()).toBe(text)
+    })
+
+    it('keeps its words when the teams list loads later, so it is announced once', async () => {
+      const teamList = shallowRef<TeamsResponse | null>(null)
+      const title = await saveOn(teamList)
+      teamList.value = buildTeams({ teams: two })
+      await flushPromises()
+      expect(title()).toBe('Saved: Win 2–1 vs Unknown archetype')
+    })
   })
 
   it('saves, confirms with the server result, keeps the deck, and clears the rest', async () => {

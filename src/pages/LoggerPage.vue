@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   onBeforeRouteLeave,
   onBeforeRouteUpdate,
@@ -22,7 +22,7 @@ import { useDraftErrors, useOpponentCatalog } from '../composables/useMatchForm'
 import { seedCatalog } from '../composables/useArchetypes'
 import { readLastDetails, rememberDetails } from '../composables/useLastDetails'
 import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
-import { loadTeams, useSession } from '../composables/useSession'
+import { loadTeams, TEAM_LIST, useSession } from '../composables/useSession'
 import { useTeammates } from '../composables/useTeam'
 import { leftTeam, newTeam, welcomeTeam } from '../composables/useWelcome'
 import { detailLabels, RESULT_WORDS, scoreGames } from '../lib/results'
@@ -77,7 +77,8 @@ const detailsOpen = ref(false)
 const member = bootstrap.value?.viewer.membershipId ?? ''
 const last = detailsOn.value ? readLastDetails(member) : null
 if (last) draft.carryDetails(last)
-const saved = ref<{ match: Match; deck: Deck } | null>(null)
+const teamList = inject(TEAM_LIST, null)
+const saved = ref<{ match: Match; deck: Deck; title: string } | null>(null)
 // The "Saved" message belongs to the last match; the next entry's first edit retires it. The
 // welcome after joining stays until they start logging (mockup 17).
 watch(
@@ -95,7 +96,9 @@ function savedTitle(match: Match) {
   const score = scored ? ` ${scored.text}` : ''
   const vs =
     match.opponent.kind === 'known' ? match.opponent.archetype.displayName : 'Unknown archetype'
-  return `Saved: ${word}${score} vs ${vs}`
+  const manyTeams = (teamList?.value?.teams.length ?? 0) > 1
+  const to = manyTeams ? ` to ${bootstrap.value!.team.name}` : ''
+  return `Saved${to}: ${word}${score} vs ${vs}`
 }
 
 /** What the alert's second line adds after the deck and format. */
@@ -115,7 +118,7 @@ async function onSubmit() {
   const match = await draft.save()
   await nextTick()
   if (match && deck) {
-    saved.value = { match, deck }
+    saved.value = { match, deck, title: savedTitle(match) }
     newTeam.value = null // the first match is logged
     saveAttempted.value = false
     noteOpen.value = false
@@ -272,6 +275,8 @@ onBeforeUnmount(() => {
         <p class="mt-help">A deck is a name, a format and an archetype. No card list needed.</p>
       </div>
       <RouterLink :to="{ name: 'decks' }" class="mt-button mt-button--primary mt-button--block"
+        ><svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" /></svg
         >Create a deck</RouterLink
       >
       <!-- Only its creator, an admin, is on a team just created. -->
@@ -299,7 +304,7 @@ onBeforeUnmount(() => {
             <path d="M4 12.5 9.5 18 20 6.5" />
           </svg>
           <div class="mt-alert__body">
-            <span class="mt-alert__title">{{ savedTitle(saved.match) }}</span>
+            <span class="mt-alert__title">{{ saved.title }}</span>
             <template v-if="savedExtras.length">
               <span>{{
                 [saved.deck.name, FORMATS[saved.deck.format], ...savedExtras].join(' · ')
