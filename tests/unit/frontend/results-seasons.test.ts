@@ -441,7 +441,8 @@ describe('results: Season in Filters (#650)', () => {
       await openFilters('/results?format=standard', { seasons })
       up = true
       await tryAgain()
-      expect(text(document.activeElement)).toContain('Standard has no seasons yet')
+      expect(document.activeElement?.id).toBe('rs-f-season-help')
+      expect(help()).toContain('Standard has no seasons yet')
     })
 
     it('leaves focus where the player moved it during Try again', async () => {
@@ -483,8 +484,10 @@ describe('results: Season in Filters (#650)', () => {
       const applied = await openFilters(`/results?${query}`, { seasons })
       up = true
       await tryAgain()
+      expect(chosen()).not.toBe('Deleted season')
+      await press("Don't know? Mark as Unknown", sheet()!)
       await press('Show results', sheet()!)
-      expect(applied.query()).toEqual(corrected)
+      expect(applied.query()).toEqual({ ...corrected, opponentArchetype: 'unknown' })
     })
   })
 
