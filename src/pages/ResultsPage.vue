@@ -166,7 +166,6 @@ const {
 const excluded = computed(() =>
   status.value === 'ready' ? summary.value?.excludedTeammateGames : undefined,
 )
-/** Nothing to count, but only because of the switch (mockup 743). */
 const onlyTeammateGames = computed(() => summary.value?.total === 0 && !!excluded.value)
 const empty = computed(() => summary.value?.total === 0 && !excluded.value)
 
