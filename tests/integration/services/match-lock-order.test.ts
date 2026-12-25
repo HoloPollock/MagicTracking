@@ -169,6 +169,26 @@ it('two teammates logging against each other do not wait for each other', async 
   })
 })
 
+it.each([
+  ['merge', () => mergeArchetype(db, admin, ownArchetype, { targetId: opponentArchetype })],
+  ['rename', () => renameArchetype(db, admin, opponentArchetype, { displayName: 'Burn' })],
+])('logging a match does not wait for a %s in progress', async (_, change) => {
+  let changed: Promise<string> | undefined
+  await db.transaction(async (tx) => {
+    await tx.select().from(archetype).where(eq(archetype.id, opponentArchetype)).for('update')
+    changed = outcome(change())
+    await waitForLocks(db, 1)
+    const logging = createMatch(db, { id: 'mate' }, teamId, {
+      deckId: mateDeck,
+      opponent: { kind: 'unknown' },
+      result,
+      idempotencyKey: randomUUID(),
+    })
+    expect(await outcome(logging)).toBe('saved')
+  })
+  expect(await changed).toBe('saved')
+})
+
 it('renaming an archetype while someone adds that name and someone else leaves: all finish', async () => {
   let results: Promise<string[]> | undefined
   await db.transaction(async (tx) => {
