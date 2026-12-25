@@ -26,7 +26,6 @@ import { loadTeams, useSession } from '../composables/useSession'
 import { useTeammates } from '../composables/useTeam'
 import { leftTeam, newTeam, welcomeTeam } from '../composables/useWelcome'
 import { detailLabels, RESULT_WORDS, scoreGames } from '../lib/results'
-import { retryText } from '../lib/errorText'
 
 const { bootstrap } = useSession()
 const draft = useMatchDraft()
@@ -66,6 +65,7 @@ const {
   detailErrors,
   detailsRefused,
   summary,
+  failedText,
   focusFirstInvalid,
 } = useDraftErrors(draft)
 const roster = useTeammates()
@@ -77,7 +77,6 @@ const detailsOpen = ref(false)
 const member = bootstrap.value?.viewer.membershipId ?? ''
 const last = detailsOn.value ? readLastDetails(member) : null
 if (last) draft.carryDetails(last)
-watch(detailsOn, (on) => on || draft.clearDetails())
 const saved = ref<{ match: Match; deck: Deck } | null>(null)
 // The "Saved" message belongs to the last match; the next entry's first edit retires it. The
 // welcome after joining stays until they start logging (mockup 17).
@@ -337,16 +336,7 @@ onBeforeUnmount(() => {
         </svg>
         <div class="mt-alert__body">
           <span class="mt-alert__title">Couldn't save the match</span>
-          <span
-            >Your entry is still here.
-            {{
-              teammateError
-                ? 'Check the teammate opponent, then save again.'
-                : detailsRefused
-                  ? 'Check the details, then save again.'
-                  : retryText(draft.failed.value)
-            }}</span
-          >
+          <span>{{ failedText('Your entry is') }}</span>
         </div>
       </div>
 

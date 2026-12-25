@@ -8,6 +8,7 @@ import {
   loadSession,
   onClearPrivateState,
   onClearTeamState,
+  refreshSession,
   resetSessionForTests,
   sessionTeam,
   signOut,
@@ -455,5 +456,24 @@ describe('losing the session later', () => {
 
     await router.push(teamRoute('/decks')) // any link inside the team asks the server again
     expect(useSession().status.value).toBe('team-removed')
+  })
+})
+
+describe('refreshing the session', () => {
+  it('leaves a team that is still loading to its own load, so a switch never sticks', async () => {
+    resetSessionForTests()
+    let answer: (response: Response) => void = () => undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    )
+    const load = loadSession(TEAM_B)
+    const answerLoad = answer
+    const refresh = refreshSession()
+    answerLoad(json(200, bootstrap))
+    answer(json(200, bootstrap))
+    await Promise.all([load, refresh])
+    expect(useSession().status.value).toBe('ready')
+    expect(fetch).toHaveBeenCalledOnce()
   })
 })
