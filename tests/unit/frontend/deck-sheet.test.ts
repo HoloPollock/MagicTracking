@@ -731,6 +731,37 @@ describe('deck sheet: closing', () => {
     ).toBe(true)
   })
 
+  it('ignores Close while a changed deck is saving, without asking to discard', async () => {
+    let finish: (response: Response) => void = () => {}
+    const { wrapper } = await setup('/decks?edit=1', [deck('1')], (m) =>
+      m === 'PATCH' ? new Promise((resolve) => (finish = resolve)) : undefined,
+    )
+    await wrapper.get('#deck-name').setValue('Changed')
+    await wrapper.get('form.dk-form').trigger('submit')
+    await wrapper.get('[aria-label="Close"]').trigger('click')
+    await flushPromises()
+    expect(sheet()?.hasAttribute('open')).toBe(true)
+    expect(
+      document.querySelector('[aria-labelledby="deck-discard-title"]')?.hasAttribute('open'),
+    ).toBe(false)
+    finish(json(200, saved(deck('1', { name: 'Changed' }))))
+    await flushPromises()
+    expect(sheet()).toBeNull()
+  })
+
+  it('closes without asking after a stale edit, which left nothing to save', async () => {
+    const { wrapper } = await setup('/decks?edit=1', [deck('1')], (m) =>
+      m === 'PATCH' ? apiError(409, 'stale_edit') : undefined,
+    )
+    await wrapper.get('#deck-name').setValue('Mine')
+    await wrapper.get('form.dk-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('This deck changed somewhere else')
+    await wrapper.get('[aria-label="Close"]').trigger('click')
+    await flushPromises()
+    expect(sheet()).toBeNull()
+  })
+
   it('asks before Back throws away unsaved changes', async () => {
     const { wrapper, router } = await setup('/decks', [deck('1')])
     await router.push(teamRoute('/decks?edit=1'))

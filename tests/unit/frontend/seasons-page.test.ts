@@ -283,6 +283,28 @@ describe('adding a season', () => {
     expect(text(main().querySelector('.mt-alert--success'))).toContain(says)
   })
 
+  it('names the next season, not a later one, as the one that ends it', async () => {
+    const autumn = buildSeason({ ...SUMMER, id: uid(5), name: 'Autumn', startsOn: '2027-09-01' })
+    const page = await open((call) => {
+      if (call === 'POST /seasons') return json(201, MAY_SAVED)
+      return call === 'GET /seasons'
+        ? json(200, buildSeasonList({ seasons: [autumn, SUMMER, SPRING] }))
+        : undefined
+    })
+    await press('New season')
+    await submit(page, MAY)
+    expect(text(main().querySelector('.mt-alert--success'))).toContain('until Summer starts.')
+  })
+
+  it('drops the last "added" message when New season is opened again', async () => {
+    const page = await open((call) => (call === 'POST /seasons' ? json(201, MAY_SAVED) : undefined))
+    await press('New season')
+    await submit(page, MAY)
+    expect(main().querySelector('.mt-alert--success')).not.toBeNull()
+    await press('New season')
+    expect(main().querySelector('.mt-alert--success')).toBeNull()
+  })
+
   it('says when the list could not refresh after the save, and Try again refreshes it', async () => {
     let state: 'before' | 'down' | 'up' = 'before'
     const page = await open((call) => {
@@ -461,6 +483,7 @@ describe('adding a season', () => {
     json(200, buildSeasonList({ seasons: [buildSeason({ ...MAY_SAVED, ...over }), SPRING] }))
 
   it.each([
+    ['another format', { format: 'pioneer' as const }],
     ['another name', { name: 'Showdown' }],
     ['another first day', { startsOn: '2027-05-04' }],
     ['another last day', { endsOn: '2027-05-09', lastDay: '2027-05-09' }],
@@ -836,6 +859,13 @@ describe('closing the sheet', () => {
     await close()
     await press('Discard changes', discard())
     expect(sheet()).toBeNull()
+  })
+
+  it('lets the page be left when nothing was entered', async () => {
+    const { router } = await open()
+    await press('New season')
+    await router.push(teamRoute('/decks'))
+    expect(router.currentRoute.value.name).toBe('decks')
   })
 
   it('asks before Back too', async () => {
