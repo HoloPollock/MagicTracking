@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { FieldErrors } from '../../../shared/contracts/errors'
 import {
   createMatchRequestSchema,
@@ -23,6 +23,7 @@ import { archetype, deck } from '../../../server/db/schema/catalog'
 import { membership, team } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
 import { eraseMember, FORMER_MEMBER } from '../../../server/cli/erase-member'
+import { setFlag } from '../../../server/cli/set-flag'
 import { getMatch, listMatches } from '../../../server/services/match-list'
 import { createMatch, editMatch } from '../../../server/services/matches'
 import { readSummary } from '../../../server/services/reports'
@@ -734,5 +735,126 @@ describe('teammate opponent (#419)', () => {
       membershipId: leaving,
       displayName: FORMER_MEMBER,
     })
+  })
+})
+
+describe('match details (#549)', () => {
+  const me = { membershipId: m.me, teamId: teams.a, role: 'member' as const, displayName: 'Me' }
+  const flag = (on: boolean) => setFlag(db, 'matchDetails', on, { scope: 'membership', id: m.me })
+  beforeEach(() => flag(true))
+  afterAll(() => flag(false))
+
+  const details = { platform: 'magic_online', playContext: 'tournament', playDraw: 'draw' } as const
+  const none = { platform: null, playContext: null, playDraw: null }
+  // Each field alone, set to a value: any one of them must need the flag.
+  const alone = [{ platform: 'paper' }, { playContext: 'testing' }, { playDraw: 'play' }] as const
+  const body = (over: Partial<CreateMatchRequest> = {}) => request({ deckId: d.edit, ...over })
+  const log = (over: Partial<CreateMatchRequest> = {}) =>
+    createMatch(db, u('me'), teams.a, body(over))
+  const edit = (version: number, over: Partial<EditMatchRequest> = {}): EditMatchRequest => ({
+    opponent: { kind: 'unknown' },
+    result: { mode: 'match_only', outcome: 'L' },
+    version,
+    ...over,
+  })
+  const row = async (matchId: string) =>
+    (await db.execute(sql`SELECT * FROM match WHERE id = ${matchId}`)).rows[0]
+  const noRoute = { code: 'not_found', message: 'No such API route', status: 404 }
+
+  it('stores and returns them on create, get, and list; one alone leaves the others null', async () => {
+    const saved = await log(details)
+    expect(matchSchema.parse(saved)).toMatchObject(details)
+    expect(await row(saved.id)).toMatchObject({
+      platform: 'magic_online',
+      play_context: 'tournament',
+      play_draw: 'draw',
+    })
+    expect(await getMatch(db, me, saved.id)).toMatchObject(details)
+    const plain = await log()
+    expect(plain).toMatchObject(none)
+    const listed = await listMatches(
+      db,
+      me,
+      reportFiltersSchema.parse({ view: 'my', deck: d.edit }),
+      matchListPageSchema.parse({ limit: 50 }),
+    )
+    expect(listed.items.find((i) => i.id === saved.id)).toMatchObject(details)
+    expect(listed.items.find((i) => i.id === plain.id)).toMatchObject(none)
+    for (const one of alone) expect(await log(one)).toMatchObject({ ...none, ...one })
+  })
+
+  it('an edit sets a detail, keeps an omitted one, and clears one sent as null', async () => {
+    const saved = await log(details)
+    const kept = await editMatch(db, me, saved.id, edit(1))
+    expect(kept).toMatchObject({ ...details, outcome: 'L', version: 2 })
+    const changed = await editMatch(
+      db,
+      me,
+      saved.id,
+      edit(2, { platform: 'paper', playContext: null }),
+    )
+    expect(changed).toMatchObject({ platform: 'paper', playContext: null, playDraw: 'draw' })
+    expect(await editMatch(db, me, saved.id, edit(3, none))).toMatchObject(none)
+  })
+
+  it('a retry replays them; the same key with another detail, or without them, is a conflict', async () => {
+    const req = body(details)
+    const first = await createMatch(db, u('me'), teams.a, req)
+    expect(await createMatch(db, u('me'), teams.a, req)).toEqual(first)
+    expect(first).toMatchObject(details)
+    const { platform, ...fewer } = req
+    expect(platform).toBe('magic_online')
+    for (const other of [{ ...req, platform: 'paper' as const }, fewer]) {
+      expect((await fail(createMatch(db, u('me'), teams.a, other))).code).toBe(
+        'idempotency_conflict',
+      )
+    }
+    // Edited since: the replay is the current match.
+    await editMatch(db, me, first.id, edit(1, { platform: null }))
+    expect(await createMatch(db, u('me'), teams.a, req)).toMatchObject({
+      ...details,
+      platform: null,
+      version: 2,
+    })
+  })
+
+  it('with the flag off, a create with any detail is the unknown-route 404 and saves nothing', async () => {
+    await flag(false)
+    const before = await count('match', sql`deck_id = ${d.edit}`)
+    for (const one of alone) {
+      const req = body(one)
+      expect(await caught(createMatch(db, u('me'), teams.a, req))).toMatchObject(noRoute)
+      expect(await count('idempotency_record', sql`key = ${req.idempotencyKey}`)).toBe(0)
+    }
+    expect(await count('match', sql`deck_id = ${d.edit}`)).toBe(before)
+    // On create, `null` is the same as omitted (the contract drops it), so it works as today.
+    expect(await log(createMatchRequestSchema.parse({ ...body(), ...none }))).toMatchObject(none)
+  })
+
+  it('with the flag off, an edit with any detail is the same 404; one without keeps them', async () => {
+    const saved = await log(details)
+    await flag(false)
+    const before = await row(saved.id)
+    for (const one of [...alone, { platform: null }, { playContext: null }, { playDraw: null }]) {
+      expect(await caught(editMatch(db, me, saved.id, edit(1, one)))).toMatchObject(noRoute)
+    }
+    expect(await row(saved.id)).toEqual(before)
+    expect(await editMatch(db, me, saved.id, edit(1))).toMatchObject({ ...details, version: 2 })
+  })
+
+  it("a teammate's match, admin or not, is 403 and a stale version 409; neither changes a detail", async () => {
+    const saved = await log(details)
+    const before = await row(saved.id)
+    await setFlag(db, 'matchDetails', true, { scope: 'membership', id: m.mate })
+    try {
+      for (const role of ['member', 'admin'] as const) {
+        const mate = { ...me, membershipId: m.mate, role }
+        expect((await fail(editMatch(db, mate, saved.id, edit(1, none)))).code).toBe('forbidden')
+      }
+    } finally {
+      await setFlag(db, 'matchDetails', false, { scope: 'membership', id: m.mate })
+    }
+    expect((await fail(editMatch(db, me, saved.id, edit(7, none)))).code).toBe('stale_edit')
+    expect(await row(saved.id)).toEqual(before)
   })
 })
