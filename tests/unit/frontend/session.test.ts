@@ -10,6 +10,7 @@ import {
   onClearTeamState,
   refreshSession,
   resetSessionForTests,
+  retrySession,
   sessionTeam,
   signOut,
   useSession,
@@ -209,6 +210,62 @@ describe('switching teams', () => {
     expect(cleared).toHaveBeenCalledOnce()
     expect(fetch.mock.calls.at(-1)![0]).toBe(`/api/v1/teams/${TEAM_B}/bootstrap`)
     expect(useSession().status.value).toBe('ready')
+  })
+
+  it.each([
+    ['Seasons when that team has it', true, '/seasons'],
+    ['the Log when that team has Seasons off', false, ''],
+  ])('from Seasons, opens the other team at %s', async (_where, seasons, page) => {
+    stubApi((path, url) =>
+      path === '/bootstrap'
+        ? json(200, buildBootstrap({ flags: { seasons: seasons || !url.includes(TEAM_B) } }))
+        : undefined,
+    )
+    const router = await routerAt(teamRoute('/seasons'))
+    expect(router.currentRoute.value.name).toBe('seasons')
+    await router.push(`/t/${TEAM_B}/seasons`)
+    expect(router.currentRoute.value.path).toBe(`/t/${TEAM_B}${page}`)
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(teamRoute('/seasons')))
+  })
+
+  it('is not pulled back to a slow team without Seasons after going elsewhere', async () => {
+    let answer!: (res: Response) => void
+    stubApi(() => json(200, buildBootstrap({ flags: { seasons: true } })))
+    const router = await routerAt(teamRoute('/seasons'))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    )
+    const slow = router.push(`/t/${TEAM_B}/seasons`)
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    await router.push('/privacy')
+    answer(json(200, bootstrap))
+    await slow
+    expect(router.currentRoute.value.name).toBe('privacy')
+  })
+
+  it('opens the Log when a switch from Seasons to a team without it only loads on Try again', async () => {
+    let down = true
+    stubApi((path, url) => {
+      if (path !== '/bootstrap') return undefined
+      if (!url.includes(TEAM_B)) return json(200, buildBootstrap({ flags: { seasons: true } }))
+      return down ? undefined : json(200, bootstrap)
+    })
+    const router = await routerAt(teamRoute('/seasons'))
+    await router.push(`/t/${TEAM_B}/seasons`)
+    expect(useSession().status.value).toBe('failed')
+    down = false
+    await retrySession()
+    await router.replace({ path: router.currentRoute.value.fullPath, force: true }) // as App does
+    expect(router.currentRoute.value.path).toBe(`/t/${TEAM_B}`)
+  })
+
+  it('still says "Page not found" at a Seasons address opened from elsewhere with Seasons off', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/results'))
+    await router.push(`/t/${TEAM_B}/seasons`)
+    expect(router.currentRoute.value.name).toBe('team-not-found')
   })
 
   it('drops a bootstrap from the old team that answers after the switch', async () => {
