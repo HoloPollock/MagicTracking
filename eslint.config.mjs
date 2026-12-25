@@ -5,17 +5,37 @@ import { defineConfig } from 'eslint/config'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
-// `no-warning-comments` sees script comments only; this covers `<!-- -->` in Vue templates.
-const noShortcutInTemplate = {
+const SHORTCUT = /shortcut:/i
+const shortcutMessage = 'Fix the shortcut or open a ticket.'
+
+// `no-warning-comments` sees script comments only; this covers a Vue file's template and styles.
+const noShortcutInVue = {
   create: (context) => ({
     Program(program) {
-      for (const comment of program.templateBody?.comments ?? []) {
-        if (/shortcut:/i.test(comment.value)) {
-          context.report({ loc: comment.loc, message: 'Fix the shortcut or open a ticket.' })
-        }
+      const styles = context.sourceCode.parserServices
+        .getDocumentFragment?.()
+        ?.children.filter((node) => node.name === 'style')
+        .flatMap((style) => style.children)
+      for (const node of [...(program.templateBody?.comments ?? []), ...(styles ?? [])]) {
+        if (SHORTCUT.test(node.value)) context.report({ loc: node.loc, message: shortcutMessage })
       }
     },
   }),
+}
+
+// ESLint has no parser for these files, so a processor searches their text instead.
+const noShortcutInText = () => {
+  let found = []
+  return {
+    preprocess(text) {
+      found = text.split('\n').flatMap((line, i) => {
+        const column = line.search(SHORTCUT) + 1
+        return column ? [{ message: shortcutMessage, line: i + 1, column, severity: 2 }] : []
+      })
+      return []
+    },
+    postprocess: () => found,
+  }
 }
 
 const noShowModal = [
@@ -79,12 +99,13 @@ export default defineConfig([
   },
   {
     files: ['{src,server,shared,db,scripts,tests}/**/*.{ts,js,mjs,vue}'],
-    plugins: { local: { rules: { 'no-shortcut-in-template': noShortcutInTemplate } } },
+    plugins: { local: { rules: { 'no-shortcut-in-vue': noShortcutInVue } } },
     rules: {
       'no-warning-comments': ['error', { terms: ['shortcut:'], location: 'anywhere' }],
-      'local/no-shortcut-in-template': 'error',
+      'local/no-shortcut-in-vue': 'error',
     },
   },
+  { files: ['**/*.{css,sh,sql}'], processor: noShortcutInText() },
   {
     files: ['**/*.vue'],
     languageOptions: { parserOptions: { parser: tseslint.parser } },
