@@ -1,4 +1,4 @@
-/** The only place that touches localStorage. Never holds tokens or private data beyond ids. */
+/** The only place that touches localStorage. Never holds tokens, names, or anything typed. */
 export const localStore = {
   get(key: string): string | null {
     try {
@@ -11,7 +11,7 @@ export const localStore = {
     try {
       window.localStorage.setItem(key, value)
     } catch {
-      // A missed local copy only costs one extra deck pick.
+      // A missed local copy only costs picking the same things once more.
     }
   },
   removeByPrefix(prefix: string) {

@@ -20,6 +20,7 @@ import { useFlag } from '../composables/useFlag'
 import { useMatchDraft } from '../composables/useMatchDraft'
 import { useDraftErrors, useOpponentCatalog } from '../composables/useMatchForm'
 import { seedCatalog } from '../composables/useArchetypes'
+import { readLastDetails, rememberDetails } from '../composables/useLastDetails'
 import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
 import { loadTeams, useSession } from '../composables/useSession'
 import { useTeammates } from '../composables/useTeam'
@@ -73,6 +74,10 @@ const saveAttempted = ref(false)
 const noteOpen = ref(false)
 const detailsOn = useFlag('matchDetails')
 const detailsOpen = ref(false)
+const member = bootstrap.value?.viewer.membershipId ?? ''
+const last = detailsOn.value ? readLastDetails(member) : null
+if (last) draft.carryDetails(last)
+watch(detailsOn, (on) => on || draft.clearDetails())
 const saved = ref<{ match: Match; deck: Deck } | null>(null)
 // The "Saved" message belongs to the last match; the next entry's first edit retires it. The
 // welcome after joining stays until they start logging (mockup 17).
@@ -116,6 +121,7 @@ async function onSubmit() {
     saveAttempted.value = false
     noteOpen.value = false
     detailsOpen.value = false
+    if (detailsOn.value) draft.carryDetails(rememberDetails(member, match))
     await nextTick()
     opponentPicker.value?.focus() // the next entry starts at the opponent (mockup 31)
   } else if (summary.value || teammateError.value || detailsRefused.value) {
