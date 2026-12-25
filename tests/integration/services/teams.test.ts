@@ -9,7 +9,9 @@ import { invite, membership, team } from '../../../server/db/schema/team'
 import { resolveMembership } from '../../../server/policies/membership'
 import { hashInviteToken, redeemInvite } from '../../../server/services/access'
 import { createTeam, leaveTeam, listTeams } from '../../../server/services/teams'
-import { createTeamResponseSchema } from '../../../shared/contracts/teams'
+import { bootstrapResponseSchema } from '../../../shared/contracts/bootstrap'
+import { createTeamResponseSchema, teamsResponseSchema } from '../../../shared/contracts/teams'
+import { readBootstrap } from '../../../server/services/bootstrap'
 import { databaseUrl } from '../db/test-database'
 
 const pool = new pg.Pool({ connectionString: databaseUrl, max: 6 })
@@ -103,7 +105,7 @@ describe('GET /teams (listTeams)', () => {
   it('a user with no membership gets an empty list, the flags, and no removed team', async () => {
     expect(await listTeams(db, u('alone'))).toEqual({
       teams: [],
-      flags: { example: false, multiTeam: false, matchDetails: false, seasons: false },
+      flags: { example: false, matchDetails: false, seasons: false },
       removedFrom: null,
     })
   })
@@ -130,7 +132,7 @@ describe('GET /teams (listTeams)', () => {
     // Exactly these keys: nothing about the team's members, ID, or size.
     expect(await listTeams(db, u('exiled'))).toEqual({
       teams: [],
-      flags: { example: false, multiTeam: false, matchDetails: false, seasons: false },
+      flags: { example: false, matchDetails: false, seasons: false },
       removedFrom: { teamName: `Removed ${run}` },
     })
   })
@@ -160,14 +162,24 @@ describe('GET /teams (listTeams)', () => {
 
   it('returns the global flags only, not team or membership overrides', async () => {
     await isolated(async (tx) => {
-      await setFlag(tx, 'multiTeam', true, { scope: 'global' })
+      await setFlag(tx, 'seasons', true, { scope: 'global' })
       await setFlag(tx, 'example', true, { scope: 'team', id: firstTeam })
       expect((await listTeams(tx, u('lister'))).flags).toEqual({
         example: false,
-        multiTeam: true,
         matchDetails: false,
-        seasons: false,
+        seasons: true,
       })
+    })
+  })
+
+  it('a row left by a retired flag is ignored here and in bootstrap (#635)', async () => {
+    await isolated(async (tx) => {
+      await tx.execute(sql`INSERT INTO feature_flag (key, scope, enabled)
+        VALUES ('retiredFlag', 'global', true)`)
+      const flags = { example: false, matchDetails: false, seasons: false }
+      expect(teamsResponseSchema.parse(await listTeams(tx, u('lister'))).flags).toEqual(flags)
+      const viewer = await resolveMembership(tx, { id: u('lister') }, firstTeam)
+      expect(bootstrapResponseSchema.parse(await readBootstrap(tx, viewer)).flags).toEqual(flags)
     })
   })
 })

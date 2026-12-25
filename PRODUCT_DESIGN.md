@@ -17,7 +17,7 @@ Routine logging in under 15 seconds is a proposed design target, not a validated
 ### P0
 
 - A mobile-friendly website that also works on desktop.
-- One deployment serves one team today; several independent teams, which anyone signed in can create, are approved and being built behind a feature flag ([#431](https://github.com/HoloPollock/MagicTracking/issues/431), see §4 Teams).
+- One deployment serves several independent teams, which anyone signed in can create ([#431](https://github.com/HoloPollock/MagicTracking/issues/431), see §4 Teams).
 - Launch formats: Modern, Standard, and Pioneer.
 - Google and Discord sign-in; each player uses one provider.
 - Member, team sharer, and admin roles, with invite-link onboarding.
@@ -253,6 +253,6 @@ Before P0 is considered ready:
 
 ## 11. Remaining validation and later design
 
-There are no outstanding P0 product decisions from this discussion. Validate the proposed logging-speed target through use by teammates. Detailed design for seasons and other later-release features remains deferred to those releases.
+There are no outstanding P0 product decisions from this discussion. Validate the proposed logging-speed target through use by teammates. The season rules are agreed in §9. Detailed design for other later-release features remains deferred to those releases.
 
 Other implementation choices can follow this product baseline. They should preserve the agreed entry flow and release boundaries rather than introduce more required logging fields.

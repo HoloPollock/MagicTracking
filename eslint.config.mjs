@@ -5,17 +5,43 @@ import { defineConfig } from 'eslint/config'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
-// `no-warning-comments` sees script comments only; this covers `<!-- -->` in Vue templates.
-const noShortcutInTemplate = {
-  create: (context) => ({
+const SHORTCUT = /shortcut:/i
+const shortcutMessage = 'Fix the shortcut or open a ticket.'
+
+// `no-warning-comments` sees script comments only; this covers a Vue file's template and styles.
+const noShortcutInVue = {
+  create: ({ report, sourceCode }) => ({
     Program(program) {
-      for (const comment of program.templateBody?.comments ?? []) {
-        if (/shortcut:/i.test(comment.value)) {
-          context.report({ loc: comment.loc, message: 'Fix the shortcut or open a ticket.' })
+      const styles = sourceCode.parserServices
+        .getDocumentFragment?.()
+        ?.children.filter((node) => node.name === 'style')
+        .flatMap((style) => style.children)
+      for (const { range, value } of [
+        ...(program.templateBody?.comments ?? []),
+        ...(styles ?? []),
+      ]) {
+        const at = value.search(SHORTCUT)
+        if (at >= 0) {
+          report({ loc: sourceCode.getLocFromIndex(range[0] + at), message: shortcutMessage })
         }
       }
     },
   }),
+}
+
+// ESLint has no parser for these files, so a processor searches their text instead.
+const noShortcutInText = () => {
+  let found = []
+  return {
+    preprocess(text) {
+      found = text.split('\n').flatMap((line, i) => {
+        const column = line.search(SHORTCUT) + 1
+        return column ? [{ message: shortcutMessage, line: i + 1, column, severity: 2 }] : []
+      })
+      return []
+    },
+    postprocess: () => found,
+  }
 }
 
 const noShowModal = [
@@ -65,16 +91,7 @@ export default defineConfig([
   },
   {
     files: ['src/**/*.{ts,vue}'],
-    ignores: [
-      'src/composables/useDialog.ts',
-      // Not moved to useDialog yet (#633); take each file off as it moves.
-      'src/components/TeamSwitcher.vue',
-      'src/components/decks/DeckSheet.vue',
-      'src/components/logger/DeckPicker.vue',
-      'src/components/logger/TeammatePicker.vue',
-      'src/components/results/FiltersSheet.vue',
-      'src/pages/LoggerPage.vue',
-    ],
+    ignores: ['src/composables/useDialog.ts'],
     rules: { 'no-restricted-syntax': noShowModal, 'vue/no-restricted-syntax': noShowModal },
   },
   {
@@ -88,12 +105,13 @@ export default defineConfig([
   },
   {
     files: ['{src,server,shared,db,scripts,tests}/**/*.{ts,js,mjs,vue}'],
-    plugins: { local: { rules: { 'no-shortcut-in-template': noShortcutInTemplate } } },
+    plugins: { local: { rules: { 'no-shortcut-in-vue': noShortcutInVue } } },
     rules: {
       'no-warning-comments': ['error', { terms: ['shortcut:'], location: 'anywhere' }],
-      'local/no-shortcut-in-template': 'error',
+      'local/no-shortcut-in-vue': 'error',
     },
   },
+  { files: ['**/*.{css,sh,sql,html,yml}'], processor: noShortcutInText() },
   {
     files: ['**/*.vue'],
     languageOptions: { parserOptions: { parser: tseslint.parser } },

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -43,4 +44,28 @@ export async function upgradeDatabase(
     await dropDatabase(admin, name)
     rmSync(before, { recursive: true, force: true })
   }
+}
+
+/** A team with one member, archetype, and deck; returns their ids. */
+export async function seedTeam(db: NodePgDatabase) {
+  const [teamId, memberId, archetypeId, deckId] = [1, 2, 3, 4].map(() => randomUUID())
+  await db.execute(sql`INSERT INTO team (id, name) VALUES (${teamId}, 'T')`)
+  await db.execute(sql`INSERT INTO membership (id, team_id, display_name)
+    VALUES (${memberId}, ${teamId}, 'M')`)
+  await db.execute(sql`INSERT INTO archetype
+    (id, team_id, format, display_name, normalized_name, canonical_id)
+    VALUES (${archetypeId}, ${teamId}, 'modern', 'A', 'a', ${archetypeId})`)
+  await db.execute(sql`INSERT INTO deck
+    (id, team_id, owner_membership_id, name, format, archetype_id)
+    VALUES (${deckId}, ${teamId}, ${memberId}, 'D', 'modern', ${archetypeId})`)
+  return { teamId, memberId, archetypeId, deckId }
+}
+
+/** `seedTeam` plus one match, in the columns that every migration since 0001 has. */
+export async function seedMatch(db: NodePgDatabase) {
+  const { teamId, memberId, archetypeId, deckId } = await seedTeam(db)
+  await db.execute(sql`INSERT INTO match (team_id, reporter_membership_id, deck_id, format,
+      own_archetype_id, opponent_status, entry_mode, outcome)
+    VALUES (${teamId}, ${memberId}, ${deckId}, 'modern', ${archetypeId}, 'unknown',
+      'match_only', 'W')`)
 }

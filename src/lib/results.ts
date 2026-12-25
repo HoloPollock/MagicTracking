@@ -1,3 +1,5 @@
+import { PLATFORMS, PLAY_CONTEXTS, PLAY_DRAW } from '../../shared/contracts/common'
+import type { Match } from '../../shared/contracts/matches'
 import { validateMatchResult, type GameResult } from '../../shared/domain/match-result'
 
 /** Server rates are fractions in [0, 1]; round for display only (PRODUCT_DESIGN §8). No "%" suffix. */
@@ -21,3 +23,11 @@ export function scoreGames(games: readonly GameResult[]) {
   const r = validateMatchResult({ mode: 'games', games, drawConfirmed: true })
   return r.ok ? { ...r, text: `${r.gameWins}–${r.gameLosses}` } : null
 }
+
+/** The labels of the optional details that are set, in form order. */
+export const detailLabels = (m: Readonly<Pick<Match, 'platform' | 'playContext' | 'playDraw'>>) =>
+  [
+    m.platform && PLATFORMS[m.platform],
+    m.playContext && PLAY_CONTEXTS[m.playContext],
+    m.playDraw && PLAY_DRAW[m.playDraw],
+  ].filter((label) => label !== null)

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PLATFORMS, PLAY_CONTEXTS } from '../../../../shared/contracts/common'
 import {
   matchupRowSchema,
   matchupsQuerySchema,
@@ -24,11 +25,25 @@ describe('reportFiltersSchema', () => {
     ).toBe(true)
   })
 
+  it('platform and context take each recorded value, or not_set', () => {
+    for (const platform of [...Object.keys(PLATFORMS), 'not_set']) {
+      expect(reportFiltersSchema.parse({ platform })).toEqual({ view: 'my', platform })
+    }
+    for (const context of [...Object.keys(PLAY_CONTEXTS), 'not_set']) {
+      expect(reportFiltersSchema.parse({ context })).toEqual({ view: 'my', context })
+    }
+  })
+
   it.each([
     ['an unknown view', { view: 'everyone' }],
     ['an unknown format', { format: 'legacy' }],
     ['a player filter on the own view', { player: 'm1' }],
     ['an empty id', { view: 'team', deck: '' }],
+    ['an unknown platform', { platform: 'mtgo' }],
+    ['an empty platform', { platform: '' }],
+    ['a play context as the platform', { platform: 'testing' }],
+    ['an unknown context', { context: 'casual' }],
+    ['an empty context', { context: '' }],
   ])('rejects %s', (_, value) => {
     expect(reportFiltersSchema.safeParse(value).success).toBe(false)
   })

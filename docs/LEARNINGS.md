@@ -23,6 +23,9 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - To run e2e against a deployed preview or staging instead of a local build: export `VERCEL_AUTOMATION_BYPASS_SECRET` from a secret store (never inline or echoed), then `PW_BASE_URL=<url> bunx playwright test --trace off --project=mobile --project=desktop tests/e2e/acceptance-*`. Nothing is built or started locally; traces record the secret, so never pass `--trace on` with it set (#347).
 - `PW_BASE_URL` also turns off the guard that fails a test on an unstubbed API call (`tests/e2e/fixtures.ts`), so don't use it to speed up a local run. Start the built server yourself, then use an uncommitted config that spreads `playwright.config.ts` with `webServer: undefined` and its own `use.baseURL`; with `--fully-parallel --workers=4` the suite takes about a minute (#598).
 - axe's `label-content-name-mismatch` joins text exactly as the DOM has it, and Vue drops whitespace that contains a line break between elements. Words that only layout keeps apart are read as one ("deckChoose") until the template has a real `{{ ' ' }}` between them (#600).
+- Under Playwright's `forcedColors: 'active'`, Chromium's `getComputedStyle` still reports the author's colours, so a test comparing them passes even when nothing shows on screen. Compare screenshots instead (#550).
+- Safari ignores `focus()` on an element that mounted while a modal dialog was open and hasn't been laid out since; focusing it again doesn't help, but reading its layout first does. It shows up only when the API answers within a frame, so e2e stubs hit it now and then (#649).
+- Safari's engine does run in an agent session: `apt-get install webkit2gtk-driver xvfb` gives WebKitGTK, driven by `WebKitWebDriver` with `/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser --automation`. Playwright can't use it, so script the flow over WebDriver. Use it to find a cause; the `webkit` check is still the proof (#649).
 
 ## Dev Backend
 
@@ -33,6 +36,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - A "read-only" review subagent (the Ponytail review) may still `git checkout origin/main` in the shared worktree, leaving you on a detached HEAD with your branch's files gone. Run `git branch --show-current` after it returns (#297).
 - `pg` `Pool.end()` resolves before its sockets close, so `DROP DATABASE … WITH (FORCE)` straight after it kills them mid-close: an unhandled 57P01 fails the run. Drop plainly first (it waits up to 5 s) and use FORCE only on 55006, as `tests/integration/db/drop-database.ts` does (#346).
 - Behind a transaction-mode pooler (Neon's, PgBouncer) a client never gets the 57P01 when its server session is terminated, so waiting for that `error` event hangs; assert the client can no longer query instead. Reproduce locally with `apt-get install pgbouncer` in front of the test cluster (#351).
+- Clock changes in the future are not settled: tzdata 2026f dropped Havana's change on 2027-03-14, which 2026e still has, so a test on that date passes or fails by machine. Test a skipped midnight on a past date (#680).
 
 ## QA
 

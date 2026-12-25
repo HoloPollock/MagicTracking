@@ -1,6 +1,7 @@
 import type { Router } from 'vue-router'
 import { ApiError, setAuthFailureHandler, setRouteTeam, writesSettled } from '../lib/api'
 import { localStore } from '../lib/storage'
+import { useFlag } from '../composables/useFlag'
 import {
   clearPrivateState,
   LAST_TEAM_KEY,
@@ -74,6 +75,11 @@ export function installSessionGuards(router: Router) {
     // The live status, not the load's: sign-out or a lost session may have changed it since.
     if (liveStatus.value === 'unauthenticated')
       return { name: 'login', query: { next: to.fullPath } }
+    if (to.meta.flag && liveStatus.value === 'ready' && !useFlag(to.meta.flag).value) {
+      const pathMatch = to.path.split('/').slice(3)
+      const { query, hash } = to
+      return { name: 'team-not-found', params: { teamId, pathMatch }, query, hash }
+    }
     return true // otherwise App shows the page, "Try again", or the team's failure page
   })
 

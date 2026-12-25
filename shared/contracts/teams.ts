@@ -19,7 +19,7 @@ export type TeamSummary = z.infer<typeof teamSummarySchema>
 
 /**
  * `GET /api/v1/teams`: the caller's active memberships (empty with none, never an error), plus the
- * global flags, so a user with no team can read `multiTeam` (MULTI_TEAM §7).
+ * global flags, so a user with no team can read them (MULTI_TEAM §7).
  * `removedFrom` names the team of their most recent membership when none is active and it was
  * removed (or left), so the no-team page can say so (MULTI_TEAM §8); otherwise `null`. Only the
  * team's name: never its members, IDs, or counts.
@@ -32,7 +32,7 @@ export const teamsResponseSchema = z.strictObject({
 export type TeamsResponse = z.infer<typeof teamsResponseSchema>
 
 /**
- * `POST /api/v1/teams` (behind `multiTeam`): the caller becomes its admin under `displayName`.
+ * `POST /api/v1/teams`: the caller becomes its admin under `displayName`.
  * Names are not unique. 201 with the new team; 409 `team_limit_reached` at the cap.
  */
 export const createTeamRequestSchema = z.strictObject({
@@ -43,7 +43,7 @@ export type CreateTeamRequest = z.infer<typeof createTeamRequestSchema>
 export const createTeamResponseSchema = teamSummarySchema
 
 /*
- * `DELETE /api/v1/teams/:teamId/me` (behind `multiTeam`): leave the team; no body, 204. The caller
+ * `DELETE /api/v1/teams/:teamId/me`: leave the team; no body, 204. The caller
  * stays signed in. The last active admin of a team with other active members gets 422
  * `validation_failed` with a `LAST_ADMIN` field error on `body`; they promote someone first.
  */

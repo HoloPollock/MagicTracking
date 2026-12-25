@@ -146,7 +146,7 @@ export async function signedInLogger(
     }
     if (path === '/matches' && request.method() === 'POST') {
       // Strict: a client-sent player, team, format or time would fail here.
-      createMatchRequestSchema.parse(body)
+      const { platform, playContext, playDraw } = createMatchRequestSchema.parse(body)
       sent.matches.push(body)
       const failure = next.matchFailure
       next.matchFailure = null
@@ -184,6 +184,9 @@ export async function signedInLogger(
           outcome:
             result.mode === 'match_only' ? result.outcome : wins > 0 ? 'W' : wins < 0 ? 'L' : 'D',
           note: (body.note as string | undefined) ?? null,
+          platform: platform ?? null,
+          playContext: playContext ?? null,
+          playDraw: playDraw ?? null,
           opponentMember: teammate
             ? { membershipId: teammate.membershipId, displayName: teammate.displayName }
             : null,

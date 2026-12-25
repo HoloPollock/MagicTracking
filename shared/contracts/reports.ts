@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { formatSchema, idSchema } from './common'
+import { formatSchema, idSchema, platformSchema, playContextSchema } from './common'
 
 const count = z.number().int().nonnegative()
 const rate = z.number().min(0).max(1)
@@ -34,7 +34,10 @@ export type SummaryResponse = z.infer<typeof summaryResponseSchema>
  * signed-in player's own matches; `team` is everyone's, optionally one `player` (a membership id,
  * former members included). Archetype filters match the canonical reporting group, so filtering
  * by a merged alias or its target gives the same result; `opponentArchetype=unknown` selects the
- * Unknown bucket. Every id must belong to the viewer's team (404 otherwise).
+ * Unknown bucket. `season` keeps matches in that season's format whose logged-at date, in the
+ * team's timezone, is in the season; with another `format` nothing matches. `platform` and
+ * `context` match the recorded detail; `not_set` selects matches where it wasn't recorded. Every id
+ * must belong to the viewer's team (404 otherwise).
  */
 const reportFilterFields = z.object({
   view: z.enum(['my', 'team']).default('my'),
@@ -43,6 +46,9 @@ const reportFilterFields = z.object({
   deck: idSchema.optional(),
   ownArchetype: idSchema.optional(),
   opponentArchetype: z.union([z.literal('unknown'), idSchema]).optional(),
+  season: idSchema.optional(),
+  platform: z.union([z.literal('not_set'), platformSchema]).optional(),
+  context: z.union([z.literal('not_set'), playContextSchema]).optional(),
 })
 export const reportFiltersSchema = reportFilterFields.refine(
   (f) => f.view === 'team' || f.player === undefined,

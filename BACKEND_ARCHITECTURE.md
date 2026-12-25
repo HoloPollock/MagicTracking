@@ -62,18 +62,19 @@ The database region, function region, plan, and pool limit remain deployment cho
 
 ## 5. Initial data model
 
-Use stable IDs, server-owned UTC timestamps, foreign keys, and explicit constraints. Include a `team_id` on team-owned records. Multiple teams per deployment are approved and being built behind the `multiTeam` flag ([#431](https://github.com/HoloPollock/MagicTracking/issues/431)); once it ships, each team-scoped request names its team in the path and resolves the caller's membership in that team, never an implicit or stored team ([docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md)).
+Use stable IDs, server-owned UTC timestamps, foreign keys, and explicit constraints. Include a `team_id` on team-owned records. A deployment holds multiple teams ([#431](https://github.com/HoloPollock/MagicTracking/issues/431)): each team-scoped request names its team in the path and resolves the caller's membership in that team, never an implicit or stored team ([docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md)).
 
 | Record | Important data and purpose |
 | --- | --- |
 | Auth user/account/session records | Library-managed OAuth identity and database-backed sessions; unique provider + provider subject. Holds minimal login data only (§6): no password, provider tokens, readable email, provider name, avatar, IP address, or user agent |
-| Team | Team identity: name, creating user (nullable, `ON DELETE SET NULL`; at most three per user among teams they still belong to), created-at, emptied-at (set when the last active member leaves; the daily purge deletes the team and all its data 30 days later) |
+| Team | Team identity: name, creating user (nullable, `ON DELETE SET NULL`; at most three per user among teams they still belong to), created-at, emptied-at (set when the last active member leaves; the daily purge deletes the team and all its data 30 days later), timezone (nullable; decides which day a match falls on for seasons) |
 | Membership | Team + user, display name, role, active/removed status, removal timestamp; retained for historical attribution |
 | Format | Stable keys for Modern, Standard, Pioneer |
 | Archetype | Team, format, display name, normalized lookup name, canonical reporting archetype ID |
 | Saved deck | Team, owning membership, name, format, current archetype, archive timestamp, edit version |
-| Match | Team, reporting membership, deck, recorded format and own archetype, opponent status/archetype, entry mode, outcome, note, logged-at/updated-at timestamps, edit version |
+| Match | Team, reporting membership, deck, recorded format and own archetype, opponent status/archetype, entry mode, outcome, note, optional platform, play context, and game-one play/draw, logged-at/updated-at timestamps, edit version |
 | Game | Match, ordinal position, result; unique position within each match |
+| Season | Team, format, name, first day, optional last day, edit version; matches never point to one ([docs/seasons/SEASONS.md](./docs/seasons/SEASONS.md)) |
 | Invite | Team, creator, token hash, optional expiry, revocation timestamp |
 | Member preference | Membership and last selected deck ID |
 | Idempotency record | Actor, operation/key, request hash and committed response for retrying creates |
@@ -102,7 +103,7 @@ Represent opponent status explicitly as known or unknown. A known opponent requi
 - Restrict deleting referenced decks/archetypes/memberships; archive or change status instead. Owner deletion of a match removes its game rows transactionally.
 - Index recent matches by team + logged-at + ID and player + logged-at + ID.
 - Index deck, recorded own archetype, opponent archetype, and format filters as query plans justify.
-- Use a record version for match/deck edits to detect stale updates.
+- Use a record version for match/deck/season edits to detect stale updates.
 
 Cross-row rules such as game ordering and the two-win stop belong in the transactional service layer, with database constraints as additional protection where practical.
 
@@ -160,7 +161,7 @@ Inside one transaction, check active membership and deck ownership/state, resolv
 
 An identical retry returns the original response. Reusing a key with a different request returns a conflict. The idempotency record must commit with the match, not in instance memory or after returning success. This only prevents retries of the same report; it does not reconcile different teammates' entries. Idempotency records are kept 24 hours and then purged on a schedule; a retry after that is treated as a new request.
 
-Match edits revalidate the complete replacement state and update the game rows atomically. Version checks prevent silent overwrites from stale tabs. Owners may edit/delete; admin status does not grant write access to another player's match.
+Match edits revalidate the complete replacement state and update the game rows atomically. The optional match details (platform, play context, and game-one play/draw) are the exception: an omitted detail keeps its stored value, and `null` clears it. Version checks prevent silent overwrites from stale tabs. Owners may edit/delete; admin status does not grant write access to another player's match.
 
 ## 8. Proposed JSON API
 
@@ -177,17 +178,19 @@ This is a resource outline, not a frozen endpoint specification. Keep authentica
 | `GET/POST /matches`, `GET/PATCH/DELETE /matches/:id` | Filtered recent list and owner-managed match records |
 | `GET /reports/summary` | Personal/team W–L–D, sample sizes, win percentage and Wilson interval |
 | `GET /reports/matchups`, `GET /reports/players` | Deck/archetype/opponent groupings and player comparison rows |
+| `GET/POST /seasons`, `PATCH/DELETE /seasons/:id` | Team reads, admin create/edit/delete |
+| `PUT /time-zone` | Admin sets the team's timezone for seasons |
 | `GET/POST /invites`, `DELETE /invites/:id` | Authorized link creation/listing/revocation |
 | `POST /join` | Server-validated invite redemption after authentication, with the new member's name |
 | `GET /members`, `PATCH /members/:id` | Roster; admin role/status management |
 
-Each listed path is relative to `/api/v1`. Once multi-team ships, team-scoped paths are under `/api/v1/teams/:teamId`, and `GET/POST /teams` lists the caller's teams and creates one ([docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md) §7). All reads and filters are scoped to the path's team, and referenced IDs are validated within it. An invite list returns metadata, not stored raw tokens. Use cursor pagination for match lists and allowlisted sort/grouping options for reports.
+Each listed path is relative to `/api/v1`. Team-scoped paths are under `/api/v1/teams/:teamId`, and `GET/POST /teams` lists the caller's teams and creates one ([docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md) §7). All reads and filters are scoped to the path's team, and referenced IDs are validated within it. An invite list returns metadata, not stored raw tokens. Use cursor pagination for match lists and allowlisted sort/grouping options for reports.
 
 Return stable error codes, field errors where relevant, and a request ID. Distinguish unauthenticated, access removed, forbidden ownership, invalid result, stale edit, and idempotency conflict without exposing database messages or other teams' records.
 
 ## 9. Reporting and confidence intervals
 
-Build a common filtered-match query, resolving recorded archetype IDs through canonical mappings. Use it for counts, matchup groups, player rows, and recent-match views. A deck filter uses the saved deck ID; an own-archetype filter uses the match's historical archetype resolved to its canonical reporting group.
+Build a common filtered-match query, resolving recorded archetype IDs through canonical mappings. Use it for counts, matchup groups, player rows, and recent-match views. A deck filter uses the saved deck ID; an own-archetype filter uses the match's historical archetype resolved to its canonical reporting group. A season filter uses the season's format and the logged-at date in the team's timezone ([docs/seasons/SEASONS.md](./docs/seasons/SEASONS.md)); no season is stored on a match. The platform and play context filters use the values recorded on the match, or select matches where none was recorded.
 
 Count each stored report once, joining aggregated game data only when needed to avoid multiplying match counts by game count. Include former members and archived decks in historical results. Include Unknown opponents as their own reporting bucket.
 
@@ -223,10 +226,10 @@ Provisioning services, creating provider credentials, and deploying are later im
 
 ## 11. Future features without premature infrastructure
 
-- **Seasons:** add a team/format date-range table later and filter the existing logged-at timestamp. Set explicit timezone/boundary rules then. No `season_id` is required on P0 match/deck records.
+- **Seasons:** a team/format date-range table and one timezone per team, applied to the existing logged-at timestamp ([docs/seasons/SEASONS.md](./docs/seasons/SEASONS.md)), behind the `seasons` flag. Match and deck records hold no `season_id`.
 - **Revisions:** add revision records and an optional historical match reference later. Legacy matches remain revision-unspecified; never assign the current list retrospectively.
 - **Platform/context/play-draw:** add nullable fields later, preserving unspecified legacy values.
-- **Multi-team:** approved and planned in [docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md): team in the path, per-team roles, creation capped at three per user, shipped behind a feature flag.
+- **Multi-team:** shipped as [docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md) sets out: team in the path, per-team roles, creation capped at three per user.
 - **Reconciliation:** add explicit links between reports later. Idempotency keys and coincident timestamps must not be used to infer duplicate teammate reports.
 
 **Feature flags** are the only way to ship a feature dark (spike #260). Each flag is declared once in `shared/flags.ts`; values live in the `feature_flag` table as global, team, or membership rows, and the most specific row wins. A flag with no row is off. The server is authoritative: `/bootstrap` returns every flag resolved for the viewer so the SPA can hide UI, while a flagged route calls `requireFlag` and answers the same 404 as an unknown API route when the flag is off. Operators flip flags with `server/cli/set-flag.run.ts`, which takes effect on the next `/bootstrap`; `--prune` deletes rows for flags that are no longer declared.

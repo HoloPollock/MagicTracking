@@ -1,25 +1,20 @@
 <script setup lang="ts">
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  reactive,
-  ref,
-  shallowRef,
-  watch,
-} from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import type { Archetype } from '../../../shared/contracts/archetypes'
 import { FORMATS, type Format } from '../../../shared/contracts/common'
 import type { TeamDeck } from '../../../shared/contracts/decks'
+import type { Season } from '../../../shared/contracts/seasons'
 import {
   playersResponseSchema,
   type PlayersResponse,
   type ReportFilters,
 } from '../../../shared/contracts/reports'
+import { useDialog } from '../../composables/useDialog'
 import { loadFilterArchetypes, useReport } from '../../composables/useResults'
+import type { Seasons } from '../../composables/useSeasons'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
 import { onRadioGroupKey } from '../../lib/radio'
+import { formatDay, formatDays } from '../../lib/seasonDates'
 import OpponentPicker from '../logger/OpponentPicker.vue'
 
 const props = defineProps<{
@@ -27,6 +22,7 @@ const props = defineProps<{
   viewer: string
   /** The team's decks, archived ones included (the page's deck list). */
   decks: readonly TeamDeck[]
+  seasons: Seasons | null
 }>()
 const emit = defineEmits<{ close: []; apply: [filters: ReportFilters] }>()
 
@@ -40,19 +36,12 @@ watch(
 )
 
 const dialog = ref<HTMLDialogElement | null>(null)
-onMounted(async () => {
-  dialog.value?.showModal()
-  await nextTick()
-  dialog.value?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')?.focus()
+const { open, close, on } = useDialog(dialog, {
+  first: () => dialog.value?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]'),
+  onClose: () => emit('close'),
+  tapOutside: true,
 })
-onBeforeUnmount(() => dialog.value?.close())
-// Esc closes the native dialog; the page then unmounts this sheet.
-const onNativeClose = () => emit('close')
-let pressedBackdrop = false
-function onBackdropClick(event: MouseEvent) {
-  if (pressedBackdrop && event.target === dialog.value) emit('close')
-  pressedBackdrop = false
-}
+onMounted(() => open())
 
 // ---- Format: changing it drops a deck or archetype from another format (they can't match).
 const formatOptions = [
@@ -76,8 +65,11 @@ function dropOtherFormat(format: Format | undefined, chosenUnder = format) {
 }
 function setFormat(value: string) {
   const format = value === 'all' ? undefined : (value as Format)
+  if (format === draft.format) return
   dropOtherFormat(format, draft.format ?? format)
   draft.format = format
+  draft.season = running.value?.id
+  followRunning = true
 }
 const onFormatKey = (event: KeyboardEvent) =>
   onRadioGroupKey(
@@ -86,6 +78,55 @@ const onFormatKey = (event: KeyboardEvent) =>
     formatValue.value,
     setFormat,
   )
+
+// ---- Season
+const seasonList = computed(() => props.seasons?.inFormat(draft.format ?? null) ?? [])
+const seasonStatus = computed(() => props.seasons?.status.value)
+const running = computed(() => seasonList.value.find((s) => s.status === 'running'))
+const seasonGone = computed(
+  () => seasonStatus.value === 'ready' && !seasonList.value.some((s) => s.id === draft.season),
+)
+let followRunning = false
+watch(
+  () => running.value?.id,
+  (id) => {
+    if (followRunning) draft.season = id
+  },
+)
+watch(
+  () => props.seasons?.seasons.value.find((s) => s.id === draft.season)?.format,
+  (format) => {
+    if (!format || format === draft.format) return
+    if (draft.format) draft.season = undefined
+    else draft.format = format
+  },
+  { immediate: true },
+)
+const seasonDays = (s: Season) =>
+  s.lastDay ? formatDays(s.startsOn, s.lastDay) : `from ${formatDay(s.startsOn)}`
+const seasonHelp = computed(() => {
+  if (!draft.format)
+    return draft.season && seasonStatus.value !== 'ready'
+      ? ''
+      : 'All seasons. Pick a format to choose one of its seasons.'
+  if (seasonStatus.value === 'loading') return 'Loading seasons…'
+  if (seasonStatus.value === 'failed') return ''
+  const name = FORMATS[draft.format]
+  if (!seasonList.value.length) return `${name} has no seasons yet, so every match counts.`
+  if (running.value && draft.season === running.value.id)
+    return `${running.value.name} is running, so it's selected.`
+  return running.value || draft.season
+    ? ''
+    : `No ${name} season is running today, so every match counts.`
+})
+const seasonSelect = ref<HTMLSelectElement | null>(null)
+const seasonHelpLine = ref<HTMLElement | null>(null)
+async function retrySeasons() {
+  const loaded = await props.seasons?.load()
+  await nextTick()
+  const focusLost = [document.body, dialog.value].includes(document.activeElement as HTMLElement)
+  if (loaded?.ok && focusLost) (seasonSelect.value ?? seasonHelpLine.value)?.focus()
+}
 
 // ---- Choices list only what exists in the selected format.
 const deckChoices = computed(() =>
@@ -151,7 +192,10 @@ const pickId = (value: DraftOpponent) => (value.kind === 'known' ? value.archety
 const players = useReport(
   '/reports/players',
   playersResponseSchema,
-  () => ({ viewer: props.viewer, filters: { ...draft, player: undefined } }),
+  () => ({
+    viewer: props.viewer,
+    filters: { ...draft, player: undefined, ...(seasonGone.value && { season: undefined }) },
+  }),
   () => (team ? {} : null),
 )
 // Each draft change reloads the list; keep the last good rows so the choice keeps its name.
@@ -166,22 +210,16 @@ function retryPlayers() {
 function showResults() {
   // The deck list or an archetype catalog may have loaded after the format changed.
   dropOtherFormat(draft.format)
+  if (seasonStatus.value === 'ready' && !seasonList.value.length) draft.season = undefined
   emit('apply', { ...draft })
 }
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    class="mt-sheet rs-sheet"
-    aria-labelledby="rs-filters-title"
-    @close="onNativeClose"
-    @pointerdown="pressedBackdrop = $event.target === dialog"
-    @click="onBackdropClick"
-  >
+  <dialog ref="dialog" class="mt-sheet rs-sheet" aria-labelledby="rs-filters-title" v-on="on">
     <div class="mt-sheet__header">
       <h2 id="rs-filters-title" class="mt-sheet__title">Filters</h2>
-      <button class="mt-icon-button" type="button" aria-label="Close" @click="emit('close')">
+      <button class="mt-icon-button" type="button" aria-label="Close" @click="close">
         <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M6 6l12 12M18 6 6 18" />
         </svg>
@@ -210,6 +248,40 @@ function showResults() {
             {{ o.label }}
           </button>
         </div>
+      </div>
+
+      <div v-if="seasons" class="mt-field">
+        <template v-if="seasonList.length">
+          <label class="mt-label" for="rs-f-season">Season</label>
+          <select
+            id="rs-f-season"
+            ref="seasonSelect"
+            v-model="draft.season"
+            class="mt-input rs-select"
+            aria-describedby="rs-f-season-help"
+            @change="followRunning = false"
+          >
+            <option :value="undefined">All seasons</option>
+            <option v-if="draft.season && seasonGone" :value="draft.season">Deleted season</option>
+            <option v-for="s in seasonList" :key="s.id" :value="s.id">
+              {{ s.name }} · {{ seasonDays(s) }}
+            </option>
+          </select>
+        </template>
+        <span v-else class="mt-label">Season</span>
+        <p id="rs-f-season-help" ref="seasonHelpLine" class="mt-help" role="status" tabindex="-1">
+          {{ seasonHelp }}
+        </p>
+        <p
+          v-if="(draft.format || draft.season) && seasonStatus === 'failed'"
+          class="mt-help"
+          role="alert"
+        >
+          Couldn't load the seasons.
+          <button class="mt-button mt-button--tertiary" type="button" @click="retrySeasons">
+            Try again
+          </button>
+        </p>
       </div>
 
       <div v-if="team" class="mt-field">

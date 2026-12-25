@@ -55,13 +55,13 @@ export async function loadFilterArchetypes(
   return { archetypes: loaded.flat(), complete: loaded.length === formats.length }
 }
 
-type Key = () => { viewer: string; filters: ReportFilters }
+type Key = () => { viewer: string; filters: ReportFilters } | null
 
 /**
  * One report request owned by the results page. Every report uses the same normalized filters
  * (FRONTEND_ARCHITECTURE §6); a newer selection (or a different viewer) cancels the older request,
- * so a slow earlier answer never overwrites the current one. `extra` adds params (groupBy); when it
- * returns null the report doesn't apply to this view, and nothing is requested.
+ * so a slow earlier answer never overwrites the current one. `extra` adds params (groupBy). While it
+ * or `key` returns null, nothing is requested.
  */
 export function useReport<S extends z.ZodType>(
   path: string,
@@ -78,14 +78,15 @@ export function useReport<S extends z.ZodType>(
     current?.abort()
     // Never show the previous selection's rows under the new one, even while this loads.
     data.value = null
+    const selection = key()
     const more = extra()
-    if (!more) {
+    if (!selection || !more) {
       status.value = 'ready'
       return
     }
     const controller = (current = new AbortController())
     status.value = 'loading'
-    const params = new URLSearchParams({ ...filtersToQuery(key().filters), ...more })
+    const params = new URLSearchParams({ ...filtersToQuery(selection.filters), ...more })
     try {
       data.value = await apiRequest(teamPath(`${path}?${params}`), {
         schema,
@@ -119,9 +120,11 @@ export function useRecentMatches(key: Key) {
 
   async function fetchPage(cursor: string | null, onFail: () => void) {
     current?.abort()
+    const selection = key()
+    if (!selection) return false
     const controller = (current = new AbortController())
     const params = new URLSearchParams({
-      ...filtersToQuery(key().filters),
+      ...filtersToQuery(selection.filters),
       ...(cursor && { cursor }),
     })
     try {
