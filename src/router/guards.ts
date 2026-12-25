@@ -69,7 +69,7 @@ export function installSessionGuards(router: Router) {
   })
 
   // After the pages' own leave guards, so a kept match draft switches nothing.
-  router.beforeResolve(async (to) => {
+  router.beforeResolve(async (to, from) => {
     const { teamId } = to.params
     if (typeof teamId !== 'string') return true
     const nav = navigations
@@ -78,10 +78,13 @@ export function installSessionGuards(router: Router) {
     // vue-router drops a superseded navigation's result, but not this guard's side effects.
     if (nav !== navigations) return false
     await loadSession(teamId)
+    if (nav !== navigations) return false
     // The live status, not the load's: sign-out or a lost session may have changed it since.
     if (liveStatus.value === 'unauthenticated')
       return { name: 'login', query: { next: to.fullPath } }
     if (to.meta.flag && liveStatus.value === 'ready' && !useFlag(to.meta.flag).value) {
+      // The switcher can't know the other team's flags. Its "Try again" comes from the same address.
+      if (from.name === to.name) return { name: 'logger', params: { teamId } }
       const pathMatch = to.path.split('/').slice(3)
       const { query, hash } = to
       return { name: 'team-not-found', params: { teamId, pathMatch }, query, hash }
