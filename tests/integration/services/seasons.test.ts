@@ -27,6 +27,7 @@ import {
   setTimeZone,
 } from '../../../server/services/seasons'
 import { AppError } from '../../../server/utils/errors'
+import { waitForLocks } from '../db/lock-waits'
 import { databaseUrl } from '../db/test-database'
 
 const pool = new pg.Pool({ connectionString: databaseUrl, max: 5 })
@@ -58,15 +59,6 @@ const logMatch = () =>
       idempotencyKey: id(),
     })
   })
-/** Resolves once `n` queries in this file's database wait for a lock. */
-const waiting = (n: number) =>
-  expect
-    .poll(async () => {
-      const { rows } = await db.execute(sql`SELECT 1 FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock'`)
-      return rows.length
-    })
-    .toBe(n)
 const matchRows = async () =>
   (
     await db.execute(sql`SELECT m.*, g.ordinal, g.result FROM match m JOIN game g ON g.match_id = m.id
@@ -330,7 +322,7 @@ describe('two admins at once', () => {
     await db.transaction(async (tx) => {
       await tx.select().from(team).where(eq(team.id, teams.a)).for('no key update')
       edits = [failure(edit(old, { name: 'One' })), failure(edit(old, { name: 'Two' }))]
-      await waiting(2)
+      await waitForLocks(db, 2)
     })
     expect((await Promise.all(edits)).sort()).toEqual(['resolved', 'stale_edit'])
     expect(await seasonRows()).toMatchObject([{ version: 1 }])
@@ -351,7 +343,7 @@ describe('two admins at once', () => {
       second = failure(createSeason(db, admin, { ...april, format: 'pioneer' })).finally(() => {
         settled = true
       })
-      await waiting(1)
+      await waitForLocks(db, 1)
       expect(settled).toBe(false)
     })
     expect(await second).toBe('resolved')

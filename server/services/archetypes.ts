@@ -19,7 +19,7 @@ import {
 import { isPathId, type Format } from '../../shared/contracts/common'
 import { normalizeArchetypeName } from '../../shared/domain/archetype-name'
 import { archetype } from '../db/schema/catalog'
-import { recheckMembership, type ResolvedMembership } from '../policies/membership'
+import { lockTeam, recheckMembership, type ResolvedMembership } from '../policies/membership'
 import { canManageArchetypes } from '../policies/permissions'
 import { AppError, fieldError } from '../utils/errors'
 
@@ -75,18 +75,23 @@ export async function createArchetype(
   const normalizedName = normalizeArchetypeName(input.displayName)
   const displayName = cleanName(input.displayName)
   const id = randomUUID()
-  const [created] = await db
-    .insert(archetype)
-    .values({
-      id,
-      teamId: viewer.teamId,
-      format: input.format,
-      displayName,
-      normalizedName,
-      canonicalId: id,
-    })
-    .onConflictDoNothing({ target: [archetype.teamId, archetype.format, archetype.normalizedName] })
-    .returning(columns)
+  const [created] = await db.transaction(async (tx) => {
+    await lockTeam(tx, viewer.teamId)
+    return tx
+      .insert(archetype)
+      .values({
+        id,
+        teamId: viewer.teamId,
+        format: input.format,
+        displayName,
+        normalizedName,
+        canonicalId: id,
+      })
+      .onConflictDoNothing({
+        target: [archetype.teamId, archetype.format, archetype.normalizedName],
+      })
+      .returning(columns)
+  })
   if (created) return { archetype: toArchetype(created), created: true }
   // A match can be a merged alias; answer with what it reports as, the entry the picker lists.
   const [existing] = await db
@@ -180,6 +185,7 @@ export async function renameArchetype(
   let row
   try {
     ;[row] = await db.transaction(async (tx) => {
+      await lockTeam(tx, viewer.teamId)
       assertAdmin(await recheckMembership(tx, viewer))
       return tx
         .update(archetype)
@@ -229,7 +235,7 @@ export async function mergeArchetype(
       .from(archetype)
       .where(and(eq(archetype.teamId, viewer.teamId), inArray(archetype.id, [id, targetId])))
       .orderBy(asc(archetype.id))
-      .for('update')
+      .for('no key update')
     const source = rows.find((r) => r.id === id)
     const target = rows.find((r) => r.id === targetId)
     // An alias is not listed in the catalog; merging it alone would split its group.

@@ -16,7 +16,7 @@ import { archetype, deck } from '../db/schema/catalog'
 import { game, idempotencyRecord, match } from '../db/schema/matches'
 import { membership } from '../db/schema/team'
 import type { Db } from '../db/types'
-import { resolveMembership, type ResolvedMembership } from '../policies/membership'
+import { lockTeam, resolveMembership, type ResolvedMembership } from '../policies/membership'
 import { canManageOwn } from '../policies/permissions'
 import { AppError, fieldError, notFound } from '../utils/errors'
 import { requireFlag } from './flags'
@@ -185,6 +185,7 @@ export async function createMatch(
       return { ...NO_MATCH_DETAILS, ...replay, note: saved.note, opponentMember }
     }
 
+    await lockTeam(tx, viewer.teamId)
     // FOR SHARE: a concurrent edit or archive waits, so the snapshot matches the checked deck.
     const [d] = isPathId(request.deckId)
       ? await tx

@@ -25,6 +25,7 @@ import {
 } from '../../../server/services/archetypes'
 import { readMatchups } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
+import { queued } from '../db/lock-waits'
 import { databaseUrl } from '../db/test-database'
 
 // BACKEND_ARCHITECTURE §5: "Keep the original archetype IDs on matches and decks. Each archetype
@@ -251,6 +252,23 @@ describe('mergeArchetype', () => {
       `validation_failed:${ARCHETYPE_MERGE_TARGET_ALIAS}`,
     )
     expect(await canonicalOf(a.zoo!)).toBe(a.zoo)
+  })
+
+  it('A into B and B into C at once: no alias points at another alias, in either order', async () => {
+    const merge = (from: string, targetId: string) => () =>
+      code(mergeArchetype(db, admin, from, { targetId }))
+    const [A, B, C] = [a.x!, a.y!, a.z!]
+    expect(await queued(db, archetype, B, merge(B, C), merge(A, B))).toEqual([
+      'resolved',
+      `validation_failed:${ARCHETYPE_MERGE_TARGET_ALIAS}`,
+    ])
+    expect(await Promise.all([A, B, C].map(canonicalOf))).toEqual([A, C, C])
+    await db.update(archetype).set({ canonicalId: B }).where(eq(archetype.id, B))
+    expect(await queued(db, archetype, B, merge(A, B), merge(B, C))).toEqual([
+      'resolved',
+      'resolved',
+    ])
+    expect(await Promise.all([A, B, C].map(canonicalOf))).toEqual([C, C, C])
   })
 
   it('A into B, then B into C: A and B both map straight to C; no deck or match row changes', async () => {
