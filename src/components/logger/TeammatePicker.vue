@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { useDialog } from '../../composables/useDialog'
 import type { MemberRef } from '../../composables/useMatchDraft'
 import { onOptionKey } from '../../lib/listbox'
 import FieldError from '../FieldError.vue'
@@ -24,7 +25,6 @@ const emit = defineEmits<{ select: [teammate: MemberRef]; clear: []; open: [] }>
 const dialog = ref<HTMLDialogElement | null>(null)
 const addButton = ref<HTMLButtonElement | null>(null)
 const clearButton = ref<HTMLButtonElement | null>(null)
-let opener: HTMLElement | null = null
 
 /** A stored former member stays listed, first, until the edit is saved; nobody else who left is. */
 const options = computed(() =>
@@ -34,18 +34,15 @@ const options = computed(() =>
 )
 const selected = (m: MemberRef) => m.membershipId === props.value?.membershipId
 
-async function open(event: MouseEvent) {
-  opener = event.currentTarget as HTMLElement
+/** The current choice, else the first option, else (nothing listed yet) Close. */
+const first = () =>
+  dialog.value?.querySelector<HTMLElement>('[aria-selected="true"]') ??
+  dialog.value?.querySelector<HTMLElement>('[role="option"]') ??
+  dialog.value?.querySelector<HTMLElement>('button')
+const { open, close, on } = useDialog(dialog, { first, tapOutside: true })
+function openSheet(event: MouseEvent) {
   emit('open')
-  dialog.value?.showModal()
-  await nextTick()
-  focusOption()
-}
-/** Focus the current choice, else the first option, else (nothing listed yet) Close. */
-function focusOption() {
-  const current = dialog.value?.querySelector<HTMLElement>('[aria-selected="true"]')
-  const first = dialog.value?.querySelector<HTMLElement>('[role="option"]')
-  ;(current ?? first ?? dialog.value?.querySelector<HTMLElement>('button'))?.focus()
+  void open(event)
 }
 // On the first open the roster is still loading: once options appear, focus moves onto them,
 // unless the user has already moved it away from the Close fallback.
@@ -54,17 +51,13 @@ watch(
   (listed) => {
     const el = document.activeElement
     const untouched = el === dialog.value || el === dialog.value?.querySelector('button')
-    if (listed && dialog.value?.open && untouched) focusOption()
+    if (listed && dialog.value?.open && untouched) first()?.focus()
   },
   { flush: 'post' },
 )
-function close() {
-  dialog.value?.close()
-  opener?.focus()
-}
 async function choose(teammate: MemberRef) {
   emit('select', teammate)
-  dialog.value?.close()
+  close()
   await nextTick()
   clearButton.value?.focus()
 }
@@ -72,9 +65,6 @@ async function clear() {
   emit('clear')
   await nextTick()
   addButton.value?.focus()
-}
-function onDialogClick(event: MouseEvent) {
-  if (event.target === dialog.value) close()
 }
 
 defineExpose({ focus: () => (clearButton.value ?? addButton.value)?.focus() })
@@ -87,7 +77,7 @@ defineExpose({ focus: () => (clearButton.value ?? addButton.value)?.focus() })
     class="mt-disclosure"
     type="button"
     aria-haspopup="dialog"
-    @click="open"
+    @click="openSheet"
   >
     <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 5v14M5 12h14" /></svg
@@ -120,7 +110,7 @@ defineExpose({ focus: () => (clearButton.value ?? addButton.value)?.focus() })
       class="mt-button mt-button--tertiary mt-unknown-link"
       type="button"
       aria-haspopup="dialog"
-      @click="open"
+      @click="openSheet"
     >
       Change teammate
     </button>
@@ -134,8 +124,7 @@ defineExpose({ focus: () => (clearButton.value ?? addButton.value)?.focus() })
     ref="dialog"
     class="mt-sheet mt-sheet--logger"
     aria-labelledby="teammate-sheet-title"
-    @cancel.prevent="close"
-    @click="onDialogClick"
+    v-on="on"
   >
     <div class="mt-sheet__header">
       <h3 id="teammate-sheet-title" class="mt-sheet__title">Which teammate did you play?</h3>

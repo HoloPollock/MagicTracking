@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { FORMATS } from '../../../shared/contracts/common'
 import type { Deck } from '../../../shared/contracts/decks'
+import { useDialog } from '../../composables/useDialog'
 import { onOptionKey } from '../../lib/listbox'
 import FieldError from '../FieldError.vue'
 
@@ -17,7 +18,6 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [deck: Deck] }>()
 
 const dialog = ref<HTMLDialogElement | null>(null)
-const trigger = ref<HTMLButtonElement | null>(null)
 const query = ref('')
 const shown = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -28,17 +28,16 @@ const shown = computed(() => {
 const clearsOpponent = (deck: Deck) =>
   props.opponentChosen && !!props.selected && deck.format !== props.selected.format
 
-async function open() {
+const { open, close, on } = useDialog(dialog, {
+  first: () =>
+    dialog.value?.querySelector<HTMLElement>('[aria-selected="true"]') ??
+    dialog.value?.querySelector<HTMLElement>('[role="option"]') ??
+    dialog.value?.querySelector<HTMLElement>('input, button'),
+  tapOutside: true,
+})
+function openSheet(event: MouseEvent) {
   query.value = ''
-  dialog.value?.showModal()
-  await nextTick()
-  const current = dialog.value?.querySelector<HTMLElement>('[aria-selected="true"]')
-  const first = dialog.value?.querySelector<HTMLElement>('[role="option"]')
-  ;(current ?? first ?? dialog.value?.querySelector<HTMLElement>('input, button'))?.focus()
-}
-function close() {
-  dialog.value?.close()
-  trigger.value?.focus()
+  void open(event)
 }
 function choose(deck: Deck) {
   emit('select', deck)
@@ -50,24 +49,19 @@ function onSearchKey(event: KeyboardEvent) {
   event.preventDefault()
   dialog.value?.querySelector<HTMLElement>('[role="option"]')?.focus()
 }
-/** A click on the backdrop (outside the sheet's box) closes it. */
-function onDialogClick(event: MouseEvent) {
-  if (event.target === dialog.value) close()
-}
 </script>
 
 <template>
   <div class="mt-field">
     <span id="deck-label" class="mt-label">Your deck</span>
     <button
-      ref="trigger"
       type="button"
       class="mt-deck-picker"
       :class="{ 'mt-deck-picker--empty': !selected, 'mt-deck-picker--invalid': error }"
       aria-haspopup="dialog"
       aria-labelledby="deck-label deck-value deck-action"
       :aria-describedby="error ? 'deck-error' : undefined"
-      @click="open"
+      @click="openSheet"
     >
       <span id="deck-value" class="mt-deck-picker__body">
         <template v-if="selected">
@@ -99,8 +93,7 @@ function onDialogClick(event: MouseEvent) {
       ref="dialog"
       class="mt-sheet mt-sheet--logger"
       aria-labelledby="deck-sheet-title"
-      @cancel.prevent="close"
-      @click="onDialogClick"
+      v-on="on"
     >
       <div class="mt-sheet__header">
         <h3 id="deck-sheet-title" class="mt-sheet__title">Choose your deck</h3>

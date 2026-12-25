@@ -8,7 +8,7 @@ enableAutoUnmount(afterEach)
 afterEach(() => (document.body.innerHTML = ''))
 
 /** A page with an opener and a dialog whose buttons are Close, Save, and Cancel (first focus). */
-function mountPage(options: { tapOutside?: boolean } = {}) {
+function mountPage(options: { tapOutside?: boolean; ask?: () => boolean } = {}) {
   const onClose = vi.fn()
   const w = mount(
     defineComponent({
@@ -30,7 +30,10 @@ function mountPage(options: { tapOutside?: boolean } = {}) {
         <button v-if="opener" id="opener" @click="open">Open</button>
         <dialog ref="dialog" v-on="on">
           <button id="x">Close</button>
-          <button id="save" :aria-busy="saving || undefined">Save</button>
+          <form id="form" tabindex="-1" :aria-busy="saving || undefined">
+            <button id="save" type="button" :aria-busy="saving || undefined">Save</button>
+          </form>
+          <button id="delete" :disabled="saving">Delete</button>
           <button id="cancel" ref="cancel">Cancel</button>
         </dialog>`,
     }),
@@ -134,7 +137,7 @@ describe('useDialog', () => {
     expect(focusedId()).toBe('x')
   })
 
-  it('focuses the busy button on reopen when nothing had focus, as after a click in Safari', async () => {
+  it('focuses the busy button on reopen, not its busy form, when nothing had focus, as after a click in Safari', async () => {
     const { w, open, nativeClose } = mountPage()
     await open()
     w.vm.saving = true
@@ -154,6 +157,41 @@ describe('useDialog', () => {
     x.remove()
     await nativeClose()
     expect(focusedId()).toBe('save')
+  })
+
+  it('focuses the busy button on reopen when saving disabled the focused control', async () => {
+    const { w, open, nativeClose } = mountPage()
+    await open()
+    w.get<HTMLElement>('#delete').element.focus()
+    w.vm.saving = true
+    await nextTick()
+    await nativeClose()
+    expect(focusedId()).toBe('save')
+  })
+
+  it('stays open by every way of closing while `ask` says so, and asks each time', async () => {
+    let unsaved = true
+    const ask = vi.fn(() => unsaved)
+    const { w, el, open, nativeClose, tap, onClose } = mountPage({ tapOutside: true, ask })
+    await open()
+    w.vm.close()
+    await w.get('dialog').trigger('cancel')
+    await tap('dialog')
+    await nativeClose()
+    expect(el.open).toBe(true)
+    expect(ask).toHaveBeenCalledTimes(4)
+    expect(onClose).not.toHaveBeenCalled()
+
+    w.vm.saving = true
+    await nativeClose()
+    expect(ask).toHaveBeenCalledTimes(4) // nothing to ask while saving
+    w.vm.saving = false
+
+    unsaved = false
+    await nativeClose()
+    expect(el.open).toBe(false)
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(focusedId()).toBe('opener')
   })
 
   it('closes on a tap outside only when asked to, and only if the press began there', async () => {

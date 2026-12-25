@@ -14,6 +14,7 @@ import DeckPicker from '../components/logger/DeckPicker.vue'
 import NoteField from '../components/logger/NoteField.vue'
 import OpponentPicker from '../components/logger/OpponentPicker.vue'
 import TeammatePicker from '../components/logger/TeammatePicker.vue'
+import { useDialog } from '../composables/useDialog'
 import { useMatchDraft } from '../composables/useMatchDraft'
 import { useDraftErrors, useOpponentCatalog } from '../composables/useMatchForm'
 import { seedCatalog } from '../composables/useArchetypes'
@@ -122,14 +123,25 @@ let answerDiscard: ((discard: boolean) => void) | null = null
 /** Counts asks, so a teams list answering late names only the team of the latest one. */
 let asks = 0
 
+const {
+  open: openDiscard,
+  close: keepLogging,
+  on: discardEvents,
+} = useDialog(discardDialog, {
+  first: () => keepButton.value,
+  onClose: () => settleDiscard(false),
+})
 function settleDiscard(discard: boolean) {
-  discardDialog.value?.close()
   asking.value = false
   answerDiscard?.(discard)
   answerDiscard = null
 }
+function discardAndSwitch() {
+  settleDiscard(true)
+  keepLogging() // already answered, so this only closes the sheet
+}
 async function askDiscard(teamId: string): Promise<boolean> {
-  settleDiscard(false) // a newer navigation replaces an unanswered one
+  keepLogging() // a newer navigation replaces an unanswered one
   switchTo.value = null
   const ask = ++asks
   loadTeams().then(
@@ -142,8 +154,7 @@ async function askDiscard(teamId: string): Promise<boolean> {
   const answer = new Promise<boolean>((resolve) => (answerDiscard = resolve))
   asking.value = true
   await nextTick()
-  discardDialog.value?.showModal()
-  keepButton.value?.focus()
+  void openDiscard()
   return answer
 }
 
@@ -366,7 +377,7 @@ onBeforeUnmount(() => {
       role="alertdialog"
       aria-labelledby="logger-discard-title"
       aria-describedby="logger-discard-desc"
-      @cancel.prevent="settleDiscard(false)"
+      v-on="discardEvents"
     >
       <div class="mt-sheet__header">
         <h2 id="logger-discard-title" class="mt-sheet__title">Discard this match?</h2>
@@ -379,7 +390,7 @@ onBeforeUnmount(() => {
         <button
           class="mt-button mt-button--danger mt-button--block"
           type="button"
-          @click="settleDiscard(true)"
+          @click="discardAndSwitch"
         >
           Discard and switch
         </button>
@@ -387,7 +398,7 @@ onBeforeUnmount(() => {
           ref="keepButton"
           class="mt-button mt-button--primary mt-button--block"
           type="button"
-          @click="settleDiscard(false)"
+          @click="keepLogging"
         >
           Keep logging
         </button>

@@ -249,6 +249,12 @@ describe('team page: invite links', () => {
     expect(writeText).toHaveBeenCalledWith(link)
     expect(byText('Copied', sheet())).toBeDefined()
     expect(sheet().textContent).toContain('Link copied.')
+    // The link is shown only once, so a stray tap outside must not lose it.
+    sheet().dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    sheet().dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+    expect(sheet().hasAttribute('open')).toBe(true)
+    expect((sheet().querySelector('input') as HTMLInputElement).value).toBe(link)
     // The list never carries the token.
     expect(w.get('.tm-list').text()).not.toContain(TOKEN)
     byText('Done', sheet())!.click()
