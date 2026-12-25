@@ -64,6 +64,7 @@ async function save(confirmed?: string) {
   failure.value = null
   const request = form.validate(lastDay.value?.validity.badInput ?? false)
   if (!request) return focusFirstInvalid()
+  if (props.season && !form.dirty.value) return requestClose()
   if (!timeZone.value) {
     const check = await whileSaving(props.seasons.load())
     if (!check.ok) return check.error ? showFailure(check.error) : undefined

@@ -12,6 +12,7 @@ import {
   type Season,
 } from '../../shared/contracts/seasons'
 import { ApiError, apiRequest, LOAD_TIMEOUT_MS, mayHaveSaved, teamPath } from '../lib/api'
+import { latestFirst } from '../lib/seasonChanges'
 import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 
 /** The server's words for a season that is already gone, for when a reload is what finds out. */
@@ -55,9 +56,7 @@ export function useSeasons() {
   }
 
   const inFormat = (format: Format | null) =>
-    seasons.value
-      .filter((s) => s.format === format)
-      .sort((a, b) => (a.startsOn < b.startsOn ? 1 : -1))
+    latestFirst(seasons.value.filter((s) => s.format === format))
 
   const putTimeZone = async (chosen: string) => {
     const setting = await apiRequest(teamPath('/time-zone'), {
@@ -105,8 +104,8 @@ export function useSeasons() {
   }
 
   /**
-   * Reloads after every answer. `saved` reads the reloaded list: a write whose answer was lost may
-   * have saved, and then sending it again is refused as stale.
+   * `saved` reads the reloaded list: a write whose answer was lost may have saved, and then sending
+   * it again is refused as stale.
    */
   async function write<T>(
     send: () => Promise<T>,
@@ -118,9 +117,11 @@ export function useSeasons() {
       return { ok: true, value }
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
+      const mayMatch = mayHaveSaved(error) || error.code === 'stale_edit'
+      if (!mayMatch && error.code !== 'not_found' && !isSeasonOverlap(error))
+        return { ok: false, error }
       const reloaded = await load()
-      const value =
-        reloaded.ok && (mayHaveSaved(error) || error.code === 'stale_edit') ? saved() : undefined
+      const value = reloaded.ok && mayMatch ? saved() : undefined
       return value === undefined ? { ok: false, error } : { ok: true, value }
     }
   }

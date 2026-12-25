@@ -11,7 +11,7 @@ import {
 import { findSeasonOverlap } from '../../shared/domain/season-overlap'
 import type { ApiError } from '../lib/api'
 import { fieldErrorText, summarizeFields } from '../lib/errorText'
-import { datesEffect, lastDayOf } from '../lib/seasonChanges'
+import { datesEffect, lastDayOf, nextAfter } from '../lib/seasonChanges'
 import { browserTimeZone, dayBefore, formatDay, formatDays, todayIn } from '../lib/seasonDates'
 import { isSeasonOverlap, type Seasons } from './useSeasons'
 
@@ -105,9 +105,8 @@ export function useSeasonForm(
     const today = todayIn(timeZone.value ?? draft.timeZone)
     if (startsOn >= today) return null
     const seasons = inFormat(format)
-    const next = seasons.filter((s) => s.startsOn > startsOn).at(-1)
     const previous = seasons.find((s) => s.startsOn < startsOn)
-    const lastDay = lastDayOf(endsOn ?? null, next)
+    const lastDay = lastDayOf(endsOn ?? null, nextAfter(startsOn, seasons))
     const when =
       lastDay && lastDay < today ? `from then through ${formatDay(lastDay)}` : 'since then'
     const cut =

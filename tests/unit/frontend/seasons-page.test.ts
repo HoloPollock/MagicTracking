@@ -61,8 +61,7 @@ async function open(
     capabilities?: Partial<BootstrapResponse['capabilities']>
   } = {},
 ) {
-  const boot = buildBootstrap({ viewer: { role }, flags })
-  Object.assign(boot.capabilities, capabilities)
+  const boot = buildBootstrap({ viewer: { role }, flags, capabilities })
   await readySession(boot)
   const calls: { call: string; body: unknown }[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -1029,6 +1028,29 @@ describe('editing a season', () => {
     expect(sheet()).toBeNull()
     expect(notice()).toBe('Spring RCQ saved It runs 1 Mar – 30 Apr 2027.')
     expect(document.activeElement).toBe(action('Edit Spring RCQ, Modern'))
+  })
+
+  it('Save with nothing changed just closes', async () => {
+    const page = await open(server().respond)
+    await pressAction('Edit Spring, Modern')
+    await submit(page)
+    expect(sheet()).toBeNull()
+    expect(page.writes()).toEqual([])
+    expect(notice()).toBe('')
+  })
+
+  it('answers a refusal that changed nothing at once, without loading the list again', async () => {
+    let refused = false
+    const api = server(() => {
+      refused = true
+      return reply(429, 'rate_limited')
+    })
+    const page = await open((call, body) =>
+      call === 'GET /seasons' && refused ? new Promise(() => {}) : api.respond(call, body),
+    )
+    await pressAction('Edit Spring, Modern')
+    await submit(page, { name: 'Spring RCQ' })
+    expect(alert()).toContain(RATE_LIMITED_TEXT)
   })
 
   it('asks before changing a date, on Go back, which keeps everything entered', async () => {

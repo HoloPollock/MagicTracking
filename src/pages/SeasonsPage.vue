@@ -9,6 +9,7 @@ import SeasonSheet from '../components/seasons/SeasonSheet.vue'
 import TimeZoneSheet from '../components/seasons/TimeZoneSheet.vue'
 import { useSeasons } from '../composables/useSeasons'
 import { useSession } from '../composables/useSession'
+import { nextAfter } from '../lib/seasonChanges'
 import { formatDay, formatDays, formatTimeZone } from '../lib/seasonDates'
 
 const { bootstrap } = useSession()
@@ -58,9 +59,7 @@ async function close() {
 }
 function onSaved(season: Season, verb: 'added' | 'saved') {
   const { name, format, startsOn, endsOn, lastDay } = season
-  const next = inFormat(format)
-    .filter((s) => s.startsOn > startsOn)
-    .at(-1)
+  const next = nextAfter(startsOn, inFormat(format))
   notice.value = {
     title: `${name} ${verb}`,
     text: !lastDay

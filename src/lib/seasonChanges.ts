@@ -7,8 +7,13 @@ type Dates = Pick<Season, 'startsOn' | 'endsOn'>
 export const lastDayOf = (endsOn: string | null, next: Dates | undefined): string | null =>
   [endsOn, next && dayBefore(next.startsOn)].filter((day) => !!day).sort()[0] ?? null
 
-const latestFirst = (seasons: readonly Season[]) =>
+export const latestFirst = (seasons: readonly Season[]) =>
   [...seasons].sort((a, b) => (a.startsOn < b.startsOn ? 1 : -1))
+
+export const nextAfter = (startsOn: string, seasons: readonly Season[]) =>
+  latestFirst(seasons)
+    .filter((s) => s.startsOn > startsOn)
+    .at(-1)
 
 /** The seasons whose last day moves when a format's seasons become `after`, with the new last day. */
 function regrouped(before: readonly Season[], after: readonly Season[]): Season[] {
@@ -31,11 +36,8 @@ export function datesEffect(
 ): string | null {
   if (startsOn === season.startsOn && endsOn === season.endsOn) return null
   const rest = others(season, inFormat)
-  const next = latestFirst(rest)
-    .filter((s) => s.startsOn > startsOn)
-    .at(-1)
   const was = run(season.startsOn, season.lastDay)
-  const willBe = run(startsOn, lastDayOf(endsOn, next))
+  const willBe = run(startsOn, lastDayOf(endsOn, nextAfter(startsOn, rest)))
   const own =
     was === willBe
       ? `${season.name} will still run ${was}.`
