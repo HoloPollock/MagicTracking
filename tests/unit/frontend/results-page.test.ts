@@ -519,6 +519,44 @@ describe('results: include games between teammates (#422)', () => {
     w.unmount()
   })
 
+  it.each([
+    ['Clear all filters turns it off', 'Clear all filters', { view: 'team' }],
+    [
+      'Show results leaves it on',
+      'Show results',
+      { view: 'team', format: 'modern', includeTeammateGames: 'true' },
+    ],
+  ])('in the Filters sheet, %s', async (_what, button, query) => {
+    const w = await mountAt(
+      '/results?view=team&format=modern&includeTeammateGames=true',
+      () => json(200, decisiveSummary),
+      true,
+    )
+    const press = async (name: string) => {
+      w.findAll('button')
+        .find((b) => b.text() === name)!
+        .element.click()
+      await flushPromises()
+    }
+    await press('Filters')
+    await press(button)
+    expect(w.router.currentRoute.value.query).toEqual(query)
+    expect(w.find('dialog').exists()).toBe(false)
+    expect(document.activeElement?.textContent?.trim()).toBe('Filters')
+    w.unmount()
+  })
+
+  it('names the two archetype lists in the Filters sheet apart', async () => {
+    const w = await mountAt('/results?format=modern', () => json(200, decisiveSummary), true)
+    await w.get('.rs-filterbar button').trigger('click')
+    await flushPromises()
+    expect(w.findAll('dialog [role="listbox"]').map((l) => l.attributes('aria-label'))).toEqual([
+      'Own archetypes',
+      'Opposing archetypes',
+    ])
+    w.unmount()
+  })
+
   it('hides the count line while results load', async () => {
     const w = await mountAt('/results?view=team', () => new Promise<Response>(() => {}), true)
     expect(toggle(w).exists()).toBe(true)

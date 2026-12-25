@@ -26,7 +26,7 @@ const props = defineProps<{
   /** Whether to offer the match detail filters. */
   details: boolean
 }>()
-const emit = defineEmits<{ close: []; apply: [filters: ReportFilters] }>()
+const emit = defineEmits<{ close: []; apply: [filters: ReportFilters]; clear: [] }>()
 
 /** Edits stay in this draft until Show results; closing the sheet discards them. */
 const draft = reactive<ReportFilters>({ ...props.filters })
@@ -332,6 +332,7 @@ function showResults() {
         :format-label="formatLabel"
         :value="chip(draft.ownArchetype)"
         label="Own archetype"
+        list-label="Own archetypes"
         clear-label="Clear own archetype"
         id-base="rs-f-own"
         placeholder="All archetypes"
@@ -346,6 +347,7 @@ function showResults() {
         :format-label="formatLabel"
         :value="chip(draft.opponentArchetype)"
         label="Opposing archetype"
+        list-label="Opposing archetypes"
         clear-label="Clear opposing archetype"
         id-base="rs-f-opp"
         placeholder="All archetypes, including Unknown"
@@ -390,11 +392,7 @@ function showResults() {
       <button class="mt-button mt-button--primary mt-button--block" type="submit">
         Show results
       </button>
-      <button
-        class="mt-button mt-button--tertiary"
-        type="button"
-        @click="emit('apply', { view: draft.view })"
-      >
+      <button class="mt-button mt-button--tertiary" type="button" @click="emit('clear')">
         Clear all filters
       </button>
     </form>

@@ -136,8 +136,8 @@ function openFilters() {
   if (seasonsOn.value) void seasons.load()
   filtersOpen.value = true
 }
-async function closeFilters(next?: ReportFilters) {
-  if (next) await show(next)
+async function closeFilters(next?: ReportFilters, include?: boolean) {
+  if (next) await show(next, include)
   filtersOpen.value = false
   await nextTick()
   filtersButton.value?.focus()
@@ -359,6 +359,7 @@ const summaryLabel = computed(
       :details="detailsOn"
       @close="closeFilters()"
       @apply="closeFilters"
+      @clear="closeFilters({ view: filters.view }, false)"
     />
 
     <AlertBox v-if="droppedNotice" tone="info" title="Some filters were removed">
