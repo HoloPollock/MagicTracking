@@ -72,7 +72,10 @@ async function clear() {
         @click="toggle"
       >
         <span class="mt-selection__text"
-          ><span class="mt-sr-only">Change details: </span>{{ chosen }}</span
+          ><span class="mt-sr-only">Change details: </span>{{ chosen
+          }}<template v-if="draft.carried.value"
+            >{{ ' ' }}<span class="mt-option__sub">Same as your last match</span></template
+          ></span
         ><svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="m6 9 6 6 6-6" />
         </svg></button
@@ -98,6 +101,10 @@ async function clear() {
       >{{ open ? 'Details' : 'Add details' }} <span class="mt-help">(optional)</span>
     </button>
     <div v-if="open" id="details-panel" class="mx-card" role="group" aria-label="Details">
+      <p v-if="draft.carried.value" class="mt-help">
+        Platform and play context are the same as your last match. Change them if this match was
+        different.
+      </p>
       <div v-for="g in GROUPS" :key="g.key" class="mt-field">
         <span :id="`details-${g.key}-label`" class="mt-label">{{ g.label }}</span>
         <div
@@ -159,6 +166,9 @@ async function clear() {
 }
 .md-chip {
   padding-left: 0;
+}
+.md-chip .mt-option__sub {
+  font-weight: var(--mt-weight-regular);
 }
 .md-chip__open {
   flex: 1;

@@ -68,6 +68,8 @@ export function useMatchDraft(editing?: ListedMatch) {
     playContext: editing?.playContext ?? null,
     playDraw: editing?.playDraw ?? null,
   })
+  /** The details are the last match's, untouched: shown as such, and not counted as input. */
+  const carried = ref(false)
 
   const pending = ref(false)
   const failed = ref<ApiError | null>(null)
@@ -92,7 +94,7 @@ export function useMatchDraft(editing?: ListedMatch) {
       !outcome.value &&
       !note.value.trim() &&
       !teammate.value &&
-      Object.values(details.value).every((value) => value === null),
+      (carried.value || Object.values(details.value).every((value) => value === null)),
   )
   /** Edit mode: whether anything differs from the saved match the draft started from. */
   const snapshot = () =>
@@ -154,8 +156,16 @@ export function useMatchDraft(editing?: ListedMatch) {
   const clearTeammate = () => edit(['opponentMember'], () => (teammate.value = null))
 
   const setDetails = (change: Partial<MatchDetails>) =>
-    edit(Object.keys(change), () => (details.value = { ...details.value, ...change }))
+    edit(Object.keys(change), () => {
+      const next = { ...details.value, ...change }
+      if (JSON.stringify(next) !== JSON.stringify(details.value)) carried.value = false
+      details.value = next
+    })
   const clearDetails = () => setDetails(NO_DETAILS)
+  const carryDetails = ({ platform, playContext }: Omit<MatchDetails, 'playDraw'>) => {
+    details.value = { platform, playContext, playDraw: null }
+    carried.value = platform !== null || playContext !== null
+  }
 
   /** The request without its submission id, or null with field errors set. */
   function validate(): Omit<CreateMatchRequest, 'idempotencyKey'> | null {
@@ -229,6 +239,7 @@ export function useMatchDraft(editing?: ListedMatch) {
       note.value = ''
       teammate.value = null
       details.value = NO_DETAILS
+      carried.value = false
       submission = null
       return match
     })
@@ -270,6 +281,7 @@ export function useMatchDraft(editing?: ListedMatch) {
     note: readonly(note),
     teammate: readonly(teammate),
     details: readonly(details),
+    carried: readonly(carried),
     pending: readonly(pending),
     failed: readonly(failed),
     fieldErrors: readonly(fieldErrors),
@@ -291,6 +303,7 @@ export function useMatchDraft(editing?: ListedMatch) {
     clearTeammate,
     setDetails,
     clearDetails,
+    carryDetails,
     save,
     saveEdit,
   }
