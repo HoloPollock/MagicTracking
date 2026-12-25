@@ -152,6 +152,17 @@
   font-weight: var(--mt-weight-regular);
 }
 
+/* A card of match fields: match details, and the logger's optional details. */
+.mx-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-4);
+  padding: var(--mt-space-4);
+  background: var(--mt-color-surface);
+  border: var(--mt-border-width) solid var(--mt-color-border);
+  border-radius: var(--mt-radius-lg);
+}
+
 /* An invalid chip or input: the 2px danger border. */
 .mt-input--invalid {
   border-color: var(--mt-color-danger) !important;

@@ -55,6 +55,13 @@ export function useDraftErrors(draft: Draft) {
       : fieldErrorText(problem)
   })
 
+  const detailErrors = computed(() => ({
+    platform: errorFor('platform'),
+    playContext: errorFor('playContext'),
+    playDraw: errorFor('playDraw'),
+  }))
+  const detailsRefused = computed(() => Object.values(detailErrors.value).some(Boolean))
+
   /** The summary names what actually failed (mockup copy for the usual opponent + result case). */
   const summary = computed(() => {
     const failed = [deckError, opponentError, resultError, drawError, noteError]
@@ -76,6 +83,7 @@ export function useDraftErrors(draft: Draft) {
     if (resultError.value) return focus('.mt-results button:not([disabled])')
     if (drawError.value) return focus('.mt-check input')
     if (teammateError.value) return focus('[aria-label="Clear teammate opponent"]')
+    if (detailsRefused.value) return focus('.md-card [aria-invalid="true"] [aria-checked="true"]')
     if (noteError.value) return focus('textarea')
   }
 
@@ -86,6 +94,8 @@ export function useDraftErrors(draft: Draft) {
     drawError,
     noteError,
     teammateError,
+    detailErrors,
+    detailsRefused,
     summary,
     focusFirstInvalid,
   }

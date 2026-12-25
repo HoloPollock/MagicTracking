@@ -19,6 +19,10 @@ import { ApiError, apiRequest, teamPath } from '../lib/api'
 /** A stalled save must not hold the pending lock forever; a timeout ends as a retryable failure. */
 export const SAVE_TIMEOUT_MS = 15_000
 
+/** Optional details (mockup 545); null is "Not set". */
+export type MatchDetails = Pick<Match, 'platform' | 'playContext' | 'playDraw'>
+const NO_DETAILS: MatchDetails = { platform: null, playContext: null, playDraw: null }
+
 export type MemberRef = Match['reporter']
 
 export interface DraftDeck {
@@ -59,6 +63,7 @@ export function useMatchDraft(editing?: ListedMatch) {
   const note = ref(editing?.note ?? '')
   /** The teammate this match was against, if any (#421); independent of deck and opponent. */
   const teammate = ref<MemberRef | null>(editing?.opponentMember ?? null)
+  const details = ref<MatchDetails>({ ...NO_DETAILS })
 
   const pending = ref(false)
   const failed = ref<ApiError | null>(null)
@@ -82,7 +87,8 @@ export function useMatchDraft(editing?: ListedMatch) {
       games.value.length === 0 &&
       !outcome.value &&
       !note.value.trim() &&
-      !teammate.value,
+      !teammate.value &&
+      Object.values(details.value).every((value) => value === null),
   )
   /** Edit mode: whether anything differs from the saved match the draft started from. */
   const snapshot = () =>
@@ -142,6 +148,10 @@ export function useMatchDraft(editing?: ListedMatch) {
     edit(['opponentMember'], () => (teammate.value = next))
   const clearTeammate = () => edit(['opponentMember'], () => (teammate.value = null))
 
+  const setDetails = (change: Partial<MatchDetails>) =>
+    edit(Object.keys(change), () => (details.value = { ...details.value, ...change }))
+  const clearDetails = () => setDetails(NO_DETAILS)
+
   /** The request without its submission id, or null with field errors set. */
   function validate(): Omit<CreateMatchRequest, 'idempotencyKey'> | null {
     const errors: FieldErrors = {}
@@ -156,6 +166,7 @@ export function useMatchDraft(editing?: ListedMatch) {
     if (!deck.value || !opponent.value || !preview.value.ok) return null
     const op = opponent.value
     const trimmedNote = note.value.trim()
+    const { platform, playContext, playDraw } = details.value
     return {
       deckId: deck.value.id,
       opponent: op.kind === 'known' ? { kind: 'known', archetypeId: op.archetype.id } : op,
@@ -165,6 +176,9 @@ export function useMatchDraft(editing?: ListedMatch) {
           : { mode: 'match_only', outcome: preview.value.outcome },
       ...(trimmedNote && { note: trimmedNote }),
       ...(teammate.value && { opponentMember: teammate.value.membershipId }),
+      ...(platform && { platform }),
+      ...(playContext && { playContext }),
+      ...(playDraw && { playDraw }),
     }
   }
 
@@ -209,6 +223,7 @@ export function useMatchDraft(editing?: ListedMatch) {
       drawConfirmed.value = false
       note.value = ''
       teammate.value = null
+      details.value = { ...NO_DETAILS }
       submission = null
       return match
     })
@@ -239,6 +254,7 @@ export function useMatchDraft(editing?: ListedMatch) {
     drawConfirmed: readonly(drawConfirmed),
     note: readonly(note),
     teammate: readonly(teammate),
+    details: readonly(details),
     pending: readonly(pending),
     failed: readonly(failed),
     fieldErrors: readonly(fieldErrors),
@@ -258,6 +274,8 @@ export function useMatchDraft(editing?: ListedMatch) {
     setNote,
     selectTeammate,
     clearTeammate,
+    setDetails,
+    clearDetails,
     save,
     saveEdit,
   }
