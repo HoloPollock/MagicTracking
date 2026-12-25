@@ -285,11 +285,14 @@ describe('results: a season with no matches (#650)', () => {
     expect(r.query().season).toBeUndefined()
   })
 
-  it('does not say nothing was logged when games between teammates were left out', async () => {
+  it('says so when its only matches are games between teammates (#744)', async () => {
     await open(at(WINTER.id, '&view=team'), { played: false, excluded: 2 })
     expect(text(page())).toContain('Leaving out 2 reports')
-    expect(empty()).toContain('It ran 4 Jan – 28 Feb 2027.')
-    expect(empty()).not.toContain('No matches were logged')
+    expect(text(page().querySelector('.mt-hint__title'))).toBe(
+      'Only games between teammates for these filters',
+    )
+    expect(text(page())).not.toMatch(/No matches (in|were logged)/)
+    expect(page().querySelector('[aria-label="Recent matches (team)"]')).not.toBeNull()
   })
 
   it('blames the filters when there are others', async () => {

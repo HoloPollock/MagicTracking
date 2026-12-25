@@ -1558,3 +1558,94 @@ describe('results: platform and play context filters (#639)', () => {
     },
   )
 })
+
+describe('results: every team report is a game between teammates (#744)', () => {
+  const items = [match('t1', true), match('t2', false)]
+  const mountOnly = (
+    path: string,
+    { excluded = 2, matches = () => json(200, buildMatchList({ items })) } = {},
+  ) =>
+    mountAt(
+      path,
+      (url) =>
+        url.includes('includeTeammateGames=true')
+          ? json(200, buildSummary({ wins: 1, losses: 1 }))
+          : json(200, buildSummary({ excludedTeammateGames: excluded })),
+      true,
+      [[`${TEAM_API}/matches`, matches]],
+    )
+  type Page = Awaited<ReturnType<typeof mountOnly>>
+  const regions = (w: Page) => w.findAll('[role="region"]').map((r) => r.attributes('aria-label'))
+
+  it.each([
+    ['/results?view=team', 'Only games between teammates so far'],
+    ['/results?view=team&format=modern', 'Only games between teammates for these filters'],
+  ])('at %s says "%s", then only Recent matches', async (path, title) => {
+    const w = await mountOnly(path)
+    expect(w.get('p.mt-hint__title').text()).toBe(title)
+    expect(w.get('.mt-hint .mt-help').text()).toBe(
+      'Turn on “Include games between teammates” to count them.',
+    )
+    expect(w.find('.mt-hint button, .mt-hint a').exists()).toBe(false)
+    expect(w.text()).not.toMatch(/No matches (yet|for these filters)/)
+    expect(regions(w)).toEqual(['Recent matches (team)'])
+    expect(w.findAll('.rs-page tbody tr')).toHaveLength(2)
+    expect(w.find('.rs-stat').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it.each([
+    ['/results?view=team', 'No matches yet'],
+    ['/results?view=team&format=modern', 'No matches for these filters'],
+  ])('at %s still says "%s" when nothing was left out', async (path, title) => {
+    const w = await mountOnly(path, { excluded: 0 })
+    expect(w.text()).toContain(title)
+    expect(w.text()).not.toContain('Only games between teammates')
+    expect(regions(w)).toEqual([])
+    w.unmount()
+  })
+
+  it('shows the numbers when the switch goes on, with focus still on it, and the text when it goes off', async () => {
+    const w = await mountOnly('/results?view=team')
+    const input = w.get<HTMLInputElement>('input[role="switch"]')
+    input.element.focus()
+    await input.setValue(true)
+    await flushPromises()
+    expect(w.get('.rs-stat').text()).toContain('2 reports')
+    expect(w.find('.mt-hint').exists()).toBe(false)
+    expect(regions(w)).toContain('Players (team)')
+    expect(document.activeElement).toBe(input.element)
+    await input.setValue(false)
+    await flushPromises()
+    expect(w.get('.mt-hint__title').text()).toBe('Only games between teammates so far')
+    expect(document.activeElement).toBe(input.element)
+    w.unmount()
+  })
+
+  it('offers Try again when Recent matches fails', async () => {
+    let fail = true
+    const w = await mountOnly('/results?view=team', {
+      matches: () => (fail ? json(500, {}) : json(200, buildMatchList({ items }))),
+    })
+    expect(w.get('.rs-grid [role="alert"]').text()).toContain("Some tables couldn't load.")
+    fail = false
+    await w.get('.rs-grid [role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(regions(w)).toEqual(['Recent matches (team)'])
+    w.unmount()
+  })
+
+  it('stays quiet about a table it does not show', async () => {
+    const w = await mountAt(
+      '/results?view=team',
+      () => json(200, buildSummary({ excludedTeammateGames: 2 })),
+      true,
+      [
+        [`${TEAM_API}/reports/players`, () => json(500, {})],
+        [`${TEAM_API}/matches`, () => json(200, buildMatchList({ items }))],
+      ],
+    )
+    expect(w.text()).not.toContain("Some tables couldn't load.")
+    w.unmount()
+  })
+})
