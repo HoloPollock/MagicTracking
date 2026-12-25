@@ -48,8 +48,11 @@ export async function resolveMembership(
  * membership or claiming a unique name, if the write then inserts a row that references the team or
  * can wait for one that does: `leaveTeam` locks the team first, so the two could deadlock.
  */
-export const lockTeam = (tx: Tx, teamId: string) =>
-  tx.select({ id: team.id }).from(team).where(eq(team.id, teamId)).for('key share')
+export const lockTeam = (
+  tx: Tx,
+  teamId: string,
+  strength: 'key share' | 'no key update' = 'key share',
+) => tx.select({ id: team.id }).from(team).where(eq(team.id, teamId)).for(strength)
 
 /**
  * The caller's membership as it is now, locked until the write commits: they may have lost the role
