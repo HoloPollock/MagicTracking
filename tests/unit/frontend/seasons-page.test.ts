@@ -172,7 +172,7 @@ describe('the seasons flag', () => {
     const { calls, router } = await open(undefined, { flags: {} })
     expect(text(main().querySelector('h1'))).toBe('Page not found')
     expect(router.currentRoute.value.path).toBe(teamRoute('/seasons'))
-    expect(document.title).toBe('MagicTracking')
+    expect(document.title).toBe('Page not found · MagicTracking')
     expect(calls).toEqual([])
   })
 
