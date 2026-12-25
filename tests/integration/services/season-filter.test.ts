@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { between, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -10,6 +10,7 @@ import {
   type ReportFilters,
 } from '../../../shared/contracts/reports'
 import { setFlag } from '../../../server/cli/set-flag'
+import { seasonLastDay } from '../../../server/db/queries/season-last-day'
 import { archetype, deck } from '../../../server/db/schema/catalog'
 import { match } from '../../../server/db/schema/matches'
 import { season } from '../../../server/db/schema/seasons'
@@ -155,6 +156,42 @@ describe('season filter, the same on all four reports (#648)', () => {
     expect(await total({ season: only })).toBe(2)
   })
 
+  // A past date: Cuba dropped its 2027 change, so later ones depend on the server's timezone data.
+  it('Havana, whose clocks skipped midnight on 8 March 2026: that day starts at 01:00', async () => {
+    await setZone('America/Havana')
+    const one = await addSeason('2026-03-01')
+    const two = await addSeason('2026-03-08')
+    await log('2026-03-08T04:59:59Z') // 7 March, 23:59:59 in Havana
+    expect([await total({ season: one }), await total({ season: two })]).toEqual([1, 0])
+    await log('2026-03-08T05:00:00Z') // 8 March, 01:00:00, one second later
+    expect([await total({ season: one }), await total({ season: two })]).toEqual([1, 1])
+  })
+
+  it('the match list pages through a season: every match in it once, and no other', async () => {
+    const spring = await addSeason('2027-03-01', '2027-04-30')
+    await log('2027-02-20T20:00:00Z')
+    // Two at each time, so pages of three also split matches logged at the same moment.
+    for (const day of ['02', '03', '04', '05']) {
+      for (let i = 0; i < 2; i++) await log(`2027-03-${day}T20:00:00Z`)
+    }
+    await log('2027-05-10T20:00:00Z')
+    const inSeason = await db
+      .select({ id: match.id })
+      .from(match)
+      .where(between(match.loggedAt, new Date('2027-03-01'), new Date('2027-05-01')))
+    const filters = reportFiltersSchema.parse({ view: 'team', season: spring })
+    const pages: string[][] = []
+    let cursor: string | null = null
+    do {
+      const page = matchListPageSchema.parse({ limit: 3, cursor: cursor ?? undefined })
+      const res = await listMatches(db, viewer, filters, page)
+      pages.push(res.items.map((m) => m.id))
+      cursor = res.nextCursor
+    } while (cursor)
+    expect(pages.map((p) => p.length)).toEqual([3, 3, 2])
+    expect(pages.flat().sort()).toEqual(inSeason.map((m) => m.id).sort())
+  })
+
   it("combines with the other filters and views; another format's matches never count", async () => {
     const spring = await addSeason('2027-03-01')
     const at = '2027-03-10T20:00:00Z'
@@ -179,6 +216,23 @@ describe('season filter, the same on all four reports (#648)', () => {
     expect(
       await reports.summary(reportFiltersSchema.parse({ view: 'team', season: spring })),
     ).toMatchObject({ draws: 1, decisive: 0, winRate: null, ciLower: null, ciUpper: null })
+  })
+
+  it("a season's last day ignores another team's seasons, even with no team filter", async () => {
+    await addSeason('2027-03-01')
+    await addSeason('2027-03-21')
+    await addSeason('2027-03-11', null, teams.b)
+    await addSeason('2027-03-31', null, teams.b)
+    const rows = await db
+      .select({ teamId: season.teamId, startsOn: season.startsOn, lastDay: seasonLastDay })
+      .from(season)
+      .orderBy(season.startsOn)
+    expect(rows).toEqual([
+      { teamId: teams.a, startsOn: '2027-03-01', lastDay: '2027-03-20' },
+      { teamId: teams.b, startsOn: '2027-03-11', lastDay: '2027-03-30' },
+      { teamId: teams.a, startsOn: '2027-03-21', lastDay: null },
+      { teamId: teams.b, startsOn: '2027-03-31', lastDay: null },
+    ])
   })
 
   it("another team's season is the same 404 as a missing or malformed one", async () => {

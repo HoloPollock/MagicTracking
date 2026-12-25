@@ -33,6 +33,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - A "read-only" review subagent (the Ponytail review) may still `git checkout origin/main` in the shared worktree, leaving you on a detached HEAD with your branch's files gone. Run `git branch --show-current` after it returns (#297).
 - `pg` `Pool.end()` resolves before its sockets close, so `DROP DATABASE … WITH (FORCE)` straight after it kills them mid-close: an unhandled 57P01 fails the run. Drop plainly first (it waits up to 5 s) and use FORCE only on 55006, as `tests/integration/db/drop-database.ts` does (#346).
 - Behind a transaction-mode pooler (Neon's, PgBouncer) a client never gets the 57P01 when its server session is terminated, so waiting for that `error` event hangs; assert the client can no longer query instead. Reproduce locally with `apt-get install pgbouncer` in front of the test cluster (#351).
+- Clock changes in the future are not settled: tzdata 2026f dropped Havana's change on 2027-03-14, which 2026e still has, so a test on that date passes or fails by machine. Test a skipped midnight on a past date (#680).
 
 ## QA
 
