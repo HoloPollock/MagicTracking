@@ -1471,6 +1471,21 @@ describe('logger page: optional details (#550)', () => {
       expect(broken.wrapper.text()).toContain('Log a match')
     })
 
+    it.each([
+      ['platform', { platform: 'webcam', playContext: null }],
+      ['play context', { platform: null, playContext: 'kitchen_table' }],
+    ])('ignores a stored %s that is not on the list', async (_which, values) => {
+      const page = await setup(
+        { decks: [deck], rememberedDeckId: 'd1', flags: { matchDetails: true } },
+        undefined,
+        undefined,
+        () => localStorage.setItem(KEY, JSON.stringify({ ...values, savedAt: Date.now() })),
+      )
+      expect(chip(page).exists()).toBe(false)
+      await logMatch(page)
+      for (const field of FIELDS) expect(sent(page)[0]).not.toHaveProperty(field)
+    })
+
     it('forgets them at sign-out', async () => {
       await openAfter(HOUR)
       expect(stored()).not.toBeNull()

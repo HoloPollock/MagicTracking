@@ -762,6 +762,20 @@ describe('deck sheet: closing', () => {
     expect(sheet()).toBeNull()
   })
 
+  it('goes Back without asking after a stale edit', async () => {
+    const { wrapper, router } = await setup('/results', [deck('1')], (m) =>
+      m === 'PATCH' ? apiError(409, 'stale_edit') : undefined,
+    )
+    await router.push(teamRoute('/decks?edit=1'))
+    await flushPromises()
+    await wrapper.get('#deck-name').setValue('Mine')
+    await wrapper.get('form.dk-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('This deck changed somewhere else')
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(teamRoute('/results')))
+  })
+
   it('asks before Back throws away unsaved changes', async () => {
     const { wrapper, router } = await setup('/decks', [deck('1')])
     await router.push(teamRoute('/decks?edit=1'))
