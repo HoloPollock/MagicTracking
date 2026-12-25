@@ -5,6 +5,8 @@ interface DialogOptions {
   first: () => { focus(): void } | null | undefined
   /** While true, nothing closes the dialog, so a failed save is always seen. */
   saving?: () => boolean
+  /** Runs on every try to close. Returns true to stay open, having asked about unsaved changes. */
+  ask?: () => boolean
   /** Runs on every close, before focus goes back. */
   onClose?: () => void
   /** Gets focus on close if the opener has left the page; the page's main area by default. */
@@ -19,6 +21,7 @@ export function useDialog(
   {
     first,
     saving = () => false,
+    ask = () => false,
     onClose,
     fallback = () => document.getElementById('main'),
     tapOutside = false,
@@ -39,7 +42,7 @@ export function useDialog(
   }
 
   function close() {
-    if (saving()) return
+    if (saving() || ask()) return
     shown = false
     dialog.value?.close()
     onClose?.()
@@ -56,17 +59,18 @@ export function useDialog(
       event.preventDefault()
       close()
     },
-    /** A second Esc closes a native dialog even when cancel is prevented: reopen while saving. */
+    /** A second Esc closes a native dialog even when cancel is prevented: reopen it, then decide. */
     close() {
       if (!shown || dialog.value?.open) return
-      if (!saving()) return close()
       const last = focused
       dialog.value?.showModal()
+      if (!saving()) return close()
       // Safari doesn't focus a clicked button. Without this, focus would land on the first control,
       // which may be Close, where the next Enter would dismiss a failure.
-      const target = last?.isConnected
-        ? last
-        : dialog.value?.querySelector<HTMLElement>('button[aria-busy]')
+      const target =
+        last?.isConnected && !last.matches(':disabled')
+          ? last
+          : dialog.value?.querySelector<HTMLElement>('button[aria-busy]')
       target?.focus()
     },
     focusin(event: FocusEvent) {

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { FORMATS, type Format } from '../../../shared/contracts/common'
 import { DECK_HAS_MATCHES, type Deck, type TeamDeck } from '../../../shared/contracts/decks'
 import { useArchetypePicker } from '../../composables/useArchetypePicker'
 import { useDeckForm, type DeckField } from '../../composables/useDeckForm'
+import { useDialog } from '../../composables/useDialog'
 import type { useDecks } from '../../composables/useDecks'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
 import type { ApiError } from '../../lib/api'
@@ -35,33 +36,6 @@ const formatGroup = ref<HTMLElement | null>(null)
 const picker = ref<InstanceType<typeof OpponentPicker> | null>(null)
 const reloadButton = ref<HTMLButtonElement | null>(null)
 const archiveButton = ref<HTMLButtonElement | null>(null)
-const deleteButton = ref<HTMLButtonElement | null>(null)
-
-onMounted(async () => {
-  dialog.value?.showModal()
-  await nextTick()
-  nameInput.value?.focus()
-})
-let unmounting = false
-onBeforeUnmount(() => {
-  unmounting = true
-  dialog.value?.close()
-})
-/**
- * Browsers let a page cancel Esc only once per user activation; a second Esc closes the dialog
- * natively. Treat that as a close request: reopen it, then ask as usual.
- */
-function onNativeClose() {
-  if (unmounting) return
-  dialog.value?.showModal()
-  void requestClose()
-}
-/** A drag that starts in a field and ends on the backdrop is not a backdrop tap. */
-let pressedBackdrop = false
-function onBackdropClick(event: MouseEvent) {
-  if (pressedBackdrop && event.target === dialog.value) void requestClose()
-  pressedBackdrop = false
-}
 
 // ---- Archetype: the logger's combobox, scoped to the chosen format, with inline create.
 /** The server matched an existing archetype instead of creating a duplicate (mockup 121). */
@@ -226,17 +200,13 @@ async function archive() {
 // ---- Delete: an alertdialog whose first focus is Cancel.
 const deleteDialog = ref<HTMLDialogElement | null>(null)
 const deleteCancel = ref<HTMLButtonElement | null>(null)
-async function askDelete() {
-  deleteDialog.value?.showModal()
-  await nextTick()
-  deleteCancel.value?.focus()
-}
-function cancelDelete() {
-  deleteDialog.value?.close()
-  deleteButton.value?.focus()
-}
+const {
+  open: askDelete,
+  close: closeDelete,
+  on: deleteEvents,
+} = useDialog(deleteDialog, { first: () => deleteCancel.value })
 async function confirmDelete() {
-  deleteDialog.value?.close()
+  closeDelete()
   if (saving.value || !props.deck) return
   failure.value = null
   startSaving()
@@ -256,19 +226,32 @@ async function confirmDelete() {
 // ---- Closing: unsaved changes ask first (mockup 121), unless a stale edit left nothing to save.
 const discardDialog = ref<HTMLDialogElement | null>(null)
 const keepEditingButton = ref<HTMLButtonElement | null>(null)
-async function requestClose() {
-  if (saving.value) return
-  if (!form.dirty.value || stale.value) return emit('close')
-  discardDialog.value?.showModal()
-  await nextTick()
-  keepEditingButton.value?.focus()
-}
-function keepEditing() {
-  discardDialog.value?.close()
-  closeButton.value?.focus()
-}
+const {
+  open: askDiscard,
+  close: keepEditing,
+  on: discardEvents,
+} = useDialog(discardDialog, {
+  first: () => keepEditingButton.value,
+  onClose: () => closeButton.value?.focus(),
+})
+const unsaved = computed(() => form.dirty.value && !stale.value)
+const {
+  open,
+  close: requestClose,
+  on: sheetEvents,
+} = useDialog(dialog, {
+  first: () => nameInput.value,
+  saving: () => saving.value,
+  ask() {
+    if (unsaved.value) void askDiscard()
+    return unsaved.value
+  },
+  onClose: () => emit('close'),
+  tapOutside: true,
+})
+onMounted(() => open())
 function discard() {
-  discardDialog.value?.close()
+  keepEditing()
   emit('close')
 }
 
@@ -281,7 +264,7 @@ async function reloadLatest() {
   emit('reload')
 }
 
-defineExpose({ dirty: computed(() => form.dirty.value && !stale.value), requestClose })
+defineExpose({ dirty: unsaved, requestClose })
 
 const title = editing ? 'Edit deck' : 'New deck'
 const deckName = props.deck?.name ?? ''
@@ -292,10 +275,7 @@ const deckName = props.deck?.name ?? ''
     ref="dialog"
     class="mt-sheet dk-sheet"
     aria-labelledby="deck-sheet-title"
-    @cancel.prevent="requestClose"
-    @close="onNativeClose"
-    @pointerdown="pressedBackdrop = $event.target === dialog"
-    @click="onBackdropClick"
+    v-on="sheetEvents"
   >
     <div class="mt-sheet__header">
       <h2 id="deck-sheet-title" class="mt-sheet__title">{{ title }}</h2>
@@ -461,7 +441,6 @@ const deckName = props.deck?.name ?? ''
         <template v-if="editing">
           <template v-if="canDelete">
             <button
-              ref="deleteButton"
               class="mt-button mt-button--danger mt-button--block"
               type="button"
               :disabled="saving"
@@ -499,7 +478,7 @@ const deckName = props.deck?.name ?? ''
       role="alertdialog"
       aria-labelledby="deck-delete-title"
       aria-describedby="deck-delete-desc"
-      @cancel.prevent="cancelDelete"
+      v-on="deleteEvents"
     >
       <div class="mt-sheet__header">
         <h2 id="deck-delete-title" class="mt-sheet__title">Delete “{{ deckName }}”?</h2>
@@ -520,7 +499,7 @@ const deckName = props.deck?.name ?? ''
             ref="deleteCancel"
             class="mt-button mt-button--secondary mt-button--block"
             type="button"
-            @click="cancelDelete"
+            @click="closeDelete"
           >
             Cancel
           </button>
@@ -534,7 +513,7 @@ const deckName = props.deck?.name ?? ''
       role="alertdialog"
       aria-labelledby="deck-discard-title"
       aria-describedby="deck-discard-desc"
-      @cancel.prevent="keepEditing"
+      v-on="discardEvents"
     >
       <div class="mt-sheet__header">
         <h2 id="deck-discard-title" class="mt-sheet__title">Discard your changes?</h2>
