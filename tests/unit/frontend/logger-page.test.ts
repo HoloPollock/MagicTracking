@@ -843,6 +843,19 @@ describe('logger page: switching teams', () => {
     expect(router.currentRoute.value.params.teamId).toBe(TEST_TEAM_ID)
   })
 
+  it('treats a native close (a second Esc) as Keep logging', async () => {
+    const { router, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    await button('Win').trigger('click')
+    const navigation = router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    const dialog = discard() as HTMLDialogElement
+    dialog.close()
+    dialog.dispatchEvent(new Event('close'))
+    await navigation
+    expect(router.currentRoute.value.params.teamId).toBe(TEST_TEAM_ID)
+    expect(asking()).toBe(false)
+  })
+
   it('switches at once with an empty draft', async () => {
     const { router } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
     await router.push(`/t/${TEAM_B}/results`)

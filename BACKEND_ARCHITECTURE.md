@@ -103,7 +103,7 @@ Represent opponent status explicitly as known or unknown. A known opponent requi
 - Restrict deleting referenced decks/archetypes/memberships; archive or change status instead. Owner deletion of a match removes its game rows transactionally.
 - Index recent matches by team + logged-at + ID and player + logged-at + ID.
 - Index deck, recorded own archetype, opponent archetype, and format filters as query plans justify.
-- Use a record version for match/deck edits to detect stale updates.
+- Use a record version for match/deck/season edits to detect stale updates.
 
 Cross-row rules such as game ordering and the two-win stop belong in the transactional service layer, with database constraints as additional protection where practical.
 
@@ -178,7 +178,8 @@ This is a resource outline, not a frozen endpoint specification. Keep authentica
 | `GET/POST /matches`, `GET/PATCH/DELETE /matches/:id` | Filtered recent list and owner-managed match records |
 | `GET /reports/summary` | Personal/team W–L–D, sample sizes, win percentage and Wilson interval |
 | `GET /reports/matchups`, `GET /reports/players` | Deck/archetype/opponent groupings and player comparison rows |
-| `GET /seasons` | The team's timezone and seasons, for any member |
+| `GET/POST /seasons`, `PATCH/DELETE /seasons/:id` | Team reads, admin create/edit/delete |
+| `PUT /time-zone` | Admin sets the team's timezone for seasons |
 | `GET/POST /invites`, `DELETE /invites/:id` | Authorized link creation/listing/revocation |
 | `POST /join` | Server-validated invite redemption after authentication, with the new member's name |
 | `GET /members`, `PATCH /members/:id` | Roster; admin role/status management |

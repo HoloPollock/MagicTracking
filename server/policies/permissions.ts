@@ -31,6 +31,9 @@ export const canRevokeInvite = (viewer: Viewer, creatorMembershipId: string): bo
 /** Assign roles and remove member access. */
 export const canManageMembers = (viewer: Viewer): boolean => viewer.role === 'admin'
 
+/** Add, edit, or delete seasons, and set the team's timezone. */
+export const canManageSeasons = (viewer: Viewer): boolean => viewer.role === 'admin'
+
 /** Rename or merge archetypes. */
 export const canManageArchetypes = (viewer: Viewer): boolean => viewer.role === 'admin'
 

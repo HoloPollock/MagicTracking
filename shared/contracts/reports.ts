@@ -34,8 +34,9 @@ export type SummaryResponse = z.infer<typeof summaryResponseSchema>
  * signed-in player's own matches; `team` is everyone's, optionally one `player` (a membership id,
  * former members included). Archetype filters match the canonical reporting group, so filtering
  * by a merged alias or its target gives the same result; `opponentArchetype=unknown` selects the
- * Unknown bucket. `season` keeps matches in that season's format whose logged-at date, in the team's
- * timezone, is in the season; with another `format` nothing matches. Every id must belong to the viewer's team (404 otherwise).
+ * Unknown bucket. `season` keeps matches in that season's format whose logged-at date, in the
+ * team's timezone, is in the season; with another `format` nothing matches. Every id must belong
+ * to the viewer's team (404 otherwise).
  */
 const reportFilterFields = z.object({
   view: z.enum(['my', 'team']).default('my'),

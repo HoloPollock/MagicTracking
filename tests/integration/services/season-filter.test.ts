@@ -62,10 +62,7 @@ const setZone = (timeZone: string) => db.update(team).set({ timeZone }).where(eq
 const reports = {
   summary: (f: ReportFilters) => readSummary(db, viewer, f),
   matchups: (f: ReportFilters) => readMatchups(db, viewer, f, 'deck'),
-  players: ({ view, ...f }: ReportFilters) => {
-    void view
-    return readPlayers(db, viewer, playersQuerySchema.parse(f))
-  },
+  players: (f: ReportFilters) => readPlayers(db, viewer, playersQuerySchema.parse(f)),
   matches: (f: ReportFilters) => listMatches(db, viewer, f, matchListPageSchema.parse({})),
 }
 /** How many matches each report counts, in the team view; the four must agree. */
@@ -167,6 +164,8 @@ describe('season filter, the same on all four reports (#648)', () => {
     expect(await total({ season: spring })).toBe(2)
     expect(await total({ season: spring, player: mate })).toBe(1)
     expect(await total({ season: spring, format: 'modern', deck: decks.modern })).toBe(2)
+    const burn = { ownArchetype: archetypes.modern, opponentArchetype: 'unknown' }
+    expect(await total({ season: spring, ...burn })).toBe(2)
     expect(await total({ season: spring, format: 'standard' })).toBe(0)
     const my = reportFiltersSchema.parse({ view: 'my', season: spring })
     expect(await reports.summary(my)).toMatchObject({ wins: 1, losses: 0, total: 1 })
@@ -199,7 +198,8 @@ describe('season filter, the same on all four reports (#648)', () => {
     await setFlag(db, 'seasons', false, { scope: 'team', id: teams.a })
     for (const read of Object.values(reports)) {
       await expect(
-        read(reportFiltersSchema.parse({ view: 'team', season: spring })),
+        // Even with another bad filter, whose own 404 would show that the season was read.
+        read(reportFiltersSchema.parse({ view: 'team', season: spring, deck: id() })),
       ).rejects.toMatchObject({ status: 404, message: 'No such API route' })
     }
     expect(await total({})).toBe(1)

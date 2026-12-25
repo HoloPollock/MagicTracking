@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import type { TeamSummary } from '../../shared/contracts/teams'
+import { useDialog } from '../composables/useDialog'
 import { ROLE_LABEL } from '../lib/roles'
 
 /**
@@ -20,39 +21,19 @@ const pageFor = (teamId: string) => ({
   params: { teamId },
 })
 
-onMounted(async () => {
-  dialog.value?.showModal()
-  await nextTick()
-  dialog.value?.querySelector<HTMLElement>('[aria-current="true"]')?.focus()
+const { open, close, on } = useDialog(dialog, {
+  first: () => dialog.value?.querySelector<HTMLElement>('[aria-current="true"]'),
+  onClose: () => emit('close'),
+  tapOutside: true,
 })
-let unmounting = false
-onBeforeUnmount(() => {
-  unmounting = true
-  dialog.value?.close()
-})
-function onNativeClose() {
-  if (!unmounting) emit('close')
-}
-let pressedBackdrop = false
-function onBackdropClick(event: MouseEvent) {
-  if (pressedBackdrop && event.target === dialog.value) emit('close')
-  pressedBackdrop = false
-}
+onMounted(() => open())
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    class="mt-sheet ts-sheet"
-    aria-labelledby="team-switcher-title"
-    @cancel.prevent="emit('close')"
-    @close="onNativeClose"
-    @pointerdown="pressedBackdrop = $event.target === dialog"
-    @click="onBackdropClick"
-  >
+  <dialog ref="dialog" class="mt-sheet ts-sheet" aria-labelledby="team-switcher-title" v-on="on">
     <div class="mt-sheet__header">
       <h2 id="team-switcher-title" class="mt-sheet__title">Your teams</h2>
-      <button class="mt-icon-button" type="button" aria-label="Close" @click="emit('close')">
+      <button class="mt-icon-button" type="button" aria-label="Close" @click="close">
         <svg class="ts-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M6 6l12 12M18 6 6 18" />
         </svg>
@@ -66,7 +47,7 @@ function onBackdropClick(event: MouseEvent) {
           class="ts-team"
           :href="$router.resolve(pageFor(t.teamId)).href"
           aria-current="true"
-          @click.prevent="emit('close')"
+          @click.prevent="close"
         >
           <span class="ts-team__text"
             ><span class="ts-team__name">{{ t.name }}</span
@@ -76,7 +57,7 @@ function onBackdropClick(event: MouseEvent) {
             <path d="M4 12.5 9.5 18 20 6.5" />
           </svg>
         </a>
-        <RouterLink v-else class="ts-team" :to="pageFor(t.teamId)" @click="emit('close')">
+        <RouterLink v-else class="ts-team" :to="pageFor(t.teamId)" @click="close">
           <span class="ts-team__text"
             ><span class="ts-team__name">{{ t.name }}</span
             ><span class="ts-team__role">{{ ROLE_LABEL[t.role] }}</span></span
@@ -88,7 +69,7 @@ function onBackdropClick(event: MouseEvent) {
       <RouterLink
         class="mt-button mt-button--tertiary"
         :to="{ name: 'create-team' }"
-        @click="emit('close')"
+        @click="close"
       >
         <svg class="ts-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 5v14M5 12h14" /></svg

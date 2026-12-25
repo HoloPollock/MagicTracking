@@ -37,6 +37,8 @@ async function matchConditions(
   filters: ReportFilters,
 ): Promise<SQL[]> {
   const { teamId } = viewer
+  // Here, not in the four services, so no report can miss it; and before any other 404.
+  if (filters.season !== undefined) await requireFlag(db, viewer, 'seasons')
   const lookup = async <T>(id: string, read: () => Promise<T[]>) =>
     isPathId(id) ? (await read())[0] : undefined
   const groupOf = async (id: string) =>
@@ -85,7 +87,6 @@ async function matchConditions(
     where.push(eq(match.deckId, deckId))
   }
   if (seasonId !== undefined) {
-    await requireFlag(db, viewer, 'seasons')
     const seasons = db
       .select({
         id: season.id,

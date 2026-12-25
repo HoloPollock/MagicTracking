@@ -1,14 +1,5 @@
 <script setup lang="ts">
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  reactive,
-  ref,
-  shallowRef,
-  watch,
-} from 'vue'
+import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import type { Archetype } from '../../../shared/contracts/archetypes'
 import { FORMATS, type Format } from '../../../shared/contracts/common'
 import type { TeamDeck } from '../../../shared/contracts/decks'
@@ -17,6 +8,7 @@ import {
   type PlayersResponse,
   type ReportFilters,
 } from '../../../shared/contracts/reports'
+import { useDialog } from '../../composables/useDialog'
 import { loadFilterArchetypes, useReport } from '../../composables/useResults'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
 import { onRadioGroupKey } from '../../lib/radio'
@@ -40,19 +32,12 @@ watch(
 )
 
 const dialog = ref<HTMLDialogElement | null>(null)
-onMounted(async () => {
-  dialog.value?.showModal()
-  await nextTick()
-  dialog.value?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')?.focus()
+const { open, close, on } = useDialog(dialog, {
+  first: () => dialog.value?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]'),
+  onClose: () => emit('close'),
+  tapOutside: true,
 })
-onBeforeUnmount(() => dialog.value?.close())
-// Esc closes the native dialog; the page then unmounts this sheet.
-const onNativeClose = () => emit('close')
-let pressedBackdrop = false
-function onBackdropClick(event: MouseEvent) {
-  if (pressedBackdrop && event.target === dialog.value) emit('close')
-  pressedBackdrop = false
-}
+onMounted(() => open())
 
 // ---- Format: changing it drops a deck or archetype from another format (they can't match).
 const formatOptions = [
@@ -171,17 +156,10 @@ function showResults() {
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    class="mt-sheet rs-sheet"
-    aria-labelledby="rs-filters-title"
-    @close="onNativeClose"
-    @pointerdown="pressedBackdrop = $event.target === dialog"
-    @click="onBackdropClick"
-  >
+  <dialog ref="dialog" class="mt-sheet rs-sheet" aria-labelledby="rs-filters-title" v-on="on">
     <div class="mt-sheet__header">
       <h2 id="rs-filters-title" class="mt-sheet__title">Filters</h2>
-      <button class="mt-icon-button" type="button" aria-label="Close" @click="emit('close')">
+      <button class="mt-icon-button" type="button" aria-label="Close" @click="close">
         <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M6 6l12 12M18 6 6 18" />
         </svg>
