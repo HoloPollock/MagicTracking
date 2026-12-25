@@ -5,7 +5,7 @@ import { createMemoryHistory } from 'vue-router'
 import type { Role } from '../../../shared/contracts/bootstrap'
 import { SEASON_OVERLAP, TIME_ZONE_UNKNOWN, type Season } from '../../../shared/contracts/seasons'
 import App from '../../../src/App.vue'
-import { CONNECTION_TEXT, SERVER_TEXT } from '../../../src/lib/errorText'
+import { CONNECTION_TEXT, RATE_LIMITED_TEXT, SERVER_TEXT } from '../../../src/lib/errorText'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
 import { buildBootstrap, type FlagOverrides } from '../../builders/bootstrap'
@@ -462,6 +462,7 @@ describe('adding a season', () => {
 
   it.each([
     ['another name', { name: 'Showdown' }],
+    ['another first day', { startsOn: '2027-05-04' }],
     ['another last day', { endsOn: '2027-05-09', lastDay: '2027-05-09' }],
   ])('after a lost answer, never takes a season with %s for its own', async (_name, over) => {
     let sent = false
@@ -611,24 +612,71 @@ describe('the first season', () => {
     expect(page.writes().map((w) => w.call)).toEqual(['POST /seasons'])
   })
 
-  it('sends nothing when it cannot check for a timezone first, then Try again sends both', async () => {
-    let down = false
-    const page = await open((call, body) => {
-      if (call === 'GET /seasons' && down) return unavailable()
-      if (call === 'PUT /time-zone') return json(200, body)
-      if (call === 'POST /seasons') return json(201, MAY_SAVED)
-      return empty(call, body)
+  it.each([
+    ['the server is down', unavailable, SERVER_TEXT],
+    [
+      'requests are limited',
+      () => json(429, { error: { code: 'rate_limited', message: 'raw', requestId: 'r' } }),
+      RATE_LIMITED_TEXT,
+    ],
+    ['the connection drops', () => Promise.reject(new TypeError('offline')), CONNECTION_TEXT],
+  ])(
+    'sends nothing when %s before the timezone check, then Try again sends both',
+    async (_, fail, reason) => {
+      let down = false
+      const page = await open((call, body) => {
+        if (call === 'GET /seasons' && down) return fail()
+        if (call === 'PUT /time-zone') return json(200, body)
+        if (call === 'POST /seasons') return json(201, MAY_SAVED)
+        return empty(call, body)
+      })
+      await press('New season')
+      down = true
+      await submit(page, { ...MAY, zone: 'Europe/London' })
+      expect(page.writes()).toEqual([])
+      expect(alert()).toBe(`Couldn't save the season Your entry is still here. ${reason}`)
+      expect([value('name'), value('zone')]).toEqual(['May testing', 'Europe/London'])
+      expect(document.activeElement).toBe(button('Try again', sheet()!))
+      down = false
+      await submit(page)
+      expect(page.writes().map((w) => w.call)).toEqual(['PUT /time-zone', 'POST /seasons'])
+    },
+  )
+
+  describe('when another admin gets there first while the past-date confirmation is open', () => {
+    async function confirmAfter(theirs: Response) {
+      vi.setSystemTime(new Date('2027-03-15T17:00:00Z'))
+      let changed = false
+      const page = await open((call, body) => {
+        if (call === 'GET /seasons' && changed) return theirs.clone()
+        return call === 'POST /seasons' ? json(201, MAY_SAVED) : empty(call, body)
+      })
+      await press('New season')
+      await submit(page, { ...MAY, first: '2027-03-10', zone: 'Asia/Tokyo' })
+      changed = true
+      await press('Add season', past())
+      return page
+    }
+
+    it('keeps the timezone they set', async () => {
+      const page = await confirmAfter(json(200, buildSeasonList({ seasons: [] })))
+      expect(page.writes().map((w) => w.call)).toEqual(['POST /seasons'])
     })
-    await press('New season')
-    down = true
-    await submit(page, { ...MAY, zone: 'Europe/London' })
-    expect(page.writes()).toEqual([])
-    expect(alert()).toBe(`Couldn't save the season Your entry is still here. ${CONNECTION_TEXT}`)
-    expect([value('name'), value('zone')]).toEqual(['May testing', 'Europe/London'])
-    expect(document.activeElement).toBe(button('Try again', sheet()!))
-    down = false
-    await submit(page)
-    expect(page.writes().map((w) => w.call)).toEqual(['PUT /time-zone', 'POST /seasons'])
+
+    it('asks again when their season changes what adding does', async () => {
+      const winter = { id: uid(5), name: 'Winter', startsOn: '2027-01-04' }
+      const page = await confirmAfter(
+        json(
+          200,
+          buildSeasonList({ seasons: [buildSeason({ ...winter, endsOn: null, lastDay: null })] }),
+        ),
+      )
+      expect(page.writes()).toEqual([])
+      expect(past().open).toBe(true)
+      expect(text(past())).toContain('Winter will end on 9 Mar 2027')
+      await press('Add season', past())
+      expect(page.writes().map((w) => w.call)).toEqual(['POST /seasons'])
+    })
   })
 
   it('shows a refused timezone on its field and does not send the season', async () => {
@@ -817,6 +865,7 @@ describe('closing the sheet', () => {
     [{ last: '2027-05-20' }],
     [{ zone: 'Asia/Tokyo' }],
   ])('asks when only %o was entered', async (fields) => {
+    browserIn('America/New_York')
     const page = await open((call) => (call === 'GET /seasons' ? json(200, NO_ZONE) : undefined))
     await press('New season')
     await fill(page, fields)

@@ -5,7 +5,8 @@ import type { CreateSeasonRequest, Season } from '../../../shared/contracts/seas
 import { useDialog } from '../../composables/useDialog'
 import { useSeasonForm } from '../../composables/useSeasonForm'
 import type { Seasons } from '../../composables/useSeasons'
-import { CONNECTION_TEXT, errorText } from '../../lib/errorText'
+import type { ApiError } from '../../lib/api'
+import { errorText } from '../../lib/errorText'
 import { onRadioGroupKey } from '../../lib/radio'
 import { formatTimeZone, timeZoneNames } from '../../lib/seasonDates'
 import AlertBox from '../AlertBox.vue'
@@ -27,7 +28,9 @@ const lastDay = ref<HTMLInputElement | null>(null)
 const saveButton = ref<HTMLButtonElement | null>(null)
 const saving = ref(false)
 const failure = ref<string | null>(null)
-const KEPT = 'Your entry is still here.'
+function showFailure(error: ApiError) {
+  failure.value = `Your entry is still here. ${errorText(error)}`
+}
 
 const tabStop = (root: HTMLElement | null | undefined) =>
   root?.querySelector<HTMLElement>('[tabindex="0"]')
@@ -37,17 +40,19 @@ async function focusFirstInvalid() {
   ;(tabStop(invalid) ?? invalid)?.focus()
 }
 
-async function save() {
+async function save(confirmed?: string) {
   if (saving.value) return
   failure.value = null
   const request = form.validate(lastDay.value?.validity.badInput ?? false)
   if (!request) return focusFirstInvalid()
-  if (!timeZone.value && !(await whileSaving(props.seasons.load())))
-    return void (failure.value = `${KEPT} ${CONNECTION_TEXT}`)
+  if (!timeZone.value) {
+    const check = await whileSaving(props.seasons.load())
+    if (!check.ok) return check.error ? showFailure(check.error) : undefined
+  }
   if (form.overlaps()) return focusFirstInvalid()
   const effect = form.pastEffect(request)
-  if (!effect) return send(request)
-  past.value = { request, effect }
+  if (!effect || effect === confirmed) return send(request)
+  past.value = effect
   return askPast()
 }
 function whileSaving<T>(work: Promise<T>): Promise<T> {
@@ -59,10 +64,10 @@ async function send(request: CreateSeasonRequest) {
   const result = await whileSaving(props.seasons.add(request, draft.timeZone))
   if (result.ok) return emit('added', result.season)
   if (form.applyRefusal(result.error)) return focusFirstInvalid()
-  failure.value = `${KEPT} ${errorText(result.error)}`
+  showFailure(result.error)
 }
 
-const past = ref<{ request: CreateSeasonRequest; effect: string } | null>(null)
+const past = ref('')
 const pastDialog = ref<HTMLDialogElement | null>(null)
 const goBackButton = ref<HTMLButtonElement | null>(null)
 const {
@@ -75,7 +80,7 @@ const {
 })
 function confirmPast() {
   closePast()
-  return send(past.value!.request)
+  return save(past.value)
 }
 
 const discardDialog = ref<HTMLDialogElement | null>(null)
@@ -132,7 +137,7 @@ defineExpose({ dirty, requestClose })
         </svg>
       </button>
     </div>
-    <form class="tm-form" novalidate :aria-busy="saving || undefined" @submit.prevent="save">
+    <form class="tm-form" novalidate :aria-busy="saving || undefined" @submit.prevent="save()">
       <AlertBox v-if="summary" tone="danger" :title="summary.title">{{ summary.text }}</AlertBox>
       <AlertBox v-else-if="failure" tone="danger" title="Couldn't save the season">{{
         failure
@@ -290,7 +295,7 @@ defineExpose({ dirty, requestClose })
       </div>
       <div class="tm-form">
         <div id="season-past-text" class="tm-confirm-body">
-          <p>{{ past?.effect }}</p>
+          <p>{{ past }}</p>
           <p>Results regroup right away for everyone. No matches are deleted.</p>
         </div>
         <button
