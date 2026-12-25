@@ -455,7 +455,6 @@ BACKEND_ARCHITECTURE.md was updated along with most of this work. These differen
 - **Season dates depend on the database's timezone data.** A future clock change that a country cancels can move which day a match near midnight falls on once that data is updated (#680).
 - **A teammate match logged by both players is two matches.** With `includeTeammateGames=true`, both count.
 - **An emptied team can't be restored from the app.** During the 30 days an operator would have to do it by hand (MULTI_TEAM.md, decision 5a).
-- **`team_required` is unused.** It is still in `shared/contracts/errors.ts`, but nothing returns it since the old paths were removed (#468).
 - **`shortcut:` / `ponytail:` comments:** none in `server`, `shared`, or `db`.
 
 #### Proposed updates to the design docs (P0.5 server)
