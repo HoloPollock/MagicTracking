@@ -63,7 +63,11 @@ export function useMatchDraft(editing?: ListedMatch) {
   const note = ref(editing?.note ?? '')
   /** The teammate this match was against, if any (#421); independent of deck and opponent. */
   const teammate = ref<MemberRef | null>(editing?.opponentMember ?? null)
-  const details = ref(NO_DETAILS)
+  const details = ref<MatchDetails>({
+    platform: editing?.platform ?? null,
+    playContext: editing?.playContext ?? null,
+    playDraw: editing?.playDraw ?? null,
+  })
 
   const pending = ref(false)
   const failed = ref<ApiError | null>(null)
@@ -100,6 +104,7 @@ export function useMatchDraft(editing?: ListedMatch) {
       drawConfirmed.value,
       note.value.trim(),
       teammate.value?.membershipId,
+      details.value,
     ])
   const initial = snapshot()
   const isDirty = computed(() => snapshot() !== initial)
@@ -231,14 +236,22 @@ export function useMatchDraft(editing?: ListedMatch) {
   /**
    * Edit mode: replaces the saved match at the version it was loaded at. A newer version on the
    * server fails with `stale_edit` and nothing is overwritten. The draft is kept either way.
+   * Without `withDetails` the match details are left out, so the server keeps the stored ones.
    */
-  const saveEdit = (): Promise<ListedMatch | null> =>
+  const saveEdit = (withDetails: boolean): Promise<ListedMatch | null> =>
     submit(({ opponent, result, note, opponentMember }) => {
       if (!editing) throw new Error('saveEdit needs a match to edit')
       return apiRequest(teamPath(`/matches/${encodeURIComponent(editing.id)}`), {
         method: 'PATCH',
         // The deck can't change; a missing note or teammate clears it (editMatchRequestSchema).
-        body: { opponent, result, note, opponentMember, version: editing.version },
+        body: {
+          opponent,
+          result,
+          note,
+          opponentMember,
+          ...(withDetails && details.value),
+          version: editing.version,
+        },
         schema: matchResponseSchema,
         timeoutMs: SAVE_TIMEOUT_MS,
       })

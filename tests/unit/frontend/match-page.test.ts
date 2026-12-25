@@ -7,6 +7,7 @@ import type { MatchupGroup } from '../../../shared/contracts/reports'
 import App from '../../../src/App.vue'
 import { createAppRouter } from '../../../src/router'
 import { readySession, TEAM_API, teamRoute } from './session-fixture'
+import type { FlagOverrides } from '../../builders/bootstrap'
 import { buildListedMatch, buildMatchList } from '../../builders/matches'
 import { buildMatchups, buildPlayers, buildSummary } from '../../builders/reports'
 
@@ -26,8 +27,15 @@ const teammate = (over: Partial<ListedMatch> = {}) =>
 
 type Answer = (method: string, url: string) => Response | undefined
 
-async function mountAt(path: string, answer: Answer, admin = false, web = false, back?: string) {
-  await readySession(admin ? { viewer: { role: 'admin' } } : {})
+async function mountAt(
+  path: string,
+  answer: Answer,
+  admin = false,
+  web = false,
+  back?: string,
+  flags: FlagOverrides = {},
+) {
+  await readySession({ ...(admin && { viewer: { role: 'admin' } }), flags })
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const res = answer(method, url)
@@ -816,5 +824,190 @@ describe('match details: teammate opponent (#421)', () => {
     )
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear teammate opponent')
     expect(w.get('.mt-selection.mt-input--invalid').text()).toContain('Priya Nair')
+  })
+})
+
+describe('match details: platform, play context, and play or draw (#551)', () => {
+  const ALL = {
+    platform: 'magic_online',
+    playContext: 'league_or_ladder',
+    playDraw: 'play',
+  } as const
+  const NONE = { platform: null, playContext: null, playDraw: null }
+  const CHIP = 'Change details: Magic Online, League or ladder, On the play'
+  const refuse = (status: number, code: string, fieldErrors?: object) => () =>
+    json(status, { error: { code, message: 'x', requestId: 'r', fieldErrors } })
+
+  async function open(
+    loaded: ListedMatch,
+    { on = true, patch = () => json(200, loaded) }: { on?: boolean; patch?: () => Response } = {},
+  ) {
+    const bodies: Record<string, unknown>[] = []
+    const w = await mountAt(
+      '/matches/x1',
+      (_method, url) => {
+        if (url.startsWith(`${TEAM_API}/archetypes?`)) return json(200, { archetypes: [] })
+        return url === `${TEAM_API}/matches/x1` ? json(200, loaded) : undefined
+      },
+      false,
+      false,
+      undefined,
+      { matchDetails: on },
+    )
+    const base = w.fetch.getMockImplementation()!
+    w.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method !== 'PATCH') return base(url, init)
+      bodies.push(JSON.parse(String(init.body)))
+      return patch()
+    })
+    const press = async (name: string) => {
+      byText(name)!.click()
+      await flushPromises()
+    }
+    const radio = (name: string) =>
+      w.findAll('#details-panel [role="radio"]').find((r) => r.text() === name)!
+    return Object.assign(w, {
+      bodies,
+      press,
+      radio,
+      rows: () => w.findAll('dt').map((dt, i) => [dt.text(), w.findAll('dd')[i]!.text()]),
+      chip: () => w.find('.md-chip__open'),
+      checked: () => w.findAll('#details-panel [aria-checked="true"]').map((r) => r.text()),
+      async edit() {
+        await press('Edit match')
+      },
+      async save() {
+        await w.get('form').trigger('submit')
+        await flushPromises()
+      },
+    })
+  }
+
+  it.each([
+    ['your own match', match(ALL)],
+    ['a teammate’s match, read-only', teammate(ALL)],
+  ])('lists the values between Games and Note on %s', async (_which, loaded) => {
+    const w = await open(loaded)
+    const rows = w.rows()
+    expect(rows.slice(rows.findIndex(([term]) => term === 'Games') + 1, -1)).toEqual([
+      ['Play or draw', 'On the play in game 1'],
+      ['Platform', 'Magic Online'],
+      ['Play context', 'League or ladder'],
+      ['Note', 'Boarded in 2 Duress.'],
+    ])
+    expect(!!byText('Edit match')).toBe(loaded.isOwn)
+  })
+
+  it.each([
+    ['platform', 'Platform'],
+    ['playContext', 'Play context'],
+    ['playDraw', 'Play or draw'],
+  ] as const)('shows only the row for %s when only it is set', async (field, term) => {
+    const w = await open(match({ ...NONE, [field]: ALL[field] }))
+    const terms = w.rows().map(([t]) => t)
+    expect(terms.filter((t) => ['Platform', 'Play context', 'Play or draw'].includes(t!))).toEqual([
+      term,
+    ])
+  })
+
+  it('looks the same with the flag on as off when nothing is recorded', async () => {
+    const rows = async (on: boolean) => (await open(match(), { on })).rows()
+    expect(await rows(true)).toEqual(await rows(false))
+  })
+
+  it('with the flag off, shows no values or controls, and an edit sends none of the three', async () => {
+    const w = await open(match(ALL), { on: false })
+    expect(w.get('.mx-page').text()).not.toMatch(/Platform|Play context|Play or draw|Magic Online/)
+    await w.edit()
+    expect(w.get('form').html()).not.toMatch(/details-|Add details|Magic Online/)
+    await w.get('textarea').setValue('Edited note')
+    await w.save()
+    expect(w.bodies).toHaveLength(1)
+    for (const field of Object.keys(ALL)) expect(w.bodies[0]).not.toHaveProperty(field)
+  })
+
+  it('starts the edit from the stored values, between the teammate choice and the note', async () => {
+    const w = await open(match(ALL))
+    await w.edit()
+    expect(w.chip().text()).toBe(CHIP)
+    const html = w.get('.mt-logger__fields').html()
+    const at = (text: string) => html.indexOf(text)
+    expect(at('Opponent was a teammate')).toBeLessThan(at('details-label'))
+    expect(at('details-label')).toBeLessThan(at('<textarea'))
+    await w.chip().trigger('click')
+    expect(w.checked()).toEqual(['Magic Online', 'League or ladder', 'On the play'])
+  })
+
+  it('starts the edit empty when nothing is recorded', async () => {
+    const w = await open(match())
+    await w.edit()
+    expect(w.chip().exists()).toBe(false)
+    await w.press('Add details (optional)')
+    expect(w.checked()).toEqual(['Not set', 'Not set', 'Not set'])
+  })
+
+  it('sets, changes and clears values: a cleared one is sent as null, the rest as they stand', async () => {
+    const w = await open(match({ ...ALL, playDraw: null }))
+    await w.edit()
+    await w.chip().trigger('click')
+    await w.radio('Paper').trigger('click')
+    await w.findAll('#details-panel [data-value=""]')[1]!.trigger('click')
+    await w.radio('On the draw').trigger('click')
+    await w.save()
+    expect(w.bodies).toHaveLength(1)
+    expect(w.bodies[0]).toMatchObject({ platform: 'paper', playContext: null, playDraw: 'draw' })
+  })
+
+  it('sends null for all three after the cross', async () => {
+    const w = await open(match(ALL))
+    await w.edit()
+    await w.get('[aria-label="Clear details"]').trigger('click')
+    await w.save()
+    expect(w.bodies[0]).toMatchObject(NONE)
+  })
+
+  it('counts a changed detail as unsaved, and one put back as unchanged', async () => {
+    const asked = vi.fn(() => false)
+    const w = await open(match(ALL))
+    vi.stubGlobal('confirm', asked)
+    await w.edit()
+    await w.chip().trigger('click')
+    await w.radio('Paper').trigger('click')
+    await w.press('Cancel')
+    expect(asked).toHaveBeenCalledOnce()
+    await w.radio('Magic Online').trigger('click')
+    await w.save()
+    expect(w.bodies).toHaveLength(0)
+    expect(w.get('h1').text()).toBe('Match details')
+  })
+
+  it.each([
+    ['platform', 0],
+    ['playContext', 1],
+    ['playDraw', 2],
+  ] as const)('shows a refused %s at its group, opened and focused', async (field, index) => {
+    const w = await open(match(ALL), {
+      patch: refuse(422, 'validation_failed', { [field]: [{ code: 'invalid', message: 'x' }] }),
+    })
+    await w.edit()
+    await w.get('textarea').setValue('Edited note')
+    await w.save()
+    expect(w.get('[role="alert"]').text()).toContain('Check the details, then save again.')
+    const groups = w.findAll('#details-panel [role="radiogroup"]')
+    expect(groups.map((g) => g.attributes('aria-invalid'))).toEqual(
+      groups.map((_, i) => (i === index ? 'true' : undefined)),
+    )
+    expect(w.find(`#details-${field}-error`).exists()).toBe(true)
+    expect(document.activeElement).toBe(groups[index]!.get('[aria-checked="true"]').element)
+  })
+
+  it('keeps the chosen values when the match changed somewhere else', async () => {
+    const w = await open(match(ALL), { patch: refuse(409, 'stale_edit') })
+    await w.edit()
+    await w.chip().trigger('click')
+    await w.radio('Paper').trigger('click')
+    await w.save()
+    expect(w.get('.mt-alert--warning').text()).toContain('This match changed somewhere else')
+    expect(w.checked()).toEqual(['Paper', 'League or ladder', 'On the play'])
   })
 })
