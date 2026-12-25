@@ -15,7 +15,7 @@ import {
   mergeArchetype,
   renameArchetype,
 } from '../../../server/services/archetypes'
-import { createMatch, editMatch } from '../../../server/services/matches'
+import { createMatch, deleteMatch, editMatch } from '../../../server/services/matches'
 import { updateMember } from '../../../server/services/members'
 import { leaveTeam } from '../../../server/services/teams'
 import { AppError } from '../../../server/utils/errors'
@@ -152,6 +152,72 @@ describe.each([
     it('match second: both are saved', async () => {
       expect(await queued(archetype, opponentArchetype, merge, write)).toEqual(['saved', 'saved'])
     })
+  })
+})
+
+describe('a member who loses access to the team', () => {
+  const member = viewer(mate, 'member')
+  let own: string
+  // Naming the admin, whose membership id is lower, makes the write lock two memberships.
+  const logOwn = (opponentMember?: string) =>
+    createMatch(db, { id: 'mate' }, teamId, {
+      deckId: mateDeck,
+      opponent,
+      result: { mode: 'games', games: ['W', 'W'] },
+      opponentMember,
+      idempotencyKey: randomUUID(),
+    })
+  const editOwn = () =>
+    editMatch(db, member, own, { version: 1, opponent, result, opponentMember: reporter })
+  const deleteOwn = () => deleteMatch(db, member, own)
+  const stored = () =>
+    Promise.all([
+      db.select().from(match).orderBy(match.id),
+      db.select().from(game).orderBy(game.matchId, game.ordinal),
+      db.select().from(idempotencyRecord).orderBy(idempotencyRecord.key),
+    ])
+  const status = async () =>
+    (await db.select().from(membership).where(eq(membership.id, mate)))[0]?.status
+
+  beforeEach(async () => {
+    own = (await logOwn()).id
+  })
+
+  describe.each([
+    ['logging a match', () => logOwn(), 3],
+    ['logging a match against a teammate', () => logOwn(reporter), 3],
+    ['editing their match', editOwn, 2],
+    ['deleting their match', deleteOwn, 1],
+  ])('%s', (_, write, matchesAfter) => {
+    it.each([
+      ['leave', leave],
+      ['are removed', () => updateMember(db, admin, mate, { status: 'removed' })],
+      ['are erased', () => eraseMember(db, mate)],
+    ])('just before they %s: both are saved', async (_, lose) => {
+      expect(await queued(membership, mate, write, lose)).toEqual(['saved', 'saved'])
+      expect(await db.$count(match)).toBe(matchesAfter)
+      expect(await status()).toBe('removed')
+    })
+
+    it.each([
+      ['left', leave],
+      ['were removed', () => updateMember(db, admin, mate, { status: 'removed' })],
+      ['were erased', () => eraseMember(db, mate)],
+    ])('just after they %s: refused, and nothing is written', async (_, lose) => {
+      const before = await stored()
+      expect(await queued(membership, mate, lose, write)).toEqual(['saved', 'access_removed'])
+      expect(await stored()).toEqual(before)
+    })
+  })
+
+  it.each([
+    ['editing', editOwn],
+    ['deleting', deleteOwn],
+  ])('%s: refused when access was lost after the request resolved it', async (_, write) => {
+    await leave()
+    const before = await stored()
+    expect(await outcome(write())).toBe('access_removed')
+    expect(await stored()).toEqual(before)
   })
 })
 
