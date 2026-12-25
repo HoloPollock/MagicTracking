@@ -6,6 +6,7 @@ import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   adminArchetypeCatalogResponseSchema,
+  createArchetypeResponseSchema,
   listArchetypesResponseSchema,
   mergeArchetypeResponseSchema,
   renameArchetypeResponseSchema,
@@ -26,12 +27,17 @@ import {
 import {
   createInviteResponseSchema,
   inviteListResponseSchema,
+  LAST_ADMIN,
   memberListResponseSchema,
   memberSchema,
 } from '../../shared/contracts/team'
 import { errorBodySchema } from '../../shared/contracts/errors'
 import { FLAG_KEYS } from '../../shared/flags'
-import { createTeamResponseSchema, teamsResponseSchema } from '../../shared/contracts/teams'
+import {
+  CREATED_TEAMS_MAX,
+  createTeamResponseSchema,
+  teamsResponseSchema,
+} from '../../shared/contracts/teams'
 import { databaseUrl } from './db/test-database'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
@@ -1569,6 +1575,7 @@ describe('built server', () => {
     const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
     // D exists, but the caller has no membership in it.
     const [teamA, teamB, teamC, teamD] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
+    const createdTeams: string[] = []
     const userIds: string[] = []
     let cookie = ''
     beforeAll(async () => {
@@ -1596,7 +1603,7 @@ describe('built server', () => {
       )
     })
     afterAll(async () => {
-      const teams = [teamA, teamB, teamC, teamD]
+      const teams = [teamA, teamB, teamC, teamD, ...createdTeams]
       await pool.query(
         'DELETE FROM idempotency_record WHERE actor_membership_id IN (SELECT id FROM membership WHERE team_id = ANY($1))',
         [teams],
@@ -1754,6 +1761,90 @@ describe('built server', () => {
       expect((await send('GET', `/teams/${teamA}/matches/${id}`)).status).toBe(404)
       const { rows } = await pool.query('SELECT team_id FROM match WHERE id = $1', [id])
       expect(rows).toEqual([{ team_id: teamB }])
+    })
+
+    it('match details survive POST and GET; PATCH changes, clears, and keeps them (#681)', async () => {
+      await pool.query(
+        `INSERT INTO feature_flag (key, scope, team_id, enabled) VALUES ('matchDetails', 'team', $1, true)`,
+        [teamA],
+      )
+      const make = async (path: string, body: object): Promise<unknown> => {
+        const res = await send('POST', `/teams/${teamA}/${path}`, body)
+        expect(res.status, path).toBe(201)
+        return res.json()
+      }
+      const format = 'pioneer'
+      const { archetype } = createArchetypeResponseSchema.parse(
+        await make('archetypes', { format, displayName: 'Rakdos' }),
+      )
+      const deck = deckSchema.parse(
+        await make('decks', {
+          format,
+          archetypeId: archetype.id,
+          name: 'Alpha deck',
+          idempotencyKey: randomUUID(),
+        }),
+      )
+      const result = { opponent: { kind: 'unknown' }, result: { mode: 'match_only', outcome: 'W' } }
+      const details = { platform: 'paper', playContext: 'tournament', playDraw: 'play' }
+      const saved = matchSchema.parse(
+        await make('matches', {
+          ...result,
+          ...details,
+          deckId: deck.id,
+          idempotencyKey: randomUUID(),
+        }),
+      )
+      expect(saved).toMatchObject(details)
+      const path = `/teams/${teamA}/matches/${saved.id}`
+      const read = async () => matchResponseSchema.parse(await (await send('GET', path)).json())
+      expect(await read()).toMatchObject(details)
+      // Between them, the two edits send every detail, so a route that drops one fails.
+      for (const [sent, stored] of [
+        [
+          { platform: 'magic_online', playContext: null },
+          { platform: 'magic_online', playContext: null, playDraw: 'play' },
+        ],
+        [{ playDraw: 'draw' }, { platform: 'magic_online', playContext: null, playDraw: 'draw' }],
+      ]) {
+        const { version } = await read()
+        const edited = await send('PATCH', path, { ...result, ...sent, version })
+        expect(edited.status).toBe(200)
+        expect(matchResponseSchema.parse(await edited.json())).toMatchObject(stored!)
+        expect(await read()).toMatchObject(stored!)
+      }
+    })
+
+    it('POST /teams: an invalid body is 422 and the team limit is 409; neither creates a team (#681)', async () => {
+      const created = async () =>
+        (await pool.query('SELECT 1 FROM team WHERE created_by_user_id = $1', [userIds[0]]))
+          .rowCount
+      const team = { name: 'Created', displayName: 'Me' }
+      for (const bad of [{ ...team, name: ' ' }, { name: 'Created' }, { ...team, role: 'admin' }]) {
+        expect(await errorOf(await send('POST', '/teams', bad))).toBe('422 validation_failed')
+      }
+      expect(await created()).toBe(0)
+      for (let i = 0; i < CREATED_TEAMS_MAX; i++) {
+        const res = await send('POST', '/teams', team)
+        expect(res.status).toBe(201)
+        createdTeams.push(createTeamResponseSchema.parse(await res.json()).teamId)
+      }
+      expect(await errorOf(await send('POST', '/teams', team))).toBe('409 team_limit_reached')
+      expect(await created()).toBe(CREATED_TEAMS_MAX)
+    })
+
+    it('DELETE /me: the last admin of a team with other members gets last_admin and stays (#681)', async () => {
+      await pool.query(`INSERT INTO membership (team_id, display_name) VALUES ($1, 'Other')`, [
+        teamA,
+      ])
+      const res = await send('DELETE', `/teams/${teamA}/me`)
+      expect(res.status).toBe(422)
+      const { error } = errorBodySchema.parse(await res.json())
+      expect(error.code).toBe('validation_failed')
+      expect(error.fieldErrors?.body?.map((e) => e.code)).toEqual([LAST_ADMIN])
+      const boot = await send('GET', `/teams/${teamA}/bootstrap`)
+      expect(boot.status).toBe(200)
+      expect(bootstrapResponseSchema.parse(await boot.json()).viewer.role).toBe('admin')
     })
   })
 
