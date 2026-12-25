@@ -189,6 +189,16 @@ describe('results: a season in the URL (#650)', () => {
     expect(text(page())).not.toContain('Some filters were removed')
   })
 
+  it("keeps the rest of the link when it adds the season's format", async () => {
+    const r = await open(`/results?view=team&includeTeammateGames=true&season=${RCQ.id}`)
+    expect(r.query()).toEqual({
+      view: 'team',
+      includeTeammateGames: 'true',
+      format: 'pioneer',
+      season: RCQ.id,
+    })
+  })
+
   it('goes Back past a link it corrected', async () => {
     const r = await open('/results')
     await r.router.push(teamRoute(`/results?season=${RCQ.id}`))
@@ -302,6 +312,7 @@ describe('results: Season in Filters (#650)', () => {
     ])
     expect(chosen()).toContain('Spring')
     expect(help()).toBe("Spring is running, so it's selected.")
+    expect(select()!.getAttribute('aria-describedby')).toBe('rs-f-season-help')
     await press('Show results', sheet()!)
     expect(r.query()).toEqual({ format: 'modern', season: SPRING.id })
   })
@@ -311,6 +322,11 @@ describe('results: Season in Filters (#650)', () => {
     await press('Modern', sheet()!)
     expect(chosen()).toBe('All seasons')
     expect(help()).toBe('No Modern season is running today, so every match counts.')
+    select()!.selectedIndex = 2
+    select()!.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(chosen()).toContain('Winter')
+    expect(help()).toBe('')
     await press('Standard', sheet()!)
     expect(select()).toBeNull()
     expect(help()).toBe('Standard has no seasons yet, so every match counts.')
@@ -453,8 +469,10 @@ describe('results: Season in Filters (#650)', () => {
 
     it('says so, and Try again selects the running season and keeps focus there', async () => {
       await openFilters('/results', { seasons })
+      expect(alert()).toBeNull()
       await press('Modern', sheet()!)
       expect(text(alert())).toBe("Couldn't load the seasons. Try again")
+      expect(help()).toBe('')
       await tryAgain()
       expect(alert()).not.toBeNull()
       up = true
@@ -471,6 +489,17 @@ describe('results: Season in Filters (#650)', () => {
       expect(document.activeElement?.id).toBe('rs-f-season-help')
       expect(document.activeElement?.getAttribute('tabindex')).toBe('-1')
       expect(help()).toContain('Standard has no seasons yet')
+    })
+
+    it('moves focus only once the seasons load when the click left it on the dialog', async () => {
+      await openFilters('/results?format=modern', { seasons })
+      const dialog = sheet() as HTMLElement
+      dialog.focus()
+      await press('Try again', alert()!)
+      expect(document.activeElement).toBe(dialog)
+      up = true
+      await press('Try again', alert()!)
+      expect(document.activeElement).toBe(select())
     })
 
     it('leaves focus where the player moved it during Try again', async () => {
