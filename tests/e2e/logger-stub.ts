@@ -213,3 +213,14 @@ export const gameButton = (page: Page, result: 'Win' | 'Loss' | 'Draw') =>
   page.getByRole('group', { name: /^Add game \d+ result$/ }).getByRole('button', { name: result })
 /** Waits for the server-confirmed success message (the logger shows none before it). */
 export const savedMessage = (page: Page) => page.getByRole('link', { name: 'View match' })
+
+/** Opens New deck and fills it in, ready for Create deck. */
+export async function fillNewDeck(page: Page) {
+  await page.goto('/decks?new=1')
+  const sheet = page.getByRole('dialog', { name: 'New deck' })
+  await sheet.getByLabel('Deck name').fill('Friday Energy')
+  await sheet.getByRole('radio', { name: 'Modern' }).click()
+  await sheet.getByRole('combobox').fill('boros')
+  await options(page).filter({ hasText: 'Boros Energy' }).first().click()
+  return sheet
+}
