@@ -756,6 +756,7 @@ describe('match details: the Edit link in Recent matches (?edit=1, #736)', () =>
     expect(w.get('h1').text()).toBe('Match details')
     expect(w.find('form').exists()).toBe(false)
     expect(w.get('.mt-alert--info').text()).toContain('read-only')
+    expect(address(w)).toBe(DETAILS)
   })
 
   it.each(['Save changes', 'Cancel'])(
@@ -771,6 +772,30 @@ describe('match details: the Edit link in Recent matches (?edit=1, #736)', () =>
       expect(address(w)).toBe(DETAILS)
     },
   )
+
+  it('does not open the form on another match opened before the first one loaded', async () => {
+    const w = await open(() => apiError(500, 'internal'))
+    w.fetch.mockImplementation(async () => json(200, match({ id: 'x2' })))
+    await w.router.push(teamRoute('/matches/x2'))
+    await flushPromises()
+    expect(w.get('h1').text()).toBe('Match details')
+  })
+
+  it('never cancels a page change the viewer started while the match was loading', async () => {
+    let up = false
+    const w = await open(() => (up ? json(200, match()) : apiError(500, 'internal')))
+    let arrive = () => {}
+    w.router.beforeEach((to) =>
+      to.name === 'decks' ? new Promise<void>((resolve) => (arrive = resolve)) : undefined,
+    )
+    up = true
+    byText('Try again')!.click()
+    const leaving = w.router.push(teamRoute('/decks'))
+    await flushPromises() // the match has loaded; Decks has not
+    arrive()
+    await leaving
+    expect(w.router.currentRoute.value.name).toBe('decks')
+  })
 
   it('still opens the form when the match loads on the second try', async () => {
     let up = false
