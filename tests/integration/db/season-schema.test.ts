@@ -4,7 +4,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, describe, expect, it } from 'vitest'
 import { databaseUrl } from './test-database'
-import { upgradeDatabase } from './upgrade-database'
+import { seedMatch, upgradeDatabase } from './upgrade-database'
 
 // The season table and team.time_zone (#640). The name length is in length-checks.test.ts.
 const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
@@ -66,30 +66,18 @@ describe('season migration (#640)', () => {
     ).rows
 
   it('applies over a database with teams and matches, and changes no row', async () => {
-    let before: unknown
+    let before: Record<string, unknown>[] = []
     await upgradeDatabase(
       admin,
       '0009_seasons',
       async (db) => {
-        const [teamId, memberId, archetypeId, deckId] = [1, 2, 3, 4].map(() => randomUUID())
-        await db.execute(sql`INSERT INTO team (id, name) VALUES (${teamId}, 'T')`)
-        await db.execute(sql`INSERT INTO membership (id, team_id, display_name)
-          VALUES (${memberId}, ${teamId}, 'M')`)
-        await db.execute(sql`INSERT INTO archetype
-          (id, team_id, format, display_name, normalized_name, canonical_id)
-          VALUES (${archetypeId}, ${teamId}, 'modern', 'A', 'a', ${archetypeId})`)
-        await db.execute(sql`INSERT INTO deck
-          (id, team_id, owner_membership_id, name, format, archetype_id)
-          VALUES (${deckId}, ${teamId}, ${memberId}, 'D', 'modern', ${archetypeId})`)
-        await db.execute(sql`INSERT INTO match (team_id, reporter_membership_id, deck_id, format,
-            own_archetype_id, opponent_status, entry_mode, outcome)
-          VALUES (${teamId}, ${memberId}, ${deckId}, 'modern', ${archetypeId}, 'unknown',
-            'match_only', 'W')`)
+        await seedMatch(db)
         before = await teamAndMatch(db)
         expect(before).toHaveLength(1)
       },
       async (db) => {
-        expect(await teamAndMatch(db)).toEqual(before)
+        // Later migrations run too, so new columns are fine; a changed value is not.
+        expect(await teamAndMatch(db)).toMatchObject(before)
         expect((await db.execute(sql`SELECT time_zone FROM team`)).rows).toEqual([
           { time_zone: null },
         ])

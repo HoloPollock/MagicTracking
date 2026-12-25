@@ -536,6 +536,12 @@ describe('built server', () => {
           'validation_failed',
         )
       }
+      // `matchDetails` is off here (#549): the unknown-route 404, and the version stays usable.
+      const flagged = await patch({ ...edit, platform: 'paper' })
+      expect(flagged.status).toBe(404)
+      expect(((await flagged.json()) as { error: { message: string } }).error.message).toBe(
+        'No such API route',
+      )
       const edited = await patch(edit)
       expect(edited.status).toBe(200)
       expect(matchResponseSchema.parse(await edited.json())).toMatchObject({

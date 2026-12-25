@@ -72,7 +72,7 @@ Use stable IDs, server-owned UTC timestamps, foreign keys, and explicit constrai
 | Format | Stable keys for Modern, Standard, Pioneer |
 | Archetype | Team, format, display name, normalized lookup name, canonical reporting archetype ID |
 | Saved deck | Team, owning membership, name, format, current archetype, archive timestamp, edit version |
-| Match | Team, reporting membership, deck, recorded format and own archetype, opponent status/archetype, entry mode, outcome, note, logged-at/updated-at timestamps, edit version |
+| Match | Team, reporting membership, deck, recorded format and own archetype, opponent status/archetype, entry mode, outcome, note, optional platform, play context, and game-one play/draw, logged-at/updated-at timestamps, edit version |
 | Game | Match, ordinal position, result; unique position within each match |
 | Season | Team, format, name, first day, optional last day, edit version; matches never point to one ([docs/seasons/SEASONS.md](./docs/seasons/SEASONS.md)) |
 | Invite | Team, creator, token hash, optional expiry, revocation timestamp |
@@ -161,7 +161,7 @@ Inside one transaction, check active membership and deck ownership/state, resolv
 
 An identical retry returns the original response. Reusing a key with a different request returns a conflict. The idempotency record must commit with the match, not in instance memory or after returning success. This only prevents retries of the same report; it does not reconcile different teammates' entries. Idempotency records are kept 24 hours and then purged on a schedule; a retry after that is treated as a new request.
 
-Match edits revalidate the complete replacement state and update the game rows atomically. Version checks prevent silent overwrites from stale tabs. Owners may edit/delete; admin status does not grant write access to another player's match.
+Match edits revalidate the complete replacement state and update the game rows atomically. The optional match details (platform, play context, and game-one play/draw) are the exception: an omitted detail keeps its stored value, and `null` clears it. Version checks prevent silent overwrites from stale tabs. Owners may edit/delete; admin status does not grant write access to another player's match.
 
 ## 8. Proposed JSON API
 
