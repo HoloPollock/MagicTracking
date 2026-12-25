@@ -363,6 +363,23 @@ describe('results: Season in Filters (#650)', () => {
     expect(chosen()).toContain('Spring')
   })
 
+  it('leaves All seasons alone when late seasons arrive and no format was picked', async () => {
+    let answer: (r: Response) => void = () => {}
+    await openFilters('/results?format=modern', {
+      seasons: () => new Promise<Response>((resolve) => (answer = resolve)),
+    })
+    answer(list())
+    await flushPromises()
+    expect(chosen()).toBe('All seasons')
+  })
+
+  it('applies all seasons, as it says, when a deleted season came without a format', async () => {
+    const r = await openFilters(`/results?season=${GONE}`)
+    expect(help()).toBe('All seasons. Pick a format to choose one of its seasons.')
+    await press('Show results', sheet()!)
+    expect(r.query()).toEqual({})
+  })
+
   it('says when the seasons could not load, and Try again selects the running one', async () => {
     let up = false
     await openFilters('/results', { seasons: () => (up ? list() : down()) })
