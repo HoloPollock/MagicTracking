@@ -63,7 +63,7 @@ Spike [#440](https://github.com/HoloPollock/MagicTracking/issues/440) for the ow
 
 - **`first-admin`:** unchanged. It still only bootstraps an empty database (it refuses once any membership exists). Production already has its team; every later team comes from `POST /teams`.
 - **`erase-member`:** already handles several memberships: it renames and removes every membership of the user and refuses if they are the last active admin of _any_ of their teams. Changes: the new `team.created_by_user_id` is `ON DELETE SET NULL`, so erasing the user keeps their teams; and because self-created teams often have a single admin, the refusal no longer applies to a team where the user is the **only active member**; that team becomes empty and is cleaned up (decision 5a). A team with other active members still needs the operator to promote one of them first, and the refusal message says so. Tests cover a user in two teams and a sole-member team.
-- **`set-flag`:** unchanged; `--team <id>` already exists. The multi-team rollout uses a global flag (see the ticket split), flipped once by Ops.
+- **`set-flag`:** unchanged; `--team <id>` already exists. The multi-team rollout used a global flag, since retired (see the ticket split).
 
 ### 5a. Empty teams
 

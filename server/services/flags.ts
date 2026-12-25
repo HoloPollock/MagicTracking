@@ -9,7 +9,7 @@ import { noSuchRoute } from '../utils/errors'
  * Every declared flag for the viewer, in one query. `key` leads the unique index; the table holds
  * a few rows per flag, so the target filter needs no index of its own.
  * A query error fails the request like any DB error; a flag never turns on by accident.
- * A null viewer (no team, `GET/POST /teams`) gets the global values.
+ * A null viewer (no team, `GET /teams`) gets the global values.
  */
 export async function readFlags(db: NodePgDatabase, viewer: FlagViewer | null) {
   const rows = await db
@@ -34,6 +34,6 @@ export async function readFlags(db: NodePgDatabase, viewer: FlagViewer | null) {
 }
 
 /** In a flagged route: when `key` is off for the viewer, the same 404 as an unknown API route. */
-export async function requireFlag(db: NodePgDatabase, viewer: FlagViewer | null, key: FlagKey) {
+export async function requireFlag(db: NodePgDatabase, viewer: FlagViewer, key: FlagKey) {
   if (!(await readFlags(db, viewer))[key]) throw noSuchRoute()
 }
