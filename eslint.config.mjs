@@ -10,14 +10,20 @@ const shortcutMessage = 'Fix the shortcut or open a ticket.'
 
 // `no-warning-comments` sees script comments only; this covers a Vue file's template and styles.
 const noShortcutInVue = {
-  create: (context) => ({
+  create: ({ report, sourceCode }) => ({
     Program(program) {
-      const styles = context.sourceCode.parserServices
+      const styles = sourceCode.parserServices
         .getDocumentFragment?.()
         ?.children.filter((node) => node.name === 'style')
         .flatMap((style) => style.children)
-      for (const node of [...(program.templateBody?.comments ?? []), ...(styles ?? [])]) {
-        if (SHORTCUT.test(node.value)) context.report({ loc: node.loc, message: shortcutMessage })
+      for (const { range, value } of [
+        ...(program.templateBody?.comments ?? []),
+        ...(styles ?? []),
+      ]) {
+        const at = value.search(SHORTCUT)
+        if (at >= 0) {
+          report({ loc: sourceCode.getLocFromIndex(range[0] + at), message: shortcutMessage })
+        }
       }
     },
   }),
@@ -105,7 +111,7 @@ export default defineConfig([
       'local/no-shortcut-in-vue': 'error',
     },
   },
-  { files: ['**/*.{css,sh,sql}'], processor: noShortcutInText() },
+  { files: ['**/*.{css,sh,sql,html,yml}'], processor: noShortcutInText() },
   {
     files: ['**/*.vue'],
     languageOptions: { parserOptions: { parser: tseslint.parser } },
