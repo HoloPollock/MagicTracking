@@ -1303,6 +1303,8 @@ describe('logger page: optional details (#550)', () => {
         await page.button("Don't know?").trigger('click')
         await flushPromises()
         expect(chip(page).exists()).toBe(carries)
+        await page.wrapper.get('[aria-controls="details-panel"]').trigger('click')
+        expect(page.wrapper.get('#details-panel').text().includes(LINE)).toBe(carries)
       },
     )
 
