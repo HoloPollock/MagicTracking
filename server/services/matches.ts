@@ -19,10 +19,14 @@ import type { Db } from '../db/types'
 import { resolveMembership, type ResolvedMembership } from '../policies/membership'
 import { canManageOwn } from '../policies/permissions'
 import { AppError, fieldError, notFound } from '../utils/errors'
+import { requireFlag } from './flags'
 import { claimKey, hashRequest } from './idempotency'
-import { getMatch, NO_MATCH_DETAILS } from './match-list'
+import { getMatch } from './match-list'
 
 const OPERATION = 'match.create'
+
+/** What a retry record saved before match details existed (#548) replays. */
+const NO_MATCH_DETAILS = { platform: null, playContext: null, playDraw: null } as const
 
 type ResultInput = CreateMatchRequest['result']
 
@@ -113,6 +117,17 @@ async function resolveOpponentMember(
   return { membershipId: m.membershipId, displayName: m.displayName }
 }
 
+/** Setting or clearing a match detail needs `matchDetails`; a request that names none does not. */
+async function checkDetailsFlag(
+  tx: NodePgDatabase,
+  viewer: ResolvedMembership,
+  { platform, playContext, playDraw }: Pick<EditMatchRequest, keyof typeof NO_MATCH_DETAILS>,
+) {
+  if ([platform, playContext, playDraw].some((detail) => detail !== undefined)) {
+    await requireFlag(tx, viewer, 'matchDetails')
+  }
+}
+
 /**
  * `POST /matches` (BACKEND_ARCHITECTURE §7). Player, team, format, own archetype, and logged-at
  * time come from the server. Everything, the idempotency record included, commits in one
@@ -130,6 +145,7 @@ export async function createMatch(
 
   return db.transaction(async (tx) => {
     const viewer = await resolveMembership(tx, user, teamId)
+    await checkDetailsFlag(tx, viewer, request)
     const checked = checkResult(domainInput)
     const claim = {
       actorMembershipId: viewer.membershipId,
@@ -195,6 +211,12 @@ export async function createMatch(
     const opponent = await resolveOpponent(tx, viewer.teamId, d.format, request.opponent)
     const opponentMember = await resolveOpponentMember(tx, viewer, request.opponentMember)
 
+    const details = {
+      platform: request.platform ?? null,
+      playContext: request.playContext ?? null,
+      playDraw: request.playDraw ?? null,
+    }
+
     const games = request.result.mode === 'games' ? request.result.games : []
     const [row] = await tx
       .insert(match)
@@ -210,6 +232,7 @@ export async function createMatch(
         outcome: checked.outcome,
         note: request.note ?? null,
         opponentMembershipId: opponentMember?.membershipId ?? null,
+        ...details,
       })
       .returning({
         id: match.id,
@@ -236,7 +259,7 @@ export async function createMatch(
       outcome: checked.outcome,
       note: request.note ?? null,
       opponentMember,
-      ...NO_MATCH_DETAILS,
+      ...details,
       loggedAt: row.loggedAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       version: row.version,
@@ -289,7 +312,7 @@ export async function deleteMatch(
 /**
  * `PATCH /matches/:id`: the reporter replaces opponent, result, note, and teammate at the stored version
  * (BACKEND_ARCHITECTURE §7). Deck, format, own archetype, and logged-at time never change; the
- * opponent is checked against the match's recorded format. Game rows are replaced in the same
+ * opponent is checked against the match's recorded format. An omitted match detail keeps its value. Game rows are replaced in the same
  * transaction, and the row lock makes a concurrent edit at the same version get `stale_edit`.
  */
 export async function editMatch(
@@ -299,6 +322,7 @@ export async function editMatch(
   input: EditMatchRequest,
 ): Promise<ListedMatch> {
   return db.transaction(async (tx) => {
+    await checkDetailsFlag(tx, viewer, input)
     const row = await lockOwnMatch(tx, viewer, id)
     if (input.version !== row.version) {
       throw new AppError('stale_edit', 'This match changed since you opened it. Reload and retry.')
@@ -321,6 +345,10 @@ export async function editMatch(
         outcome: checked.outcome,
         note: input.note ?? null,
         opponentMembershipId: opponentMember?.membershipId ?? null,
+        // Drizzle skips an undefined value, so an omitted detail keeps what is stored.
+        platform: input.platform,
+        playContext: input.playContext,
+        playDraw: input.playDraw,
         version: sql`${match.version} + 1`,
         updatedAt: sql`now()`,
       })

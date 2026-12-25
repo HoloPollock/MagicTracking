@@ -40,6 +40,10 @@ export const match = pgTable(
     note: text('note'),
     /** The teammate this match was against (#411, #419); null when the opponent wasn't a teammate. */
     opponentMembershipId: uuid('opponent_member_id'),
+    /** Optional details (#549), null when unspecified; the contract holds the allowed values. */
+    platform: text('platform'),
+    playContext: text('play_context'),
+    playDraw: text('play_draw'),
     /** Database time at the original save; preserved on edits. */
     loggedAt: timestamp('logged_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

@@ -51,9 +51,6 @@ const BAD_DATETIME = new Set(['22007', '22008'])
 const opponentArchetype = alias(archetype, 'listed_opponent')
 const opponentMembership = alias(membership, 'listed_opponent_member')
 
-/** What the server sends until it stores the details (#549). */
-export const NO_MATCH_DETAILS = { platform: null, playContext: null, playDraw: null } as const
-
 export async function listMatches(
   db: NodePgDatabase,
   viewer: ResolvedMembership,
@@ -120,6 +117,9 @@ async function loadMatches(
       note: match.note,
       opponentMemberId: opponentMembership.id,
       opponentMemberName: opponentMembership.displayName,
+      platform: match.platform,
+      playContext: match.playContext,
+      playDraw: match.playDraw,
       loggedAt: match.loggedAt,
       updatedAt: match.updatedAt,
       version: match.version,
@@ -166,7 +166,9 @@ async function loadMatches(
           r.opponentMemberId !== null && r.opponentMemberName !== null
             ? { membershipId: r.opponentMemberId, displayName: r.opponentMemberName }
             : null,
-        ...NO_MATCH_DETAILS,
+        platform: r.platform as ListedMatch['platform'],
+        playContext: r.playContext as ListedMatch['playContext'],
+        playDraw: r.playDraw as ListedMatch['playDraw'],
         loggedAt: r.loggedAt.toISOString(),
         updatedAt: r.updatedAt.toISOString(),
         version: r.version,
