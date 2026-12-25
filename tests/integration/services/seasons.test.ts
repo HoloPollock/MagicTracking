@@ -213,6 +213,15 @@ describe('writing seasons', () => {
     ])
   })
 
+  it("another team's season on the same dates is no overlap, and its name is never shown", async () => {
+    const dates = { format: 'modern' as const, startsOn: '2027-03-01', endsOn: '2027-04-30' }
+    await createSeason(db, otherAdmin, { ...dates, name: 'Theirs' })
+    const ours = await add({ ...dates, name: 'Ours' })
+    expect(await failure(edit(ours, { startsOn: '2027-03-02' }))).toBe('resolved')
+    expect(await seasonRows()).toMatchObject([{ name: 'Ours', version: 1 }])
+    expect(await seasonRows(teams.b)).toMatchObject([{ name: 'Theirs', version: 0 }])
+  })
+
   it('regroups by dates alone: no other season row and no match changes (decisions 2 and 4)', async () => {
     const matches = await matchRows()
     expect(matches).toHaveLength(2)
