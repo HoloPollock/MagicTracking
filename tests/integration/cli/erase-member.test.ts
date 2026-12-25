@@ -1,17 +1,21 @@
 import { randomUUID } from 'node:crypto'
-import { sql } from 'drizzle-orm'
+import { and, eq, ne, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, describe, expect, it } from 'vitest'
 import { playersQuerySchema, reportFiltersSchema } from '../../../shared/contracts/reports'
 import { ERASED } from '../../../shared/contracts/team'
 import { EraseRefused, eraseMember, FORMER_MEMBER } from '../../../server/cli/erase-member'
+import { user } from '../../../server/db/schema/auth'
 import { match } from '../../../server/db/schema/matches'
+import { invite, membership } from '../../../server/db/schema/team'
 import { resolveMembership, type ResolvedMembership } from '../../../server/policies/membership'
+import { redeemInvite } from '../../../server/services/access'
 import { listMembers, updateMember } from '../../../server/services/members'
 import { IDEMPOTENCY_TTL_MS, purgeExpired } from '../../../server/services/purge'
 import { readPlayers, readSummary } from '../../../server/services/reports'
 import { AppError } from '../../../server/utils/errors'
+import { queued } from '../db/lock-waits'
 import { databaseUrl } from '../db/test-database'
 
 const pool = new pg.Pool({ connectionString: databaseUrl, max: 4 })
@@ -341,5 +345,53 @@ describe('eraseMember', () => {
     await expect(eraseMember(db, 'not a uuid')).rejects.toBeInstanceOf(EraseRefused)
     await expect(eraseMember(db, 'not a uuid')).rejects.toThrow('not a membership id')
     await expect(eraseMember(db, randomUUID())).rejects.toThrow('No membership')
+  })
+})
+
+describe('eraseMember at the same time as that person joins another team', () => {
+  const erased = { userId: null, name: FORMER_MEMBER, status: 'removed' }
+
+  /** Both wait for the user's row, and `first` gets it first. The host is left out of `newTeam`. */
+  async function race(first: 'erase' | 'join') {
+    const [from, to, userId] = [await newTeam(), await newTeam(), await newUser()]
+    const member = await join(from, userId, 'admin', 'Joiner')
+    const host = await join(to, await newUser(), 'admin', 'Host')
+    const link = { id: randomUUID(), teamId: to, creatorMembershipId: host.membershipId }
+    await db.insert(invite).values({ ...link, tokenHash: link.id })
+
+    const erase = () => eraseMember(db, member.membershipId).then((r) => r.status)
+    const redeem = () =>
+      redeemInvite(db, { id: userId, displayName: 'Joiner' }, { inviteId: link.id }).then(
+        (r) => r.outcome,
+        (e: { cause?: { constraint?: string } }) => `failed: ${e.cause?.constraint}`,
+      )
+    const [one, two] = first === 'erase' ? [erase, redeem] : [redeem, erase]
+    const results = await queued(db, user, userId, one, two)
+    const joined = (teamId: string) =>
+      db
+        .select({
+          userId: membership.userId,
+          name: membership.displayName,
+          status: membership.status,
+        })
+        .from(membership)
+        .where(and(eq(membership.teamId, teamId), ne(membership.id, host.membershipId)))
+    return { results, oldTeam: await joined(from), newTeam: await joined(to) }
+  }
+
+  it('erase first: the join fails and adds no membership', async () => {
+    expect(await race('erase')).toEqual({
+      results: ['erased', 'failed: membership_user_id_user_id_fk'],
+      oldTeam: [erased],
+      newTeam: [],
+    })
+  })
+
+  it('join first: the new membership is erased too', async () => {
+    expect(await race('join')).toEqual({
+      results: ['joined', 'erased'],
+      oldTeam: [erased],
+      newTeam: [erased],
+    })
   })
 })
