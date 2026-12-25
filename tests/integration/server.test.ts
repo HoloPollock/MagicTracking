@@ -17,6 +17,7 @@ import {
   matchResponseSchema,
   matchSchema,
 } from '../../shared/contracts/matches'
+import { listSeasonsResponseSchema } from '../../shared/contracts/seasons'
 import {
   matchupsResponseSchema,
   playersResponseSchema,
@@ -1512,6 +1513,7 @@ describe('built server', () => {
       'GET /members',
       'PATCH /members/:id',
       'DELETE /me',
+      'GET /seasons',
     ]
     const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
     // D exists, but the caller has no membership in it.
@@ -1548,7 +1550,7 @@ describe('built server', () => {
         'DELETE FROM idempotency_record WHERE actor_membership_id IN (SELECT id FROM membership WHERE team_id = ANY($1))',
         [teams],
       )
-      for (const table of ['match', 'deck', 'archetype', 'membership']) {
+      for (const table of ['season', 'match', 'deck', 'archetype', 'membership']) {
         await pool.query(`DELETE FROM ${table} WHERE team_id = ANY($1)`, [teams])
       }
       await pool.query('DELETE FROM team WHERE id = ANY($1)', [teams])
@@ -1616,6 +1618,27 @@ describe('built server', () => {
         [teamA, userIds[0]],
       )
       expect(rows).toEqual([{ status: 'active' }])
+    })
+
+    it('GET /seasons is the unknown-route 404 with `seasons` off, and lists with it on (#647)', async () => {
+      const off = await call('GET /seasons', teamA)
+      expect(off.status).toBe(404)
+      expect(((await off.json()) as { error: { message: string } }).error.message).toBe(
+        'No such API route',
+      )
+      await pool.query(
+        `INSERT INTO feature_flag (key, scope, team_id, enabled) VALUES ('seasons', 'team', $1, true)`,
+        [teamA],
+      )
+      await pool.query(
+        `INSERT INTO season (team_id, format, name, starts_on) VALUES ($1, 'modern', 'Spring', '2027-03-01')`,
+        [teamA],
+      )
+      const on = await call('GET /seasons', teamA)
+      expect(on.status).toBe(200)
+      expect(listSeasonsResponseSchema.parse(await on.json()).seasons).toMatchObject([
+        { name: 'Spring', startsOn: '2027-03-01' },
+      ])
     })
 
     it("POST /teams/:teamId/matches saves to the path team, not the user's other team", async () => {

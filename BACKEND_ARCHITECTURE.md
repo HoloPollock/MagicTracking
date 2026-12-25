@@ -67,13 +67,14 @@ Use stable IDs, server-owned UTC timestamps, foreign keys, and explicit constrai
 | Record | Important data and purpose |
 | --- | --- |
 | Auth user/account/session records | Library-managed OAuth identity and database-backed sessions; unique provider + provider subject. Holds minimal login data only (§6): no password, provider tokens, readable email, provider name, avatar, IP address, or user agent |
-| Team | Team identity: name, creating user (nullable, `ON DELETE SET NULL`; at most three per user among teams they still belong to), created-at, emptied-at (set when the last active member leaves; the daily purge deletes the team and all its data 30 days later) |
+| Team | Team identity: name, creating user (nullable, `ON DELETE SET NULL`; at most three per user among teams they still belong to), created-at, emptied-at (set when the last active member leaves; the daily purge deletes the team and all its data 30 days later), timezone (nullable; decides which day a match falls on for seasons) |
 | Membership | Team + user, display name, role, active/removed status, removal timestamp; retained for historical attribution |
 | Format | Stable keys for Modern, Standard, Pioneer |
 | Archetype | Team, format, display name, normalized lookup name, canonical reporting archetype ID |
 | Saved deck | Team, owning membership, name, format, current archetype, archive timestamp, edit version |
 | Match | Team, reporting membership, deck, recorded format and own archetype, opponent status/archetype, entry mode, outcome, note, logged-at/updated-at timestamps, edit version |
 | Game | Match, ordinal position, result; unique position within each match |
+| Season | Team, format, name, first day, optional last day, edit version; matches never point to one ([docs/seasons/SEASONS.md](./docs/seasons/SEASONS.md)) |
 | Invite | Team, creator, token hash, optional expiry, revocation timestamp |
 | Member preference | Membership and last selected deck ID |
 | Idempotency record | Actor, operation/key, request hash and committed response for retrying creates |
@@ -177,6 +178,7 @@ This is a resource outline, not a frozen endpoint specification. Keep authentica
 | `GET/POST /matches`, `GET/PATCH/DELETE /matches/:id` | Filtered recent list and owner-managed match records |
 | `GET /reports/summary` | Personal/team W–L–D, sample sizes, win percentage and Wilson interval |
 | `GET /reports/matchups`, `GET /reports/players` | Deck/archetype/opponent groupings and player comparison rows |
+| `GET /seasons` | The team's timezone and seasons, for any member |
 | `GET/POST /invites`, `DELETE /invites/:id` | Authorized link creation/listing/revocation |
 | `POST /join` | Server-validated invite redemption after authentication, with the new member's name |
 | `GET /members`, `PATCH /members/:id` | Roster; admin role/status management |
@@ -223,7 +225,7 @@ Provisioning services, creating provider credentials, and deploying are later im
 
 ## 11. Future features without premature infrastructure
 
-- **Seasons:** add a team/format date-range table later and filter the existing logged-at timestamp. Set explicit timezone/boundary rules then. No `season_id` is required on P0 match/deck records.
+- **Seasons:** a team/format date-range table and one timezone per team, applied to the existing logged-at timestamp ([docs/seasons/SEASONS.md](./docs/seasons/SEASONS.md)), behind the `seasons` flag. Match and deck records hold no `season_id`.
 - **Revisions:** add revision records and an optional historical match reference later. Legacy matches remain revision-unspecified; never assign the current list retrospectively.
 - **Platform/context/play-draw:** add nullable fields later, preserving unspecified legacy values.
 - **Multi-team:** approved and planned in [docs/teams/MULTI_TEAM.md](./docs/teams/MULTI_TEAM.md): team in the path, per-team roles, creation capped at three per user, shipped behind a feature flag.
