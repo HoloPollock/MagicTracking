@@ -11,20 +11,26 @@ import { API_PREFIX, TEST_TEAM_ID } from './session-fixture'
 import { buildTeam, buildTeams } from '../../builders/teams'
 
 const OTHER = '00000000-0000-4000-8000-0000000000bb'
+const TEAM_B = { teamId: OTHER, name: 'Team B' }
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const apiError = (status: number, code: string) =>
   json(status, { error: { code, message: 'x', requestId: 'r' } })
 
-/** Opens a page of the test team, whose bootstrap answers `boot`; `GET /teams` lists `teams`. */
-async function openTeam(boot: Response, teams: { teamId: string; name: string }[]) {
+const listing = (teams: { teamId: string; name: string }[], removedFrom?: string) =>
+  json(
+    200,
+    buildTeams({
+      teams: teams.map((t) => buildTeam({ ...t, role: 'admin' })),
+      removedFrom: removedFrom ? { teamName: removedFrom } : null,
+    }),
+  )
+
+/** Opens a page of the test team, whose bootstrap answers `boot`; `GET /teams` answers `list()`. */
+async function openTeam(boot: Response, list: () => Response | Promise<Response>) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) =>
-      url.replace(API_PREFIX, '') === '/teams'
-        ? json(200, buildTeams({ teams: teams.map((t) => buildTeam({ ...t, role: 'admin' })) }))
-        : boot,
-    ),
+    vi.fn(async (url: string) => (url.replace(API_PREFIX, '') === '/teams' ? list() : boot)),
   )
   const router = createAppRouter(createMemoryHistory())
   installSessionGuards(router)
@@ -43,7 +49,7 @@ afterEach(() => {
 
 describe('a team URL that failed', () => {
   it("says a 404 team can't be found and links each of the viewer's teams", async () => {
-    const w = await openTeam(apiError(404, 'not_found'), [{ teamId: OTHER, name: 'Team B' }])
+    const w = await openTeam(apiError(404, 'not_found'), () => listing([TEAM_B]))
     expect(w.get('h1').text()).toBe("We can't find that team")
     expect(w.text()).toContain('Check the address, or go to one of your teams.')
     const link = w.get('.team-list a')
@@ -54,42 +60,59 @@ describe('a team URL that failed', () => {
   })
 
   it('says access was removed, without linking the removed team itself', async () => {
-    const w = await openTeam(apiError(403, 'access_removed'), [
-      { teamId: TEST_TEAM_ID, name: 'Test Team' },
-      { teamId: OTHER, name: 'Team B' },
-    ])
+    const w = await openTeam(apiError(403, 'access_removed'), () =>
+      listing([{ teamId: TEST_TEAM_ID, name: 'Test Team' }, TEAM_B]),
+    )
     expect(w.get('h1').text()).toBe("You're no longer on this team")
     expect(w.text()).toContain('ask one of its admins to restore your access')
     expect(w.findAll('.team-list a').map((a) => a.attributes('href'))).toEqual([`/t/${OTHER}`])
   })
 
-  it('offers Sign out instead of a team list when there is no other team', async () => {
-    const w = await openTeam(apiError(403, 'access_removed'), [])
-    expect(w.get('h1').text()).toBe("You're no longer on this team")
-    expect(w.find('.team-list').exists()).toBe(false)
-    expect(w.get('main button').text()).toBe('Sign out')
+  it.each([
+    ['a team that is not theirs', apiError(404, 'not_found'), undefined],
+    ['a team they were removed from', apiError(403, 'access_removed'), 'Team Thursday'],
+  ])('with no other team, takes %s to the no-team page', async (_what, boot, removedFrom) => {
+    const w = await openTeam(boot, () => listing([], removedFrom))
+    await vi.waitFor(() => expect(w.get('h1').text()).toBe("You're not on a team yet"))
+    expect(w.vm.$router.currentRoute.value.name).toBe('access-required')
+    expect(w.get('main a[href="/teams/new"]').text()).toBe('Create a team')
+    expect(w.text().includes('Your access to Team Thursday was removed')).toBe(!!removedFrom)
+    await vi.waitFor(() => expect(document.activeElement).toBe(w.get('h1').element))
+    expect(document.title).toBe('Team access needed · MagicTracking')
   })
 
-  it("offers Sign out on a 404 when the teams list can't load", async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) =>
-        url.replace(API_PREFIX, '') === '/teams'
-          ? apiError(500, 'internal')
-          : apiError(404, 'not_found'),
-      ),
+  it('lets the viewer go where they are heading when the teams list answers on the way', async () => {
+    let answer!: (r: Response) => void
+    const w = await openTeam(
+      apiError(404, 'not_found'),
+      () => new Promise<Response>((resolve) => (answer = resolve)),
     )
-    const router = createAppRouter(createMemoryHistory())
-    installSessionGuards(router)
-    await router.push(`/t/${TEST_TEAM_ID}/results`)
-    const w = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+    let arrive!: () => void
+    w.vm.$router.beforeResolve(() => new Promise<void>((resolve) => (arrive = resolve)))
+    const going = w.vm.$router.push('/privacy')
+    await vi.waitFor(() => expect(arrive).toBeDefined())
+    answer(listing([]))
     await flushPromises()
-    expect(w.get('h1').text()).toBe("We can't find that team")
-    expect(w.get('main button').text()).toBe('Sign out')
+    arrive()
+    await going
+    expect(w.vm.$router.currentRoute.value.name).toBe('privacy')
   })
+
+  it.each([
+    [404, 'not_found', "We can't find that team"],
+    [403, 'access_removed', "You're no longer on this team"],
+  ])(
+    "on a %i, stays and offers Sign out when the teams list can't load",
+    async (status, code, title) => {
+      const w = await openTeam(apiError(status, code), () => apiError(500, 'internal'))
+      expect(w.get('h1').text()).toBe(title)
+      expect(w.text()).not.toContain('not on a team')
+      expect(w.get('main button').text()).toBe('Sign out')
+    },
+  )
 
   it('signs out and goes to sign-in from the Sign out button', async () => {
-    const w = await openTeam(apiError(404, 'not_found'), [])
+    const w = await openTeam(apiError(404, 'not_found'), () => apiError(500, 'internal'))
     const signOut = vi.spyOn(authClient, 'signOut').mockResolvedValue()
     const cleared = vi.fn()
     const stop = onClearPrivateState(cleared)
@@ -102,12 +125,12 @@ describe('a team URL that failed', () => {
   })
 
   it('shows no Sign out when there are other teams to go to', async () => {
-    const w = await openTeam(apiError(404, 'not_found'), [{ teamId: OTHER, name: 'Team B' }])
+    const w = await openTeam(apiError(404, 'not_found'), () => listing([TEAM_B]))
     expect(w.find('main button').exists()).toBe(false)
   })
 
   it('puts focus at the start of the page when it replaces the app', async () => {
-    await openTeam(apiError(404, 'not_found'), [])
+    await openTeam(apiError(404, 'not_found'), () => listing([TEAM_B]))
     expect(document.activeElement?.id).toBe('main')
   })
 })

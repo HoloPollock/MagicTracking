@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AuthLayout from '../components/AuthLayout.vue'
 import { loadTeamList, signOut } from '../composables/useSession'
@@ -11,6 +11,7 @@ const removedFrom = ref<string | null>(null)
 const checking = ref(true)
 /** `GET /teams` confirmed there is no team (mockup 441). */
 const noTeam = ref(false)
+const title = ref<HTMLElement | null>(null)
 onMounted(async () => {
   leftTeam.value = null // the next team's logger is a new team's, not the one left
   try {
@@ -24,6 +25,9 @@ onMounted(async () => {
     // A failed list falls through to the generic copy.
   }
   checking.value = false
+  await nextTick()
+  // The answer replaces "Checking your access…", so read it out unless they moved on to a control.
+  if (['BODY', 'MAIN'].includes(document.activeElement!.tagName)) title.value?.focus()
 })
 
 async function onSignOut() {
@@ -40,7 +44,7 @@ async function onSignOut() {
     </div>
     <template v-else-if="noTeam">
       <div class="mt-auth__intro">
-        <h1 class="mt-page-title">You're not on a team yet</h1>
+        <h1 ref="title" class="mt-page-title ar-title" tabindex="-1">You're not on a team yet</h1>
         <p>Create a team for the people you play with, or join one with an invite link.</p>
       </div>
       <!-- Names only the team; never its other members (MULTI_TEAM §2). -->
@@ -67,7 +71,7 @@ async function onSignOut() {
       <p class="mt-help">Have an invite? Open the link you were sent on this device.</p>
     </template>
     <div v-else class="mt-auth__intro">
-      <h1 class="mt-page-title">You're not on the team yet</h1>
+      <h1 ref="title" class="mt-page-title ar-title" tabindex="-1">You're not on the team yet</h1>
       <p>
         To get in, ask a teammate for an invite link and open it on this device. Signing in again
         won't add you.
@@ -83,3 +87,9 @@ async function onSignOut() {
     </button>
   </AuthLayout>
 </template>
+
+<style scoped>
+.ar-title:focus {
+  outline: none;
+}
+</style>
