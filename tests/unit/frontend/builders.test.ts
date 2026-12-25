@@ -59,10 +59,22 @@ describe('response builders', () => {
 
   it('derives the capabilities from the role', () => {
     const can = (role: 'member' | 'team_sharer' | 'admin') =>
-      Object.values(buildBootstrap({ viewer: { role } }).capabilities)
-    expect(can('member')).toEqual([false, false, false])
-    expect(can('team_sharer')).toEqual([true, false, false])
-    expect(can('admin')).toEqual([true, true, true])
+      buildBootstrap({ viewer: { role } }).capabilities
+    expect(can('member')).toMatchObject({
+      canInvite: false,
+      canManageMembers: false,
+      canManageArchetypes: false,
+    })
+    expect(can('team_sharer')).toMatchObject({
+      canInvite: true,
+      canManageMembers: false,
+      canManageArchetypes: false,
+    })
+    expect(can('admin')).toMatchObject({
+      canInvite: true,
+      canManageMembers: true,
+      canManageArchetypes: true,
+    })
   })
 
   it.each<[JoinResponse['outcome'], string[]]>([
