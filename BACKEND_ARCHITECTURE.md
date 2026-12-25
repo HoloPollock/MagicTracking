@@ -190,7 +190,7 @@ Return stable error codes, field errors where relevant, and a request ID. Distin
 
 ## 9. Reporting and confidence intervals
 
-Build a common filtered-match query, resolving recorded archetype IDs through canonical mappings. Use it for counts, matchup groups, player rows, and recent-match views. A deck filter uses the saved deck ID; an own-archetype filter uses the match's historical archetype resolved to its canonical reporting group.
+Build a common filtered-match query, resolving recorded archetype IDs through canonical mappings. Use it for counts, matchup groups, player rows, and recent-match views. A deck filter uses the saved deck ID; an own-archetype filter uses the match's historical archetype resolved to its canonical reporting group. A season filter uses the season's format and the logged-at date in the team's timezone ([docs/seasons/SEASONS.md](./docs/seasons/SEASONS.md)); no season is stored on a match.
 
 Count each stored report once, joining aggregated game data only when needed to avoid multiplying match counts by game count. Include former members and archived decks in historical results. Include Unknown opponents as their own reporting bucket.
 

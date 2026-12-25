@@ -1,0 +1,207 @@
+import { randomUUID } from 'node:crypto'
+import { eq } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import pg from 'pg'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { matchListPageSchema } from '../../../shared/contracts/matches'
+import {
+  playersQuerySchema,
+  reportFiltersSchema,
+  type ReportFilters,
+} from '../../../shared/contracts/reports'
+import { setFlag } from '../../../server/cli/set-flag'
+import { archetype, deck } from '../../../server/db/schema/catalog'
+import { match } from '../../../server/db/schema/matches'
+import { season } from '../../../server/db/schema/seasons'
+import { membership, team } from '../../../server/db/schema/team'
+import { listMatches } from '../../../server/services/match-list'
+import { readMatchups, readPlayers, readSummary } from '../../../server/services/reports'
+import { databaseUrl } from '../db/test-database'
+
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
+const db = drizzle(pool)
+const id = () => randomUUID()
+const teams = { a: id(), b: id() }
+const [me, mate] = [id(), id()]
+const decks = { modern: id(), standard: id() }
+const archetypes = { modern: id(), standard: id() }
+const viewer = {
+  teamId: teams.a,
+  membershipId: me,
+  role: 'member' as const,
+  displayName: 'Me',
+}
+type Format = keyof typeof decks
+
+const log = (
+  at: string,
+  over: Partial<typeof match.$inferInsert> = {},
+  format: Format = 'modern',
+) =>
+  db.insert(match).values({
+    teamId: teams.a,
+    reporterMembershipId: me,
+    deckId: decks[format],
+    format,
+    ownArchetypeId: archetypes[format],
+    opponentStatus: 'unknown',
+    entryMode: 'match_only',
+    outcome: 'W',
+    loggedAt: new Date(at),
+    ...over,
+  })
+const addSeason = async (startsOn: string, endsOn: string | null = null, teamId = teams.a) => {
+  const [row] = await db
+    .insert(season)
+    .values({ teamId, format: 'modern', name: 'S', startsOn, endsOn })
+    .returning({ id: season.id })
+  return row!.id
+}
+const setZone = (timeZone: string) => db.update(team).set({ timeZone }).where(eq(team.id, teams.a))
+
+const reports = {
+  summary: (f: ReportFilters) => readSummary(db, viewer, f),
+  matchups: (f: ReportFilters) => readMatchups(db, viewer, f, 'deck'),
+  players: (f: ReportFilters) => readPlayers(db, viewer, playersQuerySchema.parse(f)),
+  matches: (f: ReportFilters) => listMatches(db, viewer, f, matchListPageSchema.parse({})),
+}
+/** How many matches each report counts, in the team view; the four must agree. */
+const total = async (filters: Partial<ReportFilters>) => {
+  const f = reportFiltersSchema.parse({ view: 'team', ...filters })
+  const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0)
+  const counts = [
+    (await reports.summary(f)).total,
+    sum((await reports.matchups(f)).rows.map((r) => r.total)),
+    sum((await reports.players(f)).rows.map((r) => r.summary.total)),
+    (await reports.matches(f)).items.length,
+  ]
+  expect(new Set(counts).size, `reports disagree: ${counts.join(', ')}`).toBe(1)
+  return counts[0]
+}
+
+beforeAll(async () => {
+  await db.insert(team).values([
+    { id: teams.a, name: 'Filter A' },
+    { id: teams.b, name: 'Filter B', timeZone: 'UTC' },
+  ])
+  await db.insert(membership).values([
+    { id: me, teamId: teams.a, displayName: 'Me' },
+    { id: mate, teamId: teams.a, displayName: 'Mate' },
+  ])
+  for (const format of ['modern', 'standard'] as const) {
+    const archetypeId = archetypes[format]
+    await db.insert(archetype).values({
+      id: archetypeId,
+      teamId: teams.a,
+      format,
+      displayName: 'Burn',
+      normalizedName: 'burn',
+      canonicalId: archetypeId,
+    })
+    await db.insert(deck).values({
+      id: decks[format],
+      teamId: teams.a,
+      ownerMembershipId: me,
+      name: format,
+      format,
+      archetypeId,
+    })
+  }
+})
+beforeEach(async () => {
+  await db.delete(match)
+  await db.delete(season)
+  await setZone('America/Vancouver')
+  await setFlag(db, 'seasons', true, { scope: 'team', id: teams.a })
+})
+afterAll(() => pool.end())
+
+describe('season filter, the same on all four reports (#648)', () => {
+  it('splits at local midnight; an open season is cut short by the next one', async () => {
+    const winter = await addSeason('2027-01-04')
+    const spring = await addSeason('2027-03-01', '2027-04-30')
+    await log('2027-03-01T06:59:59Z') // 28 February, 23:59:59 in Vancouver
+    expect([await total({ season: winter }), await total({ season: spring })]).toEqual([1, 0])
+    await log('2027-03-01T07:00:00Z') // 1 March, 00:00:00
+    expect([await total({ season: winter }), await total({ season: spring })]).toEqual([1, 1])
+    await log('2027-05-01T06:59:59Z') // the last moment of Spring's last day
+    expect(await total({ season: spring })).toBe(2)
+  })
+
+  it('leaves out matches in a gap and before the first season; no filter counts them all', async () => {
+    const winter = await addSeason('2027-01-04')
+    const spring = await addSeason('2027-03-01', '2027-04-30')
+    const summer = await addSeason('2027-06-01')
+    await log('2026-12-20T20:00:00Z')
+    await log('2027-05-10T20:00:00Z')
+    for (const s of [winter, spring, summer]) expect(await total({ season: s })).toBe(0)
+    expect(await total({})).toBe(2)
+    await log('2028-06-01T20:00:00Z') // Summer is still open
+    expect(await total({ season: summer })).toBe(1)
+  })
+
+  it.each([
+    ['25-hour day', '2026-11-01', '2026-11-01T04:00:00Z', '2026-11-02T05:00:00Z'],
+    ['23-hour day', '2027-03-14', '2027-03-14T05:00:00Z', '2027-03-15T04:00:00Z'],
+  ])('a New York clock change: the %s belongs wholly to its date', async (_, day, from, until) => {
+    await setZone('America/New_York')
+    const only = await addSeason(day, day)
+    const before = (at: string) => new Date(Date.parse(at) - 1000).toISOString()
+    await log(before(from))
+    await log(until)
+    expect(await total({ season: only })).toBe(0)
+    await log(from)
+    await log(before(until))
+    expect(await total({ season: only })).toBe(2)
+  })
+
+  it("combines with the other filters and views; another format's matches never count", async () => {
+    const spring = await addSeason('2027-03-01')
+    const at = '2027-03-10T20:00:00Z'
+    await log(at)
+    await log(at, { reporterMembershipId: mate, outcome: 'L' })
+    await log(at, {}, 'standard')
+    expect(await total({ season: spring })).toBe(2)
+    expect(await total({ season: spring, player: mate })).toBe(1)
+    expect(await total({ season: spring, format: 'modern', deck: decks.modern })).toBe(2)
+    const burn = { ownArchetype: archetypes.modern, opponentArchetype: 'unknown' }
+    expect(await total({ season: spring, ...burn })).toBe(2)
+    expect(await total({ season: spring, format: 'standard' })).toBe(0)
+    const my = reportFiltersSchema.parse({ view: 'my', season: spring })
+    expect(await reports.summary(my)).toMatchObject({ wins: 1, losses: 0, total: 1 })
+    expect((await reports.matches(my)).items).toHaveLength(1)
+    expect((await reports.matchups(my)).rows).toMatchObject([{ total: 1 }])
+  })
+
+  it('a season with no decisive matches has no estimate', async () => {
+    const spring = await addSeason('2027-03-01')
+    await log('2027-03-10T20:00:00Z', { outcome: 'D' })
+    expect(
+      await reports.summary(reportFiltersSchema.parse({ view: 'team', season: spring })),
+    ).toMatchObject({ draws: 1, decisive: 0, winRate: null, ciLower: null, ciUpper: null })
+  })
+
+  it("another team's season is the same 404 as a missing or malformed one", async () => {
+    const theirs = await addSeason('2027-03-01', null, teams.b)
+    for (const read of Object.values(reports)) {
+      for (const bad of [theirs, id(), 'abc']) {
+        await expect(
+          read(reportFiltersSchema.parse({ view: 'team', season: bad })),
+        ).rejects.toMatchObject({ code: 'not_found', message: 'That season does not exist.' })
+      }
+    }
+  })
+
+  it('with the flag off, a request with a season is the unknown-route 404; others are unchanged', async () => {
+    const spring = await addSeason('2027-03-01')
+    await log('2027-03-10T20:00:00Z')
+    await setFlag(db, 'seasons', false, { scope: 'team', id: teams.a })
+    for (const read of Object.values(reports)) {
+      await expect(
+        // Even with another bad filter, whose own 404 would show that the season was read.
+        read(reportFiltersSchema.parse({ view: 'team', season: spring, deck: id() })),
+      ).rejects.toMatchObject({ status: 404, message: 'No such API route' })
+    }
+    expect(await total({})).toBe(1)
+  })
+})

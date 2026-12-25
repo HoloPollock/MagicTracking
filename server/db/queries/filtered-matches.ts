@@ -3,11 +3,14 @@ import { alias } from 'drizzle-orm/pg-core'
 import { isPathId } from '../../../shared/contracts/common'
 import type { ReportFilters } from '../../../shared/contracts/reports'
 import type { ResolvedMembership } from '../../policies/membership'
+import { requireFlag } from '../../services/flags'
 import { AppError, notFound } from '../../utils/errors'
 import { archetype, deck } from '../schema/catalog'
 import { match } from '../schema/matches'
-import { membership } from '../schema/team'
+import { season } from '../schema/seasons'
+import { membership, team } from '../schema/team'
 import type { Db } from '../types'
+import { seasonLastDay } from './season-last-day'
 
 /*
  * The one filtered-match query behind every report (BACKEND_ARCHITECTURE §9). One row per stored
@@ -18,7 +21,7 @@ import type { Db } from '../types'
 const ownArchetype = alias(archetype, 'own_archetype')
 const opponentArchetype = alias(archetype, 'opponent_archetype')
 
-const notInTeam = (what: 'archetype' | 'player' | 'deck') =>
+const notInTeam = (what: 'archetype' | 'player' | 'deck' | 'season') =>
   what === 'deck' ? notFound('deck') : new AppError('not_found', `That ${what} does not exist.`)
 
 /** A filter's id must exist in the viewer's team; a non-UUID cannot, so it is 404 without a query. */
@@ -34,6 +37,8 @@ async function matchConditions(
   filters: ReportFilters,
 ): Promise<SQL[]> {
   const { teamId } = viewer
+  // Here, not in the four services, so no report can miss it; and before any other 404.
+  if (filters.season !== undefined) await requireFlag(db, viewer, 'seasons')
   const lookup = async <T>(id: string, read: () => Promise<T[]>) =>
     isPathId(id) ? (await read())[0] : undefined
   const groupOf = async (id: string) =>
@@ -49,7 +54,13 @@ async function matchConditions(
 
   const where: SQL[] = [eq(match.teamId, teamId)]
   if (filters.view === 'my') where.push(eq(match.reporterMembershipId, viewer.membershipId))
-  const { player, deck: deckId, ownArchetype: own, opponentArchetype: opponent } = filters
+  const {
+    player,
+    deck: deckId,
+    ownArchetype: own,
+    opponentArchetype: opponent,
+    season: seasonId,
+  } = filters
   if (player !== undefined) {
     need(
       'player',
@@ -74,6 +85,27 @@ async function matchConditions(
       ),
     )
     where.push(eq(match.deckId, deckId))
+  }
+  if (seasonId !== undefined) {
+    const seasons = db
+      .select({
+        id: season.id,
+        format: season.format,
+        startsOn: season.startsOn,
+        lastDay: seasonLastDay.as('last_day'),
+        timeZone: team.timeZone,
+      })
+      .from(season)
+      .innerJoin(team, eq(team.id, season.teamId))
+      .where(eq(season.teamId, teamId))
+      .as('s')
+    const s = need(
+      'season',
+      await lookup(seasonId, () => db.select().from(seasons).where(eq(seasons.id, seasonId))),
+    )
+    const day = sql`(${match.loggedAt} at time zone ${s.timeZone})::date`
+    where.push(eq(match.format, s.format), sql`${day} >= ${s.startsOn}`)
+    if (s.lastDay !== null) where.push(sql`${day} <= ${s.lastDay}`)
   }
   if (own !== undefined) where.push(eq(ownArchetype.canonicalId, await groupOf(own)))
   if (opponent === 'unknown') where.push(isNull(match.opponentArchetypeId))

@@ -12,6 +12,7 @@ import {
   type TimeZoneSetting,
 } from '../../shared/contracts/seasons'
 import { findSeasonOverlap, type SeasonDates } from '../../shared/domain/season-overlap'
+import { seasonLastDay } from '../db/queries/season-last-day'
 import { season } from '../db/schema/seasons'
 import { team } from '../db/schema/team'
 import type { Db } from '../db/types'
@@ -19,9 +20,6 @@ import type { ResolvedMembership } from '../policies/membership'
 import { canManageSeasons } from '../policies/permissions'
 import { AppError, fieldError, notFound } from '../utils/errors'
 
-/** The real last day (docs/seasons/SEASONS.md): worked out on every read, never stored. */
-const lastDay = sql`least(${season.endsOn}, lead(${season.startsOn})
-  over (partition by ${season.format} order by ${season.startsOn}) - 1)`
 const today = sql`(now() at time zone ${team.timeZone})::date`
 
 /** Each format's seasons, latest first day first. */
@@ -33,9 +31,9 @@ async function readSeasons(db: Db, teamId: string): Promise<Season[]> {
       name: season.name,
       startsOn: season.startsOn,
       endsOn: season.endsOn,
-      lastDay: sql<string | null>`${lastDay}::text`,
+      lastDay: sql<string | null>`${seasonLastDay}::text`,
       status: sql<Season['status']>`case when ${season.startsOn} > ${today} then 'upcoming'
-        when ${lastDay} < ${today} then 'ended' else 'running' end`,
+        when ${seasonLastDay} < ${today} then 'ended' else 'running' end`,
       version: season.version,
     })
     .from(season)
