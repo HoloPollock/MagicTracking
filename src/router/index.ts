@@ -5,6 +5,7 @@ import {
   type Router,
   type RouterHistory,
 } from 'vue-router'
+import type { FlagKey } from '../../shared/flags'
 import LoggerPage from '../pages/LoggerPage.vue'
 import LoginPage from '../pages/LoginPage.vue'
 
@@ -18,6 +19,8 @@ declare module 'vue-router' {
     nav?: string
     /** `/` or an old unprefixed path: the guard redirects it into a team (MULTI_TEAM §2). */
     landing?: boolean
+    /** With this flag off, the guard shows "Page not found" at the page's address. */
+    flag?: FlagKey
   }
 }
 
@@ -37,6 +40,12 @@ const teamPages: RouteRecordRaw[] = [
   },
   { path: 'decks', name: 'decks', component: () => import('../pages/DecksPage.vue') },
   { path: 'team', name: 'team', component: () => import('../pages/TeamPage.vue') },
+  {
+    path: 'seasons',
+    name: 'seasons',
+    component: () => import('../pages/SeasonsPage.vue'),
+    meta: { title: 'Seasons', flag: 'seasons' },
+  },
   {
     path: 'admin/archetypes',
     name: 'admin-archetypes',

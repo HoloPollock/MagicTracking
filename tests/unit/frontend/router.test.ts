@@ -17,6 +17,7 @@ const teamPages: Array<[path: string, name: string]> = [
 ]
 const expected: Array<[path: string, name: string]> = [
   ...teamPages.map(([path, name]): [string, string] => [teamRoute(path), name]),
+  [teamRoute('/seasons'), 'seasons'],
   ['/login', 'login'],
   ['/join', 'join'],
   ['/access-required', 'access-required'],
@@ -66,7 +67,7 @@ describe('app router', () => {
     expect(router.resolve(teamRoute('/no/such/page')).name).toBe('team-not-found')
   })
 
-  it('defines exactly the P0 routes plus the not-found pages', () => {
+  it('defines exactly the expected routes plus the not-found pages', () => {
     // Unnamed entries are landing redirects and the old /join/<token> form.
     const named = allRoutes(routes).filter((r) => r.name)
     expect(named.map((r) => r.name).sort()).toEqual(

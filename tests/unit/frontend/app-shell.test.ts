@@ -77,6 +77,22 @@ describe('app navigation shell', () => {
     expect(owner.find(`.sidebar a[href="${TEAM_ROUTE}/admin/archetypes"]`).exists()).toBe(true)
   })
 
+  it.each([true, false])(
+    'with seasons %s, lists Seasons between Team and Archetypes in both navs only when on',
+    async (seasons) => {
+      const wrapper = await mountAt('/', { session: { ...admin, flags: { seasons } } })
+      const entry = seasons ? ['Seasons'] : []
+      const labels = (nav: string) =>
+        wrapper
+          .get(nav)
+          .findAll('a')
+          .map((a) => a.text())
+      expect(labels('.sidebar').slice(3)).toEqual(['Members', ...entry, 'Archetypes'])
+      await wrapper.get('button[aria-controls="more-menu"]').trigger('click')
+      expect(labels('#more-menu')).toEqual(['Team', ...entry, 'Archetypes'])
+    },
+  )
+
   it('shows the "Your name" entry at the foot of the sidebar, then Sign out', async () => {
     const signOut = vi.spyOn(authClient, 'signOut').mockResolvedValue()
     const wrapper = await mountAt('/')

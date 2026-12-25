@@ -10,6 +10,7 @@ import {
   buildPlayers,
   buildSummary,
 } from '../../builders/reports'
+import { buildSeason, buildSeasonList } from '../../builders/seasons'
 import { buildJoin, buildTeam, buildTeams } from '../../builders/teams'
 
 const builders: [string, (over?: object) => unknown][] = [
@@ -21,6 +22,8 @@ const builders: [string, (over?: object) => unknown][] = [
   ['matchups', buildMatchups],
   ['player row', buildPlayerRow],
   ['players', buildPlayers],
+  ['season', buildSeason],
+  ['season list', buildSeasonList],
   ['team', buildTeam],
   ['teams', buildTeams],
   ['flags', buildFlags],

@@ -8,7 +8,7 @@ import { useDialog } from '../../composables/useDialog'
 import type { useDecks } from '../../composables/useDecks'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
 import type { ApiError } from '../../lib/api'
-import { errorText } from '../../lib/errorText'
+import { errorText, summarizeFields } from '../../lib/errorText'
 import { matchCount } from '../../lib/results'
 import FieldError from '../FieldError.vue'
 import OpponentPicker from '../logger/OpponentPicker.vue'
@@ -119,11 +119,7 @@ const summary = computed(() => {
     if (errors.value.name === 'Give the deck a name.') return 'name the deck'
     return 'change the deck name'
   })
-  const text = asks.length > 1 ? `${asks.slice(0, -1).join(', ')} and ${asks.at(-1)}` : asks[0]!
-  return {
-    title: `Check ${asks.length} field${asks.length > 1 ? 's' : ''}`,
-    text: `${text[0]!.toUpperCase()}${text.slice(1)}.`,
-  }
+  return summarizeFields(asks)
 })
 async function focusFirstInvalid() {
   showSummary.value = true
