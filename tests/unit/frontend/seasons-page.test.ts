@@ -47,7 +47,7 @@ const refusal = (field: string, code: string, message = 'server text') =>
 const unavailable = () =>
   json(503, { error: { code: 'unavailable', message: 'raw', requestId: 'r' } })
 
-type Answer = (call: string, body: unknown) => Response | Promise<Response> | undefined
+type Answer = (call: string, body: unknown) => Response | Promise<Response | undefined> | undefined
 
 async function open(
   answer: Answer = () => undefined,
@@ -999,12 +999,12 @@ function server(
   }
 }
 
-/** Applies the first write, then loses its answer and the reload after it. `second` can refuse the next write. */
-function losesFirstWrite(second: () => Response | undefined = () => undefined): Answer {
+/** Applies the first write, then loses its answer and the reload after it. */
+function losesFirstWrite(answerSecondWrite: () => Response | undefined = () => undefined): Answer {
   let writes = 0
   let reloadLost = false
   const api = server((_call, apply) => {
-    if (++writes > 1) return writes === 2 ? second() : undefined
+    if (++writes > 1) return writes === 2 ? answerSecondWrite() : undefined
     apply()
     reloadLost = true
     return lostAnswer()
