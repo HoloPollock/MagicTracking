@@ -753,12 +753,13 @@ describe('access required', () => {
     expect(wrapper.get('[role="status"]').text()).toBe('Checking your access…')
   })
 
-  it('keeps the not-on-the-team copy when the list fails', async () => {
+  it('keeps the not-on-the-team copy and Sign out when the list fails', async () => {
     await readySession()
     api({ '/teams': () => new Response('<html>', { status: 502 }) })
     const { wrapper } = await mountAt('/access-required')
     expect(wrapper.get('h1').text()).toBe("You're not on the team yet")
     expect(wrapper.text()).not.toContain('Create a team')
+    expect(button(wrapper, 'Sign out')).toBeDefined()
   })
 
   describe('no team', () => {
