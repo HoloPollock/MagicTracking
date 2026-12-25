@@ -12,7 +12,11 @@ test('details are set, changed, and cleared on a match that had none (#551)', as
     if (request.method() === 'PATCH') {
       const edit = editMatchRequestSchema.parse(request.postDataJSON())
       sent.push(edit)
-      const { platform, playContext, playDraw } = { ...match, ...edit } // omitted keeps the stored one
+      const {
+        platform = match.platform,
+        playContext = match.playContext,
+        playDraw = match.playDraw,
+      } = edit
       match = { ...match, platform, playContext, playDraw, version: match.version + 1 }
     }
     return route.fulfill({ json: match })
