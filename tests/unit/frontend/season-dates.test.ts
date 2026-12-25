@@ -1,12 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  browserTimeZone,
-  dayBefore,
-  formatDay,
-  formatDays,
-  timeZoneNames,
-  todayIn,
-} from '../../../src/lib/seasonDates'
+import { browserTimeZone, formatDays, timeZoneNames, todayIn } from '../../../src/lib/seasonDates'
 
 const plain = (text: string) => text.replaceAll('\u00a0', ' ')
 
@@ -19,8 +12,10 @@ afterEach(() => {
 describe('season dates', () => {
   it.each(['America/Los_Angeles', 'UTC', 'Pacific/Kiritimati'])(
     'read the same in a browser in %s',
-    (zone) => {
+    async (zone) => {
       vi.stubEnv('TZ', zone)
+      vi.resetModules() // the formatters are built on import, so import them in this timezone
+      const { dayBefore, formatDay } = await import('../../../src/lib/seasonDates')
       expect(plain(formatDay('2027-03-01'))).toBe('1 Mar 2027')
       expect(dayBefore('2027-03-01')).toBe('2027-02-28')
     },

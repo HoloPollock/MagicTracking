@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import type { Role } from '../../../shared/contracts/bootstrap'
-import { SEASON_OVERLAP, TIME_ZONE_UNKNOWN } from '../../../shared/contracts/seasons'
+import { SEASON_OVERLAP, TIME_ZONE_UNKNOWN, type Season } from '../../../shared/contracts/seasons'
 import App from '../../../src/App.vue'
 import { CONNECTION_TEXT, SERVER_TEXT } from '../../../src/lib/errorText'
 import { createAppRouter } from '../../../src/router'
@@ -124,6 +124,10 @@ async function submit(page: Page, fields: Parameters<typeof fill>[1] = {}) {
   await page.wrapper.get('form.tm-form').trigger('submit')
   await flushPromises()
 }
+const browserIn = (timeZone: string) =>
+  vi
+    .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+    .mockReturnValue({ timeZone } as Intl.ResolvedDateTimeFormatOptions)
 const MAY = { format: 'modern', name: 'May testing', first: '2027-05-03' }
 const MAY_SAVED = buildSeason({
   id: uid(4),
@@ -450,6 +454,61 @@ describe('adding a season', () => {
     expect(page.writes()).toHaveLength(1)
   })
 
+  const LOST = () => {
+    throw new TypeError('connection lost')
+  }
+  const listed = (over: Partial<Season>) =>
+    json(200, buildSeasonList({ seasons: [buildSeason({ ...MAY_SAVED, ...over }), SPRING] }))
+
+  it.each([
+    ['another name', { name: 'Showdown' }],
+    ['another last day', { endsOn: '2027-05-09', lastDay: '2027-05-09' }],
+  ])('after a lost answer, never takes a season with %s for its own', async (_name, over) => {
+    let sent = false
+    const page = await open((call) => {
+      if (call === 'POST /seasons') {
+        sent = true
+        return LOST()
+      }
+      return sent && call === 'GET /seasons' ? listed(over) : undefined
+    })
+    await press('New season')
+    await submit(page, MAY)
+    expect(alert()).toContain("Couldn't save the season")
+    expect(main().querySelector('.mt-alert--success')).toBeNull()
+  })
+
+  it("refuses a season identical to another admin's, which is not this save", async () => {
+    let refused = false
+    const page = await open((call) => {
+      if (call === 'POST /seasons') {
+        refused = true
+        return refusal('startsOn', SEASON_OVERLAP)
+      }
+      return refused && call === 'GET /seasons' ? listed({}) : undefined
+    })
+    await press('New season')
+    await submit(page, MAY)
+    expect(text(document.getElementById('season-first-error'))).toBe(
+      'May testing already starts on this day. Choose another first day.',
+    )
+  })
+
+  it('recognises its own season when a lost save lands late and Try again is refused', async () => {
+    let tries = 0
+    const page = await open((call) => {
+      if (call === 'POST /seasons')
+        return ++tries === 1 ? LOST() : refusal('startsOn', SEASON_OVERLAP)
+      return tries === 2 && call === 'GET /seasons' ? listed({}) : undefined
+    })
+    await press('New season')
+    await submit(page, MAY)
+    expect(alert()).toContain("Couldn't save the season")
+    await submit(page)
+    expect(sheet()).toBeNull()
+    expect(text(main().querySelector('.mt-alert--success'))).toContain('May testing added')
+  })
+
   it('keeps the entry when the connection drops and the season is not in the list', async () => {
     const page = await open((call) => {
       if (call === 'POST /seasons') throw new TypeError('connection lost')
@@ -484,10 +543,6 @@ describe('adding a season', () => {
 
 describe('the first season', () => {
   const empty: Answer = (call) => (call === 'GET /seasons' ? json(200, NO_ZONE) : undefined)
-  const browserIn = (timeZone: string) =>
-    vi
-      .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
-      .mockReturnValue({ timeZone } as Intl.ResolvedDateTimeFormatOptions)
 
   it('asks for the timezone, filled in from the browser, and sends it before the season', async () => {
     browserIn('America/New_York')
@@ -554,6 +609,26 @@ describe('the first season', () => {
     expect(text(document.getElementById('season-first-error'))).toContain('Spring already covers')
     await submit(page, { first: '2027-05-03' })
     expect(page.writes().map((w) => w.call)).toEqual(['POST /seasons'])
+  })
+
+  it('sends nothing when it cannot check for a timezone first, then Try again sends both', async () => {
+    let down = false
+    const page = await open((call, body) => {
+      if (call === 'GET /seasons' && down) return unavailable()
+      if (call === 'PUT /time-zone') return json(200, body)
+      if (call === 'POST /seasons') return json(201, MAY_SAVED)
+      return empty(call, body)
+    })
+    await press('New season')
+    down = true
+    await submit(page, { ...MAY, zone: 'Europe/London' })
+    expect(page.writes()).toEqual([])
+    expect(alert()).toBe(`Couldn't save the season Your entry is still here. ${CONNECTION_TEXT}`)
+    expect([value('name'), value('zone')]).toEqual(['May testing', 'Europe/London'])
+    expect(document.activeElement).toBe(button('Try again', sheet()!))
+    down = false
+    await submit(page)
+    expect(page.writes().map((w) => w.call)).toEqual(['PUT /time-zone', 'POST /seasons'])
   })
 
   it('shows a refused timezone on its field and does not send the season', async () => {
@@ -646,6 +721,39 @@ describe('a first day in the past', () => {
     )
   })
 
+  it("works out today in the team's timezone, not the browser's", async () => {
+    // 14 March in Vancouver, already 15 March in Tokyo.
+    vi.setSystemTime(new Date('2027-03-15T05:00:00Z'))
+    browserIn('Asia/Tokyo')
+    const page = await open()
+    await press('New season')
+    await submit(page, { ...PRO_TOUR, first: '2027-03-13' })
+    expect(past().open).toBe(true)
+    await press('Go back', past())
+    await submit(page, { first: '2027-03-14' })
+    expect(past().open).toBe(false)
+    expect(page.writes()).toHaveLength(1)
+  })
+
+  it('names the latest of several earlier seasons as the one that ends', async () => {
+    const fall = buildSeason({
+      ...RCQ,
+      id: uid(5),
+      name: 'Fall testing',
+      startsOn: '2026-09-01',
+      lastDay: '2027-01-17',
+      status: 'ended',
+    })
+    const page = await open((call) =>
+      call === 'GET /seasons' ? json(200, buildSeasonList({ seasons: [RCQ, fall] })) : undefined,
+    )
+    await press('New season')
+    await submit(page, PRO_TOUR)
+    expect(text(document.getElementById('season-past-text'))).toContain(
+      'and RCQ season will end on 28 Feb 2027.',
+    )
+  })
+
   it('does not ask when it starts today', async () => {
     const page = await open()
     await press('New season')
@@ -689,6 +797,30 @@ describe('closing the sheet', () => {
     await page.router.push(teamRoute('/decks'))
     await flushPromises()
     expect(page.router.currentRoute.value.name).toBe('seasons')
+    expect(discard().open).toBe(true)
+  })
+
+  it("asks before Back to another team's seasons", async () => {
+    const page = await open()
+    await press('New season')
+    await fill(page, { name: 'May' })
+    await page.router.push('/t/00000000-0000-4000-8000-0000000000bb/seasons')
+    await flushPromises()
+    expect(page.router.currentRoute.value.path).toBe(teamRoute('/seasons'))
+    expect(discard().open).toBe(true)
+  })
+
+  it.each([
+    [{ format: 'pioneer' }],
+    [{ name: 'May' }],
+    [{ first: '2027-05-03' }],
+    [{ last: '2027-05-20' }],
+    [{ zone: 'Asia/Tokyo' }],
+  ])('asks when only %o was entered', async (fields) => {
+    const page = await open((call) => (call === 'GET /seasons' ? json(200, NO_ZONE) : undefined))
+    await press('New season')
+    await fill(page, fields)
+    await close()
     expect(discard().open).toBe(true)
   })
 })

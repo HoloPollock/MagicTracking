@@ -22,7 +22,8 @@ export function useSeasons() {
   let current: AbortController | null = null
   onScopeDispose(() => current?.abort())
 
-  async function load() {
+  /** Whether the list is now current. */
+  async function load(): Promise<boolean> {
     current?.abort()
     const controller = (current = new AbortController())
     try {
@@ -35,11 +36,13 @@ export function useSeasons() {
       seasons.value = data.seasons
       status.value = 'ready'
       stale.value = false
+      return true
     } catch (error) {
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted) return false
       if (!(error instanceof ApiError)) throw error
       if (status.value === 'ready') stale.value = true
       else status.value = 'failed'
+      return false
     }
   }
 

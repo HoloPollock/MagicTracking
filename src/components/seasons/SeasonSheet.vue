@@ -5,7 +5,7 @@ import type { CreateSeasonRequest, Season } from '../../../shared/contracts/seas
 import { useDialog } from '../../composables/useDialog'
 import { useSeasonForm } from '../../composables/useSeasonForm'
 import type { Seasons } from '../../composables/useSeasons'
-import { errorText } from '../../lib/errorText'
+import { CONNECTION_TEXT, errorText } from '../../lib/errorText'
 import { onRadioGroupKey } from '../../lib/radio'
 import { formatTimeZone, timeZoneNames } from '../../lib/seasonDates'
 import AlertBox from '../AlertBox.vue'
@@ -27,6 +27,7 @@ const lastDay = ref<HTMLInputElement | null>(null)
 const saveButton = ref<HTMLButtonElement | null>(null)
 const saving = ref(false)
 const failure = ref<string | null>(null)
+const KEPT = 'Your entry is still here.'
 
 const tabStop = (root: HTMLElement | null | undefined) =>
   root?.querySelector<HTMLElement>('[tabindex="0"]')
@@ -41,7 +42,8 @@ async function save() {
   failure.value = null
   const request = form.validate(lastDay.value?.validity.badInput ?? false)
   if (!request) return focusFirstInvalid()
-  if (!timeZone.value) await whileSaving(props.seasons.load())
+  if (!timeZone.value && !(await whileSaving(props.seasons.load())))
+    return void (failure.value = `${KEPT} ${CONNECTION_TEXT}`)
   if (form.overlaps()) return focusFirstInvalid()
   const effect = form.pastEffect(request)
   if (!effect) return send(request)
@@ -57,7 +59,7 @@ async function send(request: CreateSeasonRequest) {
   const result = await whileSaving(props.seasons.add(request, draft.timeZone))
   if (result.ok) return emit('added', result.season)
   if (form.applyRefusal(result.error)) return focusFirstInvalid()
-  failure.value = `Your entry is still here. ${errorText(result.error)}`
+  failure.value = `${KEPT} ${errorText(result.error)}`
 }
 
 const past = ref<{ request: CreateSeasonRequest; effect: string } | null>(null)
