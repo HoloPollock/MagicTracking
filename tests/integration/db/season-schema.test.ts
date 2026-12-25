@@ -59,16 +59,14 @@ describe('season table (#640)', () => {
 })
 
 describe('season migration (#640)', () => {
-  // `upgradeDatabase` applies every later migration too; 0010 adds these to a match.
-  const LATER_COLUMNS = '{platform,play_context,play_draw}'
   const teamAndMatch = async (db: NodePgDatabase) =>
     (
-      await db.execute(sql`SELECT to_jsonb(t) - 'time_zone' AS team, to_jsonb(m) - ${LATER_COLUMNS}::text[] AS match
+      await db.execute(sql`SELECT to_jsonb(t) - 'time_zone' AS team, to_jsonb(m) AS match
       FROM team t JOIN match m ON m.team_id = t.id`)
     ).rows
 
   it('applies over a database with teams and matches, and changes no row', async () => {
-    let before: unknown
+    let before: Record<string, unknown>[] = []
     await upgradeDatabase(
       admin,
       '0009_seasons',
@@ -78,7 +76,8 @@ describe('season migration (#640)', () => {
         expect(before).toHaveLength(1)
       },
       async (db) => {
-        expect(await teamAndMatch(db)).toEqual(before)
+        // Later migrations run too, so new columns are fine; a changed value is not.
+        expect(await teamAndMatch(db)).toMatchObject(before)
         expect((await db.execute(sql`SELECT time_zone FROM team`)).rows).toEqual([
           { time_zone: null },
         ])

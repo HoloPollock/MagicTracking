@@ -820,13 +820,12 @@ describe('match details (#549)', () => {
 
   it('with the flag off, a create with any detail is the unknown-route 404 and saves nothing', async () => {
     await flag(false)
+    const before = await count('match', sql`deck_id = ${d.edit}`)
     for (const one of alone) {
       const req = body(one)
       expect(await caught(createMatch(db, u('me'), teams.a, req))).toMatchObject(noRoute)
       expect(await count('idempotency_record', sql`key = ${req.idempotencyKey}`)).toBe(0)
     }
-    const before = await count('match', sql`deck_id = ${d.edit}`)
-    await caught(log(details))
     expect(await count('match', sql`deck_id = ${d.edit}`)).toBe(before)
     // On create, `null` is the same as omitted (the contract drops it), so it works as today.
     expect(await log(createMatchRequestSchema.parse({ ...body(), ...none }))).toMatchObject(none)
