@@ -483,7 +483,7 @@ describe('adding a season', () => {
     json(200, buildSeasonList({ seasons: [buildSeason({ ...MAY_SAVED, ...over }), SPRING] }))
 
   it.each([
-    ['another format', { format: 'pioneer' }],
+    ['another format', { format: 'pioneer' as const }],
     ['another name', { name: 'Showdown' }],
     ['another first day', { startsOn: '2027-05-04' }],
     ['another last day', { endsOn: '2027-05-09', lastDay: '2027-05-09' }],
