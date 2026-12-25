@@ -7,7 +7,7 @@ import { onClearPrivateState, resetSessionForTests } from '../../../src/composab
 import { authClient } from '../../../src/lib/auth'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
-import { API_PREFIX, TEST_TEAM_ID } from './session-fixture'
+import { API_PREFIX, bootstrapFixture, TEST_TEAM_ID } from './session-fixture'
 import { buildTeam, buildTeams } from '../../builders/teams'
 
 const OTHER = '00000000-0000-4000-8000-0000000000bb'
@@ -27,10 +27,16 @@ const listing = (teams: { teamId: string; name: string }[], removedFrom?: string
   )
 
 /** Opens a page of the test team, whose bootstrap answers `boot`; `GET /teams` answers `list()`. */
-async function openTeam(boot: Response, list: () => Response | Promise<Response>) {
+async function openTeam(
+  boot: Response | (() => Response),
+  list: () => Response | Promise<Response>,
+) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) => (url.replace(API_PREFIX, '') === '/teams' ? list() : boot)),
+    vi.fn(async (url: string) => {
+      if (url.replace(API_PREFIX, '') === '/teams') return list()
+      return typeof boot === 'function' ? boot() : boot.clone()
+    }),
   )
   const router = createAppRouter(createMemoryHistory())
   installSessionGuards(router)
@@ -79,6 +85,44 @@ describe('a team URL that failed', () => {
     expect(w.text().includes('Your access to Team Thursday was removed')).toBe(!!removedFrom)
     await vi.waitFor(() => expect(document.activeElement).toBe(w.get('h1').element))
     expect(document.title).toBe('Team access needed · MagicTracking')
+  })
+
+  describe('when the list names only the team that failed', () => {
+    const onlyThis = () => listing([{ teamId: TEST_TEAM_ID, name: 'Test Team' }])
+
+    it.each([
+      [404, 'not_found', "We can't find that team"],
+      [403, 'access_removed', "You're no longer on this team"],
+    ])(
+      'on a %i, asks for the team once more, then stays with Sign out',
+      async (status, code, title) => {
+        const boot = vi.fn(() => apiError(status, code))
+        const list = vi.fn(onlyThis)
+        const w = await openTeam(boot, list)
+        await vi.waitFor(() => expect(w.get('main button').text()).toBe('Sign out'))
+        expect(w.get('h1').text()).toBe(title)
+        expect(w.vm.$router.currentRoute.value.fullPath).toBe(`/t/${TEST_TEAM_ID}/results`)
+        expect(boot).toHaveBeenCalledTimes(2)
+        expect(list).toHaveBeenCalledOnce()
+        expect(document.activeElement?.id).toBe('main')
+      },
+    )
+
+    it('opens the page they asked for when an admin has just restored access', async () => {
+      let restored = false
+      const w = await openTeam(
+        () => (restored ? json(200, bootstrapFixture) : apiError(403, 'access_removed')),
+        () => {
+          restored = true
+          return onlyThis()
+        },
+      )
+      await vi.waitFor(() => expect(w.find('nav').exists()).toBe(true))
+      expect(w.text()).not.toContain("You're no longer on this team")
+      expect(w.vm.$router.currentRoute.value.fullPath).toBe(`/t/${TEST_TEAM_ID}/results`)
+      expect(document.title).toBe('Results · MagicTracking')
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe('main'))
+    })
   })
 
   it('lets the viewer go where they are heading when the teams list answers on the way', async () => {

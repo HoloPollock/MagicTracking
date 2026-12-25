@@ -20,12 +20,24 @@ const loaded = ref(false)
 let leaving = false
 onUnmounted(router.beforeEach(() => void (leaving = true)))
 
-onMounted(async () => {
-  // Whatever held focus went with the page this one replaced: start again at the top of this one.
+/** Whatever held focus went with the page that was replaced: start again at the top of the new one. */
+function focusReplacedPage() {
   if (document.activeElement === document.body) document.getElementById('main')?.focus()
+}
+
+onMounted(async () => {
+  focusReplacedPage()
   try {
-    teams.value = (await loadTeams()).filter((t) => t.teamId !== route.params.teamId)
-    if (!teams.value.length && !leaving) await router.replace({ name: 'access-required' })
+    const active = await loadTeams()
+    teams.value = active.filter((t) => t.teamId !== route.params.teamId)
+    if (!teams.value.length && !leaving) {
+      // Still listed: access may be back, so ask for this team once more. The no-team page would
+      // send them straight back here, reloading forever.
+      await router.replace(
+        active.length ? { path: route.fullPath, force: true } : { name: 'access-required' },
+      )
+      focusReplacedPage()
+    }
   } catch {
     // The message alone still holds.
   }
