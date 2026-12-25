@@ -15,7 +15,7 @@ import NameField from '../components/NameField.vue'
 import { LAST_TEAM_KEY, loadTeamList } from '../composables/useSession'
 import { newTeam } from '../composables/useWelcome'
 import { ApiError, apiRequest, mayHaveSaved } from '../lib/api'
-import { fieldErrorText, SERVER_TEXT } from '../lib/errorText'
+import { errorText, fieldErrorText, SERVER_TEXT } from '../lib/errorText'
 import { memberNameError } from '../lib/memberName'
 import { localStore } from '../lib/storage'
 
@@ -27,7 +27,8 @@ const displayName = ref('')
 const teamError = ref<string | null>(null)
 const nameError = ref<string | null>(null)
 const creating = ref(false)
-const failure = ref<'limit' | 'server' | null>(null)
+const atLimit = ref(false)
+const failure = ref<string | null>(null)
 const teamInput = ref<HTMLInputElement | null>(null)
 const nameField = ref<InstanceType<typeof NameField> | null>(null)
 const createButton = ref<HTMLButtonElement | null>(null)
@@ -97,6 +98,7 @@ async function create() {
   if (creating.value) return
   if (await showFieldErrors(teamNameError(teamName.value), memberNameError(displayName.value)))
     return
+  atLimit.value = false
   failure.value = null
   createButton.value?.focus() // the fields go inert while creating
   creating.value = true
@@ -116,7 +118,7 @@ async function create() {
     if (error.code === 'unauthenticated') {
       await router.push({ name: 'login', query: { next: '/teams/new' } })
     } else if (error.code === 'team_limit_reached') {
-      failure.value = 'limit'
+      atLimit.value = true
       await nextTick()
       limitTitle.value?.focus()
     } else {
@@ -124,7 +126,9 @@ async function create() {
         const problem = error.fieldErrors?.[key]?.[0]
         return problem ? fieldErrorText(problem) : null
       }
-      if (!(await showFieldErrors(field('name'), field('displayName')))) failure.value = 'server'
+      if (await showFieldErrors(field('name'), field('displayName'))) return
+      const notOurs = error.code === 'network_error' || error.code === 'rate_limited'
+      failure.value = notOurs ? errorText(error) : SERVER_TEXT
     }
   } finally {
     creating.value = false
@@ -150,7 +154,7 @@ function cancel() {
         <h1 class="mt-page-title">Create a team</h1>
         <p>You'll be its admin. Once it's created, you can invite the people you play with.</p>
       </div>
-      <div v-if="failure === 'limit'" class="mt-alert mt-alert--warning" role="alert">
+      <div v-if="atLimit" class="mt-alert mt-alert--warning" role="alert">
         <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="9" />
           <path d="M12 7.5v5.5M12 16.5v.01" />
@@ -164,8 +168,8 @@ function cancel() {
           >
         </div>
       </div>
-      <AlertBox v-else-if="failure === 'server'" tone="danger" title="Couldn't create the team"
-        >Your entry is still here. {{ SERVER_TEXT }}</AlertBox
+      <AlertBox v-else-if="failure" tone="danger" title="Couldn't create the team"
+        >Your entry is still here. {{ failure }}</AlertBox
       >
       <form class="ct-form" novalidate :aria-busy="creating || undefined" @submit.prevent="create">
         <div class="ct-fields" :inert="creating || undefined">
@@ -206,7 +210,7 @@ function cancel() {
           :aria-busy="creating || undefined"
         >
           <span v-if="creating" class="mt-spinner" aria-hidden="true"></span>
-          {{ creating ? 'Creating team…' : failure === 'server' ? 'Try again' : 'Create team' }}
+          {{ creating ? 'Creating team…' : failure ? 'Try again' : 'Create team' }}
         </button>
         <a
           class="mt-button mt-button--tertiary ct-cancel"
