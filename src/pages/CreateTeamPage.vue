@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   createTeamRequestSchema,
   createTeamResponseSchema,
   CREATED_TEAMS_MAX,
   NEW_TEAM_NAME_MAX,
+  type CreateTeamRequest,
 } from '../../shared/contracts/teams'
 import AlertBox from '../components/AlertBox.vue'
 import AuthLayout from '../components/AuthLayout.vue'
@@ -13,7 +14,7 @@ import FieldError from '../components/FieldError.vue'
 import NameField from '../components/NameField.vue'
 import { LAST_TEAM_KEY, loadTeamList } from '../composables/useSession'
 import { newTeam } from '../composables/useWelcome'
-import { ApiError, apiRequest } from '../lib/api'
+import { ApiError, apiRequest, mayHaveSaved } from '../lib/api'
 import { fieldErrorText, SERVER_TEXT } from '../lib/errorText'
 import { memberNameError } from '../lib/memberName'
 import { localStore } from '../lib/storage'
@@ -31,10 +32,16 @@ const teamInput = ref<HTMLInputElement | null>(null)
 const nameField = ref<InstanceType<typeof NameField> | null>(null)
 const createButton = ref<HTMLButtonElement | null>(null)
 const limitTitle = ref<HTMLElement | null>(null)
+/** Teams that can't be the one this page made; null until a list has loaded. */
+let earlierTeams: string[] | null = null
+let unanswered = false
+let left = false
+onUnmounted(() => (left = true))
 
 onMounted(async () => {
   try {
     const { teams } = await loadTeamList()
+    earlierTeams = teams.map((t) => t.teamId)
     // Your name in the last team you used here, else in your oldest one (mockup notes).
     const last = localStore.get(LAST_TEAM_KEY)
     displayName.value = (teams.find((t) => t.teamId === last) ?? teams[0])?.displayName ?? ''
@@ -67,6 +74,25 @@ async function showFieldErrors(team: string | null, name: string | null) {
   return true
 }
 
+async function createOnce(body: CreateTeamRequest) {
+  if (unanswered) {
+    const { teams } = await loadTeamList()
+    if (left) return null
+    const before = earlierTeams
+    const made =
+      before &&
+      teams.find((t) => !before.includes(t.teamId) && t.role === 'admin' && t.name === body.name)
+    if (made) return made
+    earlierTeams ??= teams.map((t) => t.teamId)
+  }
+  return apiRequest('/teams', {
+    method: 'POST',
+    body,
+    schema: createTeamResponseSchema,
+    timeoutMs: 15_000,
+  })
+}
+
 async function create() {
   if (creating.value) return
   if (await showFieldErrors(teamNameError(teamName.value), memberNameError(displayName.value)))
@@ -75,17 +101,17 @@ async function create() {
   createButton.value?.focus() // the fields go inert while creating
   creating.value = true
   try {
-    const team = await apiRequest('/teams', {
-      method: 'POST',
-      body: { name: teamName.value.trim(), displayName: displayName.value.trim() },
-      schema: createTeamResponseSchema,
-      timeoutMs: 15_000,
+    const team = await createOnce({
+      name: teamName.value.trim(),
+      displayName: displayName.value.trim(),
     })
+    if (!team) return
     localStore.set(LAST_TEAM_KEY, team.teamId)
     newTeam.value = { teamId: team.teamId, name: team.name }
     await router.push({ name: 'logger', params: { teamId: team.teamId } })
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
+    if (mayHaveSaved(error)) unanswered = true
     creating.value = false // un-inert the fields before focusing one
     if (error.code === 'unauthenticated') {
       await router.push({ name: 'login', query: { next: '/teams/new' } })
