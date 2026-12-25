@@ -1,9 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { TeamsResponse } from '../../shared/contracts/teams'
 import { useFlag } from '../composables/useFlag'
-import { loadTeamList, signOut, useSession } from '../composables/useSession'
+import { loadTeamList, signOut, TEAM_LIST, useSession } from '../composables/useSession'
 import { writesPending } from '../lib/api'
 import NameSheet from './NameSheet.vue'
 import TeamSwitcher from './TeamSwitcher.vue'
@@ -60,6 +69,7 @@ async function closeName(saved?: string) {
 // ---- The team switcher (mockup 441), once `GET /teams` loads. The shell remounts on every team
 // switch (App shows "Loading your team…" meanwhile), so one read per mount.
 const teamList = shallowRef<TeamsResponse | null>(null)
+provide(TEAM_LIST, teamList)
 onMounted(async () => {
   try {
     teamList.value = await loadTeamList()

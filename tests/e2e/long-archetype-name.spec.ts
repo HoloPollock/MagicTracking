@@ -5,6 +5,7 @@ import {
   ARCHETYPE_NAME_MAX,
   createArchetypeResponseSchema,
 } from '../../shared/contracts/archetypes'
+import { TEAM_NAME_MAX } from '../../shared/contracts/common'
 import { type Deck, DECK_NAME_MAX, listDecksResponseSchema } from '../../shared/contracts/decks'
 import { errorBodySchema } from '../../shared/contracts/errors'
 import type { MatchupGroup } from '../../shared/contracts/reports'
@@ -13,6 +14,7 @@ import {
   archetype,
   chosenOpponent,
   deckButton,
+  E2E_TEAM_ID,
   endpointPath,
   ENERGY,
   gameButton,
@@ -22,8 +24,10 @@ import {
   signedInLogger,
   TEAMMATE,
 } from './logger-stub'
+import { buildBootstrap } from '../builders/bootstrap'
 import { buildMatchList } from '../builders/matches'
 import { buildMatchups, buildSummary } from '../builders/reports'
+import { buildTeam, buildTeams } from '../builders/teams'
 
 // #598: names with no space to wrap at widened the page, and the floating "Create …" option
 // covered "Mark as Unknown". Only a real layout shows either.
@@ -77,6 +81,30 @@ for (const width of [320, 390, 1280]) {
     })
   }
 }
+
+test('logger: on two teams, the saved message names the longest team name whole at 320 (#742)', async ({
+  page,
+}) => {
+  const name = 'W'.repeat(TEAM_NAME_MAX)
+  await page.setViewportSize({ width: 320, height: 844 })
+  await signedInLogger(page)
+  await page.route('**/api/v1/teams', (route) =>
+    route.fulfill({
+      json: buildTeams({ teams: [buildTeam(), buildTeam({ teamId: E2E_TEAM_ID, name })] }),
+    }),
+  )
+  await page.route('**/api/v1/teams/*/bootstrap', (route) =>
+    route.fulfill({
+      json: buildBootstrap({ team: { name }, decks: [ENERGY], rememberedDeckId: ENERGY.id }),
+    }),
+  )
+  await page.goto(`/t/${E2E_TEAM_ID}`)
+  await unknownButton(page).click()
+  await gameButton(page, 'Win').click()
+  await gameButton(page, 'Win').click()
+  await page.getByRole('button', { name: 'Save match' }).click()
+  await expectUncut(page, page.getByText(`Saved to ${name}: Win 2–0 vs Unknown archetype`))
+})
 
 for (const width of [320, 390]) {
   for (const name of ['Zzz', 'Mono-Green Devotion Ramp Combo', FORTY, LONGEST]) {
