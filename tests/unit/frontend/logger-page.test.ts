@@ -37,6 +37,8 @@ const deck: Deck = {
 const savedMatch = buildMatch()
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const refuse = (fieldErrors: object) => () =>
+  json(422, { error: { code: 'validation_failed', message: 'x', requestId: 'r', fieldErrors } })
 
 async function setup(
   boot: BootstrapOverrides,
@@ -998,18 +1000,10 @@ describe('logger page: teammate opponent (#421)', () => {
   it('names the teammate first when a detail is refused too', async () => {
     const { wrapper, button } = await setup(
       { decks: [deck], rememberedDeckId: 'd1', flags: { matchDetails: true } },
-      () =>
-        json(422, {
-          error: {
-            code: 'validation_failed',
-            message: 'x',
-            requestId: 'r',
-            fieldErrors: {
-              platform: [{ code: 'invalid_value', message: 'x' }],
-              opponentMember: [{ code: 'opponent_member_invalid', message: 'x' }],
-            },
-          },
-        }),
+      refuse({
+        platform: [{ code: 'invalid_value', message: 'x' }],
+        opponentMember: [{ code: 'opponent_member_invalid', message: 'x' }],
+      }),
       members,
     )
     await button('Opponent was a teammate').trigger('click')
@@ -1025,6 +1019,7 @@ describe('logger page: teammate opponent (#421)', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain(
       'Check the teammate opponent, then save again.',
     )
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear teammate opponent')
   })
 
   it.each([
@@ -1067,8 +1062,6 @@ describe('logger page: optional details (#550)', () => {
   type Logger = Awaited<ReturnType<typeof setup>>
   const open = (onSave?: () => Response | Promise<Response>, matchDetails = true) =>
     setup({ decks: [deck], rememberedDeckId: 'd1', flags: { matchDetails } }, onSave)
-  const refuse = (fieldErrors: object) => () =>
-    json(422, { error: { code: 'validation_failed', message: 'x', requestId: 'r', fieldErrors } })
   const unavailable = () =>
     json(503, { error: { code: 'unavailable', message: 'x', requestId: 'r' } })
 
