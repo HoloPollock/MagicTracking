@@ -1283,20 +1283,20 @@ describe('logger page: optional details (#550)', () => {
     })
 
     it.each([
-      ['just under', 12 * HOUR - 1000, true],
-      ['just over', 12 * HOUR + 1000, false],
-    ])('on opening the logger %s 12 hours later, carries over: %s', async (_when, ago, carries) => {
+      ['just under', true, 12 * HOUR - 1000],
+      ['just over', false, 12 * HOUR + 1000],
+    ])('on opening the logger %s 12 hours later, carries over: %s', async (_when, carries, ago) => {
       const page = await openAfter(ago)
       expect(chip(page).exists()).toBe(carries)
       if (carries) expect(chip(page).text()).toBe(CARRIED)
     })
 
     it.each([
-      ['just under', 12 * HOUR - 1000, true],
-      ['just over', 12 * HOUR + 1000, false],
+      ['just under', true, 12 * HOUR - 1000],
+      ['just over', false, 12 * HOUR + 1000],
     ])(
       'in a tab left open, a match started %s 12 hours later carries over: %s',
-      async (_when, wait, carries) => {
+      async (_when, carries, wait) => {
         const page = await openAfter(0)
         const now = Date.now()
         vi.spyOn(Date, 'now').mockReturnValue(now + wait)
