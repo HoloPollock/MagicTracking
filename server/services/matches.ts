@@ -85,7 +85,7 @@ async function resolveOpponent(
 /**
  * The teammate opponent (#411, #419): an active member of the viewer's team other than themself, or, on
  * an edit, the teammate already stored even if since removed. Another team's id gets the same 422.
- * FOR SHARE: a concurrent removal waits, so a member can't be named as they are removed.
+ * Callers lock the teammate first, with `recheckMembership`.
  */
 async function resolveOpponentMember(
   tx: Db,
@@ -103,7 +103,6 @@ async function resolveOpponentMember(
         })
         .from(membership)
         .where(and(eq(membership.id, id), eq(membership.teamId, viewer.teamId)))
-        .for('share')
     : []
   // Compare the id the DB resolved: Postgres matches uuids in any letter case.
   const self = m && validateOpponentMember(viewer.membershipId, m.membershipId)
