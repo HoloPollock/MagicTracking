@@ -63,6 +63,21 @@ async function mountAt(
   return Object.assign(wrapper, { router, fetch })
 }
 
+/** Answers every edit with `patch`, and returns the bodies sent. */
+function answerPatch(
+  { fetch }: Awaited<ReturnType<typeof mountAt>>,
+  patch: (body: unknown) => Response | Promise<Response>,
+) {
+  const bodies: Record<string, unknown>[] = []
+  const base = fetch.getMockImplementation()!
+  fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (init?.method !== 'PATCH') return base(url, init)
+    bodies.push(JSON.parse(String(init.body)))
+    return patch(bodies.at(-1))
+  })
+  return bodies
+}
+
 beforeAll(() => {
   // happy-dom lacks the modal dialog methods; the browser provides them.
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -390,21 +405,13 @@ describe('match details: edit', () => {
     loaded: () => ListedMatch = () => match(),
     list: () => Response = () => json(200, catalog),
   ) {
-    const bodies: unknown[] = []
     const w = await mountAt('/matches/x1', (m, u) => {
       if (u.startsWith(`${TEAM_API}/archetypes?`)) return list()
       if (u !== `${TEAM_API}/matches/x1`) return undefined
       if (m === 'GET') return json(200, loaded())
       return undefined
     })
-    const base = w.fetch.getMockImplementation()!
-    w.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (init?.method === 'PATCH') {
-        bodies.push(JSON.parse(String(init.body)))
-        return patch(bodies.at(-1))
-      }
-      return base(url, init)
-    })
+    const bodies = answerPatch(w, patch)
     byText('Edit match')!.click()
     await flushPromises()
     return Object.assign(w, { bodies })
@@ -842,7 +849,6 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
     loaded: ListedMatch,
     { on = true, patch = () => json(200, loaded) }: { on?: boolean; patch?: () => Response } = {},
   ) {
-    const bodies: Record<string, unknown>[] = []
     const w = await mountAt(
       '/matches/x1',
       (_method, url) => {
@@ -854,12 +860,7 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
       undefined,
       { matchDetails: on },
     )
-    const base = w.fetch.getMockImplementation()!
-    w.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (init?.method !== 'PATCH') return base(url, init)
-      bodies.push(JSON.parse(String(init.body)))
-      return patch()
-    })
+    const bodies = answerPatch(w, patch)
     const press = async (name: string) => {
       byText(name)!.click()
       await flushPromises()
@@ -946,7 +947,30 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
     expect(w.checked()).toEqual(['Not set', 'Not set', 'Not set'])
   })
 
-  it('sets, changes and clears values: a cleared one is sent as null, the rest as they stand', async () => {
+  it('sends no details when only the note changed, so a tab still open when the flag goes off can save', async () => {
+    const w = await open(match(ALL))
+    await w.edit()
+    await w.get('textarea').setValue('Edited note')
+    await w.save()
+    expect(w.bodies).toHaveLength(1)
+    for (const field of Object.keys(ALL)) expect(w.bodies[0]).not.toHaveProperty(field)
+  })
+
+  it.each([
+    ['platform', 0],
+    ['playContext', 1],
+    ['playDraw', 2],
+  ] as const)('sends only %s, as null, when only it is cleared', async (field, index) => {
+    const w = await open(match(ALL))
+    await w.edit()
+    await w.chip().trigger('click')
+    await w.findAll('#details-panel [data-value=""]')[index]!.trigger('click')
+    await w.save()
+    const sent = Object.entries(w.bodies[0]!).filter(([key]) => key in ALL)
+    expect(sent).toEqual([[field, null]])
+  })
+
+  it('sets, changes and clears values in one save, with a cleared one sent as null', async () => {
     const w = await open(match({ ...ALL, playDraw: null }))
     await w.edit()
     await w.chip().trigger('click')

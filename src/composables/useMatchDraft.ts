@@ -236,11 +236,11 @@ export function useMatchDraft(editing?: ListedMatch) {
   /**
    * Edit mode: replaces the saved match at the version it was loaded at. A newer version on the
    * server fails with `stale_edit` and nothing is overwritten. The draft is kept either way.
-   * Without `withDetails` the match details are left out, so the server keeps the stored ones.
    */
-  const saveEdit = (withDetails: boolean): Promise<ListedMatch | null> =>
+  const saveEdit = (): Promise<ListedMatch | null> =>
     submit(({ opponent, result, note, opponentMember }) => {
       if (!editing) throw new Error('saveEdit needs a match to edit')
+      const { platform, playContext, playDraw } = details.value
       return apiRequest(teamPath(`/matches/${encodeURIComponent(editing.id)}`), {
         method: 'PATCH',
         // The deck can't change; a missing note or teammate clears it (editMatchRequestSchema).
@@ -249,7 +249,9 @@ export function useMatchDraft(editing?: ListedMatch) {
           result,
           note,
           opponentMember,
-          ...(withDetails && details.value),
+          ...(platform !== editing.platform && { platform }),
+          ...(playContext !== editing.playContext && { playContext }),
+          ...(playDraw !== editing.playDraw && { playDraw }),
           version: editing.version,
         },
         schema: matchResponseSchema,

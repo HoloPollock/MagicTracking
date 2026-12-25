@@ -63,7 +63,7 @@ async function onSubmit() {
   // Nothing changed: leave without a save, which would only bump the version and "Edited".
   if (!draft.isDirty.value) return emit('close')
   saveAttempted.value = true
-  const saved = await draft.saveEdit(detailsOn.value)
+  const saved = await draft.saveEdit()
   if (saved) return emit('saved', saved)
   // Deleted in another tab meanwhile: the details then show Not found.
   if (draft.failed.value?.status === 404) return emit('reload')

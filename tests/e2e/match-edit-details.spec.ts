@@ -12,7 +12,7 @@ test('details are set, changed, and cleared on a match that had none (#551)', as
     if (request.method() === 'PATCH') {
       const edit = editMatchRequestSchema.parse(request.postDataJSON())
       sent.push(edit)
-      const { platform = null, playContext = null, playDraw = null } = edit
+      const { platform, playContext, playDraw } = { ...match, ...edit } // omitted keeps the stored one
       match = { ...match, platform, playContext, playDraw, version: match.version + 1 }
     }
     return route.fulfill({ json: match })
@@ -58,8 +58,8 @@ test('details are set, changed, and cleared on a match that had none (#551)', as
     playDraw,
   ])
   expect(values).toEqual([
-    ['magic_online', null, 'play'],
-    ['paper', null, null],
-    [null, null, null],
+    ['magic_online', undefined, 'play'],
+    ['paper', undefined, null],
+    [null, undefined, undefined],
   ])
 })
