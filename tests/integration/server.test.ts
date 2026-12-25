@@ -17,6 +17,7 @@ import {
   matchResponseSchema,
   matchSchema,
 } from '../../shared/contracts/matches'
+import { listSeasonsResponseSchema, seasonResponseSchema } from '../../shared/contracts/seasons'
 import {
   matchupsResponseSchema,
   playersResponseSchema,
@@ -1497,6 +1498,13 @@ describe('built server', () => {
   })
 
   describe('team-scoped routes under /api/v1/teams/:teamId (#448)', () => {
+    const SEASON_ROUTES = [
+      'GET /seasons',
+      'POST /seasons',
+      'PATCH /seasons/:id',
+      'DELETE /seasons/:id',
+      'PUT /time-zone',
+    ]
     /**
      * Every team-scoped route (MULTI_TEAM §7). The single list the matrix iterates: a new
      * team-scoped route must be added here, or it fails review (QA gate). `:id` gets a random UUID.
@@ -1527,6 +1535,7 @@ describe('built server', () => {
       'GET /members',
       'PATCH /members/:id',
       'DELETE /me',
+      ...SEASON_ROUTES,
     ]
     const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
     // D exists, but the caller has no membership in it.
@@ -1563,7 +1572,7 @@ describe('built server', () => {
         'DELETE FROM idempotency_record WHERE actor_membership_id IN (SELECT id FROM membership WHERE team_id = ANY($1))',
         [teams],
       )
-      for (const table of ['match', 'deck', 'archetype', 'membership']) {
+      for (const table of ['season', 'match', 'deck', 'archetype', 'membership']) {
         await pool.query(`DELETE FROM ${table} WHERE team_id = ANY($1)`, [teams])
       }
       await pool.query('DELETE FROM team WHERE id = ANY($1)', [teams])
@@ -1624,6 +1633,71 @@ describe('built server', () => {
       },
     )
 
+    const send = (method: string, path: string, body?: unknown) =>
+      fetch(`${base}/api/v1${path}`, {
+        method,
+        headers: { 'content-type': 'application/json', origin: base, cookie },
+        body: body === undefined ? null : JSON.stringify(body),
+      })
+
+    it('the season routes: unknown-route 404 with `seasons` off, and working with it on (#647)', async () => {
+      const seasons = `/teams/${teamA}/seasons`
+      const added = { format: 'modern', name: 'Spring', startsOn: '2027-03-01' }
+      const edited = { name: 'RCQ', startsOn: '2027-03-01', endsOn: null, version: 0 }
+      const all = (id: string) =>
+        [
+          ['PUT', `/teams/${teamA}/time-zone`, { timeZone: 'America/Vancouver' }, 200],
+          ['POST', seasons, added, 201],
+          ['GET', seasons, undefined, 200],
+          ['PATCH', `${seasons}/${id}`, edited, 200],
+          ['DELETE', `${seasons}/${id}`, { version: 1 }, 204],
+        ] as const
+      const stored = async () =>
+        (
+          await pool.query(
+            'SELECT time_zone, (SELECT count(*)::int FROM season WHERE team_id = t.id) AS n FROM team t WHERE id = $1',
+            [teamA],
+          )
+        ).rows
+      expect(
+        all('')
+          .map(([method]) => method)
+          .sort(),
+      ).toEqual(SEASON_ROUTES.map((r) => r.split(' ')[0]).sort())
+      for (const [method, path, body] of all(randomUUID())) {
+        const res = await send(method, path, body)
+        expect(res.status, `${method} ${path}`).toBe(404)
+        expect(((await res.json()) as { error: { message: string } }).error.message).toBe(
+          'No such API route',
+        )
+      }
+      expect(await stored()).toEqual([{ time_zone: null, n: 0 }])
+
+      await pool.query(
+        `INSERT INTO feature_flag (key, scope, team_id, enabled) VALUES ('seasons', 'team', $1, true)`,
+        [teamA],
+      )
+      let id = ''
+      for (const i of [0, 1, 2, 3, 4]) {
+        const [method, path, body, status] = all(id)[i]!
+        const res = await send(method, path, body)
+        expect(res.status, `${method} ${path}`).toBe(status)
+        if (method === 'POST') id = seasonResponseSchema.parse(await res.json()).id
+        if (method === 'GET') {
+          const list = listSeasonsResponseSchema.parse(await res.json())
+          expect(list.seasons.map((s) => s.id)).toEqual([id])
+        }
+        if (method === 'PATCH') {
+          expect(seasonResponseSchema.parse(await res.json())).toMatchObject({ name: 'RCQ' })
+        }
+      }
+      expect(await stored()).toEqual([{ time_zone: 'America/Vancouver', n: 0 }])
+      // Bodies are validated: an edit can't change the format, and a delete needs a version.
+      const patch = await send('PATCH', `${seasons}/${id}`, { ...edited, format: 'pioneer' })
+      expect(patch.status).toBe(422)
+      expect((await send('DELETE', `${seasons}/${id}`, {})).status).toBe(422)
+    })
+
     it("POST /teams/:teamId/matches saves to the path team, not the user's other team", async () => {
       const archetypeId = randomUUID()
       const deckId = randomUUID()
@@ -1638,12 +1712,6 @@ describe('built server', () => {
          WHERE team_id = $2 AND user_id = $4`,
         [deckId, teamB, archetypeId, userIds[0]],
       )
-      const send = (method: string, path: string, body?: unknown) =>
-        fetch(`${base}/api/v1${path}`, {
-          method,
-          headers: { 'content-type': 'application/json', origin: base, cookie },
-          body: body === undefined ? null : JSON.stringify(body),
-        })
       const input = {
         deckId,
         opponent: { kind: 'unknown' },

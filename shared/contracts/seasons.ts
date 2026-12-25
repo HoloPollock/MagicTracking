@@ -7,6 +7,8 @@ export const SEASON_NAME_MAX = 40
 export const SEASON_OVERLAP = 'season_overlap'
 /** Field error on `body` when a season is added before the team has a timezone. */
 export const TIME_ZONE_REQUIRED = 'time_zone_required'
+/** Field error on `timeZone`: not one of the database's own timezone names. */
+export const TIME_ZONE_UNKNOWN = 'time_zone_unknown'
 
 /** A calendar day in the team's timezone, `YYYY-MM-DD`. Postgres has no year 0. */
 const daySchema = z.iso.date().refine((day) => day >= '0001-01-01', 'Enter a valid date.')

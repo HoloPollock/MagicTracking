@@ -4,6 +4,7 @@ import {
   canCreateArchetype,
   canGenerateInvite,
   canManageArchetypes,
+  canManageSeasons,
   canManageMembers,
   canManageOwn,
   canRevokeInvite,
@@ -23,6 +24,7 @@ describe('PRODUCT_DESIGN §4 capability table', () => {
     ['generate invite links', canGenerateInvite, [false, true, true]],
     ['assign roles and remove member access', canManageMembers, [false, false, true]],
     ['rename or merge archetypes', canManageArchetypes, [false, false, true]],
+    ['manage seasons', canManageSeasons, [false, false, true]],
   ] as const)('%s', (_, check, expected) => {
     expect([member, sharer, admin].map((v) => check(v))).toEqual(expected)
   })

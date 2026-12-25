@@ -253,6 +253,6 @@ Before P0 is considered ready:
 
 ## 11. Remaining validation and later design
 
-There are no outstanding P0 product decisions from this discussion. Validate the proposed logging-speed target through use by teammates. Detailed design for seasons and other later-release features remains deferred to those releases.
+There are no outstanding P0 product decisions from this discussion. Validate the proposed logging-speed target through use by teammates. The season rules are agreed in §9. Detailed design for other later-release features remains deferred to those releases.
 
 Other implementation choices can follow this product baseline. They should preserve the agreed entry flow and release boundaries rather than introduce more required logging fields.
