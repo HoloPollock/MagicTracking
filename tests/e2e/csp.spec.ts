@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { listDecksResponseSchema } from '../../shared/contracts/decks'
 import type { MatchupGroup } from '../../shared/contracts/reports'
 import { expect, test, type Page } from './fixtures'
-import { endpointPath, teamsList } from './logger-stub'
+import { E2E_TEAM_ID, endpointPath, teamsList } from './logger-stub'
 import { buildBootstrap } from '../builders/bootstrap'
 import { buildMatchList } from '../builders/matches'
 import { buildMatchups, buildSummary } from '../builders/reports'
+import { buildSeason, buildSeasonList } from '../builders/seasons'
 
 // The production CSP from vercel.json, so this test follows any change to it (#238, #240).
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as {
@@ -16,7 +17,7 @@ const csp =
     ?.value ?? ''
 if (!csp) throw new Error('vercel.json has no Content-Security-Policy header')
 
-const bootstrap = buildBootstrap()
+const bootstrap = buildBootstrap({ flags: { seasons: true } })
 
 /** Serves pages with the production CSP and records every violation the browser reports. */
 async function withCsp(page: Page) {
@@ -79,6 +80,8 @@ test('signed-in pages, including lazy-loaded ones, run under the production CSP 
     }
     if (path === '/decks')
       return route.fulfill({ json: listDecksResponseSchema.parse({ decks: [] }) })
+    if (path === '/seasons')
+      return route.fulfill({ json: buildSeasonList({ seasons: [buildSeason()] }) })
     return route.fallback()
   })
   await page.goto('/')
@@ -88,5 +91,8 @@ test('signed-in pages, including lazy-loaded ones, run under the production CSP 
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).first().click()
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   }
+  expect(await violations(page)).toEqual([])
+  await page.goto(`/t/${E2E_TEAM_ID}/seasons`)
+  await expect(page.getByRole('heading', { name: 'Modern' })).toBeVisible()
   expect(await violations(page)).toEqual([])
 })

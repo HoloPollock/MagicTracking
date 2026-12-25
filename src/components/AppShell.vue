@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { TeamsResponse } from '../../shared/contracts/teams'
+import { useFlag } from '../composables/useFlag'
 import { loadTeamList, signOut, useSession } from '../composables/useSession'
 import { writesPending } from '../lib/api'
 import NameSheet from './NameSheet.vue'
@@ -20,6 +21,7 @@ const { bootstrap } = useSession()
 const canManageArchetypes = computed(
   () => bootstrap.value?.capabilities.canManageArchetypes ?? false,
 )
+const seasonsOn = useFlag('seasons')
 async function onSignOut() {
   await signOut()
   await router.push({ name: 'login' })
@@ -27,7 +29,7 @@ async function onSignOut() {
 /** RouterLink marks only an exact match; a sub-page like match details names its section. */
 const current = (to: string) => (route.name === to || route.meta.nav === to ? 'page' : undefined)
 const moreOpen = ref(false)
-const inTeam = computed(() => route.name === 'team' || route.name === 'admin-archetypes')
+const inTeam = computed(() => ['team', 'seasons', 'admin-archetypes'].includes(String(route.name)))
 /** "Name saved" stays until the player navigates or opens the sheet again (mockup 228). */
 const nameSaved = ref<string | null>(null)
 watch(
@@ -131,6 +133,10 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
       <path d="M3 12V4h8l10 10-8 8z" />
       <circle cx="7.5" cy="8.5" r="1.5" />
     </symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24">
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M4 10h16M8 3v4M16 3v4" />
+    </symbol>
   </svg>
 
   <div class="shell">
@@ -175,6 +181,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
       <span class="sidebar__group">Team</span>
       <RouterLink :to="{ name: 'team' }" class="sidebar__link">
         <svg class="icon" aria-hidden="true"><use href="#i-team" /></svg>Members
+      </RouterLink>
+      <RouterLink v-if="seasonsOn" :to="{ name: 'seasons' }" class="sidebar__link">
+        <svg class="icon" aria-hidden="true"><use href="#i-calendar" /></svg>Seasons
       </RouterLink>
       <RouterLink
         v-if="canManageArchetypes"
@@ -276,6 +285,11 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
           <li>
             <RouterLink :to="{ name: 'team' }" class="sidebar__link" @click="closeMore(true)">
               <svg class="icon" aria-hidden="true"><use href="#i-team" /></svg>Team
+            </RouterLink>
+          </li>
+          <li v-if="seasonsOn">
+            <RouterLink :to="{ name: 'seasons' }" class="sidebar__link" @click="closeMore(true)">
+              <svg class="icon" aria-hidden="true"><use href="#i-calendar" /></svg>Seasons
             </RouterLink>
           </li>
           <li v-if="canManageArchetypes">

@@ -49,3 +49,12 @@ export function retryText(error: ApiError): string {
   if (error.code === 'rate_limited') return RATE_LIMITED_TEXT
   return error.code === 'network_error' ? CONNECTION_TEXT : RETRY_TEXT
 }
+
+/** The alert over a form with invalid fields: "Check 2 fields", "Choose a format and name the deck." */
+export function summarizeFields(asks: readonly string[]) {
+  const text = asks.length > 1 ? `${asks.slice(0, -1).join(', ')} and ${asks.at(-1)}` : asks[0]!
+  return {
+    title: `Check ${asks.length} field${asks.length > 1 ? 's' : ''}`,
+    text: `${text[0]!.toUpperCase()}${text.slice(1)}.`,
+  }
+}

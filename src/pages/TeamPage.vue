@@ -707,31 +707,12 @@ const toMembers = () => document.getElementById('tm-members')?.focus()
   </div>
 </template>
 
+<style scoped src="./team-page.css"></style>
 <style scoped>
-.tm-page {
-  max-width: 720px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--mt-space-5);
-}
-.tm-page :is(h1, h2, p) {
-  margin: 0;
-}
-@media (min-width: 960px) {
-  .tm-page {
-    padding: 0 var(--mt-space-6);
-  }
-}
 .tm-stack {
   display: flex;
   flex-direction: column;
   gap: var(--mt-space-4);
-}
-.tm-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mt-space-2);
 }
 .tm-skel-title {
   width: 45%;
@@ -741,107 +722,18 @@ const toMembers = () => document.getElementById('tm-members')?.focus()
   width: 100%;
   height: 60px;
 }
-/* The always-present live region cancels the flex gap it would add while empty. */
-.tm-live:empty {
-  margin-bottom: calc(-1 * var(--mt-space-5));
-}
-.tm-section h2 {
-  font-size: var(--mt-text-lg);
-  line-height: var(--mt-leading-tight);
-}
-.tm-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--mt-space-3);
-}
-.tm-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  background: var(--mt-color-surface);
-  border: var(--mt-border-width) solid var(--mt-color-border);
-  border-radius: var(--mt-radius-lg);
-}
 .tm-section > .mt-hint {
   margin-top: var(--mt-space-2);
-}
-.mt-deck-picker {
-  display: flex;
-  align-items: center;
-  gap: var(--mt-space-3);
-  min-height: 60px;
-  padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) var(--mt-space-4);
-}
-.mt-deck-picker + .mt-deck-picker {
-  border-top: var(--mt-border-width) solid var(--mt-color-border);
-}
-.mt-deck-picker__body {
-  flex: 1;
-  min-width: 160px;
-}
-.mt-deck-picker__name {
-  display: block;
-  font-weight: var(--mt-weight-semibold);
-  font-size: var(--mt-text-lg);
-  line-height: var(--mt-leading-tight);
-  overflow-wrap: anywhere;
-}
-.mt-deck-picker__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mt-space-2);
-  align-items: center;
-  margin-top: var(--mt-space-1);
-  font-size: var(--mt-text-sm);
-  color: var(--mt-color-text-muted);
-}
-.tm-row {
-  flex-wrap: wrap;
-}
-.tm-row-actions {
-  display: flex;
-  gap: var(--mt-space-1);
-}
-@media (max-width: 599px) {
-  .tm-row .mt-deck-picker__body {
-    flex-basis: 100%;
-  }
 }
 .mt-disclosure {
   align-self: flex-start;
 }
-.mt-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mt-space-2);
-}
-.tm-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mt-space-4);
-  padding: var(--mt-space-4);
-}
 .tm-leave {
   align-self: flex-start;
-}
-.tm-confirm-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mt-space-2);
 }
 .tm-link {
   font-family: var(--mt-font-mono);
   font-size: var(--mt-text-sm);
   padding-left: var(--mt-space-3);
-}
-/* The shared sheet (src/assets/sheet.css), centred in the content column beside the sidebar. */
-@media (min-width: 960px) {
-  dialog.tm-sheet {
-    inset: var(--mt-space-10) auto auto
-      calc(var(--mt-sidebar-width) + (100% - var(--mt-sidebar-width) - 480px) / 2);
-    transform: none;
-  }
 }
 </style>
