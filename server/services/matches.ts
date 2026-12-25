@@ -312,8 +312,9 @@ export async function deleteMatch(
 /**
  * `PATCH /matches/:id`: the reporter replaces opponent, result, note, and teammate at the stored version
  * (BACKEND_ARCHITECTURE §7). Deck, format, own archetype, and logged-at time never change; the
- * opponent is checked against the match's recorded format. An omitted match detail keeps its value. Game rows are replaced in the same
- * transaction, and the row lock makes a concurrent edit at the same version get `stale_edit`.
+ * opponent is checked against the match's recorded format. An omitted match detail keeps its value.
+ * Game rows are replaced in the same transaction, and the row lock makes a concurrent edit at the
+ * same version get `stale_edit`.
  */
 export async function editMatch(
   db: NodePgDatabase,
