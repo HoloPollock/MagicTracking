@@ -109,7 +109,7 @@ export function useReport<S extends z.ZodType>(
  * "Load more" share one controller, so a filter change cancels a page in flight and a cursor is
  * only ever sent with the filters it came from.
  */
-export function useRecentMatches(key: Key) {
+export function useRecentMatches(key: Key, paused: () => boolean = () => false) {
   const items = shallowRef<ListedMatch[]>([])
   const nextCursor = ref<string | null>(null)
   const status = ref<'loading' | 'ready' | 'failed'>('loading')
@@ -142,10 +142,12 @@ export function useRecentMatches(key: Key) {
   }
 
   async function load() {
+    current?.abort()
     items.value = []
     nextCursor.value = null
     more.value = 'idle'
     status.value = 'loading'
+    if (paused()) return
     if (await fetchPage(null, () => (status.value = 'failed'))) status.value = 'ready'
   }
 
@@ -155,6 +157,6 @@ export function useRecentMatches(key: Key) {
     if (await fetchPage(nextCursor.value, () => (more.value = 'failed'))) more.value = 'idle'
   }
 
-  watch(() => JSON.stringify(key()), load, { immediate: true })
+  watch(() => JSON.stringify([key(), paused()]), load, { immediate: true })
   return { items, status, reload: load, nextCursor, more, loadMore }
 }

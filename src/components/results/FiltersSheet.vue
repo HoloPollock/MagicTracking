@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import type { Archetype } from '../../../shared/contracts/archetypes'
 import { FORMATS, type Format } from '../../../shared/contracts/common'
 import type { TeamDeck } from '../../../shared/contracts/decks'
+import type { Season } from '../../../shared/contracts/seasons'
 import {
   playersResponseSchema,
   type PlayersResponse,
@@ -10,8 +11,10 @@ import {
 } from '../../../shared/contracts/reports'
 import { useDialog } from '../../composables/useDialog'
 import { loadFilterArchetypes, useReport } from '../../composables/useResults'
+import type { Seasons } from '../../composables/useSeasons'
 import type { DraftOpponent } from '../../composables/useMatchDraft'
 import { onRadioGroupKey } from '../../lib/radio'
+import { formatDay, formatDays } from '../../lib/seasonDates'
 import OpponentPicker from '../logger/OpponentPicker.vue'
 
 const props = defineProps<{
@@ -19,6 +22,8 @@ const props = defineProps<{
   viewer: string
   /** The team's decks, archived ones included (the page's deck list). */
   decks: readonly TeamDeck[]
+  /** The page's seasons, or null when the flag is off. */
+  seasons: Seasons | null
 }>()
 const emit = defineEmits<{ close: []; apply: [filters: ReportFilters] }>()
 
@@ -61,8 +66,10 @@ function dropOtherFormat(format: Format | undefined, chosenUnder = format) {
 }
 function setFormat(value: string) {
   const format = value === 'all' ? undefined : (value as Format)
+  if (format === draft.format) return
   dropOtherFormat(format, draft.format ?? format)
   draft.format = format
+  selectRunning()
 }
 const onFormatKey = (event: KeyboardEvent) =>
   onRadioGroupKey(
@@ -71,6 +78,41 @@ const onFormatKey = (event: KeyboardEvent) =>
     formatValue.value,
     setFormat,
   )
+
+// ---- Season: picking a format selects its running season.
+const seasonList = computed(() => props.seasons?.inFormat(draft.format ?? null) ?? [])
+const seasonStatus = computed(() => props.seasons?.status.value)
+const running = computed(() => seasonList.value.find((s) => s.status === 'running'))
+const seasonGone = computed(
+  () => seasonStatus.value === 'ready' && !seasonList.value.some((s) => s.id === draft.season),
+)
+/** A format was picked before the seasons arrived. */
+let awaitingSeasons = false
+function selectRunning() {
+  awaitingSeasons = seasonStatus.value !== 'ready'
+  draft.season = running.value?.id
+}
+watch(seasonStatus, () => awaitingSeasons && selectRunning())
+const seasonDays = (s: Season) =>
+  s.lastDay ? formatDays(s.startsOn, s.lastDay) : `from ${formatDay(s.startsOn)}`
+const seasonHelp = computed(() => {
+  if (!draft.format) return 'All seasons. Pick a format to choose one of its seasons.'
+  if (seasonStatus.value === 'loading') return 'Loading seasons…'
+  if (seasonStatus.value === 'failed') return ''
+  const name = FORMATS[draft.format]
+  if (!seasonList.value.length) return `${name} has no seasons yet, so every match counts.`
+  if (running.value && draft.season === running.value.id)
+    return `${running.value.name} is running, so it's selected.`
+  return running.value || draft.season
+    ? ''
+    : `No ${name} season is running today, so every match counts.`
+})
+const seasonHelpLine = ref<HTMLElement | null>(null)
+async function retrySeasons() {
+  const loaded = await props.seasons?.load()
+  // Try again went away with its alert.
+  if (loaded?.ok) seasonHelpLine.value?.focus()
+}
 
 // ---- Choices list only what exists in the selected format.
 const deckChoices = computed(() =>
@@ -136,7 +178,10 @@ const pickId = (value: DraftOpponent) => (value.kind === 'known' ? value.archety
 const players = useReport(
   '/reports/players',
   playersResponseSchema,
-  () => ({ viewer: props.viewer, filters: { ...draft, player: undefined } }),
+  () => ({
+    viewer: props.viewer,
+    filters: { ...draft, player: undefined, ...(seasonGone.value && { season: undefined }) },
+  }),
   () => (team ? {} : null),
 )
 // Each draft change reloads the list; keep the last good rows so the choice keeps its name.
@@ -151,6 +196,7 @@ function retryPlayers() {
 function showResults() {
   // The deck list or an archetype catalog may have loaded after the format changed.
   dropOtherFormat(draft.format)
+  if (!draft.format) draft.season = undefined
   emit('apply', { ...draft })
 }
 </script>
@@ -188,6 +234,34 @@ function showResults() {
             {{ o.label }}
           </button>
         </div>
+      </div>
+
+      <div v-if="seasons" class="mt-field">
+        <template v-if="seasonList.length">
+          <label class="mt-label" for="rs-f-season">Season</label>
+          <select
+            id="rs-f-season"
+            v-model="draft.season"
+            class="mt-input rs-select"
+            aria-describedby="rs-f-season-help"
+          >
+            <option :value="undefined">All seasons</option>
+            <option v-if="draft.season && seasonGone" :value="draft.season">Deleted season</option>
+            <option v-for="s in seasonList" :key="s.id" :value="s.id">
+              {{ s.name }} · {{ seasonDays(s) }}
+            </option>
+          </select>
+        </template>
+        <span v-else class="mt-label">Season</span>
+        <p id="rs-f-season-help" ref="seasonHelpLine" class="mt-help" role="status" tabindex="-1">
+          {{ seasonHelp }}
+        </p>
+        <p v-if="draft.format && seasonStatus === 'failed'" class="mt-help" role="alert">
+          Couldn't load the seasons.
+          <button class="mt-button mt-button--tertiary" type="button" @click="retrySeasons">
+            Try again
+          </button>
+        </p>
       </div>
 
       <div v-if="team" class="mt-field">

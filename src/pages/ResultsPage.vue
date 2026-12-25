@@ -18,6 +18,7 @@ import RecentMatches from '../components/results/RecentMatches.vue'
 import RecordTable, { type RecordRow } from '../components/results/RecordTable.vue'
 import ResultsSummary from '../components/results/ResultsSummary.vue'
 import { useDecks } from '../composables/useDecks'
+import { useFlag } from '../composables/useFlag'
 import {
   filtersToQuery,
   loadFilterArchetypes,
@@ -26,8 +27,10 @@ import {
   useReport,
 } from '../composables/useResults'
 import { takeDeletedNotice } from '../composables/useMatch'
+import { useSeasons } from '../composables/useSeasons'
 import { useSession } from '../composables/useSession'
 import { onToggleRadioKey } from '../lib/radio'
+import { formatDay, formatDays } from '../lib/seasonDates'
 
 const route = useRoute()
 const router = useRouter()
@@ -37,7 +40,12 @@ const { bootstrap } = useSession()
 const viewer = () => bootstrap.value?.viewer.membershipId ?? ''
 
 /** Filters live in the URL (FRONTEND_ARCHITECTURE §6); invalid values are dropped with a notice. */
-const parsed = computed(() => parseFilters(route.query))
+const seasonsOn = useFlag('seasons')
+const parsed = computed(() => {
+  const query = { ...route.query }
+  if (!seasonsOn.value) delete query.season
+  return parseFilters(query)
+})
 const filters = computed(() => parsed.value.filters)
 /** Team view only: games between teammates are left out unless this is on (#411, mockup #417). */
 const includeTeammates = computed(
@@ -57,6 +65,31 @@ watch(
     droppedNotice.value = true
     // The results page owns this query; only report filters belong in it.
     void router.replace({ query: toQuery(filters, includeTeammates.value) })
+  },
+  { immediate: true },
+)
+
+const seasons = useSeasons()
+watch(seasonsOn, (on) => on && void seasons.load(), { immediate: true })
+const season = computed(() => seasons.seasons.value.find((s) => s.id === filters.value.season))
+const seasonGone = computed(
+  () => !!filters.value.season && seasons.status.value === 'ready' && !season.value,
+)
+/** A season from the URL is checked against the list before any report asks for its numbers. */
+const checkingSeason = computed(
+  () =>
+    !!filters.value.season &&
+    (seasons.status.value === 'loading' ||
+      (!!season.value && season.value.format !== filters.value.format)),
+)
+const paused = () => checkingSeason.value || seasonGone.value
+watch(
+  [season, () => filters.value.format],
+  ([known, format]) => {
+    if (!known || known.format === format) return
+    if (format) droppedNotice.value = true
+    const next = format ? { season: undefined } : { format: known.format }
+    void router.replace({ query: toQuery({ ...filters.value, ...next }, includeTeammates.value) })
   },
   { immediate: true },
 )
@@ -88,10 +121,16 @@ async function clearFilters() {
   viewGroup.value?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
 }
 
+function showAllSeasons() {
+  show({ ...filters.value, season: undefined })
+  filtersButton.value?.focus()
+}
+
 const filtersOpen = ref(false)
 const filtersButton = ref<HTMLButtonElement | null>(null)
 function openFilters() {
   void decks.load()
+  if (seasonsOn.value) void seasons.load()
   filtersOpen.value = true
 }
 async function closeFilters(next?: ReportFilters) {
@@ -103,10 +142,14 @@ async function closeFilters(next?: ReportFilters) {
 
 const key = () => ({ viewer: viewer(), filters: filters.value })
 const team = computed(() => filters.value.view === 'team')
+const unlessPaused =
+  <T,>(extra: () => T | null) =>
+  () =>
+    paused() ? null : extra()
 /** Adds the switch to a report's params; the match list never follows it. */
 const withTeammates =
   (extra: () => Record<string, string> | null) => (): Record<string, string> | null => {
-    const params = extra()
+    const params = unlessPaused(extra)()
     return params && includeTeammates.value ? { ...params, includeTeammateGames: 'true' } : params
   }
 const {
@@ -161,6 +204,9 @@ const filterNames = computed(() => {
         'Selected player',
     )
   if (f.format) names.push(FORMATS[f.format])
+  if (f.season) {
+    names.push(season.value?.name ?? (seasonGone.value ? 'Deleted season' : 'Selected season'))
+  } else if (f.format && seasons.inFormat(f.format).length) names.push('All seasons')
   if (f.deck) names.push(decks.decks.value.find((d) => d.id === f.deck)?.name ?? 'Selected deck')
   if (f.ownArchetype) names.push(archetypeName(f.ownArchetype))
   if (f.opponentArchetype) {
@@ -181,8 +227,11 @@ const onGroupKey = (event: KeyboardEvent) =>
     event,
     () => (groupBy.value = groupBy.value === 'deck' ? 'ownArchetype' : 'deck'),
   )
-const own = useReport('/reports/matchups', matchupsResponseSchema, key, () =>
-  team.value || filters.value.deck ? null : { groupBy: groupBy.value },
+const own = useReport(
+  '/reports/matchups',
+  matchupsResponseSchema,
+  key,
+  unlessPaused(() => (team.value || filters.value.deck ? null : { groupBy: groupBy.value })),
 )
 const opponents = useReport(
   '/reports/matchups',
@@ -200,7 +249,7 @@ const players = useReport(
 const knownPlayers = shallowRef<PlayersResponse['rows']>([])
 watch(players.data, (data) => data && (knownPlayers.value = data.rows))
 watch(viewer, () => (knownPlayers.value = []))
-const recent = useRecentMatches(key)
+const recent = useRecentMatches(key, paused)
 const tables = [own, opponents, players, recent]
 const tablesFailed = computed(() => tables.some((r) => r.status.value === 'failed'))
 function reloadTables() {
@@ -233,6 +282,22 @@ const playerRows = computed<RecordRow[]>(
       ci: s.ciLower === null ? null : { lower: s.ciLower, upper: s.ciUpper },
     })) ?? [],
 )
+const onlySeason = computed(() => {
+  const alone = Object.keys(filtersToQuery(filters.value)).every((k) =>
+    ['view', 'format', 'season'].includes(k),
+  )
+  return alone ? season.value : undefined
+})
+const seasonEmptyText = computed(() => {
+  if (!onlySeason.value) return ''
+  const { startsOn, lastDay, status } = onlySeason.value
+  if (lastDay && status === 'ended')
+    return `It ran ${formatDays(startsOn, lastDay)}. No matches were logged on those days.`
+  const who = team.value ? 'the team logs' : 'you log'
+  return lastDay
+    ? `It runs ${formatDays(startsOn, lastDay)}. Matches ${who} on those days count here.`
+    : `It runs from ${formatDay(startsOn)}. Matches ${who} from that day count here.`
+})
 const scope = computed(() =>
   filterNames.value.length ? filterNames.value.join(' · ') : 'all formats',
 )
@@ -290,6 +355,7 @@ const summaryLabel = computed(
       :filters="filters"
       :viewer="viewer()"
       :decks="decks.decks.value"
+      :seasons="seasonsOn ? seasons : null"
       @close="closeFilters()"
       @apply="closeFilters"
     />
@@ -316,6 +382,14 @@ const summaryLabel = computed(
         hasFilters ? `Showing ${filterNames.join(' · ')}` : 'All formats, all decks'
       }}</span>
       <button
+        v-if="filters.season && !seasonGone"
+        class="mt-button mt-button--tertiary"
+        type="button"
+        @click="showAllSeasons"
+      >
+        Show all seasons
+      </button>
+      <button
         v-if="hasFilters"
         class="mt-button mt-button--tertiary"
         type="button"
@@ -325,7 +399,7 @@ const summaryLabel = computed(
       </button>
     </div>
 
-    <div v-if="team" class="rs-switch">
+    <div v-if="team && !seasonGone" class="rs-switch">
       <label class="mt-check"
         ><input
           type="checkbox"
@@ -351,8 +425,17 @@ const summaryLabel = computed(
       </p>
     </div>
 
+    <div v-if="seasonGone" class="rs-empty">
+      <strong>This season no longer exists</strong>
+      <span class="mt-help"
+        >It may have been deleted. Every match still counts when results show all seasons.</span
+      >
+      <button class="mt-button mt-button--secondary" type="button" @click="showAllSeasons">
+        Show all seasons
+      </button>
+    </div>
     <div
-      v-if="status === 'loading'"
+      v-else-if="checkingSeason || status === 'loading'"
       class="rs-loading"
       role="status"
       aria-busy="true"
@@ -378,7 +461,14 @@ const summaryLabel = computed(
       </div>
     </div>
     <template v-else-if="summary">
-      <div v-if="summary.total === 0 && hasFilters" class="rs-empty">
+      <div v-if="summary.total === 0 && onlySeason" class="rs-empty">
+        <strong>No matches in {{ onlySeason.name }}</strong>
+        <span class="mt-help">{{ seasonEmptyText }}</span>
+        <button class="mt-button mt-button--secondary" type="button" @click="showAllSeasons">
+          Show all seasons
+        </button>
+      </div>
+      <div v-else-if="summary.total === 0 && hasFilters" class="rs-empty">
         <strong>No matches for these filters</strong>
         <span class="mt-help">Try another deck or format.</span>
         <button class="mt-button mt-button--secondary" type="button" @click="clearFilters">
