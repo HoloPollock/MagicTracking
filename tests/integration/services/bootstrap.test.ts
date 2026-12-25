@@ -140,11 +140,6 @@ describe('readBootstrap', () => {
       role: 'team_sharer',
     })
     expect(body.team).toEqual({ name: `Boot A ${run}` })
-    expect(body.capabilities).toEqual({
-      canInvite: true,
-      canManageMembers: false,
-      canManageArchetypes: false,
-    })
     expect(body.formats.map((f) => f.key)).toEqual(['modern', 'standard', 'pioneer'])
     // A teammate's deck, another team's deck, and the archived deck are all left out.
     expect(body.decks.map((x) => x.id)).toEqual([d.burn, d.rakdos])
@@ -188,14 +183,25 @@ describe('readBootstrap', () => {
     expect(body.archetypes).toEqual([])
   })
 
-  it('works with no preference row at all, and derives admin capabilities from the role', async () => {
+  it('works with no preference row at all', async () => {
     await db.delete(memberPreference).where(eq(memberPreference.membershipId, m.viewer))
-    const body = await readBootstrap(db, { ...viewer, role: 'admin' })
+    const body = await readBootstrap(db, viewer)
     expect(body.rememberedDeckId).toBeNull()
-    expect(body.capabilities).toEqual({
-      canInvite: true,
-      canManageMembers: true,
-      canManageArchetypes: true,
-    })
   })
+
+  it.each([
+    ['member', false, false],
+    ['team_sharer', true, false],
+    ['admin', true, true],
+  ] as const)(
+    'derives the capabilities of a %s from the role',
+    async (role, canInvite, manages) => {
+      expect((await readBootstrap(db, { ...viewer, role })).capabilities).toEqual({
+        canInvite,
+        canManageMembers: manages,
+        canManageArchetypes: manages,
+        canManageSeasons: manages,
+      })
+    },
+  )
 })
