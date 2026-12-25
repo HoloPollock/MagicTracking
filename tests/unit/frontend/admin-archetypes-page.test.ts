@@ -266,6 +266,19 @@ describe('admin archetypes page', () => {
     expect(sheet().querySelector('.mt-selection__text')!.textContent).toBe('Izzet Phoenix')
   })
 
+  it('starts Merge instead in Merge into when the out-of-date list has no such name', async () => {
+    await mountPage('admin', (m) =>
+      m === 'PATCH' ? refusal('displayName', ARCHETYPE_NAME_TAKEN) : undefined,
+    )
+    await click(byLabel('Rename Izzet Pheonix'))
+    await type(sheet().querySelector<HTMLInputElement>('#aa-rename')!, 'Added Elsewhere')
+    await click(byText('Save name', sheet()))
+    await click(byText('Merge instead', sheet()))
+    const mergeInto = sheet().querySelector<HTMLInputElement>('[role="combobox"]')!
+    expect(mergeInto.labels![0]!.textContent).toContain('Merge into')
+    expect(document.activeElement).toBe(mergeInto)
+  })
+
   it('explains a name refusal the page has no message for as a name problem', async () => {
     await mountPage('admin', (m) =>
       m === 'PATCH' ? refusal('displayName', 'too_long') : undefined,
