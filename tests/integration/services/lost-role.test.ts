@@ -7,6 +7,7 @@ import { archetype } from '../../../server/db/schema/catalog'
 import { season } from '../../../server/db/schema/seasons'
 import { invite, membership, team } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
+import { redeemInvite } from '../../../server/services/access'
 import { mergeArchetype, renameArchetype } from '../../../server/services/archetypes'
 import { createInvite, revokeInvite } from '../../../server/services/invites'
 import { updateMember } from '../../../server/services/members'
@@ -165,6 +166,19 @@ describe('at the same time as the role is lost', () => {
     expect(await queued(leave, write)).toEqual(['saved', 'access_removed'])
     await setCaller({ status: 'active', removedAt: null })
     expect(await queued(write, leave)).toEqual(['saved', 'saved'])
+  })
+
+  it("demoting a link's creator while someone joins with it: the join finds it revoked", async () => {
+    let joined: unknown
+    const join = async () => {
+      joined = await redeemInvite(
+        db,
+        { id: 'joiner', displayName: 'Joiner' },
+        { inviteId: ownLink },
+      )
+    }
+    expect(await queued(demote, join)).toEqual(['saved', 'saved'])
+    expect(joined).toEqual({ outcome: 'revoked' })
   })
 
   it.each(writes)('%s: a demotion waits until it commits', async (_, write) => {
