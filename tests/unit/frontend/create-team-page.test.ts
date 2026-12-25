@@ -201,6 +201,7 @@ describe('trying again after a lost answer (#709)', () => {
     ['a dropped connection', lost],
     ['a timeout', () => Promise.reject(new DOMException('late', 'TimeoutError'))],
     ['an unreadable answer', () => new Response('<html>', { status: 201 })],
+    ['a gateway error page', () => new Response('<html>', { status: 502 })],
   ])('after %s, opens the team that was made instead of making a second', async (_what, answer) => {
     const w = await loseAnswer({ later: listing(made), answer })
     await w.again()
@@ -264,6 +265,20 @@ describe('trying again after a lost answer (#709)', () => {
     await fill(w, 'Saturday')
     expect(w.sent).toHaveLength(2)
     await fill(w, 'Friday')
+    expect(w.sent).toHaveLength(2)
+    expect(w.router.currentRoute.value.path).toBe(`/t/${NEW_ID}`)
+  })
+
+  it('ignores a second press while the list is still loading', async () => {
+    let answer!: (r: Response) => void
+    const later = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)))
+    const w = await loseAnswer({ later })
+    await w.again()
+    await w.again()
+    expect(later).toHaveBeenCalledTimes(1)
+    answer(listing()())
+    await flushPromises()
+    expect(later).toHaveBeenCalledTimes(1)
     expect(w.sent).toHaveLength(2)
     expect(w.router.currentRoute.value.path).toBe(`/t/${NEW_ID}`)
   })

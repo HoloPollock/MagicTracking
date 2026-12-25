@@ -109,17 +109,22 @@ describe('a response from a newer server', () => {
     })
   })
 
+  it.each(Object.keys(bootstrapResponseSchema.shape.capabilities.shape))(
+    'still refuses a bootstrap missing only %s',
+    async (key) => {
+      const capabilities = { ...boot.capabilities, [key]: undefined }
+      await expect(
+        answer(bootstrapResponseSchema, { ...boot, capabilities }),
+      ).rejects.toMatchObject({ code: 'bad_response' })
+    },
+  )
+
   it.each<[string, z.ZodType, unknown]>([
     ['a missing field', teamsResponseSchema, { ...teams, ...NEW, teams: undefined }],
     [
       'a missing true/false field that is not a flag',
       matchListResponseSchema,
       { ...matches, items: [{ ...match, isOwn: undefined }] },
-    ],
-    [
-      'a missing capability',
-      bootstrapResponseSchema,
-      { ...boot, capabilities: { canInvite: true, canManageMembers: true } },
     ],
     ['no flags at all', teamsResponseSchema, { ...teams, flags: undefined }],
     [

@@ -64,16 +64,19 @@ describe('response builders', () => {
       canInvite: false,
       canManageMembers: false,
       canManageArchetypes: false,
+      canManageSeasons: false,
     })
     expect(can('team_sharer')).toMatchObject({
       canInvite: true,
       canManageMembers: false,
       canManageArchetypes: false,
+      canManageSeasons: false,
     })
     expect(can('admin')).toMatchObject({
       canInvite: true,
       canManageMembers: true,
       canManageArchetypes: true,
+      canManageSeasons: true,
     })
   })
 
