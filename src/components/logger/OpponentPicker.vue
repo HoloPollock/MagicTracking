@@ -18,6 +18,7 @@ const props = withDefaults(
     creating?: boolean
     /** Reused by the deck sheet, which names the field "Archetype" and has no Unknown option. */
     label?: string
+    listLabel?: string | undefined
     clearLabel?: string
     idBase?: string
     allowUnknown?: boolean
@@ -28,6 +29,7 @@ const props = withDefaults(
   {
     error: undefined,
     label: 'Opponent archetype',
+    listLabel: undefined,
     clearLabel: 'Clear opponent',
     idBase: 'opp',
     allowUnknown: true,
@@ -229,7 +231,7 @@ defineExpose({
         :class="{ 'opp-popover--holds-space': onlyCreate }"
         :style="{ visibility: expanded ? undefined : 'hidden' }"
         role="listbox"
-        :aria-label="`${formatLabel} archetypes`"
+        :aria-label="listLabel ?? `${formatLabel} archetypes`"
       >
         <li
           v-for="(m, i) in matches"
