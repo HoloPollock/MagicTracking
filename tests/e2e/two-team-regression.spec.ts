@@ -22,6 +22,7 @@ import {
   buildPlayers,
   buildSummary,
 } from '../builders/reports'
+import { buildSeason, buildSeasonList } from '../builders/seasons'
 import { buildTeam, buildTeams } from '../builders/teams'
 
 // MULTI_TEAM §9 step 8: a player in two teams never sees, logs, invites, or
@@ -148,6 +149,11 @@ function answer(t: Team, method: string, path: string, query: URLSearchParams, b
         decks: [t.deck],
         rememberedDeckId: t.deck.id,
         archetypes: t.archetypes,
+        flags: { seasons: true },
+      })
+    case 'GET /seasons':
+      return buildSeasonList({
+        seasons: [buildSeason({ id: id(t.key + 'b0', 1), name: `${t.word} Season` })],
       })
     case 'GET /archetypes':
       return listArchetypesResponseSchema.parse({ archetypes: t.archetypes })
@@ -315,7 +321,7 @@ test("invites and role changes go to the admin's team; a member's team has no ad
 })
 
 // The switcher keeps the page, so each page's own data must reload for the new team.
-for (const path of ['', '/results', '/decks', '/team']) {
+for (const path of ['', '/results', '/decks', '/team', '/seasons']) {
   test(`switching teams on "${path || '/'}", then going back, shows only the team in the URL`, async ({
     page,
     context,

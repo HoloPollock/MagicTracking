@@ -4,8 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
 import { authClient } from '../../../src/lib/auth'
-import { bootstrapFixture, readySession, TEAM_ROUTE, teamRoute } from './session-fixture'
+import { bootstrapFixture, readySession, TEAM_API, TEAM_ROUTE, teamRoute } from './session-fixture'
 import { createAppRouter } from '../../../src/router'
+import { buildMatch } from '../../builders/matches'
+import { buildTeam, buildTeams } from '../../builders/teams'
 
 // Still a member: only the capability may open Archetypes, never the role name (PRODUCT_DESIGN §4).
 const admin = {
@@ -14,13 +16,17 @@ const admin = {
 
 async function mountAt(
   path: string,
-  options: { attachTo?: Element; session?: Parameters<typeof readySession>[0] } = {},
+  options: {
+    attachTo?: Element
+    session?: Parameters<typeof readySession>[0]
+    answer?: (url: string) => Response | undefined
+  } = {},
 ) {
   await readySession(options.session)
   // Some pages call the API on mount (access check, invite preview); keep every test offline.
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response(null, { status: 503 })),
+    vi.fn(async (url: string) => options.answer?.(url) ?? new Response(null, { status: 503 })),
   )
   const router = createAppRouter(createMemoryHistory())
   await router.push(router.resolve(path).meta.bare ? path : teamRoute(path))
@@ -44,6 +50,45 @@ describe('app navigation shell', () => {
     // The hidden separator keeps the two names apart for screen readers.
     expect(brand.element.textContent?.trim()).toBe('MagicTracking / Team Thursday')
     expect(brand.get('.sidebar__team').attributes('title')).toBe('Team Thursday')
+  })
+
+  it('shares its team list with the logger, whose saved message then names the team', async () => {
+    const match = buildMatch()
+    const { viewer } = bootstrapFixture
+    const wrapper = await mountAt('/', {
+      session: {
+        team: { name: 'Team Thursday' },
+        rememberedDeckId: match.deck.id,
+        decks: [
+          {
+            ...match.deck,
+            format: match.format,
+            archetype: match.ownArchetype,
+            owner: { membershipId: viewer.membershipId, displayName: viewer.displayName },
+            archivedAt: null,
+            hasMatches: true,
+            version: 1,
+          },
+        ],
+      },
+      answer: (url) => {
+        if (url === '/api/v1/teams') {
+          const teams = [buildTeam({ name: 'Team Thursday' }), buildTeam({ teamId: 'other' })]
+          return Response.json(buildTeams({ teams }))
+        }
+        return url === `${TEAM_API}/matches` ? Response.json(match, { status: 201 }) : undefined
+      },
+    })
+    await flushPromises()
+    const button = (name: string) =>
+      wrapper.findAll('form button').find((b) => b.text().startsWith(name))!
+    await button("Don't know?").trigger('click')
+    for (const result of ['Win', 'Loss', 'Win']) await button(result).trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('form > [role="status"] .mt-alert__title').text()).toBe(
+      'Saved to Team Thursday: Win 2–1 vs Unknown archetype',
+    )
   })
 
   it('shows Log, Results, and Decks in both navs', async () => {

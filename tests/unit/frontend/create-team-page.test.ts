@@ -145,6 +145,34 @@ describe('create a team (#456)', () => {
     expect(w.get('button[type="submit"]').text()).toBe('Try again')
   })
 
+  it('shows only the latest message through team limit, offline, too fast, and limit again', async () => {
+    let settle!: { resolve: (r: Response) => void; reject: (e: Error) => void }
+    api({
+      'GET /teams': teamList,
+      'POST /teams': () =>
+        new Promise<Response>((resolve, reject) => (settle = { resolve, reject })),
+    })
+    const w = await mountCreate()
+    const messages = () => w.findAll('[role="alert"]').map((a) => a.text())
+    const button = () => w.get('button[type="submit"]').text()
+    const atLimit = () => settle.resolve(fail(409, 'team_limit_reached'))
+    const steps: [() => void, string, string][] = [
+      [atLimit, 'You already have 3 teams', 'Create team'],
+      [() => settle.reject(new TypeError('Failed to fetch')), offline, 'Try again'],
+      [() => settle.resolve(fail(429, 'rate_limited')), tooFast, 'Try again'],
+      [atLimit, 'You already have 3 teams', 'Create team'],
+    ]
+    for (const [answer, text, label] of steps) {
+      await fill(w, 'Friday', 'Sam')
+      expect(button()).toBe('Creating team…')
+      expect(messages()).toEqual([])
+      answer()
+      await flushPromises()
+      expect(messages()).toEqual([expect.stringContaining(text)])
+      expect(button()).toBe(label)
+    }
+  })
+
   it('while creating, ignores presses and holds the fields', async () => {
     let answer!: (r: Response) => void
     const sent = api({

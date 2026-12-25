@@ -245,6 +245,30 @@ describe('switching teams', () => {
     expect(router.currentRoute.value.name).toBe('privacy')
   })
 
+  it('stays on the first team when a slow switch left with Back is then refused with a 401', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/results'))
+    await router.push(teamRoute('/decks'))
+    const answers = new Map<string, (res: Response) => void>()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => new Promise<Response>((r) => answers.set(url, r))),
+    )
+    const bootstrapOf = (teamId: string) => `/api/v1/teams/${teamId}/bootstrap`
+    const slow = router.push(`/t/${TEAM_B}/decks`)
+    await vi.waitFor(() => expect(answers.has(bootstrapOf(TEAM_B))).toBe(true))
+    router.back()
+    await vi.waitFor(() => expect(answers.has(bootstrapOf(TEST_TEAM_ID))).toBe(true))
+    answers.get(bootstrapOf(TEAM_B))!(apiError(401, 'unauthenticated'))
+    await new Promise((r) => setTimeout(r, 0))
+    answers.get(bootstrapOf(TEST_TEAM_ID))!(json(200, bootstrap))
+    await slow
+
+    await vi.waitFor(() => expect(useSession().status.value).toBe('ready'))
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/results'))
+    expect(sessionTeam()).toBe(TEST_TEAM_ID)
+  })
+
   it('opens the Log when a switch from Seasons to a team without it only loads on Try again', async () => {
     let down = true
     stubApi((path, url) => {
