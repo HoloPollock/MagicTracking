@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { FORMATS, formatSchema } from '../../shared/contracts/common'
 import type { Season } from '../../shared/contracts/seasons'
 import AlertBox from '../components/AlertBox.vue'
+import DeleteSeason from '../components/seasons/DeleteSeason.vue'
 import SeasonSheet from '../components/seasons/SeasonSheet.vue'
+import TimeZoneSheet from '../components/seasons/TimeZoneSheet.vue'
 import { useSeasons } from '../composables/useSeasons'
 import { useSession } from '../composables/useSession'
 import { formatDay, formatDays, formatTimeZone } from '../lib/seasonDates'
 
 const { bootstrap } = useSession()
-const isAdmin = computed(() => bootstrap.value?.capabilities.canManageMembers ?? false)
+const canManage = computed(() => bootstrap.value?.capabilities.canManageSeasons ?? false)
 const seasons = useSeasons()
 const { status, stale, timeZone, load, inFormat } = seasons
 void load()
@@ -35,32 +37,53 @@ async function retry() {
 }
 
 const newButton = ref<HTMLButtonElement | null>(null)
-const sheetOpen = ref(false)
+type Dialog =
+  { kind: 'form'; season: Season | null } | { kind: 'delete'; season: Season } | { kind: 'zone' }
+const dialog = shallowRef<Dialog | null>(null)
+let opener: HTMLElement | null = null
 const sheet = ref<InstanceType<typeof SeasonSheet> | null>(null)
 const notice = ref<{ title: string; text: string } | null>(null)
-function openSheet() {
+function open(next: Dialog, event: Event) {
+  opener = event.currentTarget as HTMLElement
   notice.value = null
-  sheetOpen.value = true
+  dialog.value = next
 }
-async function closeSheet() {
-  sheetOpen.value = false
+async function close() {
+  dialog.value = null
   await nextTick()
+  const target = opener?.isConnected ? opener : (newButton.value ?? heading.value)
   // The first season swaps this button behind the open sheet; Safari won't focus it before layout.
-  newButton.value?.getBoundingClientRect()
-  newButton.value?.focus()
+  target?.getBoundingClientRect()
+  target?.focus()
 }
-function onAdded(season: Season) {
+function onSaved(season: Season, verb: 'added' | 'saved') {
   const { name, format, startsOn, endsOn, lastDay } = season
   const next = inFormat(format)
     .filter((s) => s.startsOn > startsOn)
     .at(-1)
   notice.value = {
-    title: `${name} added`,
+    title: `${name} ${verb}`,
     text: !lastDay
       ? `It runs from ${formatDay(startsOn)}, with no last day.`
-      : `It runs ${formatDays(startsOn, lastDay)}${!endsOn && next ? `, until ${next.name} starts` : ''}.`,
+      : `It runs ${formatDays(startsOn, lastDay)}${lastDay !== endsOn && next ? `, until ${next.name} starts` : ''}.`,
   }
-  void closeSheet()
+  void close()
+}
+async function onDeleted({ name }: Season) {
+  notice.value = {
+    title: `${name} deleted`,
+    text: 'Results have regrouped. No matches were deleted.',
+  }
+  dialog.value = null
+  await nextTick()
+  heading.value?.focus()
+}
+function onTimeZoneChanged(zone: string) {
+  notice.value = {
+    title: 'Timezone changed',
+    text: `Seasons now start and end at midnight in ${formatTimeZone(zone)}.`,
+  }
+  void close()
 }
 
 function guardSheet() {
@@ -77,12 +100,12 @@ onBeforeRouteLeave(guardSheet)
     <div class="tm-head">
       <h1 ref="heading" class="mt-page-title" tabindex="-1">Seasons</h1>
       <button
-        v-if="isAdmin && groups.length"
+        v-if="canManage && groups.length"
         ref="newButton"
         class="mt-button mt-button--primary"
         type="button"
         aria-haspopup="dialog"
-        @click="openSheet"
+        @click="open({ kind: 'form', season: null }, $event)"
       >
         <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 5v14M5 12h14" /></svg
@@ -139,19 +162,19 @@ onBeforeRouteLeave(guardSheet)
           A season is a named date range for one format. Matches count in the season that covers the
           day they were logged.
           {{
-            isAdmin
+            canManage
               ? 'Add one to see results for just those dates.'
               : 'Admins can add them. Until then, results count every match.'
           }}
         </p>
       </div>
       <button
-        v-if="isAdmin"
+        v-if="canManage"
         ref="newButton"
         class="mt-button mt-button--primary mt-button--block"
         type="button"
         aria-haspopup="dialog"
-        @click="openSheet"
+        @click="open({ kind: 'form', season: null }, $event)"
       >
         <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 5v14M5 12h14" /></svg
@@ -163,7 +186,7 @@ onBeforeRouteLeave(guardSheet)
       <p class="mt-help">
         A season is a named date range for one format. Matches count in the season that covers the
         day they were logged.
-        {{ isAdmin ? '' : 'Only admins can add or change seasons.' }}
+        {{ canManage ? '' : 'Only admins can add or change seasons.' }}
       </p>
       <section
         v-for="group in groups"
@@ -183,7 +206,26 @@ onBeforeRouteLeave(guardSheet)
               <span class="mt-deck-picker__meta"
                 ><span class="mt-badge">{{ STATUS[s.status] }}</span> {{ range(s) }}</span
               ></span
-            >
+            ><span v-if="canManage" class="tm-row-actions">
+              <button
+                class="mt-button mt-button--tertiary"
+                type="button"
+                aria-haspopup="dialog"
+                :aria-label="`Edit ${s.name}, ${FORMATS[s.format]}`"
+                @click="open({ kind: 'form', season: s }, $event)"
+              >
+                Edit
+              </button>
+              <button
+                class="mt-button mt-button--tertiary"
+                type="button"
+                aria-haspopup="dialog"
+                :aria-label="`Delete ${s.name}, ${FORMATS[s.format]}`"
+                @click="open({ kind: 'delete', season: s }, $event)"
+              >
+                Delete
+              </button>
+            </span>
           </li>
         </ul>
       </section>
@@ -193,17 +235,48 @@ onBeforeRouteLeave(guardSheet)
         <p class="mt-help">
           Seasons start and end at midnight in this timezone, for everyone on the team.
         </p>
+        <button
+          v-if="canManage"
+          class="mt-button mt-button--secondary sp-zone-button"
+          type="button"
+          aria-haspopup="dialog"
+          @click="open({ kind: 'zone' }, $event)"
+        >
+          Change timezone
+        </button>
       </section>
     </template>
 
     <SeasonSheet
-      v-if="sheetOpen"
+      v-if="dialog?.kind === 'form'"
+      :key="dialog.season?.version ?? 'new'"
       ref="sheet"
       :seasons="seasons"
-      @close="closeSheet"
-      @added="onAdded"
+      :season="dialog.season"
+      @close="close"
+      @saved="onSaved($event, dialog.season ? 'saved' : 'added')"
+      @reload="dialog = { kind: 'form', season: $event }"
+    />
+    <DeleteSeason
+      v-else-if="dialog?.kind === 'delete'"
+      :seasons="seasons"
+      :season="dialog.season"
+      @close="close"
+      @deleted="onDeleted"
+    />
+    <TimeZoneSheet
+      v-else-if="dialog?.kind === 'zone' && timeZone"
+      :seasons="seasons"
+      :current="timeZone"
+      @close="close"
+      @changed="onTimeZoneChanged"
     />
   </div>
 </template>
 
 <style scoped src="./team-page.css"></style>
+<style scoped>
+.sp-zone-button {
+  align-self: flex-start;
+}
+</style>

@@ -6,10 +6,12 @@ import {
   SEASON_NAME_MAX,
   timeZoneSettingSchema,
   type CreateSeasonRequest,
+  type Season,
 } from '../../shared/contracts/seasons'
 import { findSeasonOverlap } from '../../shared/domain/season-overlap'
 import type { ApiError } from '../lib/api'
 import { fieldErrorText, summarizeFields } from '../lib/errorText'
+import { datesEffect, lastDayOf } from '../lib/seasonChanges'
 import { browserTimeZone, dayBefore, formatDay, formatDays, todayIn } from '../lib/seasonDates'
 import { isSeasonOverlap, type Seasons } from './useSeasons'
 
@@ -21,21 +23,22 @@ const NO_NAME = 'Give the season a name.'
 const NO_FIRST_DAY = 'Choose the first day.'
 const BAD_LAST_DAY = 'Finish the last day, or leave it empty.'
 
-export function useSeasonForm({ timeZone, inFormat }: Pick<Seasons, 'timeZone' | 'inFormat'>) {
+/** `season` is the one being edited; null adds one. */
+export function useSeasonForm(
+  { timeZone, inFormat }: Pick<Seasons, 'timeZone' | 'inFormat'>,
+  season: Season | null,
+) {
   const ownTimeZone = browserTimeZone()
-  const draft = reactive({
-    format: null as Format | null,
-    name: '',
-    startsOn: '',
-    endsOn: '',
+  const initial = {
+    format: (season?.format ?? null) as Format | null,
+    name: season?.name ?? '',
+    startsOn: season?.startsOn ?? '',
+    endsOn: season?.endsOn ?? '',
     timeZone: ownTimeZone,
-  })
+  }
+  const draft = reactive({ ...initial })
   const errors = ref<Errors>({})
-  const dirty = computed(
-    () =>
-      !!(draft.format || draft.name || draft.startsOn || draft.endsOn) ||
-      draft.timeZone !== ownTimeZone,
-  )
+  const dirty = computed(() => FIELDS.some((field) => draft[field] !== initial[field]))
 
   const entered = () => ({
     format: draft.format,
@@ -78,7 +81,10 @@ export function useSeasonForm({ timeZone, inFormat }: Pick<Seasons, 'timeZone' |
 
   function overlaps(): boolean {
     const dates = entered()
-    const overlap = findSeasonOverlap(dates, inFormat(draft.format))
+    const overlap = findSeasonOverlap(
+      dates,
+      inFormat(draft.format).filter((s) => s.id !== season?.id),
+    )
     if (!overlap) return false
     const { name, startsOn, lastDay } = overlap.season
     errors.value =
@@ -101,7 +107,7 @@ export function useSeasonForm({ timeZone, inFormat }: Pick<Seasons, 'timeZone' |
     const seasons = inFormat(format)
     const next = seasons.filter((s) => s.startsOn > startsOn).at(-1)
     const previous = seasons.find((s) => s.startsOn < startsOn)
-    const [lastDay] = [endsOn, next && dayBefore(next.startsOn)].filter((d) => !!d).sort()
+    const lastDay = lastDayOf(endsOn ?? null, next)
     const when =
       lastDay && lastDay < today ? `from then through ${formatDay(lastDay)}` : 'since then'
     const cut =
@@ -109,6 +115,17 @@ export function useSeasonForm({ timeZone, inFormat }: Pick<Seasons, 'timeZone' |
         ? `, and ${previous.name} will end on ${formatDay(dayBefore(startsOn))}`
         : ''
     return `${name} starts on ${formatDay(startsOn)}. ${FORMATS[format]} matches logged ${when} move into it${cut}.`
+  }
+
+  /** What saving does to results, when it needs a confirmation first. */
+  function effect(request: CreateSeasonRequest) {
+    if (!season) {
+      const text = pastEffect(request)
+      return text && { title: 'Add a season that already started?', action: 'Add season', text }
+    }
+    const { startsOn, endsOn = null } = request
+    const text = datesEffect(season, { startsOn, endsOn }, inFormat(season.format))
+    return text && { title: `Change ${season.name}'s dates?`, action: 'Change dates', text }
   }
 
   function applyRefusal(error: ApiError): boolean {
@@ -151,7 +168,7 @@ export function useSeasonForm({ timeZone, inFormat }: Pick<Seasons, 'timeZone' |
     ownTimeZone,
     validate,
     overlaps,
-    pastEffect,
+    effect,
     applyRefusal,
   }
 }

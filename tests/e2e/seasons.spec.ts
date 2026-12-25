@@ -1,5 +1,7 @@
 import {
   createSeasonRequestSchema,
+  deleteSeasonRequestSchema,
+  editSeasonRequestSchema,
   timeZoneSettingSchema,
   type Season,
 } from '../../shared/contracts/seasons'
@@ -11,12 +13,12 @@ import { E2E_TEAM_ID, endpointPath, signedInLogger } from './logger-stub'
 
 test.use({ timezoneId: 'America/New_York' })
 
-/** An admin on a team with no timezone and no seasons. Records writes, and counts summary reads. */
-async function admin(page: Page, seasonsOn: boolean) {
+/** An admin on a team with no timezone and no seasons, unless given some. Records writes, and counts summary reads. */
+async function admin(page: Page, seasonsOn: boolean, existing: Season[] = []) {
   const sent: string[] = []
   const reads = { summary: 0 }
-  let timeZone: string | null = null
-  let seasons: Season[] = []
+  let timeZone: string | null = existing.length ? 'America/Vancouver' : null
+  let seasons = existing
   await signedInLogger(page, 'admin', { seasons: seasonsOn })
   await page.route('**/api/v1/**', (route) => {
     const request = route.request()
@@ -37,6 +39,24 @@ async function admin(page: Page, seasonsOn: boolean) {
         const season = buildSeason({ ...body, endsOn, lastDay: endsOn, status: 'upcoming' })
         seasons = [season]
         return route.fulfill({ status: 201, json: season })
+      }
+      case `PATCH /seasons/${seasons[0]?.id}`: {
+        const { version, ...body } = editSeasonRequestSchema.parse(request.postDataJSON())
+        sent.push(`PATCH ${body.name} ${body.startsOn} ${body.endsOn} v${version}`)
+        const season = buildSeason({
+          ...seasons[0],
+          ...body,
+          lastDay: body.endsOn,
+          version: version + 1,
+        })
+        seasons = [season, ...seasons.slice(1)]
+        return route.fulfill({ json: season })
+      }
+      case `DELETE /seasons/${seasons[0]?.id}`: {
+        const { version } = deleteSeasonRequestSchema.parse(request.postDataJSON())
+        sent.push(`DELETE v${version}`)
+        seasons = seasons.slice(1)
+        return route.fulfill({ status: 204 })
       }
       case 'GET /reports/summary':
         reads.summary++
@@ -115,6 +135,68 @@ test('a first day in the past asks before adding, and Esc goes back to the form 
   await sheet.getByRole('button', { name: 'Add season' }).click()
   await confirm.getByRole('button', { name: 'Add season' }).click()
   await expect(page.getByText('Winter added')).toBeVisible()
+})
+
+test('an admin moves a season, then deletes it, and Results loads again after each (#679)', async ({
+  page,
+}) => {
+  const { sent, reads } = await admin(page, true, [buildSeason()])
+  const results = page.getByRole('link', { name: 'Results' })
+  await results.click()
+  await expect.poll(() => reads.summary).toBe(1)
+  await goToSeasons(page)
+
+  const edit = page.getByRole('button', { name: 'Edit Spring, Modern' })
+  await edit.click()
+  const sheet = page.getByRole('dialog', { name: 'Edit season' })
+  await expect(sheet.getByLabel('Name')).toBeFocused()
+  await sheet.getByLabel('First day').fill('2027-03-08')
+  await sheet.getByRole('button', { name: 'Save changes' }).click()
+  const move = page.getByRole('alertdialog', { name: "Change Spring's dates?" })
+  await expect(move).toContainText('No matches are deleted.')
+  await expect(move.getByRole('button', { name: 'Go back' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(sheet.getByLabel('First day')).toHaveValue('2027-03-08')
+  expect(sent).toEqual([])
+  await sheet.getByRole('button', { name: 'Save changes' }).click()
+  await move.getByRole('button', { name: 'Change dates' }).click()
+  await expect(page.getByText('Spring saved')).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Spring' })).toContainText(/8\sMar/)
+  await expect(edit).toBeFocused()
+
+  await results.click()
+  await expect.poll(() => reads.summary).toBe(2)
+  await goToSeasons(page)
+  await page.getByRole('button', { name: 'Delete Spring, Modern' }).click()
+  const ask = page.getByRole('alertdialog', { name: 'Delete Spring?' })
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await ask.getByRole('button', { name: 'Delete season' }).click()
+  await expect(page.getByText('Spring deleted')).toBeVisible()
+  await expect(page.getByText('No seasons yet')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Seasons' })).toBeFocused()
+  expect(sent).toEqual(['PATCH Spring 2027-03-08 2027-04-30 v0', 'DELETE v1'])
+
+  await results.click()
+  await expect.poll(() => reads.summary).toBe(3)
+})
+
+test('an admin changes the timezone, and Results loads again (#679)', async ({ page }) => {
+  const { sent, reads } = await admin(page, true, [buildSeason()])
+  await goToSeasons(page)
+  const change = page.getByRole('button', { name: 'Change timezone' })
+  await change.click()
+  const sheet = page.getByRole('dialog', { name: 'Change timezone' })
+  await expect(sheet.getByLabel('Team timezone')).toBeFocused()
+  await sheet.getByLabel('Team timezone').selectOption('America/Toronto')
+  await sheet.getByRole('button', { name: 'Save timezone' }).click()
+  const ask = page.getByRole('alertdialog', { name: "Change the team's timezone?" })
+  await expect(ask.getByRole('button', { name: 'Go back' })).toBeFocused()
+  await ask.getByRole('button', { name: 'Change timezone' }).click()
+  await expect(page.getByText('Timezone changed')).toBeVisible()
+  await expect(change).toBeFocused()
+  expect(sent).toEqual(['PUT /time-zone America/Toronto'])
+  await page.getByRole('link', { name: 'Results' }).click()
+  await expect.poll(() => reads.summary).toBe(1)
 })
 
 test('with the flag off there is no entry, and the address is "Page not found" (#649)', async ({

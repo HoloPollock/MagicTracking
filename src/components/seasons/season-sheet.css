@@ -1,0 +1,20 @@
+.tm-sheet :is(h2, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ss-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-4);
+}
+.ss-fields[inert] {
+  opacity: 0.6;
+}
+.ss-formats {
+  grid-template-columns: repeat(3, 1fr);
+}
+.ss-input {
+  padding-left: var(--mt-space-3);
+  font: inherit;
+  color: inherit;
+}
