@@ -8,8 +8,8 @@ import {
 /** Message for every `internal` error. Real details go to logs, never to the client. */
 export const INTERNAL_ERROR_MESSAGE = 'Something went wrong on our side. Try again in a moment.'
 
-/** `not_found` for a deck or match that is missing or outside the viewer's team (DESIGN_SYSTEM §8). */
-export const notFound = (what: 'deck' | 'match') =>
+/** `not_found` for a deck, match, or season that is missing or outside the viewer's team (DESIGN_SYSTEM §8). */
+export const notFound = (what: 'deck' | 'match' | 'season') =>
   new AppError('not_found', `We can’t find that ${what}. It may have been deleted.`)
 
 /** The 404 for an API route that does not exist, or is switched off (a flag or test mode). */
