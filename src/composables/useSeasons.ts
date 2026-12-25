@@ -14,17 +14,14 @@ import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 export const isSeasonOverlap = (error: ApiError) =>
   Object.values(error.fieldErrors ?? {}).some((p) => p.some((x) => x.code === SEASON_OVERLAP))
 
-/** The Seasons page's one data owner (mockup 641): the team's seasons, its timezone, and adding one. */
 export function useSeasons() {
   const timeZone = ref<string | null>(null)
   const seasons = shallowRef<Season[]>([])
   const status = ref<'loading' | 'ready' | 'failed'>('loading')
-  /** A refresh failed, so the list on screen may be out of date. */
   const stale = ref(false)
   let current: AbortController | null = null
   onScopeDispose(() => current?.abort())
 
-  /** A newer load cancels an older one; once the list shows, a failed refresh keeps it. */
   async function load() {
     current?.abort()
     const controller = (current = new AbortController())
@@ -46,7 +43,6 @@ export function useSeasons() {
     }
   }
 
-  /** One format's seasons, latest first day first. */
   const inFormat = (format: Format | null) =>
     seasons.value
       .filter((s) => s.format === format)
@@ -60,7 +56,6 @@ export function useSeasons() {
         s.name === body.name && s.startsOn === body.startsOn && s.endsOn === (body.endsOn ?? null),
     )
 
-  /** Adds a season, first setting the team's timezone if it has none. */
   async function add(
     body: CreateSeasonRequest,
     chosenTimeZone: string,
@@ -81,7 +76,7 @@ export function useSeasons() {
         schema: seasonResponseSchema,
         timeoutMs: SAVE_TIMEOUT_MS,
       })
-      seasons.value = [...seasons.value, season] // still listed if the refresh fails
+      seasons.value = [...seasons.value, season]
       await load()
       return { ok: true, season }
     } catch (error) {

@@ -21,7 +21,6 @@ const NO_NAME = 'Give the season a name.'
 const NO_FIRST_DAY = 'Choose the first day.'
 const BAD_LAST_DAY = 'Finish the last day, or leave it empty.'
 
-/** Draft and checks for the New season sheet (mockup 641). The server re-validates everything. */
 export function useSeasonForm({ timeZone, inFormat }: Pick<Seasons, 'timeZone' | 'inFormat'>) {
   const ownTimeZone = browserTimeZone()
   const draft = reactive({
@@ -45,14 +44,19 @@ export function useSeasonForm({ timeZone, inFormat }: Pick<Seasons, 'timeZone' |
     endsOn: draft.endsOn || null,
   })
 
-  /** The request, or null with every field's error set. `lastDayUnfinished`: typed only in part. */
   function validate(lastDayUnfinished: boolean): CreateSeasonRequest | null {
     const values = entered()
     const parsed = createSeasonRequestSchema.safeParse(values)
-    // Zod compares the two days only once every field parses, so ask again with the others valid.
-    const days = createSeasonRequestSchema.safeParse({ ...values, format: 'modern', name: 'x' })
+    const daysWithOthersValid = createSeasonRequestSchema.safeParse({
+      ...values,
+      format: 'modern',
+      name: 'x',
+    })
     const next: Errors = {}
-    for (const issue of [...(parsed.error?.issues ?? []), ...(days.error?.issues ?? [])]) {
+    for (const issue of [
+      ...(parsed.error?.issues ?? []),
+      ...(daysWithOthersValid.error?.issues ?? []),
+    ]) {
       const field = issue.path[0] as SeasonField
       if (field === 'format') next.format = 'Choose a format.'
       else if (field === 'startsOn') next.startsOn = NO_FIRST_DAY
@@ -72,7 +76,6 @@ export function useSeasonForm({ timeZone, inFormat }: Pick<Seasons, 'timeZone' |
     return parsed.success && Object.keys(next).length === 0 ? parsed.data : null
   }
 
-  /** Whether the dates meet a season in the list; if so, the field to change says which. */
   function overlaps(): boolean {
     const dates = entered()
     const overlap = findSeasonOverlap(dates, inFormat(draft.format))
@@ -92,7 +95,6 @@ export function useSeasonForm({ timeZone, inFormat }: Pick<Seasons, 'timeZone' |
     return true
   }
 
-  /** What adding this season does to matches already logged, or null when it starts today or later. */
   function pastEffect({ format, name, startsOn, endsOn }: CreateSeasonRequest): string | null {
     const today = todayIn(timeZone.value ?? draft.timeZone)
     if (startsOn >= today) return null
@@ -109,7 +111,6 @@ export function useSeasonForm({ timeZone, inFormat }: Pick<Seasons, 'timeZone' |
     return `${name} starts on ${formatDay(startsOn)}. ${FORMATS[format]} matches logged ${when} move into it${cut}.`
   }
 
-  /** Puts a refusal next to its field, and says whether it could. The list is already reloaded. */
   function applyRefusal(error: ApiError): boolean {
     const refused: FieldErrors = error.fieldErrors ?? {}
     if (isSeasonOverlap(error) && overlaps()) return true

@@ -319,6 +319,7 @@ describe('adding a season', () => {
   it.each([
     [{ ...MAY, name: 'x'.repeat(41) }, 'name', 'Use 40 characters or fewer.'],
     [{ ...MAY, first: '' }, 'first', 'Choose the first day.'],
+    [{ ...MAY, name: 'May\0' }, 'name', 'Remove the hidden character that can’t be saved.'],
   ])('refuses %o before sending', async (fields, id, message) => {
     const page = await open()
     await press('New season')

@@ -61,7 +61,6 @@ function onAdded(season: Season) {
   void closeSheet()
 }
 
-/** Back with unsaved changes asks first, as Close does. */
 function guardSheet() {
   if (!sheet.value?.dirty) return
   sheet.value.requestClose()

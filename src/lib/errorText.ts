@@ -50,7 +50,6 @@ export function retryText(error: ApiError): string {
   return error.code === 'network_error' ? CONNECTION_TEXT : RETRY_TEXT
 }
 
-/** The alert over a form with invalid fields: "Check 2 fields", "Choose a format and name the deck." */
 export function summarizeFields(asks: readonly string[]) {
   const text = asks.length > 1 ? `${asks.slice(0, -1).join(', ')} and ${asks.at(-1)}` : asks[0]!
   return {

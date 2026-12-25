@@ -11,7 +11,6 @@ import { formatTimeZone, timeZoneNames } from '../../lib/seasonDates'
 import AlertBox from '../AlertBox.vue'
 import FieldError from '../FieldError.vue'
 
-/** "New season" (mockup 641). */
 const props = defineProps<{ seasons: Seasons }>()
 const emit = defineEmits<{ close: []; added: [season: Season] }>()
 
@@ -42,7 +41,6 @@ async function save() {
   failure.value = null
   const request = form.validate(lastDay.value?.validity.badInput ?? false)
   if (!request) return focusFirstInvalid()
-  // Another admin may have set the timezone since the page loaded; sending ours would replace it.
   if (!timeZone.value) await whileSaving(props.seasons.load())
   if (form.overlaps()) return focusFirstInvalid()
   const effect = form.pastEffect(request)
@@ -50,7 +48,6 @@ async function save() {
   past.value = { request, effect }
   return askPast()
 }
-/** The fields go inert meanwhile, so focus inside them moves to the button first. */
 function whileSaving<T>(work: Promise<T>): Promise<T> {
   saveButton.value?.focus()
   saving.value = true
@@ -63,7 +60,6 @@ async function send(request: CreateSeasonRequest) {
   failure.value = `Your entry is still here. ${errorText(result.error)}`
 }
 
-// ---- A first day in the past moves matches already logged, so it asks first.
 const past = ref<{ request: CreateSeasonRequest; effect: string } | null>(null)
 const pastDialog = ref<HTMLDialogElement | null>(null)
 const goBackButton = ref<HTMLButtonElement | null>(null)
@@ -80,7 +76,6 @@ function confirmPast() {
   return send(past.value!.request)
 }
 
-// ---- Closing: unsaved changes ask first, as in the deck form (mockup 121).
 const discardDialog = ref<HTMLDialogElement | null>(null)
 const keepEditingButton = ref<HTMLButtonElement | null>(null)
 const {
