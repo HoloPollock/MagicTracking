@@ -336,7 +336,6 @@ function onOutcomeKey(event: KeyboardEvent) {
 }
 @media (forced-colors: active) {
   .mt-result[aria-checked='true'],
-  .mt-segmented__option[aria-checked='true'],
   .mt-option--active,
   .mt-tabbar a[aria-current='page'],
   .mt-sidebar a[aria-current='page'] {

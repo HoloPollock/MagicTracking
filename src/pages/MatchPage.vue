@@ -387,15 +387,6 @@ async function confirmDelete() {
   width: 100%;
   height: 48px;
 }
-.mx-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mt-space-4);
-  padding: var(--mt-space-4);
-  background: var(--mt-color-surface);
-  border: var(--mt-border-width) solid var(--mt-color-border);
-  border-radius: var(--mt-radius-lg);
-}
 .mx-dl {
   display: grid;
   grid-template-columns: minmax(96px, max-content) 1fr;
