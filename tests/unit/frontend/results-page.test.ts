@@ -1465,6 +1465,18 @@ describe('results: platform and play context filters (#639)', () => {
     expect(new Set(asked(w).map(String))).toEqual(new Set(['paper,tournament']))
   })
 
+  it('takes both out of the URL when set back to "All", without a notice', async () => {
+    const w = await openFilters('/results?format=modern&platform=paper&context=testing')
+    await w.get('#rs-f-platform option').setValue()
+    await w.get('#rs-f-context option').setValue()
+    expect(chosen(w, '#rs-f-platform')).toBe('All platforms')
+    expect(chosen(w, '#rs-f-context')).toBe('All play contexts')
+    await w.get('dialog form').trigger('submit')
+    await flushPromises()
+    expect(query(w)).toEqual({ format: 'modern' })
+    expect(w.text()).not.toContain('Some filters were removed')
+  })
+
   it('says which one is not set', async () => {
     const w = await open('/results?platform=not_set&context=not_set')
     expect(showing(w)).toBe('Showing Platform not set · Play context not set')
