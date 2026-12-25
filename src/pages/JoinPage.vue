@@ -234,7 +234,7 @@ const titles = {
 watchEffect(() => {
   void route.fullPath
   const p = preview.value
-  if (returning.value) {
+  if (returning.value && !failed.value) {
     document.title = `${titles.valid(returning.value)} · MagicTracking`
     return
   }
