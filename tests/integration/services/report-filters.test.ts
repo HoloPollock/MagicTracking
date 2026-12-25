@@ -342,7 +342,6 @@ describe('platform and context filters, the same on all four reports (#638)', ()
       expect(await reports.summary(my)).toMatchObject({ total: n })
       expect((await reports.matchups(my)).rows).toMatchObject(rows)
       expect((await reports.matches(my)).items).toHaveLength(n)
-      // Left out by default, and then only the matching ones are reported as left out.
       expect(await reports.summary(team)).toMatchObject({ total: 0, excludedTeammateGames: n })
     }
   })
