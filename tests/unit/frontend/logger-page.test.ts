@@ -252,16 +252,19 @@ describe('logger page', () => {
       const teamList = shallowRef<TeamsResponse | null>(null)
       const title = await saveOn(teamList, () => pending)
       const announced: string[] = []
-      new MutationObserver(() => announced.push(title())).observe(
-        document.querySelector('form > [role="status"]')!,
-        { childList: true, characterData: true, subtree: true },
-      )
+      const observer = new MutationObserver(() => announced.push(title()))
+      observer.observe(document.querySelector('form > [role="status"]')!, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      })
       teamList.value = buildTeams({ teams: two })
       await flushPromises()
       expect(announced).toEqual([])
       answer(json(201, savedMatch))
       await flushPromises()
       expect(announced).toEqual(['Saved to Team Thursday: Win 2–1 vs Unknown archetype'])
+      observer.disconnect()
     })
 
     it('keeps its words when the teams list loads later, so it is announced once', async () => {

@@ -245,7 +245,7 @@ describe('switching teams', () => {
     expect(router.currentRoute.value.name).toBe('privacy')
   })
 
-  it('stays on the first team when a slow switch left with Back is then refused with a 401', async () => {
+  it('stays on the first team when a slow switch left with Back gets a 401 while that team reloads', async () => {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     const router = await routerAt(teamRoute('/results'))
     await router.push(teamRoute('/decks'))
