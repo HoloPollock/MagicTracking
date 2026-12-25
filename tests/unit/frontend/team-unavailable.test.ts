@@ -73,23 +73,28 @@ describe('a team URL that failed', () => {
     ['a team they were removed from', apiError(403, 'access_removed'), 'Team Thursday'],
   ])('with no other team, takes %s to the no-team page', async (_what, boot, removedFrom) => {
     const w = await openTeam(boot, () => listing([], removedFrom))
+    await vi.waitFor(() => expect(w.get('h1').text()).toBe("You're not on a team yet"))
     expect(w.vm.$router.currentRoute.value.name).toBe('access-required')
-    expect(w.get('h1').text()).toBe("You're not on a team yet")
     expect(w.get('main a[href="/teams/new"]').text()).toBe('Create a team')
     expect(w.text().includes('Your access to Team Thursday was removed')).toBe(!!removedFrom)
-    expect(document.activeElement?.id).toBe('main')
+    await vi.waitFor(() => expect(document.activeElement).toBe(w.get('h1').element))
     expect(document.title).toBe('Team access needed · MagicTracking')
   })
 
-  it('stays where the viewer went if they left before the teams list answered', async () => {
+  it('lets the viewer go where they are heading when the teams list answers on the way', async () => {
     let answer!: (r: Response) => void
     const w = await openTeam(
       apiError(404, 'not_found'),
       () => new Promise<Response>((resolve) => (answer = resolve)),
     )
-    await w.vm.$router.push('/privacy')
+    let arrive!: () => void
+    w.vm.$router.beforeResolve(() => new Promise<void>((resolve) => (arrive = resolve)))
+    const going = w.vm.$router.push('/privacy')
+    await vi.waitFor(() => expect(arrive).toBeDefined())
     answer(listing([]))
     await flushPromises()
+    arrive()
+    await going
     expect(w.vm.$router.currentRoute.value.name).toBe('privacy')
   })
 

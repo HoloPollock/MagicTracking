@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { TeamSummary } from '../../shared/contracts/teams'
 import AuthLayout from '../components/AuthLayout.vue'
@@ -17,24 +17,15 @@ const router = useRouter()
 /** The viewer's other active teams; with none, this page gives way to the no-team page. */
 const teams = shallowRef<TeamSummary[]>([])
 const loaded = ref(false)
-let left = false
-onUnmounted(() => (left = true))
-
-/** Whatever held focus went with the page this one replaced: start again at the top of this one. */
-function focusPage() {
-  if (document.activeElement === document.body) document.getElementById('main')?.focus()
-}
+let leaving = false
+onUnmounted(router.beforeEach(() => void (leaving = true)))
 
 onMounted(async () => {
-  focusPage()
+  // Whatever held focus went with the page this one replaced: start again at the top of this one.
+  if (document.activeElement === document.body) document.getElementById('main')?.focus()
   try {
     teams.value = (await loadTeams()).filter((t) => t.teamId !== route.params.teamId)
-    if (left) return
-    if (!teams.value.length) {
-      await router.replace({ name: 'access-required' })
-      await nextTick()
-      return focusPage()
-    }
+    if (!teams.value.length && !leaving) await router.replace({ name: 'access-required' })
   } catch {
     // The message alone still holds.
   }
@@ -78,7 +69,7 @@ async function onSignOut() {
         </li>
       </ul>
     </div>
-    <!-- The list couldn't load: still a way out, as on the access-required page. -->
+    <!-- No list to choose from: still a way out, as on the access-required page. -->
     <button
       v-else-if="loaded"
       type="button"

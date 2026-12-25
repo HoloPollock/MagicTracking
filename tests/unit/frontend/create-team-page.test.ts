@@ -129,6 +129,7 @@ describe('create a team (#456)', () => {
     ['no response', offline, () => Promise.reject(new TypeError('Failed to fetch'))],
     ['a timeout', offline, () => Promise.reject(new DOMException('late', 'TimeoutError'))],
     ['too many requests', tooFast, () => fail(429, 'rate_limited')],
+    ['a firewall limit', tooFast, () => new Response('Too Many Requests', { status: 429 })],
     ['a server error', ourSide, () => fail(500, 'internal')],
     ['a refusal', ourSide, () => fail(403, 'forbidden')],
     ['an unreadable answer', ourSide, () => new Response('<html>', { status: 502 })],
