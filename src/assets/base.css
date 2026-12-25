@@ -22,8 +22,13 @@ body {
   line-height: var(--mt-leading-normal);
 }
 button,
+input,
+select,
 textarea {
   font: inherit;
+}
+input {
+  text-overflow: ellipsis;
 }
 /* Alerts, hints and field errors name archetypes, which may have no space to wrap at. */
 .mt-alert__body,
