@@ -8,9 +8,9 @@ import type {
   Invite,
   InviteListResponse,
 } from '../../shared/contracts/team'
-import { invite, membership, team } from '../db/schema/team'
+import { invite, membership } from '../db/schema/team'
 import type { Db } from '../db/types'
-import { recheckMembership, type ResolvedMembership } from '../policies/membership'
+import { lockTeam, recheckMembership, type ResolvedMembership } from '../policies/membership'
 import { canGenerateInvite, canRevokeInvite } from '../policies/permissions'
 import { AppError } from '../utils/errors'
 import { hashInviteToken } from './access'
@@ -61,7 +61,7 @@ export async function createInvite(
   assertCanInvite(viewer)
   const token = randomBytes(32).toString('base64url')
   return db.transaction(async (tx) => {
-    await tx.select({ id: team.id }).from(team).where(eq(team.id, viewer.teamId)).for('key share')
+    await lockTeam(tx, viewer.teamId)
     assertCanInvite(await recheckMembership(tx, viewer))
     const [row] = await tx
       .insert(invite)

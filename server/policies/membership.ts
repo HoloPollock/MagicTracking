@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { isPathId } from '../../shared/contracts/common'
-import { membership } from '../db/schema/team'
+import { membership, team } from '../db/schema/team'
 import type { Db, Tx } from '../db/types'
 import { AppError } from '../utils/errors'
 import type { Role } from './permissions'
@@ -44,9 +44,16 @@ export async function resolveMembership(
 }
 
 /**
+ * Keeps the team from being emptied or deleted until the write commits. Take it before locking a
+ * membership or claiming a unique name, if the write then inserts a row that references the team or
+ * can wait for one that does: `leaveTeam` locks the team first, so the two could deadlock.
+ */
+export const lockTeam = (tx: Tx, teamId: string) =>
+  tx.select({ id: team.id }).from(team).where(eq(team.id, teamId)).for('key share')
+
+/**
  * The caller's membership as it is now, locked until the write commits: they may have lost the role
- * since the request started. A write that also locks the team, or inserts a row that references it,
- * must lock the team first, as `leaveTeam` does, or the two can deadlock.
+ * since the request started. `lockTeam` says when to lock the team before this.
  */
 export async function recheckMembership(
   tx: Tx,
