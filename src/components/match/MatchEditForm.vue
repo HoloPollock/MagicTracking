@@ -3,10 +3,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { FORMATS } from '../../../shared/contracts/common'
 import type { ListedMatch } from '../../../shared/contracts/matches'
+import { useFlag } from '../../composables/useFlag'
 import { useMatchDraft } from '../../composables/useMatchDraft'
 import { useDraftErrors, useOpponentCatalog } from '../../composables/useMatchForm'
 import type { Teammates } from '../../composables/useTeam'
 import GameEditor from '../logger/GameEditor.vue'
+import MatchDetailsField from '../logger/MatchDetailsField.vue'
 import NoteField from '../logger/NoteField.vue'
 import OpponentPicker from '../logger/OpponentPicker.vue'
 import TeammatePicker from '../logger/TeammatePicker.vue'
@@ -32,14 +34,24 @@ const emit = defineEmits<{
 const draft = useMatchDraft(props.match)
 const opponents = useOpponentCatalog(() => props.match.format, draft)
 const { catalog, listLoaded, problem: opponentProblem, creating } = opponents
-const { opponentError, resultError, noteError, teammateError, summary, focusFirstInvalid } =
-  useDraftErrors(draft)
+const {
+  opponentError,
+  resultError,
+  noteError,
+  teammateError,
+  detailErrors,
+  detailsRefused,
+  summary,
+  focusFirstInvalid,
+} = useDraftErrors(draft)
 
 const root = ref<HTMLFormElement | null>(null)
 const heading = ref<HTMLElement | null>(null)
 const opponentPicker = ref<InstanceType<typeof OpponentPicker> | null>(null)
 const saveAttempted = ref(false)
 const noteOpen = ref(!!props.match.note)
+const detailsOn = useFlag('matchDetails')
+const detailsOpen = ref(false)
 /** Another tab or device saved first: the form locks and nothing is resent. */
 const conflict = computed(() => draft.failed.value?.code === 'stale_edit')
 
@@ -56,9 +68,10 @@ async function onSubmit() {
   // Deleted in another tab meanwhile: the details then show Not found.
   if (draft.failed.value?.status === 404) return emit('reload')
   if (noteError.value) noteOpen.value = true
+  if (detailsRefused.value) detailsOpen.value = true
   await nextTick()
   if (conflict.value) focus('[data-reload]')
-  else if (summary.value || teammateError.value)
+  else if (summary.value || teammateError.value || detailsRefused.value)
     focusFirstInvalid(root.value, () => opponentPicker.value?.focus())
   else if (draft.failed.value) focus('button[type="submit"]') // focus fell out of the inert fields
 }
@@ -132,7 +145,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
           {{
             teammateError
               ? 'Check the teammate opponent, then save again.'
-              : 'Check your connection and try again.'
+              : detailsRefused
+                ? 'Check the details, then save again.'
+                : 'Check your connection and try again.'
           }}</span
         >
       </div>
@@ -178,6 +193,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
         @open="roster.load"
         @select="draft.selectTeammate"
         @clear="draft.clearTeammate"
+      />
+      <MatchDetailsField
+        v-if="detailsOn"
+        v-model:open="detailsOpen"
+        :draft="draft"
+        :errors="detailErrors"
       />
       <NoteField v-model:open="noteOpen" :draft="draft" :error="noteError" />
     </div>

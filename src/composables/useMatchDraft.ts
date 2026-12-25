@@ -63,7 +63,11 @@ export function useMatchDraft(editing?: ListedMatch) {
   const note = ref(editing?.note ?? '')
   /** The teammate this match was against, if any (#421); independent of deck and opponent. */
   const teammate = ref<MemberRef | null>(editing?.opponentMember ?? null)
-  const details = ref(NO_DETAILS)
+  const details = ref<MatchDetails>({
+    platform: editing?.platform ?? null,
+    playContext: editing?.playContext ?? null,
+    playDraw: editing?.playDraw ?? null,
+  })
 
   const pending = ref(false)
   const failed = ref<ApiError | null>(null)
@@ -100,6 +104,7 @@ export function useMatchDraft(editing?: ListedMatch) {
       drawConfirmed.value,
       note.value.trim(),
       teammate.value?.membershipId,
+      details.value,
     ])
   const initial = snapshot()
   const isDirty = computed(() => snapshot() !== initial)
@@ -235,10 +240,20 @@ export function useMatchDraft(editing?: ListedMatch) {
   const saveEdit = (): Promise<ListedMatch | null> =>
     submit(({ opponent, result, note, opponentMember }) => {
       if (!editing) throw new Error('saveEdit needs a match to edit')
+      const { platform, playContext, playDraw } = details.value
       return apiRequest(teamPath(`/matches/${encodeURIComponent(editing.id)}`), {
         method: 'PATCH',
         // The deck can't change; a missing note or teammate clears it (editMatchRequestSchema).
-        body: { opponent, result, note, opponentMember, version: editing.version },
+        body: {
+          opponent,
+          result,
+          note,
+          opponentMember,
+          ...(platform !== editing.platform && { platform }),
+          ...(playContext !== editing.playContext && { playContext }),
+          ...(playDraw !== editing.playDraw && { playDraw }),
+          version: editing.version,
+        },
         schema: matchResponseSchema,
         timeoutMs: SAVE_TIMEOUT_MS,
       })
