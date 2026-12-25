@@ -126,7 +126,7 @@ ALTER TABLE "team" ADD COLUMN "time_zone" text;
 
 ### Two admins saving at once
 
-Every season write (create, edit, delete, timezone) runs in one transaction that first locks the team row with `SELECT … FOR NO KEY UPDATE`, then reads that format's seasons, checks the result, and writes. The second admin waits, sees the first one's change, and is refused if the two now overlap.
+Every season write (create, edit, delete) runs in one transaction that first locks the team row with `SELECT … FOR NO KEY UPDATE`, then reads that format's seasons, checks the result, and writes. Setting the timezone is one `UPDATE` of the team row, which takes the same lock. The second admin waits, sees the first one's change, and is refused if the two now overlap.
 
 - The check is one rule: with the change applied and the seasons sorted by first day, each `ends_on` must be before the next first day.
 - The lock doesn't slow anyone logging a match: `FOR NO KEY UPDATE` doesn't conflict with the lock a match's foreign key takes on the team row. A plain `FOR UPDATE` would.

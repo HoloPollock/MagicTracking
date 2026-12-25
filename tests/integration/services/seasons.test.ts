@@ -29,8 +29,7 @@ import {
 import { AppError } from '../../../server/utils/errors'
 import { databaseUrl } from '../db/test-database'
 
-// The lock timeout turns a write that should not wait into an error.
-const pool = new pg.Pool({ connectionString: databaseUrl, max: 5, options: '-c lock_timeout=3000' })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 5 })
 const db = drizzle(pool)
 const id = () => randomUUID()
 const teams = { a: id(), b: id() }
@@ -49,12 +48,25 @@ const admin = viewer(teams.a, m.admin, 'admin')
 const otherAdmin = viewer(teams.b, m.other, 'admin')
 
 const logMatch = () =>
-  createMatch(db, { id: userId }, teams.a, {
-    deckId,
-    opponent: { kind: 'unknown' },
-    result: { mode: 'games', games: ['W', 'W'] },
-    idempotencyKey: id(),
+  db.transaction(async (tx) => {
+    // A match that has to wait for a season write fails instead of hanging.
+    await tx.execute(sql`SET LOCAL lock_timeout = '3s'`)
+    return createMatch(tx, { id: userId }, teams.a, {
+      deckId,
+      opponent: { kind: 'unknown' },
+      result: { mode: 'games', games: ['W', 'W'] },
+      idempotencyKey: id(),
+    })
   })
+/** Resolves once `n` queries in this file's database wait for a lock. */
+const waiting = (n: number) =>
+  expect
+    .poll(async () => {
+      const { rows } = await db.execute(sql`SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`)
+      return rows.length
+    })
+    .toBe(n)
 const matchRows = async () =>
   (
     await db.execute(sql`SELECT m.*, g.ordinal, g.result FROM match m JOIN game g ON g.match_id = m.id
@@ -220,6 +232,7 @@ describe('writing seasons', () => {
     expect(renamed).toEqual({ ...open, name: 'Spring RCQ', version: 3 })
 
     await deleteSeason(db, admin, spring.id, 3)
+    await setTimeZone(db, admin, { timeZone: 'America/New_York' })
     expect(await runs()).toEqual(['Summer 2027-06-01–open', 'Winter 2027-01-04–2027-05-31'])
     expect(await others()).toEqual(before)
     expect(await matchRows()).toEqual(matches)
@@ -302,6 +315,18 @@ describe('two admins at once', () => {
     expect(await seasonRows()).toHaveLength(1)
   })
 
+  it('of two edits at one version, the one that waited is stale', async () => {
+    const old = await add({ name: 'Old', startsOn: '2026-01-01' })
+    let edits: Promise<string>[] = []
+    await db.transaction(async (tx) => {
+      await tx.select().from(team).where(eq(team.id, teams.a)).for('no key update')
+      edits = [failure(edit(old, { name: 'One' })), failure(edit(old, { name: 'Two' }))]
+      await waiting(2)
+    })
+    expect((await Promise.all(edits)).sort()).toEqual(['resolved', 'stale_edit'])
+    expect(await seasonRows()).toMatchObject([{ version: 1 }])
+  })
+
   it.each([
     ['create', (tx: NodePgDatabase) => createSeason(tx, admin, spring)],
     ['edit', (tx: NodePgDatabase, s: Season) => edit(s, { name: 'Renamed' }, tx)],
@@ -317,13 +342,7 @@ describe('two admins at once', () => {
       second = failure(createSeason(db, admin, { ...april, format: 'pioneer' })).finally(() => {
         settled = true
       })
-      await expect
-        .poll(async () => {
-          const { rows } = await db.execute(sql`SELECT 1 FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event_type = 'Lock'`)
-          return rows.length
-        })
-        .toBe(1)
+      await waiting(1)
       expect(settled).toBe(false)
     })
     expect(await second).toBe('resolved')
