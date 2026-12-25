@@ -15,7 +15,6 @@ const font = (el: Locator) =>
     return { family: fontFamily, px: parseFloat(fontSize) }
   })
 
-/** Answers what Results loads. */
 async function stubResults(page: Page) {
   await page.route('**/api/v1/**/reports/summary*', (r) => r.fulfill({ json: buildSummary() }))
   await page.route('**/api/v1/**/reports/matchups*', (r) =>
@@ -81,7 +80,6 @@ test('the clear button empties a deck search that has text (#741)', async ({ pag
   await expect(search).toHaveValue('')
 })
 
-/** The hint reads `text`, and the field has room for all of it at each width. */
 async function expectHintFits(page: Page, field: Locator, text: string) {
   await expect(field).toHaveAttribute('placeholder', text)
   for (const width of [320, 390, 1280]) {
