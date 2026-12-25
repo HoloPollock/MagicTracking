@@ -32,6 +32,7 @@ describe('statementsToReview', () => {
     '0006_feature_flag',
     '0007_match_opponent_member',
     '0009_seasons',
+    '0010_match_details',
   ])('lets the additive migration %s through', (tag) =>
     expect(statementsToReview(file(tag))).toEqual([]),
   )
