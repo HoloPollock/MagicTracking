@@ -34,3 +34,15 @@ test('one match logged with all three details, then one with none (#550)', async
     expect(sent.matches[1]).not.toHaveProperty(field)
   }
 })
+
+test('the chosen detail stands out in forced colours (#550)', async ({ page }) => {
+  await signedInLogger(page, 'member', { matchDetails: true })
+  await page.emulateMedia({ forcedColors: 'active' })
+  await page.getByRole('button', { name: 'Add details (optional)' }).click()
+  const platform = page.getByRole('radiogroup', { name: 'Platform' })
+  const background = (name: string) =>
+    platform
+      .getByRole('radio', { name })
+      .evaluate<string>('(el) => getComputedStyle(el).backgroundColor')
+  expect(await background('Not set')).not.toBe(await background('Paper'))
+})

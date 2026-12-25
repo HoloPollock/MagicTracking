@@ -185,3 +185,11 @@
   margin: 0;
   accent-color: var(--mt-color-accent);
 }
+
+@media (forced-colors: active) {
+  .mt-segmented__option[aria-checked='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

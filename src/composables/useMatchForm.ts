@@ -83,7 +83,8 @@ export function useDraftErrors(draft: Draft) {
     if (resultError.value) return focus('.mt-results button:not([disabled])')
     if (drawError.value) return focus('.mt-check input')
     if (teammateError.value) return focus('[aria-label="Clear teammate opponent"]')
-    if (detailsRefused.value) return focus('.md-card [aria-invalid="true"] [aria-checked="true"]')
+    if (detailsRefused.value)
+      return focus('#details-panel [aria-invalid="true"] [aria-checked="true"]')
     if (noteError.value) return focus('textarea')
   }
 

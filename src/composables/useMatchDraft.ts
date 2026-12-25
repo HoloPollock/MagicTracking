@@ -63,7 +63,7 @@ export function useMatchDraft(editing?: ListedMatch) {
   const note = ref(editing?.note ?? '')
   /** The teammate this match was against, if any (#421); independent of deck and opponent. */
   const teammate = ref<MemberRef | null>(editing?.opponentMember ?? null)
-  const details = ref<MatchDetails>({ ...NO_DETAILS })
+  const details = ref(NO_DETAILS)
 
   const pending = ref(false)
   const failed = ref<ApiError | null>(null)
@@ -223,7 +223,7 @@ export function useMatchDraft(editing?: ListedMatch) {
       drawConfirmed.value = false
       note.value = ''
       teammate.value = null
-      details.value = { ...NO_DETAILS }
+      details.value = NO_DETAILS
       submission = null
       return match
     })

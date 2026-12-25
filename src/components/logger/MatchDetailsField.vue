@@ -97,7 +97,7 @@ async function clear() {
         <path :d="open ? 'm6 15 6-6 6 6' : 'M12 5v14M5 12h14'" /></svg
       >{{ open ? 'Details' : 'Add details' }} <span class="mt-help">(optional)</span>
     </button>
-    <div v-if="open" id="details-panel" class="mx-card md-card" role="group" aria-label="Details">
+    <div v-if="open" id="details-panel" class="mx-card" role="group" aria-label="Details">
       <div v-for="g in GROUPS" :key="g.key" class="mt-field">
         <span :id="`details-${g.key}-label`" class="mt-label">{{ g.label }}</span>
         <div
@@ -144,6 +144,9 @@ async function clear() {
   display: flex;
   flex-direction: column;
   gap: var(--mt-space-2);
+}
+.mt-field p {
+  margin: 0;
 }
 .mt-disclosure {
   align-self: flex-start;

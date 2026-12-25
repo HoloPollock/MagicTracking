@@ -94,11 +94,13 @@ function savedTitle(match: Match) {
   return `Saved: ${word}${score} vs ${vs}`
 }
 
-/** The alert's second line, after the deck and format. */
-function savedExtras({ opponentMember, ...match }: Match) {
+/** What the alert's second line adds after the deck and format. */
+const savedExtras = computed(() => {
+  if (!saved.value) return []
+  const { opponentMember, ...match } = saved.value.match
   const teammate = opponentMember ? [`against teammate ${opponentMember.displayName}`] : []
   return [...teammate, ...detailLabels(match)]
-}
+})
 
 const focus = (selector: string) => root.value?.querySelector<HTMLElement>(selector)?.focus()
 
@@ -293,13 +295,16 @@ onBeforeUnmount(() => {
           </svg>
           <div class="mt-alert__body">
             <span class="mt-alert__title">{{ savedTitle(saved.match) }}</span>
-            <span v-if="savedExtras(saved.match).length">{{
-              [saved.deck.name, FORMATS[saved.deck.format], ...savedExtras(saved.match)].join(' · ')
-            }}</span><span v-if="savedExtras(saved.match).length"
-              ><RouterLink :to="{ name: 'match', params: { id: saved.match.id } }"
-                >View match</RouterLink
-              ></span
-            >
+            <template v-if="savedExtras.length">
+              <span>{{
+                [saved.deck.name, FORMATS[saved.deck.format], ...savedExtras].join(' · ')
+              }}</span>
+              <span
+                ><RouterLink :to="{ name: 'match', params: { id: saved.match.id } }"
+                  >View match</RouterLink
+                ></span
+              >
+            </template>
             <span v-else
               >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format] }} ·
               <RouterLink :to="{ name: 'match', params: { id: saved.match.id } }"

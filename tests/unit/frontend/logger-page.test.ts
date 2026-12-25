@@ -1040,7 +1040,8 @@ describe('logger page: optional details (#550)', () => {
     wrapper.findAll('#details-panel [aria-checked="true"]').map((r) => r.text())
   const chip = ({ wrapper }: Logger) => wrapper.find('.md-chip__open')
   async function choose(page: Logger, ...names: string[]) {
-    if (!page.wrapper.find('.md-card').exists()) await page.button('Add details').trigger('click')
+    if (!page.wrapper.find('#details-panel [role="radio"]').exists())
+      await page.button('Add details').trigger('click')
     for (const name of names) await radio(page, name).trigger('click')
   }
   const chooseAll = (page: Logger) =>
@@ -1089,7 +1090,7 @@ describe('logger page: optional details (#550)', () => {
     expect(page.wrapper.get('form > [role="status"]').text()).toContain(
       'Rakdos Midrange · Pioneer · Magic Online · League or ladder · On the play',
     )
-    expect(page.wrapper.find('.md-card').exists()).toBe(false)
+    expect(page.wrapper.find('#details-panel [role="radio"]').exists()).toBe(false)
     expect(chip(page).exists()).toBe(false)
     await logMatch(page)
     for (const field of FIELDS) expect(sent(page)[1]).not.toHaveProperty(field)
@@ -1169,7 +1170,7 @@ describe('logger page: optional details (#550)', () => {
       await chooseAll(page)
       if (!stay) await page.button('Details').trigger('click')
       await logMatch(page)
-      expect(page.wrapper.find('.md-card').exists()).toBe(stay)
+      expect(page.wrapper.find('#details-panel [role="radio"]').exists()).toBe(stay)
       expect(chip(page).exists()).toBe(!stay)
       await save(page)
       expect(sent(page)[1]).toEqual(sent(page)[0])
