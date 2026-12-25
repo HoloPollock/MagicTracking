@@ -4,6 +4,7 @@ import type { BootstrapResponse, PreferencesRequest } from '../../shared/contrac
 import type { Deck } from '../../shared/contracts/decks'
 import { apiRequest, teamPath } from '../lib/api'
 import { localStore } from '../lib/storage'
+import { SAVE_TIMEOUT_MS } from './useMatchDraft'
 import { onClearPrivateState } from './useSession'
 
 const PREFIX = 'mt:last-deck:'
@@ -38,5 +39,6 @@ export function rememberDeck(bootstrap: Boot, deckId: string) {
     method: 'PATCH',
     body: { lastDeckId: deckId } satisfies PreferencesRequest,
     schema: z.undefined(),
+    timeoutMs: SAVE_TIMEOUT_MS,
   }).catch(() => undefined) // a lost preference only means picking the deck once more
 }

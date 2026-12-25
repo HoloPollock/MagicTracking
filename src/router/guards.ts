@@ -69,7 +69,7 @@ export function installSessionGuards(router: Router) {
   })
 
   // After the pages' own leave guards, so a kept match draft switches nothing.
-  router.beforeResolve(async (to) => {
+  router.beforeResolve(async (to, from) => {
     const { teamId } = to.params
     if (typeof teamId !== 'string') return true
     const nav = navigations
@@ -82,6 +82,8 @@ export function installSessionGuards(router: Router) {
     if (liveStatus.value === 'unauthenticated')
       return { name: 'login', query: { next: to.fullPath } }
     if (to.meta.flag && liveStatus.value === 'ready' && !useFlag(to.meta.flag).value) {
+      const switchedTeam = from.name === to.name && from.params.teamId !== teamId
+      if (switchedTeam) return { name: 'logger', params: { teamId } }
       const pathMatch = to.path.split('/').slice(3)
       const { query, hash } = to
       return { name: 'team-not-found', params: { teamId, pathMatch }, query, hash }

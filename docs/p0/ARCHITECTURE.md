@@ -543,9 +543,7 @@ The go-live list ("Proposed updates to the design docs (frontend)") still applie
 
 #### Known limits
 
-- **Switching team from Seasons opens the other team's Log,** not its Seasons page. `src/components/TeamSwitcher.vue` lists the pages that carry over, and Seasons isn't one of them. The other team may also have the flag off.
 - **Keyboard-only logging takes more Tabs with match details on:** one to pass the closed section when it is empty, two when it holds values, because the chip has its own "Clear details" button. Taps are the same (#694).
-- **Saving the remembered deck has no timeout,** and a team switch waits for every write. If the server never answers that one request, the switcher stays disabled until the browser gives up on it (`src/composables/useRememberedDeck.ts`).
 - **A flag change shows only when the bootstrap is read again:** after a reload, a team switch, joining a team, a change to the viewer's own role, or a match save that answers 404 (#705).
 - **A deleted season can stay in the list** if the answer to the delete, the reload after it, and the reload after the second try are all lost. The page says the season is deleted and that the list couldn't refresh (#722).
 - **Creating a team can still make two teams** in the cases listed under P0.5 server, Known limits (#709).

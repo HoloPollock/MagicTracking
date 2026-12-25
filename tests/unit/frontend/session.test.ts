@@ -211,6 +211,28 @@ describe('switching teams', () => {
     expect(useSession().status.value).toBe('ready')
   })
 
+  it.each([
+    ['Seasons when that team has it', true, '/seasons'],
+    ['the Log when that team has Seasons off', false, '/'],
+  ])('from Seasons, opens the other team at %s', async (_where, seasons, page) => {
+    stubApi((path, url) =>
+      path === '/bootstrap'
+        ? json(200, buildBootstrap({ flags: { seasons: seasons || !url.includes(TEAM_B) } }))
+        : undefined,
+    )
+    const router = await routerAt(teamRoute('/seasons'))
+    expect(router.currentRoute.value.name).toBe('seasons')
+    await router.push(`/t/${TEAM_B}/seasons`)
+    expect(router.currentRoute.value.path).toBe(`/t/${TEAM_B}${page === '/' ? '' : page}`)
+  })
+
+  it('still says "Page not found" at a Seasons address opened from elsewhere with Seasons off', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/results'))
+    await router.push(`/t/${TEAM_B}/seasons`)
+    expect(router.currentRoute.value.name).toBe('team-not-found')
+  })
+
   it('drops a bootstrap from the old team that answers after the switch', async () => {
     const answers = new Map<string, (res: Response) => void>()
     vi.stubGlobal(

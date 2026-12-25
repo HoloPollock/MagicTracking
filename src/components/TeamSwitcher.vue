@@ -15,7 +15,7 @@ const route = useRoute()
 const dialog = ref<HTMLDialogElement | null>(null)
 
 // Pages that hold one team's record (a match) open the other team's Log instead.
-const SAME_PAGE = new Set(['logger', 'results', 'decks', 'team', 'admin-archetypes'])
+const SAME_PAGE = new Set(['logger', 'results', 'decks', 'team', 'seasons', 'admin-archetypes'])
 const pageFor = (teamId: string) => ({
   name: SAME_PAGE.has(String(route.name)) ? route.name! : 'logger',
   params: { teamId },
