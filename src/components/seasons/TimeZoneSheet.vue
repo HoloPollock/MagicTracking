@@ -36,6 +36,7 @@ async function submit() {
   if (saving.value) return
   if (unanswered && choice.value === props.current) {
     failure.value = refusal.value = ''
+    saveButton.value?.focus()
     saving.value = true
     const check = await props.seasons.load()
     saving.value = false

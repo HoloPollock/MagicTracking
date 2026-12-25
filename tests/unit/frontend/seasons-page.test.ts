@@ -1593,6 +1593,7 @@ describe('changing the timezone', () => {
       await choose(page, 'Asia/Tokyo')
       await press('Change timezone', confirm())
       expect(problem()).toContain(CONNECTION_TEXT)
+      zone().focus()
       await choose(page, 'America/Vancouver')
       return page
     }
