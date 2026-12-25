@@ -69,6 +69,7 @@ watch(
   () => route.params.id,
   () => {
     editing.value = false
+    editOnLoad = false
     savedNotice.value = false
   },
 )
@@ -76,6 +77,13 @@ function startEdit() {
   savedNotice.value = false
   editing.value = true
 }
+let editOnLoad = route.query.edit === '1'
+if (editOnLoad) void router.replace({ query: { ...route.query, edit: undefined } })
+watch(match, (m) => {
+  if (!m) return
+  if (editOnLoad && m.isOwn) startEdit()
+  editOnLoad = false
+})
 async function endEdit() {
   editing.value = false
   await nextTick()
