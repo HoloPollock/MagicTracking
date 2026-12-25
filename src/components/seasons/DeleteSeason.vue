@@ -2,6 +2,7 @@
 import { nextTick, onMounted, ref, shallowRef } from 'vue'
 import type { Season } from '../../../shared/contracts/seasons'
 import { SEASON_GONE, type Seasons } from '../../composables/useSeasons'
+import { mayHaveSaved } from '../../lib/api'
 import { errorText } from '../../lib/errorText'
 import { deleteEffect } from '../../lib/seasonChanges'
 import AlertBox from '../AlertBox.vue'
@@ -24,12 +25,15 @@ const stale = ref(false)
 const gone = ref(false)
 const failure = ref('')
 
+let unanswered = false
 async function remove() {
   failure.value = ''
   deleting.value = true
   const result = await props.seasons.remove(target.value)
   deleting.value = false
-  if (result.ok) return emit('deleted', target.value)
+  if (result.ok || (unanswered && result.error.code === 'not_found'))
+    return emit('deleted', target.value)
+  unanswered ||= mayHaveSaved(result.error)
   if (result.error.code === 'stale_edit') return void (stale.value = true)
   if (result.error.code === 'not_found') return showGone()
   failure.value = errorText(result.error)

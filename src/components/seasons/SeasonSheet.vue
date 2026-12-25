@@ -5,7 +5,7 @@ import type { CreateSeasonRequest, Season } from '../../../shared/contracts/seas
 import { useDialog } from '../../composables/useDialog'
 import { useSeasonForm } from '../../composables/useSeasonForm'
 import { SEASON_GONE, type Seasons } from '../../composables/useSeasons'
-import type { ApiError } from '../../lib/api'
+import { mayHaveSaved, type ApiError } from '../../lib/api'
 import { errorText } from '../../lib/errorText'
 import { onRadioGroupKey } from '../../lib/radio'
 import { formatTimeZone, timeZoneNames } from '../../lib/seasonDates'
@@ -38,6 +38,7 @@ const failure = ref<string | null>(null)
 /** Why this version can't be saved any more: someone else changed the season, or deleted it. */
 const lost = ref<'changed' | 'gone' | null>(null)
 const dirty = computed(() => form.dirty.value && !lost.value)
+let unanswered = false
 function showFailure(error: ApiError) {
   failure.value = `Your entry is still here. ${errorText(error)}`
 }
@@ -64,7 +65,7 @@ async function save(confirmed?: string) {
   failure.value = null
   const request = form.validate(lastDay.value?.validity.badInput ?? false)
   if (!request) return focusFirstInvalid()
-  if (props.season && !form.dirty.value) return requestClose()
+  if (props.season && !form.dirty.value && !unanswered) return requestClose()
   if (!timeZone.value) {
     const check = await whileSaving(props.seasons.load())
     if (!check.ok) return check.error ? showFailure(check.error) : undefined
@@ -89,6 +90,7 @@ async function send(request: CreateSeasonRequest) {
 async function sendEdit(season: Season, { name, startsOn, endsOn = null }: CreateSeasonRequest) {
   const result = await whileSaving(props.seasons.edit(season, { name, startsOn, endsOn }))
   if (result.ok) return emit('saved', result.value)
+  unanswered ||= mayHaveSaved(result.error)
   if (result.error.code === 'stale_edit') return void (lost.value = 'changed')
   if (result.error.code === 'not_found') return showGone()
   return onRefused(result.error)

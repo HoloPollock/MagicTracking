@@ -2,6 +2,7 @@
 import { nextTick, onMounted, ref } from 'vue'
 import { useDialog } from '../../composables/useDialog'
 import type { Seasons } from '../../composables/useSeasons'
+import { mayHaveSaved } from '../../lib/api'
 import { errorText, fieldErrorText } from '../../lib/errorText'
 import { formatTimeZone, timeZoneNames } from '../../lib/seasonDates'
 import AlertBox from '../AlertBox.vue'
@@ -30,8 +31,17 @@ const { open, close, on } = useDialog(dialog, {
 })
 onMounted(() => open())
 
-function submit() {
+let unanswered = false
+async function submit() {
   if (saving.value) return
+  if (unanswered && choice.value === props.current) {
+    failure.value = refusal.value = ''
+    saving.value = true
+    const check = await props.seasons.load()
+    saving.value = false
+    if (!check.ok) return void (failure.value = check.error ? errorText(check.error) : '')
+    await nextTick()
+  }
   if (choice.value === props.current) return close()
   void confirmation.value?.open()
 }
@@ -42,6 +52,7 @@ async function save() {
   const result = await props.seasons.setTimeZone(choice.value)
   saving.value = false
   if (result.ok) return emit('changed', choice.value)
+  unanswered ||= mayHaveSaved(result.error)
   const problem = result.error.fieldErrors?.timeZone?.[0]
   if (!problem) return void (failure.value = errorText(result.error))
   refusal.value = fieldErrorText(problem)

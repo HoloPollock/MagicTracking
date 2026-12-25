@@ -182,6 +182,9 @@ test('an admin moves a season, then deletes it, and Results loads again after ea
 
 test('an admin changes the timezone, and Results loads again (#679)', async ({ page }) => {
   const { sent, reads } = await admin(page, true, [buildSeason()])
+  const results = page.getByRole('link', { name: 'Results' })
+  await results.click()
+  await expect.poll(() => reads.summary).toBe(1)
   await goToSeasons(page)
   const change = page.getByRole('button', { name: 'Change timezone' })
   await change.click()
@@ -195,8 +198,8 @@ test('an admin changes the timezone, and Results loads again (#679)', async ({ p
   await expect(page.getByText('Timezone changed')).toBeVisible()
   await expect(change).toBeFocused()
   expect(sent).toEqual(['PUT /time-zone America/Toronto'])
-  await page.getByRole('link', { name: 'Results' }).click()
-  await expect.poll(() => reads.summary).toBe(1)
+  await results.click()
+  await expect.poll(() => reads.summary).toBe(2)
 })
 
 test('with the flag off there is no entry, and the address is "Page not found" (#649)', async ({

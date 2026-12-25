@@ -961,6 +961,7 @@ const notice = () => text(main().querySelector('.mt-alert--success'))
 const lostAnswer = () => {
   throw new TypeError('connection lost')
 }
+const gatewayPage = () => new Response('<h1>Bad gateway</h1>', { status: 502 })
 
 /** A server holding `seasons`; `answer` can refuse or lose a write, after it is applied or not. */
 function server(
@@ -983,6 +984,10 @@ function server(
     }
     const other = answer(call, apply)
     if (other) return other
+    if (!call.startsWith('PUT')) {
+      if (!old) return reply(404, 'not_found', GONE)
+      if ((body as { version: number }).version !== old.version) return reply(409, 'stale_edit')
+    }
     apply()
     if (call.startsWith('PATCH')) return json(200, edited)
     return call.startsWith('DELETE') ? new Response(null, { status: 204 }) : json(200, body)
@@ -991,6 +996,32 @@ function server(
     respond,
     /** What another admin does meanwhile. */
     set: (next: Season[]) => (seasons = next),
+  }
+}
+
+/** Applies the first write, then loses its answer and the reload after it. */
+function losesFirstWrite(): Answer {
+  let writes = 0
+  let reloadLost = false
+  const api = server((_call, apply) => {
+    if (++writes > 1) return undefined
+    apply()
+    reloadLost = true
+    return lostAnswer()
+  })
+  return (call, body) => {
+    if (call !== 'GET /seasons' || !reloadLost) return api.respond(call, body)
+    reloadLost = false
+    return unavailable()
+  }
+}
+/** Once something has been written, the list can't be loaded again. */
+function cannotRefresh(api = server()): Answer {
+  let down = false
+  return (call, body) => {
+    if (call === 'GET /seasons' && down) return unavailable()
+    down ||= !call.startsWith('GET')
+    return api.respond(call, body)
   }
 }
 
@@ -1126,6 +1157,7 @@ describe('editing a season', () => {
 
   it.each([
     ['its answer was lost', lostAnswer],
+    ['a gateway answered instead', gatewayPage],
     ['an earlier try landed late, so this one is stale', () => reply(409, 'stale_edit')],
   ])('counts as saved when the reloaded season matches and %s', async (_, fail) => {
     const api = server((_call, apply) => {
@@ -1137,6 +1169,29 @@ describe('editing a season', () => {
     await submit(page, { name: 'Spring RCQ' })
     expect(sheet()).toBeNull()
     expect(notice()).toContain('Spring RCQ saved')
+  })
+
+  it('shows the saved season even when the list cannot refresh', async () => {
+    const page = await open(cannotRefresh())
+    await pressAction('Edit Spring, Modern')
+    await submit(page, { name: 'Spring RCQ' })
+    expect(notice()).toContain('Spring RCQ saved')
+    expect(action('Edit Spring RCQ, Modern')).not.toBeNull()
+    expect(text(main())).toContain("Couldn't refresh the list")
+  })
+
+  it('says the season changed when the old name goes back after a save whose answer was lost', async () => {
+    const page = await open(losesFirstWrite())
+    await pressAction('Edit Spring, Modern')
+    await submit(page, { name: 'Spring RCQ' })
+    expect(alert()).toContain(CONNECTION_TEXT)
+    await submit(page, { name: 'Spring' })
+    expect(page.writes()).toHaveLength(2)
+    expect(alert()).toContain('This season changed somewhere else')
+    await press('Reload latest version', sheet()!)
+    expect(value('name')).toBe('Spring RCQ')
+    await submit(page, { name: 'Spring' })
+    expect(notice()).toContain('Spring saved')
   })
 
   it.each([
@@ -1277,13 +1332,7 @@ describe('deleting a season', () => {
   })
 
   it('takes it off the list even when the list cannot refresh', async () => {
-    const api = server()
-    let down = false
-    await open((call, body) => {
-      if (call === 'GET /seasons' && down) return unavailable()
-      down = call.startsWith('DELETE')
-      return api.respond(call, body)
-    })
+    await open(cannotRefresh())
     await pressAction('Delete Spring, Modern')
     await press('Delete season', asked()!)
     expect(action('Delete Spring, Modern')).toBeNull()
@@ -1301,15 +1350,28 @@ describe('deleting a season', () => {
     expect(notice()).toContain('Spring deleted')
   })
 
-  it('counts as deleted when its answer was lost and the season is off the list', async () => {
+  it.each([
+    ['its answer was lost', lostAnswer],
+    ['a gateway answered instead', gatewayPage],
+  ])('counts as deleted when the season is off the list and %s', async (_, fail) => {
     await open(
       server((_call, apply) => {
         apply()
-        return lostAnswer()
+        return fail()
       }).respond,
     )
     await pressAction('Delete Spring, Modern')
     await press('Delete season', asked()!)
+    expect(notice()).toContain('Spring deleted')
+  })
+
+  it('counts as deleted when the retry of a delete whose answer was lost finds it gone', async () => {
+    await open(losesFirstWrite())
+    await pressAction('Delete Spring, Modern')
+    await press('Delete season', asked()!)
+    expect(problem()).toContain(CONNECTION_TEXT)
+    await press('Delete season', asked()!)
+    expect(asked()).toBeNull()
     expect(notice()).toContain('Spring deleted')
   })
 
@@ -1364,6 +1426,18 @@ describe('deleting a season', () => {
     expect(notice()).toContain('Spring open deleted')
   })
 
+  it('says when it changed first and has gone by the reload', async () => {
+    const api = server(() => reply(409, 'stale_edit'))
+    await open(api.respond)
+    await pressAction('Delete Spring, Modern')
+    await press('Delete season', asked()!)
+    api.set([SUMMER, WINTER])
+    await press('Reload latest version', asked()!)
+    expect(problem()).toBe(`Couldn't delete the season ${GONE}`)
+    expect(button('Delete season', asked()!)).toBeUndefined()
+    expect(document.activeElement).toBe(button('Close', asked()!))
+  })
+
   it('says when it is already gone, reloads the list, and can only close', async () => {
     const api = server(() => {
       api.set([SUMMER, WINTER])
@@ -1386,6 +1460,7 @@ describe('changing the timezone', () => {
   const zoneSheet = () => dialog('season-timezone-title')
   const confirm = () => dialog('season-zone-confirm-title')!
   const zone = () => document.querySelector<HTMLSelectElement>('#team-zone')!
+  const problem = () => text(zoneSheet()?.querySelector('[role="alert"]'))
   async function choose(page: Page, timeZone: string) {
     await page.wrapper.get('#team-zone').setValue(timeZone)
     await page.wrapper.get('form.tm-form').trigger('submit')
@@ -1434,9 +1509,7 @@ describe('changing the timezone', () => {
     await press('Change timezone')
     await choose(page, 'Asia/Tokyo')
     await press('Change timezone', confirm())
-    expect(text(zoneSheet()!.querySelector('[role="alert"]'))).toBe(
-      `Couldn't change the timezone ${SERVER_TEXT}`,
-    )
+    expect(problem()).toBe(`Couldn't change the timezone ${SERVER_TEXT}`)
     expect(zone().value).toBe('Asia/Tokyo')
     expect(document.activeElement).toBe(button('Try again', zoneSheet()!))
   })
@@ -1454,18 +1527,101 @@ describe('changing the timezone', () => {
   })
 
   it.each([
-    ['counts as changed', true, 'Timezone changed'],
-    ['is not changed', false, ''],
-  ])('%s after a lost answer when the reload says so', async (_, applied, says) => {
+    ['its answer was lost', lostAnswer],
+    ['a gateway answered instead', gatewayPage],
+  ])('counts as changed when the reload says so and %s', async (_, fail) => {
     const api = server((_call, apply) => {
-      if (applied) apply()
-      return lostAnswer()
+      apply()
+      return fail()
     })
     const page = await open(api.respond)
     await press('Change timezone')
     await choose(page, 'Asia/Tokyo')
     await press('Change timezone', confirm())
-    expect(notice()).toContain(says)
-    expect(zoneSheet() === null).toBe(applied)
+    expect(notice()).toContain('Timezone changed')
+    expect(zoneSheet()).toBeNull()
+  })
+
+  it('is not changed when its answer was lost and the reload shows the old one', async () => {
+    const page = await open(server(lostAnswer).respond)
+    await press('Change timezone')
+    await choose(page, 'Asia/Tokyo')
+    await press('Change timezone', confirm())
+    expect(problem()).toBe(`Couldn't change the timezone ${CONNECTION_TEXT}`)
+    expect(notice()).toBe('')
+  })
+
+  it('shows the new timezone even when the list cannot refresh', async () => {
+    const page = await open(cannotRefresh())
+    await press('Change timezone')
+    await choose(page, 'Asia/Tokyo')
+    await press('Change timezone', confirm())
+    expect(notice()).toContain('Timezone changed')
+    expect(text(main().querySelector('[aria-labelledby="seasons-timezone"]'))).toContain(
+      'Asia/Tokyo',
+    )
+    expect(text(main())).toContain("Couldn't refresh the list")
+  })
+
+  it('while saving, cannot close, ask again or send twice', async () => {
+    let finish: (response: Response) => void = () => {}
+    const api = server()
+    const page = await open((call, body) =>
+      call.startsWith('PUT')
+        ? new Promise((resolve) => (finish = resolve))
+        : api.respond(call, body),
+    )
+    await press('Change timezone')
+    await choose(page, 'Asia/Tokyo')
+    await press('Change timezone', confirm())
+    await page.wrapper.get('form.tm-form').trigger('submit')
+    await flushPromises()
+    expect(confirm().open).toBe(false)
+    zoneSheet()!.querySelector<HTMLElement>('[aria-label="Close"]')!.click()
+    await flushPromises()
+    expect(zoneSheet()?.open).toBe(true)
+    expect(page.writes()).toHaveLength(1)
+    finish(json(200, { timeZone: 'Asia/Tokyo' }))
+    await flushPromises()
+    expect(zoneSheet()).toBeNull()
+  })
+
+  describe('when the old timezone goes back after a change whose answer was lost', () => {
+    async function putBack(respond: Answer) {
+      const page = await open(respond)
+      await press('Change timezone')
+      await choose(page, 'Asia/Tokyo')
+      await press('Change timezone', confirm())
+      expect(problem()).toContain(CONNECTION_TEXT)
+      await choose(page, 'America/Vancouver')
+      return page
+    }
+
+    it('asks to change it back when the change did save', async () => {
+      const page = await putBack(losesFirstWrite())
+      expect(confirm()?.open).toBe(true)
+      expect(text(document.getElementById('season-zone-confirm-text'))).toContain(
+        'in America/Vancouver instead of Asia/Tokyo.',
+      )
+      await press('Change timezone', confirm())
+      expect(page.writes().map((w) => w.body)).toEqual([
+        { timeZone: 'Asia/Tokyo' },
+        { timeZone: 'America/Vancouver' },
+      ])
+      expect(notice()).toContain('midnight in America/Vancouver')
+    })
+
+    it('just closes when the change did not save', async () => {
+      const page = await putBack(server(lostAnswer).respond)
+      expect(zoneSheet()).toBeNull()
+      expect(page.writes()).toHaveLength(1)
+    })
+
+    it('stays open while the timezone cannot be checked', async () => {
+      await putBack(cannotRefresh(server(lostAnswer)))
+      expect(problem()).toBe(`Couldn't change the timezone ${SERVER_TEXT}`)
+      expect(zone().value).toBe('America/Vancouver')
+      expect(document.activeElement).toBe(button('Try again', zoneSheet()!))
+    })
   })
 })
