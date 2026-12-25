@@ -1727,6 +1727,34 @@ describe('built server', () => {
       expect((await send('DELETE', `${seasons}/${id}`, {})).status).toBe(422)
     })
 
+    it('platform and context filters reach all four reports, behind `matchDetails` (#638)', async () => {
+      const get = async (path: string, query: string) =>
+        (await send('GET', `/teams/${teamA}/${path}${query}`)).status
+      const paths = [
+        'reports/summary?',
+        'reports/matchups?groupBy=deck&',
+        'reports/players?',
+        'matches?',
+      ]
+      for (const path of paths) {
+        expect(await get(path, 'platform=paper'), path).toBe(404)
+        expect(await get(path, 'context=not_set'), path).toBe(404)
+        expect(await get(path, ''), path).toBe(200)
+      }
+      await pool.query(
+        `INSERT INTO feature_flag (key, scope, team_id, enabled) VALUES ('matchDetails', 'team', $1, true)`,
+        [teamA],
+      )
+      for (const path of paths) {
+        expect(await get(path, 'platform=paper&context=not_set'), path).toBe(200)
+        expect(await get(path, 'platform=mtgo'), path).toBe(422)
+        expect(await get(path, 'context=casual'), path).toBe(422)
+      }
+      await pool.query(`DELETE FROM feature_flag WHERE key = 'matchDetails' AND team_id = $1`, [
+        teamA,
+      ])
+    })
+
     it("POST /teams/:teamId/matches saves to the path team, not the user's other team", async () => {
       const archetypeId = randomUUID()
       const deckId = randomUUID()
