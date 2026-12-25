@@ -1,4 +1,4 @@
-import { readonly, ref, shallowRef } from 'vue'
+import { readonly, ref, shallowRef, type InjectionKey, type ShallowRef } from 'vue'
 import {
   bootstrapResponseSchema,
   updateNameResponseSchema,
@@ -7,7 +7,7 @@ import {
 import { ApiError, apiRequest, reportAuthFailure, teamPath } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { localStore } from '../lib/storage'
-import { teamsResponseSchema } from '../../shared/contracts/teams'
+import { teamsResponseSchema, type TeamsResponse } from '../../shared/contracts/teams'
 
 /**
  * `no-access`: signed in, but without an active team membership. `team-not-found` and
@@ -88,6 +88,10 @@ export function loadSession(teamId: string): Promise<SessionStatus> {
 export function loadTeamList() {
   return apiRequest('/teams', { schema: teamsResponseSchema, timeoutMs: BOOTSTRAP_TIMEOUT_MS })
 }
+
+/** The app shell's `GET /teams` answer for the pages in it; null until it loads, or if it fails. */
+export const TEAM_LIST: InjectionKey<Readonly<ShallowRef<TeamsResponse | null>>> =
+  Symbol('team list')
 
 /** Just the teams from `GET /teams`. */
 export async function loadTeams() {
