@@ -12,7 +12,7 @@ test('Edit in Recent matches opens the edit form, once (#736)', async ({ page })
     const { pathname, searchParams } = new URL(request.url())
     switch (`${request.method()} ${endpointPath(pathname)}`) {
       case 'GET /reports/summary':
-        return route.fulfill({ json: buildSummary() })
+        return route.fulfill({ json: buildSummary({ wins: 1 }) })
       case 'GET /reports/matchups':
         return route.fulfill({
           json: buildMatchups({ groupBy: searchParams.get('groupBy') as 'deck' }),
