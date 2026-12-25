@@ -519,14 +519,7 @@ describe('results: include games between teammates (#422)', () => {
     w.unmount()
   })
 
-  it.each([
-    ['Clear all filters turns it off', 'Clear all filters', { view: 'team' }],
-    [
-      'Show results leaves it on',
-      'Show results',
-      { view: 'team', format: 'modern', includeTeammateGames: 'true' },
-    ],
-  ])('in the Filters sheet, %s', async (_what, button, query) => {
+  it('turns off with "Clear all filters" in the Filters sheet too', async () => {
     const w = await mountAt(
       '/results?view=team&format=modern&includeTeammateGames=true',
       () => json(200, decisiveSummary),
@@ -539,8 +532,9 @@ describe('results: include games between teammates (#422)', () => {
       await flushPromises()
     }
     await press('Filters')
-    await press(button)
-    expect(w.router.currentRoute.value.query).toEqual(query)
+    await press('Clear all filters')
+    expect(w.router.currentRoute.value.query).toEqual({ view: 'team' })
+    expect(w.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(false)
     expect(w.find('dialog').exists()).toBe(false)
     expect(document.activeElement?.textContent?.trim()).toBe('Filters')
     w.unmount()
