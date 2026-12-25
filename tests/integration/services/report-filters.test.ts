@@ -283,12 +283,11 @@ describe('after an admin changes a season (SEASONS.md decision 4)', () => {
     const dates = { startsOn: '2027-03-01', endsOn: '2027-04-30' }
     const addSpring = () => createSeason(db, admin, { format: 'modern', name: 'Spring', ...dates })
     const winter = await addSeason('2027-01-04')
-    /** Matches in Winter, in Spring, and in All seasons. */
-    const totals = async (spring: { id: string }) => [
-      await total({ season: winter }),
-      await total({ season: spring.id }),
-      await total({}),
-    ]
+    const totals = async (spring?: { id: string }) => ({
+      winter: await total({ season: winter }),
+      ...(spring && { spring: await total({ season: spring.id }) }),
+      all: await total({}),
+    })
 
     await log('2026-12-20T20:00:00Z') // before Winter
     await log('2027-02-15T20:00:00Z')
@@ -297,31 +296,31 @@ describe('after an admin changes a season (SEASONS.md decision 4)', () => {
     await log('2027-03-05T20:00:00Z')
     await log('2027-04-10T20:00:00Z')
     await log('2027-05-10T20:00:00Z') // after Spring
-    expect([await total({ season: winter }), await total({})]).toEqual([6, 7])
+    expect(await totals()).toEqual({ winter: 6, all: 7 })
 
     const added = await addSpring()
-    expect(await totals(added), 'added in the past').toEqual([2, 3, 7])
+    expect(await totals(added), 'added in the past').toEqual({ winter: 2, spring: 3, all: 7 })
 
     const later = { name: 'Spring', ...dates, startsOn: '2027-03-08' }
     const moved = await editSeason(db, admin, added.id, { ...later, version: added.version })
-    expect(await totals(moved), 'starts later').toEqual([4, 1, 7])
+    expect(await totals(moved), 'starts later').toEqual({ winter: 4, spring: 1, all: 7 })
 
     const newName = { ...later, name: 'Spring RCQ', version: moved.version }
     const renamed = await editSeason(db, admin, added.id, newName)
-    expect(await totals(renamed), 'renamed').toEqual([4, 1, 7])
+    expect(await totals(renamed), 'renamed').toEqual({ winter: 4, spring: 1, all: 7 })
 
     const back = { name: 'Spring RCQ', ...dates, version: renamed.version }
     const restored = await editSeason(db, admin, added.id, back)
-    expect(await totals(restored), 'dates put back').toEqual([2, 3, 7])
+    expect(await totals(restored), 'dates put back').toEqual({ winter: 2, spring: 3, all: 7 })
 
     await setTimeZone(db, admin, { timeZone: 'America/New_York' })
-    expect(await totals(restored), 'timezone changed').toEqual([1, 4, 7])
+    expect(await totals(restored), 'timezone changed').toEqual({ winter: 1, spring: 4, all: 7 })
     await setTimeZone(db, admin, { timeZone: 'America/Vancouver' })
 
     await deleteSeason(db, admin, added.id, restored.version)
-    expect([await total({ season: winter }), await total({})], 'deleted').toEqual([6, 7])
+    expect(await totals(), 'deleted').toEqual({ winter: 6, all: 7 })
 
-    expect(await totals(await addSpring()), 'added again').toEqual([2, 3, 7])
+    expect(await totals(await addSpring()), 'added again').toEqual({ winter: 2, spring: 3, all: 7 })
   })
 })
 
