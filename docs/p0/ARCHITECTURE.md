@@ -1,6 +1,6 @@
 # P0 as-built architecture
 
-What P0 actually shipped, as of go-live on 2026-12-12 (#306). The plans are [BACKEND_ARCHITECTURE.md](../../BACKEND_ARCHITECTURE.md) and [FRONTEND_ARCHITECTURE.md](../../FRONTEND_ARCHITECTURE.md). Where the build differs from them, each section says so, and the differences are collected under [Proposed updates to the design docs](#proposed-updates-to-the-design-docs) for the owner to decide. Agents don't edit the design docs for this (ROADMAP M10). This is a snapshot at go-live: later changes are recorded in their own PRs, not here.
+What P0 actually shipped, as of go-live on 2026-12-12 (#306). The plans are [BACKEND_ARCHITECTURE.md](../../BACKEND_ARCHITECTURE.md) and [FRONTEND_ARCHITECTURE.md](../../FRONTEND_ARCHITECTURE.md). Where the build differs from them, each section says so, and the differences are collected under [Proposed updates to the design docs](#proposed-updates-to-the-design-docs) for the owner to decide. Agents don't edit the design docs for this (ROADMAP M10). Everything up to the P0.5 part is a snapshot at go-live. [P0.5](#p05) at the end records what changed after it (ROADMAP M14).
 
 ## Overview
 
@@ -369,3 +369,94 @@ For the owner to decide. Each item is a place where BACKEND_ARCHITECTURE.md no l
 6. **§4 connections.** The app uses one pooled `DATABASE_URL` with TLS forced to `verify-full` (#388); migrations run from the `.github/workflows/migrate.yml` workflow with a connection string from the Neon CLI, and no code reads `DATABASE_URL_UNPOOLED`. Proposed: describe this instead of the open "separate migration connection as appropriate".
 7. **§5 data model: purge and flags.** Add the purge of expired sessions, verifications, and old invites (#274) next to the 24-hour idempotency purge in §7, and add `feature_flag` to the §5 table (§11 already describes flags).
 8. **§10 abuse controls.** Rate limits are Vercel Firewall rules, not an app store or code (runbook, #233, #305).
+
+## P0.5
+
+What P0.5 added or changed after go-live. Where it differs from the go-live text above, this part is the current one.
+
+### P0.5 server
+
+As of 2026-12-25. The decisions and their reasons are in [SEASONS.md](../seasons/SEASONS.md) and [MULTI_TEAM.md](../teams/MULTI_TEAM.md); this section says where they live in the code.
+
+**Routes.** `git ls-files server/api` lists 42 files. The go-live routes for archetypes, bootstrap, decks, invites, matches, me, members, and reports moved from `/api/v1/…` to `/api/v1/teams/:teamId/…`, and their files from `server/api/v1/` to `server/api/v1/teams/[teamId]/` (#448). The old paths are gone (#468). Everything else in the go-live table stayed where it was, `POST /invites/preview` and `POST /join` included. New routes, relative to `/api/v1`:
+
+| Method | Path                         | Who may call                                                                      | File                                                  |
+| ------ | ---------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| GET    | `/teams`                     | signed in                                                                         | `server/api/v1/teams.get.ts`                          |
+| POST   | `/teams`                     | signed in, up to three created teams they still belong to                         | `server/api/v1/teams.post.ts`                         |
+| DELETE | `/teams/:teamId/me`          | member (self); the last admin can't leave while the team has other active members | `server/api/v1/teams/[teamId]/me.delete.ts`           |
+| GET    | `/teams/:teamId/seasons`     | member; `seasons` flag                                                            | `server/api/v1/teams/[teamId]/seasons.get.ts`         |
+| POST   | `/teams/:teamId/seasons`     | admin; `seasons` flag                                                             | `server/api/v1/teams/[teamId]/seasons.post.ts`        |
+| PATCH  | `/teams/:teamId/seasons/:id` | admin; `seasons` flag                                                             | `server/api/v1/teams/[teamId]/seasons/[id].patch.ts`  |
+| DELETE | `/teams/:teamId/seasons/:id` | admin; `seasons` flag                                                             | `server/api/v1/teams/[teamId]/seasons/[id].delete.ts` |
+| PUT    | `/teams/:teamId/time-zone`   | admin; `seasons` flag                                                             | `server/api/v1/teams/[teamId]/time-zone.put.ts`       |
+
+**Tables and migrations.** One new table, `season` (`server/db/schema/seasons.ts`). The other changes add columns, keys, and indexes to existing tables:
+
+1. `db/migrations/0007_match_opponent_member.sql`: `match.opponent_member_id`, nullable, with a composite key to a membership in the same team (#419).
+2. `db/migrations/0008_team_multi_groundwork.sql`: `team.created_by_user_id` and `team.emptied_at`, and `member_preference.team_id`, so a remembered deck can't point into another team. A trigger fills that last column from the membership. Edited by hand after drizzle-kit generated it (#447).
+3. `db/migrations/0009_seasons.sql`: the `season` table and `team.time_zone` (#640).
+4. `db/migrations/0010_match_details.sql`: `match.platform`, `match.play_context`, and `match.play_draw`, all nullable, with no default or backfill (#549).
+
+**Multiple teams** (#431).
+
+- `server/utils/team-path-middleware.ts` resolves the caller's membership in the team in the path before any team route runs, and `requireViewer` (`server/utils/viewer.ts`) hands it to the route. The server never picks a team. A team that isn't the caller's gets the same 404 as one that doesn't exist.
+- `server/services/teams.ts` lists, creates, and leaves teams. A fourth created team is refused with `409 team_limit_reached`.
+- When the last active member leaves, or an operator erases them (`server/cli/erase-member.ts`), `team.emptied_at` is set. The daily purge (`server/services/purge.ts`) deletes the team and everything in it 30 days later, at most 20 teams a run.
+- `POST /join` also returns the `teamId` when the caller is, or becomes, a member, so one person can join a second team (`server/services/access.ts`).
+
+**Teammate matches** (#411, #419).
+
+- A match can name the teammate it was against (`opponentMember`). `server/services/matches.ts` accepts only an active member of the same team other than the reporter; an edit may also keep the one already stored after they were removed. The rule about naming yourself is in `shared/domain/teammate-opponent.ts`.
+- The team view of the summary, matchups, and players reports leaves these matches out and returns how many as `excludedTeammateGames`. `includeTeammateGames=true` counts them. The My view and the match list always include them (`server/services/reports.ts`).
+
+**Match details** (#548, #549; `matchDetails` flag).
+
+- The allowed values are in `shared/contracts/common.ts`: `PLATFORMS`, `PLAY_CONTEXTS`, and `PLAY_DRAW` (who started game one). `null` means not recorded; nothing is guessed.
+- On an edit, an omitted detail keeps its stored value and `null` clears it. An omitted note or teammate is cleared, as before.
+- With the flag off, a create or edit that names a detail is a 404 and saves nothing. One that doesn't works as before.
+
+**Seasons and the team's timezone** (#546, #640, #647, #680; `seasons` flag).
+
+- `server/services/seasons.ts` holds the reads and writes. Create, edit, and delete lock the team row first, so two admins can't save overlapping seasons. The overlap rule is in `shared/domain/season-overlap.ts`.
+- A season's real last day is worked out on every read (`server/db/queries/season-last-day.ts`) and never stored. No match points to a season.
+- `team.time_zone` is null until an admin chooses one, and a season can't be added before that. Only names in the database's `pg_timezone_names` are accepted.
+
+**Report filters** (#638, #648). `season`, `platform`, and `context` join the shared filters in `shared/contracts/reports.ts`. All three are applied in `server/db/queries/filtered-matches.ts`, so the summary, matchups, players, and match list agree. `not_set` selects matches with no recorded platform or context. The flag check is there too: with the flag off, a request that sends the filter is a 404.
+
+**Feature flags.** `shared/flags.ts` declares `example` (tests only), `matchDetails`, and `seasons`, all off unless a stored row turns them on. `multiTeam` guarded the team routes during their rollout and is retired (#635). `GET /teams` returns the global flag values, for someone with no team yet. `server/cli/set-flag.run.ts --prune` deletes rows for flags that are no longer declared.
+
+**Tests.** `tests/integration/services/` has `teams.test.ts`, `seasons.test.ts`, `report-filters.test.ts`, and `reports-teammates.test.ts`. `tests/integration/server.test.ts` calls every team route on the built server, signed out, from another team, and after removal.
+
+#### Differences from BACKEND_ARCHITECTURE.md
+
+BACKEND_ARCHITECTURE.md was updated along with most of this work. These differences are left:
+
+| Section | It says                                                                                     | What shipped, and why                                                                                                                                                                             |
+| ------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| §5      | The Match row lists no teammate                                                             | `match.opponent_member_id` names the teammate, so reports can leave out games inside the team (#411, #419)                                                                                        |
+| §5      | Constraints cover "valid role/result/mode values"                                           | The platform, context, and play/draw values are checked only by the request contract. A database `CHECK` would have held the release for a manual review (#549, #670)                             |
+| §8      | The outline has no `DELETE /me`, and its error list has no team limit                       | Leaving a team frees one of the three slots, as the owner asked (#444). The refusal at the limit is its own code, `team_limit_reached`                                                            |
+| §9      | "Team reports remain player-reported totals"; teammate matches aren't mentioned as left out | The team view leaves out matches against a teammate by default, as PRODUCT_DESIGN §8 says (#411). It doesn't link or deduplicate the two players' reports, so with the switch on both still count |
+| §11     | Platform, context, and play/draw are "later"                                                | Shipped as nullable fields behind `matchDetails` (#548, #549)                                                                                                                                     |
+| §11     | `requireFlag` guards a flagged route                                                        | It also guards single fields and filters on routes that have no flag: match details on create and edit, and the three report filters (#549, #638, #648)                                           |
+
+#### Known limits
+
+- **Creating a team or a season has no idempotency key.** If the answer to `POST /teams` is lost and the person tries again, they get two teams, and both count toward their three. A repeated `POST /seasons` can't make a second season: its first day is already taken, so it gets `season_overlap`.
+- **The season filter can't use an index.** It turns each match's time into a local date. SEASONS.md accepts this at a team's size; revisit it if a measured report is slow.
+- **Season dates depend on the database's timezone data.** A future clock change that a country cancels can move which day a match near midnight falls on once that data is updated (#680).
+- **A teammate match logged by both players is two matches.** With `includeTeammateGames=true`, both count.
+- **An emptied team can't be restored from the app.** During the 30 days an operator would have to do it by hand (MULTI_TEAM.md, decision 5a).
+- **`team_required` is unused.** It is still in `shared/contracts/errors.ts`, but nothing returns it since the old paths were removed (#468).
+- **`shortcut:` / `ponytail:` comments:** none in `server`, `shared`, or `db`.
+
+#### Proposed updates to the design docs (P0.5 server)
+
+For the owner to decide. These bring BACKEND_ARCHITECTURE.md in line with the table above.
+
+1. **§5 Match row:** add the optional teammate opponent.
+2. **§5 constraints:** say that the match detail values are checked by the contract, not the database. The alternative is a `CHECK` on each column, in a migration the owner approves.
+3. **§8:** add `DELETE /me` to the outline and `team_limit_reached` to the errors.
+4. **§9:** say that the team view leaves out teammate matches by default, and name `includeTeammateGames`.
+5. **§11:** mark platform, context, and play/draw as shipped behind `matchDetails`, and say that a flag can guard a field or a filter as well as a route.
