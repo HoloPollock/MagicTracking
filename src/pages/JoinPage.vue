@@ -238,9 +238,10 @@ watchEffect(() => {
     document.title = `${titles.valid(returning.value)} · MagicTracking`
     return
   }
-  if (!p && !missing.value) return
   const title = !p
-    ? titles.missing()
+    ? missing.value
+      ? titles.missing()
+      : route.meta.title
     : p.status === 'valid'
       ? titles.valid(p.teamName)
       : titles[p.status]()
