@@ -39,8 +39,8 @@ const deleted = takeDeletedNotice()
 const { bootstrap } = useSession()
 const viewer = () => bootstrap.value?.viewer.membershipId ?? ''
 
-/** Filters live in the URL (FRONTEND_ARCHITECTURE §6); invalid values are dropped with a notice. */
 const seasonsOn = useFlag('seasons')
+/** Filters live in the URL (FRONTEND_ARCHITECTURE §6); invalid values are dropped with a notice. */
 const parsed = computed(() => {
   const query = { ...route.query }
   if (!seasonsOn.value) delete query.season
@@ -75,18 +75,17 @@ const season = computed(() => seasons.seasons.value.find((s) => s.id === filters
 const seasonGone = computed(
   () => !!filters.value.season && seasons.status.value === 'ready' && !season.value,
 )
-/** A season from the URL is checked against the list before any report asks for its numbers. */
 const checkingSeason = computed(
   () =>
     !!filters.value.season &&
     (seasons.status.value === 'loading' ||
       (!!season.value && season.value.format !== filters.value.format)),
 )
-const paused = () => checkingSeason.value || seasonGone.value
+const filtersOpen = ref(false)
 watch(
-  [season, () => filters.value.format],
-  ([known, format]) => {
-    if (!known || known.format === format) return
+  [season, () => filters.value.format, filtersOpen],
+  ([known, format, editing]) => {
+    if (editing || !known || known.format === format) return
     if (format) droppedNotice.value = true
     const next = format ? { season: undefined } : { format: known.format }
     void router.replace({ query: toQuery({ ...filters.value, ...next }, includeTeammates.value) })
@@ -96,7 +95,7 @@ watch(
 
 function show(next: ReportFilters, include = includeTeammates.value) {
   droppedNotice.value = false
-  void router.push({ query: toQuery(next, include) })
+  return router.push({ query: toQuery(next, include) })
 }
 function setView(view: ReportFilters['view']) {
   if (view === filters.value.view) return
@@ -126,7 +125,6 @@ function showAllSeasons() {
   filtersButton.value?.focus()
 }
 
-const filtersOpen = ref(false)
 const filtersButton = ref<HTMLButtonElement | null>(null)
 function openFilters() {
   void decks.load()
@@ -134,22 +132,19 @@ function openFilters() {
   filtersOpen.value = true
 }
 async function closeFilters(next?: ReportFilters) {
+  if (next) await show(next)
   filtersOpen.value = false
-  if (next) show(next)
   await nextTick()
   filtersButton.value?.focus()
 }
 
-const key = () => ({ viewer: viewer(), filters: filters.value })
+const key = () =>
+  checkingSeason.value || seasonGone.value ? null : { viewer: viewer(), filters: filters.value }
 const team = computed(() => filters.value.view === 'team')
-const unlessPaused =
-  <T,>(extra: () => T | null) =>
-  () =>
-    paused() ? null : extra()
 /** Adds the switch to a report's params; the match list never follows it. */
 const withTeammates =
   (extra: () => Record<string, string> | null) => (): Record<string, string> | null => {
-    const params = unlessPaused(extra)()
+    const params = extra()
     return params && includeTeammates.value ? { ...params, includeTeammateGames: 'true' } : params
   }
 const {
@@ -227,11 +222,8 @@ const onGroupKey = (event: KeyboardEvent) =>
     event,
     () => (groupBy.value = groupBy.value === 'deck' ? 'ownArchetype' : 'deck'),
   )
-const own = useReport(
-  '/reports/matchups',
-  matchupsResponseSchema,
-  key,
-  unlessPaused(() => (team.value || filters.value.deck ? null : { groupBy: groupBy.value })),
+const own = useReport('/reports/matchups', matchupsResponseSchema, key, () =>
+  team.value || filters.value.deck ? null : { groupBy: groupBy.value },
 )
 const opponents = useReport(
   '/reports/matchups',
@@ -249,7 +241,7 @@ const players = useReport(
 const knownPlayers = shallowRef<PlayersResponse['rows']>([])
 watch(players.data, (data) => data && (knownPlayers.value = data.rows))
 watch(viewer, () => (knownPlayers.value = []))
-const recent = useRecentMatches(key, paused)
+const recent = useRecentMatches(key)
 const tables = [own, opponents, players, recent]
 const tablesFailed = computed(() => tables.some((r) => r.status.value === 'failed'))
 function reloadTables() {
@@ -292,7 +284,7 @@ const seasonEmptyText = computed(() => {
   if (!onlySeason.value) return ''
   const { startsOn, lastDay, status } = onlySeason.value
   if (lastDay && status === 'ended')
-    return `It ran ${formatDays(startsOn, lastDay)}. No matches were logged on those days.`
+    return `It ran ${formatDays(startsOn, lastDay)}.${excluded.value ? '' : ' No matches were logged on those days.'}`
   const who = team.value ? 'the team logs' : 'you log'
   return lastDay
     ? `It runs ${formatDays(startsOn, lastDay)}. Matches ${who} on those days count here.`

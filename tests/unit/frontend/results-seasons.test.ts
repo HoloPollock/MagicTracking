@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import type { MatchupGroup } from '../../../shared/contracts/reports'
 import App from '../../../src/App.vue'
@@ -48,13 +48,17 @@ interface Setup {
   on?: boolean
   seasons?: () => Response | Promise<Response>
   played?: boolean
+  excluded?: number
 }
 async function results(
   path: string,
-  { on = true, seasons = () => list(), played = true }: Setup = {},
+  { on = true, seasons = () => list(), played = true, excluded }: Setup = {},
 ) {
   await withFlags({ seasons: on })
-  const summary = buildSummary(played ? { wins: 5, losses: 2 } : {})
+  const summary = buildSummary({
+    ...(played && { wins: 5, losses: 2 }),
+    ...(excluded && { excludedTeammateGames: excluded }),
+  })
   const calls: string[] = []
   vi.stubGlobal('fetch', async (url: string) => {
     const call = url.replace(API_PREFIX, '')
@@ -104,8 +108,7 @@ const seasonAsked = (call: string) => new URL(call, 'http://x').searchParams.get
 let mounted: { wrapper: { unmount(): void } } | null = null
 const open = async (path: string, setup?: Setup) => (mounted = await results(path, setup))
 async function openFilters(path: string, setup?: Setup) {
-  const r = await results(path, setup)
-  mounted = r
+  const r = await open(path, setup)
   await press('Filters')
   return r
 }
@@ -126,8 +129,7 @@ afterEach(() => {
 
 describe('results: a season in the URL (#650)', () => {
   it('shows all seasons without one, even while a season is running', async () => {
-    const r = await results('/results?format=modern')
-    mounted = r
+    const r = await open('/results?format=modern')
     expect(r.query()).toEqual({ format: 'modern' })
     expect(r.reports().some(seasonAsked)).toBe(false)
     expect(showing()).toBe('Showing Modern · All seasons')
@@ -143,8 +145,7 @@ describe('results: a season in the URL (#650)', () => {
   })
 
   it.each(['my', 'team'])('names it everywhere and sends it to every %s report', async (view) => {
-    const r = await results(`/results?view=${view}&format=modern&season=${SPRING.id}`)
-    mounted = r
+    const r = await open(`/results?view=${view}&format=modern&season=${SPRING.id}`)
     expect(showing()).toBe('Showing Modern · Spring')
     expect(text(page().querySelector('.rs-stat'))).toContain('win rate · Modern · Spring')
     const captions = [...page().querySelectorAll('caption')]
@@ -158,8 +159,7 @@ describe('results: a season in the URL (#650)', () => {
 
   it('keeps every other filter when all seasons are shown, and moves focus to Filters', async () => {
     const path = `/results?view=team&format=modern&opponentArchetype=${ARCHETYPE}&includeTeammateGames=true`
-    const r = await results(`${path}&season=${SPRING.id}`)
-    mounted = r
+    const r = await open(`${path}&season=${SPRING.id}`)
     await press('Show all seasons')
     expect(r.query()).toEqual({
       view: 'team',
@@ -172,8 +172,7 @@ describe('results: a season in the URL (#650)', () => {
   })
 
   it('keeps the season between My and Team results, and Clear filters drops it', async () => {
-    const r = await results(`/results?format=modern&season=${SPRING.id}`)
-    mounted = r
+    const r = await open(`/results?format=modern&season=${SPRING.id}`)
     await press('Team results')
     expect(r.query()).toEqual({ view: 'team', format: 'modern', season: SPRING.id })
     await press('Clear filters')
@@ -181,8 +180,7 @@ describe('results: a season in the URL (#650)', () => {
   })
 
   it("adds the season's format when the link has none, before asking for numbers", async () => {
-    const r = await results(`/results?season=${RCQ.id}`)
-    mounted = r
+    const r = await open(`/results?season=${RCQ.id}`)
     expect(r.query()).toEqual({ format: 'pioneer', season: RCQ.id })
     expect(showing()).toBe('Showing Pioneer · RCQ season')
     for (const call of r.reports()) expect(call).toContain('format=pioneer')
@@ -190,8 +188,7 @@ describe('results: a season in the URL (#650)', () => {
   })
 
   it("drops another format's season with a notice, and never asks for its numbers", async () => {
-    const r = await results(`/results?format=modern&season=${RCQ.id}`)
-    mounted = r
+    const r = await open(`/results?format=modern&season=${RCQ.id}`)
     expect(r.query()).toEqual({ format: 'modern' })
     expect(text(page())).toContain('Some filters were removed')
     expect(r.reports().length).toBeGreaterThan(0)
@@ -199,8 +196,7 @@ describe('results: a season in the URL (#650)', () => {
   })
 
   it('shows no numbers for a deleted season, and Show all seasons drops only the season', async () => {
-    const r = await results(`/results?view=team&format=modern&season=${GONE}`)
-    mounted = r
+    const r = await open(`/results?view=team&format=modern&season=${GONE}`)
     expect(showing()).toBe('Showing Modern · Deleted season')
     expect(text(page())).toContain('This season no longer exists')
     expect(page().querySelector('.rs-stat, table, [role="switch"], .mt-skeleton')).toBeNull()
@@ -214,8 +210,7 @@ describe('results: a season in the URL (#650)', () => {
   it('waits for the seasons before showing numbers for one', async () => {
     let answer: (r: Response) => void = () => {}
     const seasons = () => new Promise<Response>((resolve) => (answer = resolve))
-    const r = await results(`/results?format=modern&season=${SPRING.id}`, { seasons })
-    mounted = r
+    const r = await open(`/results?format=modern&season=${SPRING.id}`, { seasons })
     expect(page().querySelector('[aria-label="Loading results"]')).not.toBeNull()
     expect(r.reports()).toEqual([])
     answer(list())
@@ -224,8 +219,7 @@ describe('results: a season in the URL (#650)', () => {
   })
 
   it('still shows the numbers when the seasons fail to load', async () => {
-    const r = await results(`/results?format=modern&season=${SPRING.id}`, { seasons: down })
-    mounted = r
+    const r = await open(`/results?format=modern&season=${SPRING.id}`, { seasons: down })
     expect(showing()).toBe('Showing Modern · Selected season')
     expect(r.reports()).toHaveLength(4)
     for (const call of r.reports()) expect(seasonAsked(call)).toBe(SPRING.id)
@@ -233,8 +227,7 @@ describe('results: a season in the URL (#650)', () => {
 
   it('ignores it without a notice while the flag is off, valid or not', async () => {
     for (const id of [SPRING.id, 'nonsense']) {
-      const r = await results(`/results?format=modern&season=${id}`, { on: false })
-      mounted = r
+      const r = await open(`/results?format=modern&season=${id}`, { on: false })
       expect(r.reports().some(seasonAsked)).toBe(false)
       expect(r.calls).not.toContain('/seasons')
       expect(text(page())).not.toContain('Some filters were removed')
@@ -259,12 +252,18 @@ describe('results: a season with no matches (#650)', () => {
     [SPRING, '', 'It runs 1 Mar – 30 Apr 2027. Matches you log on those days count here.'],
     [WINTER, '', 'It ran 4 Jan – 28 Feb 2027. No matches were logged on those days.'],
   ])('says when it runs or ran: %o %s', async (season, more, reason) => {
-    const r = await results(at(season.id, more), { played: false })
-    mounted = r
+    const r = await open(at(season.id, more), { played: false })
     expect(empty()).toContain(`No matches in ${season.name}`)
     expect(empty()).toContain(reason)
     await press('Show all seasons', page().querySelector('.rs-empty')!)
     expect(r.query().season).toBeUndefined()
+  })
+
+  it('does not say nothing was logged when games between teammates were left out', async () => {
+    await open(at(WINTER.id, '&view=team'), { played: false, excluded: 2 })
+    expect(text(page())).toContain('Leaving out 2 reports')
+    expect(empty()).toContain('It ran 4 Jan – 28 Feb 2027.')
+    expect(empty()).not.toContain('No matches were logged')
   })
 
   it('blames the filters when there are others', async () => {
@@ -380,19 +379,113 @@ describe('results: Season in Filters (#650)', () => {
     expect(r.query()).toEqual({})
   })
 
-  it('says when the seasons could not load, and Try again selects the running one', async () => {
+  it('drops a deleted season when its format has none left', async () => {
+    const r = await openFilters(`/results?format=standard&season=${GONE}`)
+    await press('Show results', sheet()!)
+    expect(r.query()).toEqual({ format: 'standard' })
+  })
+
+  describe('when the list changes while Filters is open', () => {
+    async function pickModern() {
+      const lists = [Promise.resolve(list([WINTER]))]
+      let refresh: (r: Response) => void = () => {}
+      lists.push(new Promise<Response>((resolve) => (refresh = resolve)))
+      await openFilters('/results', { seasons: () => lists.shift()! })
+      await press('Modern', sheet()!)
+      expect(chosen()).toBe('All seasons')
+      return async () => {
+        refresh(list())
+        await flushPromises()
+      }
+    }
+
+    it('selects a season that is now running', async () => {
+      const refresh = await pickModern()
+      await refresh()
+      expect(chosen()).toContain('Spring')
+    })
+
+    it('keeps a season chosen by hand', async () => {
+      const refresh = await pickModern()
+      select()!.selectedIndex = 1
+      select()!.dispatchEvent(new Event('change'))
+      await refresh()
+      expect(chosen()).toContain('Winter')
+    })
+  })
+
+  describe('when the seasons could not load', () => {
     let up = false
-    await openFilters('/results', { seasons: () => (up ? list() : down()) })
-    await press('Modern', sheet()!)
+    const seasons = () => (up ? list() : down())
     const alert = () => sheet()!.querySelector('[role="alert"]')
-    expect(text(alert())).toBe("Couldn't load the seasons. Try again")
-    await press('Try again', alert()!)
-    expect(alert()).not.toBeNull()
-    up = true
-    await press('Try again', alert()!)
-    expect(alert()).toBeNull()
-    expect(chosen()).toContain('Spring')
-    expect(document.activeElement).toBe(sheet()!.querySelector('#rs-f-season-help'))
+    beforeEach(() => (up = false))
+    async function tryAgain() {
+      button('Try again', alert()!)!.focus()
+      await press('Try again', alert()!)
+    }
+
+    it('says so, and Try again selects the running season and keeps focus there', async () => {
+      await openFilters('/results', { seasons })
+      await press('Modern', sheet()!)
+      expect(text(alert())).toBe("Couldn't load the seasons. Try again")
+      await tryAgain()
+      expect(alert()).not.toBeNull()
+      up = true
+      await tryAgain()
+      expect(alert()).toBeNull()
+      expect(chosen()).toContain('Spring')
+      expect(document.activeElement).toBe(select())
+    })
+
+    it('moves focus to the line under Season when the format has none', async () => {
+      await openFilters('/results?format=standard', { seasons })
+      up = true
+      await tryAgain()
+      expect(text(document.activeElement)).toContain('Standard has no seasons yet')
+    })
+
+    it('leaves focus where the player moved it during Try again', async () => {
+      let answer: (r: Response) => void = () => {}
+      const slow = () => new Promise<Response>((resolve) => (answer = resolve))
+      await openFilters('/results?format=modern', { seasons: () => (up ? slow() : down()) })
+      up = true
+      await tryAgain()
+      const deck = sheet()!.querySelector<HTMLSelectElement>('#rs-f-deck')!
+      deck.focus()
+      answer(list())
+      await flushPromises()
+      expect(document.activeElement).toBe(deck)
+    })
+
+    it('keeps a linked season that has no format when another filter changes', async () => {
+      const r = await openFilters(`/results?season=${SPRING.id}`, { seasons })
+      expect(help()).toBe('')
+      expect(alert()).not.toBeNull()
+      await press('Show results', sheet()!)
+      expect(r.query()).toEqual({ season: SPRING.id })
+    })
+
+    it.each([
+      [`season=${RCQ.id}`, { format: 'pioneer', season: RCQ.id }, false],
+      [`format=modern&season=${RCQ.id}`, { format: 'modern' }, true],
+    ])('keeps Filters open when the seasons then correct %s', async (query, corrected, notice) => {
+      const r = await openFilters(`/results?${query}`, { seasons })
+      up = true
+      await tryAgain()
+      expect(sheet()).not.toBeNull()
+      sheet()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click()
+      await flushPromises()
+      expect(r.query()).toEqual(corrected)
+      expect(text(page()).includes('Some filters were removed')).toBe(notice)
+      r.wrapper.unmount()
+
+      up = false
+      const applied = await openFilters(`/results?${query}`, { seasons })
+      up = true
+      await tryAgain()
+      await press('Show results', sheet()!)
+      expect(applied.query()).toEqual(corrected)
+    })
   })
 
   it("isn't there while the flag is off", async () => {
