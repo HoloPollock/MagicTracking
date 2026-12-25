@@ -3,6 +3,7 @@ import { between, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { platformSchema, playContextSchema } from '../../../shared/contracts/common'
 import { matchListPageSchema } from '../../../shared/contracts/matches'
 import {
   playersQuerySchema,
@@ -257,5 +258,115 @@ describe('season filter, the same on all four reports (#648)', () => {
       ).rejects.toMatchObject({ status: 404, message: 'No such API route' })
     }
     expect(await total({})).toBe(1)
+  })
+})
+
+describe('platform and context filters, the same on all four reports (#638)', () => {
+  const PLATFORM_VALUES = [...platformSchema.options, null]
+  const CONTEXT_VALUES = [...playContextSchema.options, null]
+  const at = '2027-03-10T20:00:00Z'
+
+  beforeEach(async () => {
+    await setFlag(db, 'matchDetails', true, { scope: 'team', id: teams.a })
+    // One of my matches for each pair of values, "not recorded" included.
+    for (const platform of PLATFORM_VALUES) {
+      for (const playContext of CONTEXT_VALUES) await log(at, { platform, playContext })
+    }
+  })
+
+  it('each value, and not_set, alone and together; no filter counts every match', async () => {
+    const pairs = PLATFORM_VALUES.length * CONTEXT_VALUES.length
+    expect(await total({})).toBe(pairs)
+    for (const platform of [...platformSchema.options, 'not_set'] as const) {
+      expect(await total({ platform }), platform).toBe(CONTEXT_VALUES.length)
+      for (const context of [...playContextSchema.options, 'not_set'] as const) {
+        expect(await total({ platform, context }), `${platform} ${context}`).toBe(1)
+      }
+    }
+    for (const context of [...playContextSchema.options, 'not_set'] as const) {
+      expect(await total({ context }), context).toBe(PLATFORM_VALUES.length)
+    }
+    // Lists the match with those exact values, not just one match.
+    const f = reportFiltersSchema.parse({ view: 'team', platform: 'paper', context: 'not_set' })
+    expect((await reports.matches(f)).items).toMatchObject([
+      { platform: 'paper', playContext: null },
+    ])
+  })
+
+  it('combines with every other filter, in both views', async () => {
+    const both = { platform: 'paper', context: 'tournament' } as const
+    const spring = await addSeason('2027-03-01')
+    await log(at, { platform: 'paper', playContext: 'tournament', reporterMembershipId: mate })
+    await log(at, { platform: 'paper', playContext: 'tournament' }, 'standard')
+    await log('2027-02-10T20:00:00Z', { platform: 'paper', playContext: 'tournament' })
+    expect(await total(both)).toBe(4)
+    expect(await total({ ...both, player: mate })).toBe(1)
+    expect(await total({ ...both, format: 'standard' })).toBe(1)
+    expect(await total({ ...both, deck: decks.modern })).toBe(3)
+    expect(await total({ ...both, ownArchetype: archetypes.standard })).toBe(1)
+    expect(await total({ ...both, opponentArchetype: 'unknown' })).toBe(4)
+    expect(await total({ ...both, opponentArchetype: archetypes.modern })).toBe(0)
+    expect(await total({ ...both, season: spring })).toBe(2)
+    const my = reportFiltersSchema.parse({ view: 'my', ...both })
+    expect(await reports.summary(my)).toMatchObject({ total: 3 })
+    expect((await reports.matchups(my)).rows.map((r) => r.total).sort()).toEqual([1, 2])
+    expect((await reports.matches(my)).items).toHaveLength(3)
+  })
+
+  it('a filter that leaves only draws, or nothing, has no estimate', async () => {
+    await db.delete(match)
+    await log(at, { platform: 'paper', outcome: 'D' })
+    for (const [platform, draws] of [
+      ['paper', 1],
+      ['magic_arena', 0],
+    ] as const) {
+      expect(
+        await reports.summary(reportFiltersSchema.parse({ view: 'team', platform })),
+      ).toMatchObject({ draws, decisive: 0, winRate: null, ciLower: null, ciUpper: null })
+    }
+  })
+
+  it("never counts another team's matches", async () => {
+    const [member, theirDeck, theirArchetype] = [id(), id(), id()]
+    await db.insert(membership).values({ id: member, teamId: teams.b, displayName: 'Theirs' })
+    await db.insert(archetype).values({
+      id: theirArchetype,
+      teamId: teams.b,
+      format: 'modern',
+      displayName: 'Burn',
+      normalizedName: 'burn',
+      canonicalId: theirArchetype,
+    })
+    await db.insert(deck).values({
+      id: theirDeck,
+      teamId: teams.b,
+      ownerMembershipId: member,
+      name: 'Theirs',
+      format: 'modern',
+      archetypeId: theirArchetype,
+    })
+    const theirs = {
+      teamId: teams.b,
+      reporterMembershipId: member,
+      deckId: theirDeck,
+      ownArchetypeId: theirArchetype,
+    }
+    await log(at, { ...theirs, platform: 'paper', playContext: 'testing' })
+    await log(at, theirs)
+    expect(await total({ platform: 'paper', context: 'testing' })).toBe(1)
+    expect(await total({ platform: 'not_set', context: 'not_set' })).toBe(1)
+  })
+
+  it('with the flag off, a request with either is the unknown-route 404; others are unchanged', async () => {
+    await setFlag(db, 'matchDetails', false, { scope: 'team', id: teams.a })
+    for (const read of Object.values(reports)) {
+      for (const sent of [{ platform: 'paper' }, { context: 'not_set' }]) {
+        await expect(
+          // Even with another bad filter, whose own 404 would show that these were read.
+          read(reportFiltersSchema.parse({ view: 'team', ...sent, deck: id() })),
+        ).rejects.toMatchObject({ status: 404, message: 'No such API route' })
+      }
+    }
+    expect(await total({})).toBe(PLATFORM_VALUES.length * CONTEXT_VALUES.length)
   })
 })
