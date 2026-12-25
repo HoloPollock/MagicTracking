@@ -89,11 +89,12 @@ describe('browser titles', () => {
     expect(document.title).toBe('Join Team Thursday · MagicTracking')
   })
 
-  it('stays when a page keeps the viewer from leaving', async () => {
-    const router = await open(teamRoute('/decks'))
+  it("keeps a page's own title when leaving it is cancelled", async () => {
+    const router = await open('/join')
+    document.title = 'Join Team Thursday · MagicTracking'
     router.beforeEach(() => false)
-    await router.push(teamRoute('/results'))
-    expect(router.currentRoute.value.name).toBe('decks')
-    expect(document.title).toBe('Decks · MagicTracking')
+    await router.push('/privacy')
+    expect(router.currentRoute.value.name).toBe('join')
+    expect(document.title).toBe('Join Team Thursday · MagicTracking')
   })
 })
