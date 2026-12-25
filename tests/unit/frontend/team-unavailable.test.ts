@@ -131,7 +131,10 @@ describe('a team URL that failed', () => {
   })
 
   it('stops when the team opens but its data keeps answering that access was removed', async () => {
-    const boot = vi.fn(() => json(200, bootstrapFixture))
+    const boot = vi.fn(() => {
+      if (boot.mock.calls.length > 5) throw new Error('still looping') // fails instead of hanging
+      return json(200, bootstrapFixture)
+    })
     const list = vi.fn(() => listing([{ teamId: TEST_TEAM_ID, name: 'Test Team' }]))
     const w = await openTeam(boot, list, { data: () => apiError(403, 'access_removed') })
     await vi.waitFor(() => expect(w.find('main button').text()).toBe('Sign out'))
