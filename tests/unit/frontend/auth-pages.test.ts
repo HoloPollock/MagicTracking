@@ -244,6 +244,22 @@ describe('join', () => {
     },
   )
 
+  it("drops the first link's title when a second one can't be checked", async () => {
+    api({
+      '/invites/preview': (init) =>
+        JSON.parse(init!.body as string).token === 'second'
+          ? json(500, {})
+          : json(200, { status: 'expired' }),
+    })
+    const { wrapper, router } = await mountAt(`/join#${TOKEN}`)
+    expect(document.title).toBe('Invite link expired · MagicTracking')
+
+    await router.push('/join#second')
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Join your team')
+    expect(document.title).toBe('Join your team · MagicTracking')
+  })
+
   it('checks a second invite link opened in the same tab', async () => {
     const fetch = api({
       '/invites/preview': (init) =>
