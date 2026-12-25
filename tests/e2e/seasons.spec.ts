@@ -62,37 +62,36 @@ async function goToSeasons(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Seasons' })).toBeVisible()
 }
 
-for (let run = 1; run <= 20; run++)
-  test(`run ${run}: an admin adds the first season, sees it in the list, and Results loads again (#649)`, async ({
-    page,
-  }) => {
-    const { sent, reads } = await admin(page, true)
-    const results = page.getByRole('link', { name: 'Results' })
-    await results.click()
-    await expect.poll(() => reads.summary).toBe(1)
-    await goToSeasons(page)
-    await expect(page.getByText('No seasons yet')).toBeVisible()
+test('an admin adds the first season, sees it in the list, and Results loads again (#649)', async ({
+  page,
+}) => {
+  const { sent, reads } = await admin(page, true)
+  const results = page.getByRole('link', { name: 'Results' })
+  await results.click()
+  await expect.poll(() => reads.summary).toBe(1)
+  await goToSeasons(page)
+  await expect(page.getByText('No seasons yet')).toBeVisible()
 
-    await page.getByRole('button', { name: 'New season' }).click()
-    const sheet = page.getByRole('dialog', { name: 'New season' })
-    await expect(sheet.getByRole('radio', { name: 'Modern' })).toBeFocused()
-    await expect(sheet.getByLabel('Team timezone')).toHaveValue('America/New_York')
-    await sheet.getByRole('radio', { name: 'Pioneer' }).click()
-    await sheet.getByLabel('Name').fill('Spring RCQ')
-    await sheet.getByLabel('First day').fill('2999-03-01')
-    await sheet.getByRole('button', { name: 'Add season' }).click()
+  await page.getByRole('button', { name: 'New season' }).click()
+  const sheet = page.getByRole('dialog', { name: 'New season' })
+  await expect(sheet.getByRole('radio', { name: 'Modern' })).toBeFocused()
+  await expect(sheet.getByLabel('Team timezone')).toHaveValue('America/New_York')
+  await sheet.getByRole('radio', { name: 'Pioneer' }).click()
+  await sheet.getByLabel('Name').fill('Spring RCQ')
+  await sheet.getByLabel('First day').fill('2999-03-01')
+  await sheet.getByRole('button', { name: 'Add season' }).click()
 
-    await expect(sheet).toBeHidden()
-    await expect(page.getByText('Spring RCQ added')).toBeVisible()
-    const list = page.getByRole('region', { name: 'Pioneer' })
-    await expect(list.getByRole('listitem')).toContainText(/Spring RCQ.*From 1\sMar\s2999/)
-    await expect(page.getByRole('region', { name: 'Timezone' })).toContainText('America/New York')
-    await expect(page.getByRole('button', { name: 'New season' })).toBeFocused()
-    expect(sent).toEqual(['PUT /time-zone America/New_York', 'POST /seasons Spring RCQ'])
+  await expect(sheet).toBeHidden()
+  await expect(page.getByText('Spring RCQ added')).toBeVisible()
+  const list = page.getByRole('region', { name: 'Pioneer' })
+  await expect(list.getByRole('listitem')).toContainText(/Spring RCQ.*From 1\sMar\s2999/)
+  await expect(page.getByRole('region', { name: 'Timezone' })).toContainText('America/New York')
+  await expect(page.getByRole('button', { name: 'New season' })).toBeFocused()
+  expect(sent).toEqual(['PUT /time-zone America/New_York', 'POST /seasons Spring RCQ'])
 
-    await results.click()
-    await expect.poll(() => reads.summary).toBe(2)
-  })
+  await results.click()
+  await expect.poll(() => reads.summary).toBe(2)
+})
 
 test('a first day in the past asks before adding, and Esc goes back to the form (#649)', async ({
   page,
