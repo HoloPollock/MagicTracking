@@ -3,6 +3,8 @@ import { eq, sql } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { eraseMember } from '../../../server/cli/erase-member'
+import { user } from '../../../server/db/schema/auth'
 import { archetype } from '../../../server/db/schema/catalog'
 import { season } from '../../../server/db/schema/seasons'
 import { invite, membership, team } from '../../../server/db/schema/team'
@@ -98,10 +100,13 @@ async function queued(first: () => Promise<unknown>, second: () => Promise<unkno
 }
 
 beforeEach(async () => {
-  for (const table of [season, archetype, invite, membership, team]) await db.delete(table)
+  for (const table of [season, archetype, invite, membership, team, user]) await db.delete(table)
+  await db
+    .insert(user)
+    .values(['caller', 'joiner'].map((id) => ({ id, name: id, email: `${id}@users.invalid` })))
   await db.insert(team).values({ id: teamId, name: 'Lost role', timeZone: 'UTC' })
   await db.insert(membership).values([
-    { id: caller, teamId, displayName: 'Caller', role: 'admin' },
+    { id: caller, teamId, userId: 'caller', displayName: 'Caller', role: 'admin' },
     { id: boss, teamId, displayName: 'Boss', role: 'admin' },
   ])
   await db.insert(archetype).values(
@@ -155,6 +160,13 @@ describe('a role lost after the request resolved it', () => {
 
 describe('at the same time as the role is lost', () => {
   const leave = () => leaveTeam(db, resolved)
+  const join = () =>
+    redeemInvite(db, { id: 'joiner', displayName: 'Joiner' }, { inviteId: ownLink })
+  const joiner = () =>
+    db
+      .select({ role: membership.role, status: membership.status })
+      .from(membership)
+      .where(eq(membership.userId, 'joiner'))
 
   it.each(writes)('%s: finishes before or after a demotion', async (_, write) => {
     expect(await queued(demote, write)).toEqual(['saved', 'forbidden'])
@@ -168,17 +180,25 @@ describe('at the same time as the role is lost', () => {
     expect(await queued(write, leave)).toEqual(['saved', 'saved'])
   })
 
-  it("demoting a link's creator while someone joins with it: the join finds it revoked", async () => {
-    let joined: unknown
-    const join = async () => {
-      joined = await redeemInvite(
-        db,
-        { id: 'joiner', displayName: 'Joiner' },
-        { inviteId: ownLink },
-      )
-    }
-    expect(await queued(demote, join)).toEqual(['saved', 'saved'])
-    expect(joined).toEqual({ outcome: 'revoked' })
+  describe.each([
+    ['is demoted', demote],
+    ['leaves', leave],
+    ['is erased', () => eraseMember(db, caller)],
+  ])("a link's creator %s while someone joins with it", (_, lose) => {
+    it('creator first: the join finds the link revoked', async () => {
+      let joined: unknown
+      const joining = async () => {
+        joined = await join()
+      }
+      expect(await queued(lose, joining)).toEqual(['saved', 'saved'])
+      expect(joined).toEqual({ outcome: 'revoked' })
+      expect(await joiner()).toEqual([])
+    })
+
+    it('join first: both finish', async () => {
+      expect(await queued(join, lose)).toEqual(['saved', 'saved'])
+      expect(await joiner()).toEqual([{ role: 'member', status: 'active' }])
+    })
   })
 
   it.each(writes)('%s: a demotion waits until it commits', async (_, write) => {
