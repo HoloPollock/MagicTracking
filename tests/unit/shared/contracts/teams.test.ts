@@ -26,7 +26,7 @@ describe('createTeamRequestSchema', () => {
 })
 
 describe('teamsResponseSchema.removedFrom (#477)', () => {
-  const flags = { example: false, multiTeam: false, matchDetails: false, seasons: false }
+  const flags = { example: false, matchDetails: false, seasons: false }
 
   it('is a team name or null, and is always sent', () => {
     const named = { teams: [], flags, removedFrom: { teamName: 'Old team' } }

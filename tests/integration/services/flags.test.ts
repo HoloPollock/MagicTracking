@@ -11,7 +11,7 @@ import { readFlags, requireFlag } from '../../../server/services/flags'
 import { AppError } from '../../../server/utils/errors'
 import { databaseUrl } from '../db/test-database'
 
-const off = { example: false, multiTeam: false, matchDetails: false, seasons: false }
+const off = { example: false, matchDetails: false, seasons: false }
 
 const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
 const db = drizzle(pool)

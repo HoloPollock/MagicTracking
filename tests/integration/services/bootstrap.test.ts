@@ -162,7 +162,6 @@ describe('readBootstrap', () => {
     expect(JSON.stringify(body)).not.toMatch(/@|users\.invalid|Other/)
     expect(body.flags).toEqual({
       example: false,
-      multiTeam: false,
       matchDetails: false,
       seasons: false,
     }) // every declared flag, all off (#282)

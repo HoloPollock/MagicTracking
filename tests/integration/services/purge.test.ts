@@ -161,7 +161,7 @@ async function teamWithData(emptiedAt: Date | null, memberStatus: 'active' | 're
   await db.execute(sql`INSERT INTO idempotency_record (actor_membership_id, operation, key, request_hash, response)
     VALUES (${m}, 'create_match', ${randomUUID()}, 'h', '{}'::jsonb)`)
   await db.execute(sql`INSERT INTO feature_flag (key, scope, team_id, membership_id, enabled)
-    VALUES ('multiTeam', 'team', ${t}, NULL, true), ('multiTeam', 'membership', NULL, ${m}, true)`)
+    VALUES ('example', 'team', ${t}, NULL, true), ('example', 'membership', NULL, ${m}, true)`)
   return { teamId: t!, userId: u }
 }
 
