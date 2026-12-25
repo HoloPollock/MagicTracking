@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
 import { LAST_TEAM_KEY, resetSessionForTests } from '../../../src/composables/useSession'
+import { newTeam } from '../../../src/composables/useWelcome'
 import { createAppRouter } from '../../../src/router'
 import { TEST_TEAM_ID } from './session-fixture'
 import { buildTeam, buildTeams } from '../../builders/teams'
@@ -160,5 +161,119 @@ describe('create a team (#456)', () => {
     expect(sent).toEqual([{ name: 'Friday', displayName: 'Sam' }])
     expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(NEW_ID)
     expect(w.router.currentRoute.value.path).toBe(`/t/${NEW_ID}`)
+  })
+})
+
+describe('trying again after a lost answer (#709)', () => {
+  const made = buildTeam({ teamId: NEW_ID, name: 'Friday', role: 'admin' })
+  const lost = () => Promise.reject(new TypeError('Failed to fetch'))
+  const created = () => json(201, made)
+  /** Loads the page with `atOpen` as the list, loses the answer to the first create, then lists `later`. */
+  async function loseAnswer({
+    atOpen = teamList,
+    later,
+    answer = lost,
+  }: {
+    atOpen?: Route
+    later: Route
+    answer?: Route
+  }) {
+    const routes: Record<string, Route> = { 'GET /teams': atOpen, 'POST /teams': answer }
+    const sent = api(routes)
+    const w = await mountCreate()
+    routes['GET /teams'] = later
+    await fill(w, ' Friday ', 'Sam')
+    expect(w.get('[role="alert"]').text()).toContain("Couldn't create the team")
+    expect(sent).toHaveLength(1)
+    routes['POST /teams'] = created
+    const again = async () => {
+      await w.get('form').trigger('submit')
+      await flushPromises()
+    }
+    return Object.assign(w, { sent, routes, again })
+  }
+  const listing =
+    (...added: ReturnType<typeof buildTeam>[]) =>
+    () =>
+      json(200, buildTeams({ teams: [...teams, ...added] }))
+
+  it.each<[string, Route]>([
+    ['a dropped connection', lost],
+    ['a timeout', () => Promise.reject(new DOMException('late', 'TimeoutError'))],
+    ['an unreadable answer', () => new Response('<html>', { status: 201 })],
+  ])('after %s, opens the team that was made instead of making a second', async (_what, answer) => {
+    const w = await loseAnswer({ later: listing(made), answer })
+    await w.again()
+    expect(w.sent).toHaveLength(1)
+    expect(w.router.currentRoute.value.path).toBe(`/t/${NEW_ID}`)
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(NEW_ID)
+    expect(newTeam.value).toEqual({ teamId: NEW_ID, name: 'Friday' })
+  })
+
+  it.each([
+    ['no new team', []],
+    ['a new team with another name', [buildTeam({ ...made, name: 'Saturday' })]],
+    ['a new team they only joined', [buildTeam({ ...made, role: 'member' })]],
+  ])('sends the create again when the list has %s', async (_what, added) => {
+    const w = await loseAnswer({ later: listing(...added) })
+    await w.again()
+    expect(w.sent).toEqual(Array(2).fill({ name: 'Friday', displayName: 'Sam' }))
+    expect(w.router.currentRoute.value.path).toBe(`/t/${NEW_ID}`)
+  })
+
+  it('sends it again when their only team with that name was there at the start', async () => {
+    const old = buildTeam({ teamId: OTHER, name: 'Friday', role: 'admin' })
+    const list = () => json(200, buildTeams({ teams: [old] }))
+    const w = await loseAnswer({ atOpen: list, later: list })
+    await w.again()
+    expect(w.sent).toHaveLength(2)
+    expect(w.router.currentRoute.value.path).toBe(`/t/${NEW_ID}`)
+  })
+
+  it('sends nothing and keeps the entry while the list fails, then opens the team once it loads', async () => {
+    const w = await loseAnswer({ later: () => fail(503, 'unavailable') })
+    await w.again()
+    expect(w.sent).toHaveLength(1)
+    expect(w.get('[role="alert"]').text()).toContain("Couldn't create the team")
+    expect((w.get('#team-name').element as HTMLInputElement).value).toBe(' Friday ')
+    w.routes['GET /teams'] = listing(made)
+    await w.again()
+    expect(w.sent).toHaveLength(1)
+    expect(w.router.currentRoute.value.path).toBe(`/t/${NEW_ID}`)
+  })
+
+  it('with no list at the start, takes no team for the new one until it has seen a list', async () => {
+    const old = buildTeam({ teamId: OTHER, name: 'Friday', role: 'admin' })
+    const w = await loseAnswer({
+      atOpen: () => fail(503, 'unavailable'),
+      later: () => json(200, buildTeams({ teams: [old] })),
+    })
+    w.routes['POST /teams'] = lost
+    await w.again()
+    expect(w.sent).toHaveLength(2)
+    expect(w.router.currentRoute.value.name).toBe('create-team')
+    w.routes['GET /teams'] = () => json(200, buildTeams({ teams: [old, made] }))
+    await w.again()
+    expect(w.sent).toHaveLength(2)
+    expect(w.router.currentRoute.value.path).toBe(`/t/${NEW_ID}`)
+  })
+
+  it.each<[string, Route]>([
+    [
+      'a field error',
+      () => fail(422, 'validation_failed', { name: [{ code: 'x', message: 'x' }] }),
+    ],
+    ['the team limit', () => fail(409, 'team_limit_reached')],
+  ])('after %s, sends the next try without loading the list', async (_what, refusal) => {
+    const routes: Record<string, Route> = { 'GET /teams': teamList, 'POST /teams': refusal }
+    const sent = api(routes)
+    const w = await mountCreate()
+    const lists = () => vi.mocked(fetch).mock.calls.filter(([, init]) => !init?.body).length
+    const before = lists()
+    await fill(w, 'Friday', 'Sam')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(sent).toHaveLength(2)
+    expect(lists()).toBe(before)
   })
 })
