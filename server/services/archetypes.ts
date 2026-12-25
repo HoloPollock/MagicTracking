@@ -19,6 +19,7 @@ import {
 import { isPathId, type Format } from '../../shared/contracts/common'
 import { normalizeArchetypeName } from '../../shared/domain/archetype-name'
 import { archetype } from '../db/schema/catalog'
+import type { Tx } from '../db/types'
 import { lockTeam, recheckMembership, type ResolvedMembership } from '../policies/membership'
 import { canManageArchetypes } from '../policies/permissions'
 import { AppError, fieldError } from '../utils/errors'
@@ -39,6 +40,15 @@ function assertAdmin(viewer: ResolvedMembership) {
   if (!canManageArchetypes(viewer)) {
     throw new AppError('forbidden', 'Only admins can rename or merge archetypes.')
   }
+}
+
+/**
+ * Merges and renames take this before any archetype, so a team's run one at a time: each can wait
+ * for rows or names another holds, in no fixed order, and two at once could deadlock.
+ */
+async function lockCatalogAsAdmin(tx: Tx, viewer: ResolvedMembership) {
+  await lockTeam(tx, viewer.teamId, 'no key update')
+  assertAdmin(await recheckMembership(tx, viewer))
 }
 
 /** `GET /archetypes?format=`: the team's canonical entries for one format (merged aliases left out). */
@@ -185,8 +195,7 @@ export async function renameArchetype(
   let row
   try {
     ;[row] = await db.transaction(async (tx) => {
-      await lockTeam(tx, viewer.teamId)
-      assertAdmin(await recheckMembership(tx, viewer))
+      await lockCatalogAsAdmin(tx, viewer)
       return tx
         .update(archetype)
         .set({ displayName, normalizedName: normalizeArchetypeName(displayName) })
@@ -214,7 +223,7 @@ export async function renameArchetype(
  * `POST /archetypes/:id/merge` (admins only, BACKEND_ARCHITECTURE §5): in one transaction, every
  * archetype reporting as the source (itself and its earlier aliases) reports as the target. Only
  * `canonical_id` changes, so decks and matches keep their original archetype ids, and mappings
- * stay flat. Both rows are locked, so racing merges see each other's result.
+ * stay flat.
  */
 export async function mergeArchetype(
   db: NodePgDatabase,
@@ -229,7 +238,7 @@ export async function mergeArchetype(
     throw fieldError('targetId', ARCHETYPE_MERGE_SELF, 'An archetype cannot merge into itself.')
   }
   return db.transaction(async (tx) => {
-    assertAdmin(await recheckMembership(tx, viewer))
+    await lockCatalogAsAdmin(tx, viewer)
     const rows = await tx
       .select(columns)
       .from(archetype)

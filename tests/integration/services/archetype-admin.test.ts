@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { asc, eq, sql } from 'drizzle-orm'
+import { asc, eq, inArray, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   ARCHETYPE_MERGE_FORMAT_MISMATCH,
   ARCHETYPE_MERGE_SELF,
@@ -237,6 +237,23 @@ describe('renameArchetype', () => {
       `validation_failed:${ARCHETYPE_NAME_TAKEN}`,
     ])
   })
+
+  it('two renames swapping two names at once: both are refused, in either order', async () => {
+    const [X, Y] = [randomUUID(), randomUUID()]
+    const row = { teamId: teams.a, format: 'modern' }
+    await db.insert(archetype).values([
+      { ...row, id: X, canonicalId: X, displayName: 'Swap X', normalizedName: 'swap x' },
+      { ...row, id: Y, canonicalId: Y, displayName: 'Swap Y', normalizedName: 'swap y' },
+    ])
+    const rename = (id: string, displayName: string) => () =>
+      code(renameArchetype(db, admin, id, { displayName }))
+    const [toY, toX] = [rename(X, 'Swap Y'), rename(Y, 'Swap X')]
+    const taken = `validation_failed:${ARCHETYPE_NAME_TAKEN}`
+    // Both wait only if the second queues behind the first; running side by side, they can deadlock.
+    expect(await queued(db, archetype, X, toY, toX)).toEqual([taken, taken])
+    expect(await queued(db, archetype, Y, toX, toY)).toEqual([taken, taken])
+    await db.delete(archetype).where(inArray(archetype.id, [X, Y]))
+  })
 })
 
 describe('mergeArchetype', () => {
@@ -269,6 +286,45 @@ describe('mergeArchetype', () => {
       'resolved',
     ])
     expect(await Promise.all([A, B, C].map(canonicalOf))).toEqual([C, C, C])
+  })
+
+  describe('A into B at the same time as a merge naming A’s alias', () => {
+    // Rows are locked in id order: the alias comes before B, so the other merge holds it first.
+    const alias = '00000000-0000-4000-8000-000000000000'
+    const B = 'ffffffff-ffff-4fff-bfff-ffffffffffff'
+    const A = randomUUID()
+    const merge = (from: string, targetId: string) => () =>
+      code(mergeArchetype(db, admin, from, { targetId }))
+    const group = inArray(archetype.id, [alias, A, B])
+
+    beforeEach(async () => {
+      await db.insert(archetype).values(
+        [alias, A, B].map((id) => ({
+          id,
+          teamId: teams.a,
+          format: 'modern',
+          displayName: id,
+          normalizedName: id,
+          canonicalId: id === alias ? A : id,
+        })),
+      )
+    })
+    afterEach(() => db.delete(archetype).where(group))
+
+    it.each([
+      ['as its target', merge(B, alias), `validation_failed:${ARCHETYPE_MERGE_TARGET_ALIAS}`],
+      ['as its source', merge(alias, B), 'not_found'],
+    ])('%s: one is saved and one refused, in either order', async (_, other, refused) => {
+      const canonicals = () => Promise.all([alias, A, B].map(canonicalOf))
+      expect(await queued(db, archetype, B, merge(A, B), other)).toEqual(['resolved', refused])
+      expect(await canonicals()).toEqual([B, B, B])
+      await db
+        .update(archetype)
+        .set({ canonicalId: A })
+        .where(inArray(archetype.id, [alias, A]))
+      expect(await queued(db, archetype, B, other, merge(A, B))).toEqual([refused, 'resolved'])
+      expect(await canonicals()).toEqual([B, B, B])
+    })
   })
 
   it('A into B, then B into C: A and B both map straight to C; no deck or match row changes', async () => {
