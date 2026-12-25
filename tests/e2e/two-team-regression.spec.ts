@@ -22,6 +22,7 @@ import {
   buildPlayers,
   buildSummary,
 } from '../builders/reports'
+import { buildSeason, buildSeasonList } from '../builders/seasons'
 import { buildTeam, buildTeams } from '../builders/teams'
 
 // MULTI_TEAM §9 step 8: a player in two teams never sees, logs, invites, or
@@ -148,6 +149,11 @@ function answer(t: Team, method: string, path: string, query: URLSearchParams, b
         decks: [t.deck],
         rememberedDeckId: t.deck.id,
         archetypes: t.archetypes,
+        flags: { seasons: true },
+      })
+    case 'GET /seasons':
+      return buildSeasonList({
+        seasons: [buildSeason({ id: id(t.key + 'b0', 1), name: `${t.word} Season` })],
       })
     case 'GET /archetypes':
       return listArchetypesResponseSchema.parse({ archetypes: t.archetypes })
@@ -315,7 +321,13 @@ test("invites and role changes go to the admin's team; a member's team has no ad
 })
 
 // The switcher keeps the page, so each page's own data must reload for the new team.
-for (const path of ['', '/results', '/decks', '/team']) {
+for (const [path, shown] of [
+  ['', 'Deck'],
+  ['/results', 'Titan'],
+  ['/decks', 'Deck'],
+  ['/team', 'Teammate'],
+  ['/seasons', 'Season'],
+]) {
   test(`switching teams on "${path || '/'}", then going back, shows only the team in the URL`, async ({
     page,
     context,
@@ -323,7 +335,9 @@ for (const path of ['', '/results', '/decks', '/team']) {
   }) => {
     await twoTeamApi(context)
     await page.goto(`/t/${A.teamId}${path}`)
-    await expect(page.getByText(A.word).filter({ visible: true }).first()).toBeVisible()
+    await expect(
+      page.getByText(`${A.word} ${shown}`).filter({ visible: true }).first(),
+    ).toBeVisible()
 
     if (isMobile) await page.getByRole('button', { name: 'More' }).click()
     await page.getByRole('button', { name: `Current team ${A.name}` }).click()
@@ -332,12 +346,16 @@ for (const path of ['', '/results', '/decks', '/team']) {
       .getByRole('link', { name: B.name })
       .click()
     await expect(page).toHaveURL(`/t/${B.teamId}${path}`)
-    await expect(page.getByText(B.word).filter({ visible: true }).first()).toBeVisible()
+    await expect(
+      page.getByText(`${B.word} ${shown}`).filter({ visible: true }).first(),
+    ).toBeVisible()
     await expect(page.getByText(A.word)).toHaveCount(0)
 
     await page.goBack()
     await expect(page).toHaveURL(`/t/${A.teamId}${path}`)
-    await expect(page.getByText(A.word).filter({ visible: true }).first()).toBeVisible()
+    await expect(
+      page.getByText(`${A.word} ${shown}`).filter({ visible: true }).first(),
+    ).toBeVisible()
     await expect(page.getByText(B.word)).toHaveCount(0)
   })
 }

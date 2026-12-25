@@ -246,6 +246,27 @@ describe('logger page', () => {
       expect(title()).toBe('Saved to Team Thursday: Win 2–1 vs Unknown archetype')
     })
 
+    it('names the team when the list arrives during the save, and is announced once', async () => {
+      let answer!: (r: Response) => void
+      const pending = new Promise<Response>((resolve) => (answer = resolve))
+      const teamList = shallowRef<TeamsResponse | null>(null)
+      const title = await saveOn(teamList, () => pending)
+      const announced: string[] = []
+      const observer = new MutationObserver(() => announced.push(title()))
+      observer.observe(document.querySelector('form > [role="status"]')!, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      })
+      teamList.value = buildTeams({ teams: two })
+      await flushPromises()
+      expect(announced).toEqual([])
+      answer(json(201, savedMatch))
+      await flushPromises()
+      expect(announced).toEqual(['Saved to Team Thursday: Win 2–1 vs Unknown archetype'])
+      observer.disconnect()
+    })
+
     it('keeps its words when the teams list loads later, so it is announced once', async () => {
       const teamList = shallowRef<TeamsResponse | null>(null)
       const title = await saveOn(teamList)
