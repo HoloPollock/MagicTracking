@@ -3,7 +3,7 @@ import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { TeamSummary } from '../../shared/contracts/teams'
 import AuthLayout from '../components/AuthLayout.vue'
-import { loadTeams, signOut } from '../composables/useSession'
+import { loadTeams, mayAskAgain, signOut } from '../composables/useSession'
 import { ROLE_LABEL } from '../lib/roles'
 
 /**
@@ -28,14 +28,17 @@ function focusReplacedPage() {
 onMounted(async () => {
   focusReplacedPage()
   try {
+    const teamId = String(route.params.teamId)
     const active = await loadTeams()
-    teams.value = active.filter((t) => t.teamId !== route.params.teamId)
+    teams.value = active.filter((t) => t.teamId !== teamId)
     if (!teams.value.length && !leaving) {
-      // Still listed: access may be back, so ask for this team once more. The no-team page would
-      // send them straight back here, reloading forever.
-      await router.replace(
-        active.length ? { path: route.fullPath, force: true } : { name: 'access-required' },
-      )
+      if (!active.length) {
+        await router.replace({ name: 'access-required' })
+      } else if (mayAskAgain(teamId)) {
+        // Still listed: access may be back. The no-team page would only reload straight back here.
+        const { path, query, hash } = route
+        await router.replace({ path, query, hash, force: true })
+      }
       focusReplacedPage()
     }
   } catch {

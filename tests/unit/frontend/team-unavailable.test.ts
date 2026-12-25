@@ -30,17 +30,19 @@ const listing = (teams: { teamId: string; name: string }[], removedFrom?: string
 async function openTeam(
   boot: Response | (() => Response),
   list: () => Response | Promise<Response>,
+  { page = '/results', data }: { page?: string; data?: () => Response } = {},
 ) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
       if (url.replace(API_PREFIX, '') === '/teams') return list()
+      if (data && !url.endsWith('/bootstrap')) return data()
       return typeof boot === 'function' ? boot() : boot.clone()
     }),
   )
   const router = createAppRouter(createMemoryHistory())
   installSessionGuards(router)
-  await router.push(`/t/${TEST_TEAM_ID}/results`)
+  await router.push(`/t/${TEST_TEAM_ID}${page}`)
   const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
   await flushPromises()
   return wrapper
@@ -116,13 +118,26 @@ describe('a team URL that failed', () => {
           restored = true
           return onlyThis()
         },
+        { page: '/results?format=modern#x' },
       )
       await vi.waitFor(() => expect(w.find('nav').exists()).toBe(true))
       expect(w.text()).not.toContain("You're no longer on this team")
-      expect(w.vm.$router.currentRoute.value.fullPath).toBe(`/t/${TEST_TEAM_ID}/results`)
+      expect(w.vm.$router.currentRoute.value.fullPath).toBe(
+        `/t/${TEST_TEAM_ID}/results?format=modern#x`,
+      )
       expect(document.title).toBe('Results · MagicTracking')
       await vi.waitFor(() => expect(document.activeElement?.id).toBe('main'))
     })
+  })
+
+  it('stops when the team opens but its data keeps answering that access was removed', async () => {
+    const boot = vi.fn(() => json(200, bootstrapFixture))
+    const list = vi.fn(() => listing([{ teamId: TEST_TEAM_ID, name: 'Test Team' }]))
+    const w = await openTeam(boot, list, { data: () => apiError(403, 'access_removed') })
+    await vi.waitFor(() => expect(w.find('main button').text()).toBe('Sign out'))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(w.get('h1').text()).toBe("You're no longer on this team")
+    expect(boot).toHaveBeenCalledTimes(2)
   })
 
   it('lets the viewer go where they are heading when the teams list answers on the way', async () => {

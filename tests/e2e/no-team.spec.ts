@@ -62,9 +62,10 @@ test('a listed team whose page keeps failing reloads the app once at most (#760)
     }),
   )
   let loads = 0
-  page.on('load', () => loads++)
+  page.on('request', (request) => request.isNavigationRequest() && loads++)
 
-  await page.goto('/access-required')
+  // The app reloads itself, which could interrupt a goto that waits for the load event.
+  await page.goto('/access-required', { waitUntil: 'commit' })
   await expect(page.getByRole('heading', { name: "We can't find that team" })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
   await expect(page).toHaveURL(`/t/${E2E_TEAM_ID}`)
