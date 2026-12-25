@@ -995,6 +995,38 @@ describe('logger page: teammate opponent (#421)', () => {
     expect(wrapper.get('.mt-selection.mt-input--invalid').text()).toContain('Sam Okafor')
   })
 
+  it('names the teammate first when a detail is refused too', async () => {
+    const { wrapper, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1', flags: { matchDetails: true } },
+      () =>
+        json(422, {
+          error: {
+            code: 'validation_failed',
+            message: 'x',
+            requestId: 'r',
+            fieldErrors: {
+              platform: [{ code: 'invalid_value', message: 'x' }],
+              opponentMember: [{ code: 'opponent_member_invalid', message: 'x' }],
+            },
+          },
+        }),
+      members,
+    )
+    await button('Opponent was a teammate').trigger('click')
+    await flushPromises()
+    await wrapper.get('[aria-label="Teammates"] [role="option"]').trigger('click')
+    await button('Add details').trigger('click')
+    await button('Paper').trigger('click')
+    await button("Don't know?").trigger('click')
+    for (const r of ['Win', 'Win']) await button(r).trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('#details-platform-error').exists()).toBe(true)
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      'Check the teammate opponent, then save again.',
+    )
+  })
+
   it.each([
     ['opponent_member_self', 'Choose a teammate other than yourself.'],
     ['invalid_type', 'Check this field and try again.'],
@@ -1083,6 +1115,7 @@ describe('logger page: optional details (#550)', () => {
     ])
     expect(toggles[1]!.attributes('aria-expanded')).toBe('false')
     await toggles[1]!.trigger('click')
+    expect(toggles[1]!.attributes('aria-expanded')).toBe('true')
     expect(checked(page)).toEqual(['Not set', 'Not set', 'Not set'])
     await logMatch(page)
     for (const field of FIELDS) expect(sent(page)[0]).not.toHaveProperty(field)
@@ -1143,6 +1176,13 @@ describe('logger page: optional details (#550)', () => {
     await group.trigger('keydown', { key: 'ArrowLeft' })
     expect(checked(page)[0]).toBe('Magic Arena')
     expect(group.findAll('[tabindex="0"]')).toHaveLength(1)
+  })
+
+  it("makes each group's chosen option its tab stop", async () => {
+    const page = await open()
+    await chooseAll(page)
+    const stops = page.wrapper.findAll('#details-panel [tabindex="0"]')
+    expect(stops.map((s) => s.text())).toEqual(['Magic Online', 'League or ladder', 'On the play'])
   })
 
   it('keeps the details for Match only, another deck, and another opponent', async () => {
@@ -1208,6 +1248,16 @@ describe('logger page: optional details (#550)', () => {
       expect(page.wrapper.find(`#details-${field}-error`).exists()).toBe(false)
     },
   )
+
+  it("choosing one detail keeps the other details' errors", async () => {
+    const refused = [{ code: 'invalid_value', message: 'raw' }]
+    const page = await open(refuse({ platform: refused, playContext: refused, playDraw: refused }))
+    await chooseAll(page)
+    await logMatch(page)
+    await choose(page, 'Paper')
+    const errors = FIELDS.map((f) => page.wrapper.find(`#details-${f}-error`).exists())
+    expect(errors).toEqual([false, true, true])
+  })
 
   it('counts a chosen detail as unsaved, but not an opened section', async () => {
     const page = await open()
