@@ -17,7 +17,7 @@ Routine logging in under 15 seconds is a proposed design target, not a validated
 ### P0
 
 - A mobile-friendly website that also works on desktop.
-- One deployment serves one team today; several independent teams, which anyone signed in can create, are approved and being built behind a feature flag ([#431](https://github.com/HoloPollock/MagicTracking/issues/431), see §4 Teams).
+- One deployment serves several independent teams, which anyone signed in can create ([#431](https://github.com/HoloPollock/MagicTracking/issues/431), see §4 Teams).
 - Launch formats: Modern, Standard, and Pioneer.
 - Google and Discord sign-in; each player uses one provider.
 - Member, team sharer, and admin roles, with invite-link onboarding.

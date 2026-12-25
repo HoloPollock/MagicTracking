@@ -31,7 +31,7 @@ import {
 } from '../../shared/contracts/team'
 import { errorBodySchema } from '../../shared/contracts/errors'
 import { FLAG_KEYS } from '../../shared/flags'
-import { teamsResponseSchema } from '../../shared/contracts/teams'
+import { createTeamResponseSchema, teamsResponseSchema } from '../../shared/contracts/teams'
 import { databaseUrl } from './db/test-database'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
@@ -1463,7 +1463,7 @@ describe('built server', () => {
       },
     )
 
-    it('GET /api/v1/teams lists no teams for a new user; POST is a 404 while multiTeam is off (#454)', async () => {
+    it('GET /api/v1/teams lists no teams for a new user, who can then create one and leave it (#454, #455)', async () => {
       const send = (method: string, cookie = '') =>
         fetch(`${base}/api/v1/teams`, {
           method,
@@ -1483,13 +1483,22 @@ describe('built server', () => {
       const body: unknown = await res.json()
       expect(body).toEqual({
         teams: [],
-        flags: { example: false, multiTeam: false, matchDetails: false, seasons: false },
+        flags: { example: false, matchDetails: false, seasons: false },
         removedFrom: null,
       })
       expect(teamsResponseSchema.parse(body)).toEqual(body)
-      const refused = await send('POST', cookie)
-      expect(refused.status).toBe(404)
-      expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('not_found')
+      const created = await send('POST', cookie)
+      expect(created.status).toBe(201)
+      const mine = createTeamResponseSchema.parse(await created.json())
+      expect(mine).toMatchObject({ name: 'Testing', role: 'admin', displayName: 'Me' })
+      const teams = async () => teamsResponseSchema.parse(await (await send('GET', cookie)).json())
+      expect((await teams()).teams).toEqual([mine])
+      const left = await fetch(`${base}/api/v1/teams/${mine.teamId}/me`, {
+        method: 'DELETE',
+        headers: { origin: base, cookie },
+      })
+      expect(left.status).toBe(204)
+      expect(await teams()).toMatchObject({ teams: [], removedFrom: { teamName: 'Testing' } })
     })
 
     it('POST /api/v1/invites/preview: unknown or truncated token → invalid; bad or oversized body → 422', async () => {
@@ -1652,15 +1661,6 @@ describe('built server', () => {
         )
       },
     )
-
-    it('DELETE /teams/:teamId/me is a 404 while multiTeam is off, and leaves nothing (#455)', async () => {
-      expect(await errorOf(await call('DELETE /me', teamA))).toBe('404 not_found')
-      const { rows } = await pool.query(
-        'SELECT status FROM membership WHERE team_id = $1 AND user_id = $2',
-        [teamA, userIds[0]],
-      )
-      expect(rows).toEqual([{ status: 'active' }])
-    })
 
     const send = (method: string, path: string, body?: unknown) =>
       fetch(`${base}/api/v1${path}`, {
