@@ -19,7 +19,7 @@ import {
   editSeason,
   setTimeZone,
 } from '../../../server/services/seasons'
-import { waitForLocks } from '../db/lock-waits'
+import { queued as queuedBehind, waitForLocks } from '../db/lock-waits'
 import { leaveTeam } from '../../../server/services/teams'
 import { AppError } from '../../../server/utils/errors'
 import { LAST_ADMIN } from '../../../shared/contracts/team'
@@ -81,17 +81,14 @@ const stored = () =>
   ])
 
 /** Both reach the caller's locked membership row before it is released; `first` is served first. */
-async function queued(first: () => Promise<unknown>, second: () => Promise<unknown>) {
-  let results: Promise<string[]> | undefined
-  await db.transaction(async (tx) => {
-    await tx.select().from(membership).where(eq(membership.id, caller)).for('update')
-    const one = outcome(first())
-    await waitForLocks(db, 1)
-    results = Promise.all([one, outcome(second())])
-    await waitForLocks(db, 2)
-  })
-  return results
-}
+const queued = (first: () => Promise<unknown>, second: () => Promise<unknown>) =>
+  queuedBehind(
+    db,
+    membership,
+    caller,
+    () => outcome(first()),
+    () => outcome(second()),
+  )
 
 beforeEach(async () => {
   for (const table of [season, archetype, invite, membership, team, user]) await db.delete(table)

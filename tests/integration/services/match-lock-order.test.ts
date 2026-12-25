@@ -19,7 +19,7 @@ import { createMatch, editMatch } from '../../../server/services/matches'
 import { updateMember } from '../../../server/services/members'
 import { leaveTeam } from '../../../server/services/teams'
 import { AppError } from '../../../server/utils/errors'
-import { lockWaits, waitForLocks } from '../db/lock-waits'
+import { lockWaits, queued as queuedBehind, waitForLocks } from '../db/lock-waits'
 import { databaseUrl } from '../db/test-database'
 
 const pool = new pg.Pool({ connectionString: databaseUrl, max: 5 })
@@ -64,23 +64,19 @@ const outcome = (p: Promise<unknown>) =>
     },
   )
 
-/** Both wait behind the locked row before it is released; `first` is served first. */
-async function queued(
+const queued = (
   table: typeof membership | typeof archetype,
   id: string,
   first: () => Promise<unknown>,
   second: () => Promise<unknown>,
-) {
-  let results: Promise<string[]> | undefined
-  await db.transaction(async (tx) => {
-    await tx.select().from(table).where(eq(table.id, id)).for('update')
-    const one = outcome(first())
-    await waitForLocks(db, 1)
-    results = Promise.all([one, outcome(second())])
-    await waitForLocks(db, 2)
-  })
-  return results
-}
+) =>
+  queuedBehind(
+    db,
+    table,
+    id,
+    () => outcome(first()),
+    () => outcome(second()),
+  )
 
 beforeEach(async () => {
   for (const table of [game, idempotencyRecord, match, deck, archetype, membership, team, user])
@@ -188,4 +184,20 @@ it('renaming an archetype while someone adds that name and someone else leaves: 
     await expect.poll(async () => done || (await lockWaits(db)) === 3).toBe(true)
   })
   expect(await results).toEqual(['archetype_name_taken', 'saved', 'saved'])
+})
+
+it('renaming an archetype while someone adds that name and two others leave: all finish', async () => {
+  let results: Promise<string[]> | undefined
+  // Stands in for the first of the two leaving.
+  await db.transaction(async (tx) => {
+    await tx.select().from(team).where(eq(team.id, teamId)).for('update')
+    const renamed = outcome(renameArchetype(db, admin, ownArchetype, { displayName: 'Burn' }))
+    await waitForLocks(db, 1)
+    const left = outcome(leave())
+    await waitForLocks(db, 2)
+    const added = outcome(createArchetype(db, admin, { format: 'modern', displayName: 'Burn' }))
+    results = Promise.all([renamed, left, added])
+    await waitForLocks(db, 3)
+  })
+  expect(await results).toEqual(['saved', 'saved', 'saved'])
 })

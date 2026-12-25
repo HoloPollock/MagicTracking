@@ -75,18 +75,23 @@ export async function createArchetype(
   const normalizedName = normalizeArchetypeName(input.displayName)
   const displayName = cleanName(input.displayName)
   const id = randomUUID()
-  const [created] = await db
-    .insert(archetype)
-    .values({
-      id,
-      teamId: viewer.teamId,
-      format: input.format,
-      displayName,
-      normalizedName,
-      canonicalId: id,
-    })
-    .onConflictDoNothing({ target: [archetype.teamId, archetype.format, archetype.normalizedName] })
-    .returning(columns)
+  const [created] = await db.transaction(async (tx) => {
+    await lockTeam(tx, viewer.teamId)
+    return tx
+      .insert(archetype)
+      .values({
+        id,
+        teamId: viewer.teamId,
+        format: input.format,
+        displayName,
+        normalizedName,
+        canonicalId: id,
+      })
+      .onConflictDoNothing({
+        target: [archetype.teamId, archetype.format, archetype.normalizedName],
+      })
+      .returning(columns)
+  })
   if (created) return { archetype: toArchetype(created), created: true }
   // A match can be a merged alias; answer with what it reports as, the entry the picker lists.
   const [existing] = await db

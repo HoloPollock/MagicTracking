@@ -44,9 +44,9 @@ export async function resolveMembership(
 }
 
 /**
- * Keeps the team from being emptied or deleted until the write commits. A write that locks a
- * membership and also inserts a row that references the team, or can wait for such an insert (a
- * unique name), must take this first, as `leaveTeam` locks the team first, or the two can deadlock.
+ * Keeps the team from being emptied or deleted until the write commits. Take it before locking a
+ * membership or claiming a unique name, if the write then inserts a row that references the team or
+ * can wait for one that does: `leaveTeam` locks the team first, so the two could deadlock.
  */
 export const lockTeam = (tx: Tx, teamId: string) =>
   tx.select({ id: team.id }).from(team).where(eq(team.id, teamId)).for('key share')
