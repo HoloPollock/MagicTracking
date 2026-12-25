@@ -1018,3 +1018,203 @@ describe('logger page: teammate opponent (#421)', () => {
     expect(wrapper.get('#teammate-error').text()).toBe(text)
   })
 })
+
+describe('logger page: optional details (#550)', () => {
+  const ALL = {
+    platform: 'magic_online',
+    playContext: 'league_or_ladder',
+    playDraw: 'play',
+  } as const
+  const FIELDS = Object.keys(ALL)
+  type Logger = Awaited<ReturnType<typeof setup>>
+  const open = (onSave?: () => Response | Promise<Response>, matchDetails = true) =>
+    setup({ decks: [deck], rememberedDeckId: 'd1', flags: { matchDetails } }, onSave)
+  const refuse = (fieldErrors: object) => () =>
+    json(422, { error: { code: 'validation_failed', message: 'x', requestId: 'r', fieldErrors } })
+  const unavailable = () =>
+    json(503, { error: { code: 'unavailable', message: 'x', requestId: 'r' } })
+
+  const radio = ({ wrapper }: Logger, name: string) =>
+    wrapper.findAll('#details-panel [role="radio"]').find((r) => r.text() === name)!
+  const checked = ({ wrapper }: Logger) =>
+    wrapper.findAll('#details-panel [aria-checked="true"]').map((r) => r.text())
+  const chip = ({ wrapper }: Logger) => wrapper.find('.md-chip__open')
+  async function choose(page: Logger, ...names: string[]) {
+    if (!page.wrapper.find('#details-panel [role="radio"]').exists())
+      await page.button('Add details').trigger('click')
+    for (const name of names) await radio(page, name).trigger('click')
+  }
+  const chooseAll = (page: Logger) =>
+    choose(page, 'Magic Online', 'League or ladder', 'On the play')
+  async function save({ wrapper }: Logger) {
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+  }
+  async function logMatch(page: Logger) {
+    await page.button("Don't know?").trigger('click')
+    for (const r of ['Win', 'Win']) await page.button(r).trigger('click')
+    await save(page)
+  }
+  const sent = ({ fetch }: Logger) =>
+    fetch.mock.calls
+      .filter(([u]) => u.endsWith('/matches'))
+      .map(([, init]) => JSON.parse(String(init!.body)) as Record<string, unknown>)
+
+  it('with the flag off, has no details in the page or the request', async () => {
+    const page = await open(undefined, false)
+    expect(page.wrapper.html()).not.toMatch(/details-|Add details/)
+    await logMatch(page)
+    for (const field of FIELDS) expect(sent(page)[0]).not.toHaveProperty(field)
+  })
+
+  it('starts closed between the teammate choice and the note, and an untouched save sends none', async () => {
+    const page = await open()
+    const toggles = page.wrapper.findAll('.mt-disclosure')
+    expect(toggles.map((t) => t.text())).toEqual([
+      'Opponent was a teammate (optional)',
+      'Add details (optional)',
+      'Add note (optional)',
+    ])
+    expect(toggles[1]!.attributes('aria-expanded')).toBe('false')
+    await toggles[1]!.trigger('click')
+    expect(checked(page)).toEqual(['Not set', 'Not set', 'Not set'])
+    await logMatch(page)
+    for (const field of FIELDS) expect(sent(page)[0]).not.toHaveProperty(field)
+  })
+
+  it('sends the three values, names them when saved, then closes and clears', async () => {
+    const page = await open(() => json(201, buildMatch(ALL)))
+    await chooseAll(page)
+    await logMatch(page)
+    expect(sent(page)[0]).toMatchObject(ALL)
+    expect(page.wrapper.get('form > [role="status"]').text()).toContain(
+      'Rakdos Midrange · Pioneer · Magic Online · League or ladder · On the play',
+    )
+    expect(page.wrapper.find('#details-panel [role="radio"]').exists()).toBe(false)
+    expect(chip(page).exists()).toBe(false)
+    await logMatch(page)
+    for (const field of FIELDS) expect(sent(page)[1]).not.toHaveProperty(field)
+  })
+
+  it('sends only what is set, and "Not set" takes a value back', async () => {
+    const page = await open()
+    await chooseAll(page)
+    const [platform, , playDraw] = page.wrapper.findAll('#details-panel [data-value=""]')
+    await platform!.trigger('click')
+    await playDraw!.trigger('click')
+    await logMatch(page)
+    expect(sent(page)[0]).toMatchObject({ playContext: 'league_or_ladder' })
+    expect(sent(page)[0]).not.toHaveProperty('platform')
+    expect(sent(page)[0]).not.toHaveProperty('playDraw')
+  })
+
+  it('closed, lists the values on a chip that opens the section; the cross clears all three', async () => {
+    const page = await open()
+    await chooseAll(page)
+    await page.button('Details').trigger('click')
+    await flushPromises()
+    expect(chip(page).text()).toBe('Change details: Magic Online, League or ladder, On the play')
+    expect(document.activeElement).toBe(chip(page).element)
+    await chip(page).trigger('click')
+    await flushPromises()
+    expect(checked(page)).toEqual(['Magic Online', 'League or ladder', 'On the play'])
+    expect(document.activeElement).toBe(page.button('Details').element)
+    await page.button('Details').trigger('click')
+    await page.wrapper.get('[aria-label="Clear details"]').trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(page.button('Add details').element)
+    await page.button('Add details').trigger('click')
+    expect(checked(page)).toEqual(['Not set', 'Not set', 'Not set'])
+  })
+
+  it('moves the choice and focus with the arrow keys, with one tab stop per group', async () => {
+    const page = await open()
+    await choose(page)
+    const group = page.wrapper.get('#details-panel [role="radiogroup"]')
+    await group.trigger('keydown', { key: 'ArrowRight' })
+    expect(checked(page)[0]).toBe('Paper')
+    expect(document.activeElement).toBe(radio(page, 'Paper').element)
+    await group.trigger('keydown', { key: 'ArrowLeft' })
+    await group.trigger('keydown', { key: 'ArrowLeft' })
+    expect(checked(page)[0]).toBe('Magic Arena')
+    expect(group.findAll('[tabindex="0"]')).toHaveLength(1)
+  })
+
+  it('keeps the details for Match only, another deck, and another opponent', async () => {
+    const modern: Deck = { ...deck, id: 'd2', name: 'Energy', format: 'modern' }
+    const page = await setup({
+      decks: [deck, modern],
+      rememberedDeckId: 'd1',
+      flags: { matchDetails: true },
+    })
+    await chooseAll(page)
+    await page.button("Don't know?").trigger('click')
+    await page.wrapper.get('[aria-label="Clear opponent"]').trigger('click')
+    await page.wrapper.get('.mt-deck-picker').trigger('click')
+    await page.wrapper
+      .findAll('[role="option"]')
+      .find((o) => o.text().startsWith('Energy'))!
+      .trigger('click')
+    await page.button("Don't know?").trigger('click')
+    await page.button('Match only').trigger('click')
+    expect(checked(page)).toEqual(['Magic Online', 'League or ladder', 'On the play'])
+    await page.button('Win').trigger('click')
+    await save(page)
+    expect(sent(page)[0]).toMatchObject({ deckId: 'd2', result: { mode: 'match_only' }, ...ALL })
+  })
+
+  it.each([true, false])(
+    'after a failed save keeps every value, and open stays %s',
+    async (stay) => {
+      const page = await open(unavailable)
+      await chooseAll(page)
+      if (!stay) await page.button('Details').trigger('click')
+      await logMatch(page)
+      expect(page.wrapper.find('#details-panel [role="radio"]').exists()).toBe(stay)
+      expect(chip(page).exists()).toBe(!stay)
+      await save(page)
+      expect(sent(page)[1]).toEqual(sent(page)[0])
+      expect(sent(page)[1]).toMatchObject(ALL)
+    },
+  )
+
+  it.each([
+    ['platform', 'Magic Online'],
+    ['playContext', 'League or ladder'],
+    ['playDraw', 'On the play'],
+  ])(
+    'a refused %s opens the section, shows under its group, and focuses its choice',
+    async (field, label) => {
+      const page = await open(refuse({ [field]: [{ code: 'invalid_value', message: 'raw' }] }))
+      await chooseAll(page)
+      await page.button('Details').trigger('click')
+      await logMatch(page)
+      expect(page.wrapper.get('[role="alert"]').text()).toContain(
+        'Your entry is still here. Check the details, then save again.',
+      )
+      expect(page.wrapper.get(`#details-${field}-error`).text()).toBe(
+        'Check this field and try again.',
+      )
+      expect(page.wrapper.findAll('#details-panel [aria-invalid="true"]')).toHaveLength(1)
+      expect(document.activeElement).toBe(radio(page, label).element)
+      await page.wrapper
+        .get(`[aria-labelledby="details-${field}-label"] [data-value=""]`)
+        .trigger('click')
+      expect(page.wrapper.find(`#details-${field}-error`).exists()).toBe(false)
+    },
+  )
+
+  it('counts a chosen detail as unsaved, but not an opened section', async () => {
+    const page = await open()
+    await choose(page)
+    await page.router.push(teamRoute('/results'))
+    expect(confirm).not.toHaveBeenCalled()
+    await page.router.push(teamRoute())
+    await flushPromises()
+    await choose(page, 'Paper')
+    confirm.mockReturnValue(false)
+    await page.router.push(teamRoute('/results'))
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(page.router.currentRoute.value.name).toBe('logger')
+  })
+})

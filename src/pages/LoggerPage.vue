@@ -11,10 +11,12 @@ import type { Deck } from '../../shared/contracts/decks'
 import type { Match } from '../../shared/contracts/matches'
 import GameEditor from '../components/logger/GameEditor.vue'
 import DeckPicker from '../components/logger/DeckPicker.vue'
+import MatchDetailsField from '../components/logger/MatchDetailsField.vue'
 import NoteField from '../components/logger/NoteField.vue'
 import OpponentPicker from '../components/logger/OpponentPicker.vue'
 import TeammatePicker from '../components/logger/TeammatePicker.vue'
 import { useDialog } from '../composables/useDialog'
+import { useFlag } from '../composables/useFlag'
 import { useMatchDraft } from '../composables/useMatchDraft'
 import { useDraftErrors, useOpponentCatalog } from '../composables/useMatchForm'
 import { seedCatalog } from '../composables/useArchetypes'
@@ -22,7 +24,7 @@ import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
 import { loadTeams, useSession } from '../composables/useSession'
 import { useTeammates } from '../composables/useTeam'
 import { leftTeam, newTeam, welcomeTeam } from '../composables/useWelcome'
-import { RESULT_WORDS, scoreGames } from '../lib/results'
+import { detailLabels, RESULT_WORDS, scoreGames } from '../lib/results'
 import { retryText } from '../lib/errorText'
 
 const { bootstrap } = useSession()
@@ -60,6 +62,8 @@ const {
   resultError,
   noteError,
   teammateError,
+  detailErrors,
+  detailsRefused,
   summary,
   focusFirstInvalid,
 } = useDraftErrors(draft)
@@ -67,6 +71,8 @@ const roster = useTeammates()
 
 const saveAttempted = ref(false)
 const noteOpen = ref(false)
+const detailsOn = useFlag('matchDetails')
+const detailsOpen = ref(false)
 const saved = ref<{ match: Match; deck: Deck } | null>(null)
 // The "Saved" message belongs to the last match; the next entry's first edit retires it. The
 // welcome after joining stays until they start logging (mockup 17).
@@ -88,6 +94,14 @@ function savedTitle(match: Match) {
   return `Saved: ${word}${score} vs ${vs}`
 }
 
+/** What the alert's second line adds after the deck and format. */
+const savedExtras = computed(() => {
+  if (!saved.value) return []
+  const { opponentMember, ...match } = saved.value.match
+  const teammate = opponentMember ? [`against teammate ${opponentMember.displayName}`] : []
+  return [...teammate, ...detailLabels(match)]
+})
+
 const focus = (selector: string) => root.value?.querySelector<HTMLElement>(selector)?.focus()
 
 async function onSubmit() {
@@ -101,9 +115,11 @@ async function onSubmit() {
     newTeam.value = null // the first match is logged
     saveAttempted.value = false
     noteOpen.value = false
+    detailsOpen.value = false
     await nextTick()
     opponentPicker.value?.focus() // the next entry starts at the opponent (mockup 31)
-  } else if (summary.value || teammateError.value) {
+  } else if (summary.value || teammateError.value || detailsRefused.value) {
+    if (detailsRefused.value) detailsOpen.value = true
     if (noteError.value) noteOpen.value = true
     await nextTick()
     focusFirstInvalid(root.value, () => opponentPicker.value?.focus())
@@ -279,14 +295,16 @@ onBeforeUnmount(() => {
           </svg>
           <div class="mt-alert__body">
             <span class="mt-alert__title">{{ savedTitle(saved.match) }}</span>
-            <span v-if="saved.match.opponentMember"
-              >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format] }} · against teammate
-              {{ saved.match.opponentMember.displayName }}</span
-            ><span v-if="saved.match.opponentMember"
-              ><RouterLink :to="{ name: 'match', params: { id: saved.match.id } }"
-                >View match</RouterLink
-              ></span
-            >
+            <template v-if="savedExtras.length">
+              <span>{{
+                [saved.deck.name, FORMATS[saved.deck.format], ...savedExtras].join(' · ')
+              }}</span>
+              <span
+                ><RouterLink :to="{ name: 'match', params: { id: saved.match.id } }"
+                  >View match</RouterLink
+                ></span
+              >
+            </template>
             <span v-else
               >{{ saved.deck.name }} · {{ FORMATS[saved.deck.format] }} ·
               <RouterLink :to="{ name: 'match', params: { id: saved.match.id } }"
@@ -318,7 +336,9 @@ onBeforeUnmount(() => {
             {{
               teammateError
                 ? 'Check the teammate opponent, then save again.'
-                : retryText(draft.failed.value)
+                : detailsRefused
+                  ? 'Check the details, then save again.'
+                  : retryText(draft.failed.value)
             }}</span
           >
         </div>
@@ -355,6 +375,12 @@ onBeforeUnmount(() => {
           @open="roster.load"
           @select="draft.selectTeammate"
           @clear="draft.clearTeammate"
+        />
+        <MatchDetailsField
+          v-if="detailsOn"
+          v-model:open="detailsOpen"
+          :draft="draft"
+          :errors="detailErrors"
         />
         <NoteField v-model:open="noteOpen" :draft="draft" :error="noteError" />
       </div>
