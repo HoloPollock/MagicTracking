@@ -7,6 +7,7 @@ import { teamsResponseSchema } from '../../../shared/contracts/teams'
 import { summarizeRecord } from '../../../shared/domain/record-summary'
 import { FLAG_KEYS } from '../../../shared/flags'
 import { apiRequest } from '../../../src/lib/api'
+import { buildBootstrap } from '../../builders/bootstrap'
 import { buildListedMatch } from '../../builders/matches'
 
 const flags = Object.fromEntries(FLAG_KEYS.map((key) => [key, true]))
@@ -31,16 +32,7 @@ const summary = (wins: number) => ({
   ...record(wins),
   excludedTeammateGames: 0,
 })
-const boot = {
-  viewer: { membershipId: 'p1', displayName: 'Sam', role: 'member' },
-  team: { name: 'Test Team' },
-  capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
-  formats: [],
-  decks: [],
-  rememberedDeckId: null,
-  archetypes: [],
-  flags,
-}
+const boot = buildBootstrap({ flags })
 const NEW = { added: { later: 1 } }
 
 afterEach(() => vi.unstubAllGlobals())
