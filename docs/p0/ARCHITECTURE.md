@@ -490,7 +490,7 @@ As of 2026-12-25. The design decisions are in [MULTI_TEAM.md](../teams/MULTI_TEA
 | `/:pathMatch(.*)*`            | `not-found`        | public now, so signed-out visitors see it too                                                                          | `src/pages/NotFoundPage.vue`         |
 
 - `beforeEach` handles the redirect: it reads `GET /teams`, and with no team goes to `/access-required`. `beforeResolve` loads the team's bootstrap, after the pages' own leave prompts, so keeping a draft switches nothing.
-- A route with `meta.flag` shows "Page not found" at its own address while that flag is off.
+- A route with `meta.flag` shows "Page not found" at its own address while that flag is off. Switching team from such a page to a team with the flag off opens that team's Log instead (#740).
 - A team the viewer isn't in, or was removed from, shows `src/pages/TeamUnavailablePage.vue` in place of the page, with links to their other teams.
 
 **Teams** (#431, #450, #456, #457).

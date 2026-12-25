@@ -19,7 +19,7 @@ declare module 'vue-router' {
     nav?: string
     /** `/` or an old unprefixed path: the guard redirects it into a team (MULTI_TEAM §2). */
     landing?: boolean
-    /** With this flag off, the guard shows "Page not found" at the page's address. */
+    /** With this flag off, the guard shows "Page not found", or the Log after a team switch. */
     flag?: FlagKey
   }
 }
