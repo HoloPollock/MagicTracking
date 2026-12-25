@@ -983,6 +983,15 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
     expect(w.bodies[0]).toMatchObject({ platform: 'paper', playContext: null, playDraw: 'draw' })
   })
 
+  it('sends a chosen play context', async () => {
+    const w = await open(match(ALL))
+    await w.edit()
+    await w.chip().trigger('click')
+    await w.radio('Tournament').trigger('click')
+    await w.save()
+    expect(w.bodies[0]).toMatchObject({ playContext: 'tournament' })
+  })
+
   it('sends null for all three after the cross', async () => {
     const w = await open(match(ALL))
     await w.edit()
@@ -1024,6 +1033,22 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
     )
     expect(w.find(`#details-${field}-error`).exists()).toBe(true)
     expect(document.activeElement).toBe(groups[index]!.get('[aria-checked="true"]').element)
+  })
+
+  it('names the teammate first when a detail is refused too', async () => {
+    const refused = [{ code: 'invalid', message: 'x' }]
+    const w = await open(
+      match({ ...ALL, opponentMember: { membershipId: 'p2', displayName: 'Priya Nair' } }),
+      { patch: refuse(422, 'validation_failed', { platform: refused, opponentMember: refused }) },
+    )
+    await w.edit()
+    await w.get('textarea').setValue('Edited note')
+    await w.save()
+    expect(w.find('#teammate-error').exists()).toBe(true)
+    expect(w.find('#details-platform-error').exists()).toBe(true)
+    expect(w.get('[role="alert"]').text()).toContain(
+      'Check the teammate opponent, then save again.',
+    )
   })
 
   it('keeps the chosen values when the match changed somewhere else', async () => {

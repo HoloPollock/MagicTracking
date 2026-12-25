@@ -296,6 +296,19 @@ describe('adding a season', () => {
     expect(text(main().querySelector('.mt-alert--success'))).toContain('until Summer starts.')
   })
 
+  it('names only a season of the same format as the one that ends it', async () => {
+    const sooner = buildSeason({ ...RCQ, startsOn: '2027-05-20' })
+    const page = await open((call) => {
+      if (call === 'POST /seasons') return json(201, MAY_SAVED)
+      return call === 'GET /seasons'
+        ? json(200, buildSeasonList({ seasons: [SUMMER, sooner] }))
+        : undefined
+    })
+    await press('New season')
+    await submit(page, MAY)
+    expect(text(main().querySelector('.mt-alert--success'))).toContain('until Summer starts.')
+  })
+
   it('drops the last "added" message when New season is opened again', async () => {
     const page = await open((call) => (call === 'POST /seasons' ? json(201, MAY_SAVED) : undefined))
     await press('New season')
