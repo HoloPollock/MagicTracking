@@ -468,3 +468,100 @@ For the owner to decide. These bring BACKEND_ARCHITECTURE.md in line with the ta
 5. **§8:** add `DELETE /me` to the outline and `team_limit_reached` to the errors.
 6. **§9:** say that the team view leaves out teammate matches by default, and name `includeTeammateGames`.
 7. **§11:** mark platform, context, and play/draw as shipped behind `matchDetails`. Say that a flag can guard a field or a filter as well as a route, and that `GET /teams` returns the global values.
+
+### P0.5 frontend
+
+As of 2026-12-25. The design decisions are in [MULTI_TEAM.md](../teams/MULTI_TEAM.md) §2 and §8, [SEASONS.md](../seasons/SEASONS.md), and the mockups. This section says where they live in the code and which go-live lines they replace.
+
+**Routes** (`src/router/index.ts`). Every member page moved under its team, `/t/:teamId/…` (#450). The page names and files stayed the same.
+
+| Path                          | Name               | Guard                                                                                                                  | View                                 |
+| ----------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `/t/:teamId`                  | `logger`           | member of that team                                                                                                    | `src/pages/LoggerPage.vue` (eager)   |
+| `/t/:teamId/results`          | `results`          | member of that team                                                                                                    | `src/pages/ResultsPage.vue`          |
+| `/t/:teamId/matches/:id`      | `match`            | member of that team                                                                                                    | `src/pages/MatchPage.vue`            |
+| `/t/:teamId/decks`            | `decks`            | member of that team                                                                                                    | `src/pages/DecksPage.vue`            |
+| `/t/:teamId/team`             | `team`             | member of that team                                                                                                    | `src/pages/TeamPage.vue`             |
+| `/t/:teamId/seasons`          | `seasons`          | member of that team; "Page not found" with the `seasons` flag off                                                      | `src/pages/SeasonsPage.vue` (new)    |
+| `/t/:teamId/admin/archetypes` | `admin-archetypes` | member of that team; the tools follow `canManageArchetypes`                                                            | `src/pages/AdminArchetypesPage.vue`  |
+| `/t/:teamId/:pathMatch(.*)*`  | `team-not-found`   | member of that team                                                                                                    | `src/pages/NotFoundPage.vue`         |
+| `/teams/new`                  | `create-team`      | public route; the page sends signed-out visitors to sign-in                                                            | `src/pages/CreateTeamPage.vue` (new) |
+| `/` and the old member paths  | none               | redirect to the same page in the last team used on this device if the viewer is still in it, else in their oldest team | none (redirect)                      |
+| `/:pathMatch(.*)*`            | `not-found`        | public now, so signed-out visitors see it too                                                                          | `src/pages/NotFoundPage.vue`         |
+
+- `beforeEach` handles the redirect: it reads `GET /teams`, and with no team goes to `/access-required`. `beforeResolve` loads the team's bootstrap, after the pages' own leave prompts, so keeping a draft switches nothing.
+- A route with `meta.flag` shows "Page not found" at its own address while that flag is off.
+- A team the viewer isn't in, or was removed from, shows `src/pages/TeamUnavailablePage.vue` in place of the page, with links to their other teams.
+
+**Teams** (#431, #450, #456, #457).
+
+- `useSession` (`src/composables/useSession.ts`) holds one team's bootstrap at a time. Loading another team's drops the old one and runs every reset registered with `onClearTeamState`. `onClearPrivateState` is for what survives a switch, such as the remembered deck of each membership. Both run on sign-out, on a lost session, and after joining a team.
+- The team in a request comes from the current route, through `teamPath` (`src/lib/api.ts`). Only the bootstrap is asked for by the session's own team. A team switch waits for writes in flight (`writesSettled`), and the switcher button is disabled while there are any.
+- `src/App.vue` keys the page by team, so nothing on screen survives a switch. With a match started, `src/pages/LoggerPage.vue` first waits for a save in flight, then asks whether to discard the match or keep logging.
+- `src/components/TeamSwitcher.vue` lists the teams. `src/pages/TeamPage.vue` has "Leave team". `src/composables/useWelcome.ts` holds the one-time messages after joining, creating, or leaving a team. `src/pages/AccessRequiredPage.vue` now offers "Create a team", and names the team someone was removed from (#457, #478).
+
+**Teammate opponents** (#421, #422, #432). `src/components/logger/TeammatePicker.vue` is used by the logger and the match edit form, with the roster from `useTeammates` in `src/composables/useTeam.ts`. Match details and Recent matches name the teammate. The team view of Results has the "Include games between teammates" switch, kept in the URL as `includeTeammateGames`. It isn't one of the shared filters, because the match list ignores it.
+
+**Match details** (#550, #551, #678, #705; `matchDetails` flag).
+
+- `src/components/logger/MatchDetailsField.vue` is the closed "Add details (optional)" section, used by the logger and the edit form. `useMatchDraft` holds the values and leaves unset ones out of a new match.
+- `src/composables/useLastDetails.ts` keeps the last platform and play context in `localStorage`, per membership, for 12 hours after a save. Play or draw is never kept.
+- If the flag goes off while a form is open, a save that sends a detail answers 404. The draft then reads the bootstrap again, says the details were dropped, and keeps the rest of the entry.
+
+**Results filters** (#639, #650). `season`, `platform`, and `context` come from the shared contract, so `parseFilters` and `filtersToQuery` (`src/composables/useResults.ts`) needed no change for them. `src/pages/ResultsPage.vue` removes the ones whose flag is off before parsing. Choosing a format in `src/components/results/FiltersSheet.vue` also selects its running season. A link to a deleted season shows no numbers and offers "Show all seasons".
+
+**Seasons** (#649, #679; `seasons` flag).
+
+- `src/composables/useSeasons.ts` loads the list and does every write, then loads the list again. The Seasons page and the Results filter each have their own copy.
+- `src/composables/useSeasonForm.ts` checks the form with the contract and the shared overlap rule. `src/lib/seasonChanges.ts` works out what a change does to the other seasons, for the confirmation text. `src/lib/seasonDates.ts` formats dates and finds today in the team's timezone.
+- `src/components/seasons/` holds the sheets: `SeasonSheet.vue` (add and edit), `DeleteSeason.vue`, `TimeZoneSheet.vue`, `StaleSeason.vue` (someone else changed it first), and `ConfirmDialog.vue`.
+
+**Dialogs** (#633, #662). `src/composables/useDialog.ts` opens and closes every modal `<dialog>`: where focus goes first and afterwards, staying open while a save runs even when Esc is pressed twice, asking before unsaved input is lost, and closing on a tap outside. A component binds it with `v-on`.
+
+**API adapter** (`src/lib/api.ts`).
+
+- `src/lib/newerResponse.ts` lets a tab that is older than the server keep working: it drops fields it doesn't know, and reads a flag the server no longer sends as off (#631).
+- `mayHaveSaved` marks a write whose answer was lost or unreadable. The team, decks, archetypes, and seasons pages then load the current data again, and creating a team looks for the new one before sending a second request. A retried new match or deck also reuses its idempotency key.
+- Every `/api/v1` write a person waits for has a timeout, so none can stay pending for good. Sign-in and sign-out have none.
+
+**Browser storage.** `src/lib/storage.ts` holds three kinds of key, `mt:last-deck:<membership>`, `mt:last-details:<membership>`, and `mt:last-team`. All are cleared on sign-out, on a lost session, and after joining a team. Leaving a team clears only `mt:last-team`.
+
+**Tests.** The table of every match details and seasons rule, with its test, is in the description of [#730](https://github.com/HoloPollock/MagicTracking/pull/730). The rest have their own end-to-end tests: `two-team-regression`, `team-switch`, `create-team`, and `leave-team` for teams, `teammate-opponent`, and `dialog-esc` and `sheet-close` for dialogs, all `tests/e2e/*.spec.ts`. Test data comes from the builders in `tests/builders/`, which parse it with the shared contracts (#630), and an e2e test that calls an unstubbed API route fails (#449).
+
+#### Differences from FRONTEND_ARCHITECTURE.md
+
+The go-live list ("Proposed updates to the design docs (frontend)") still applies, except that the catch-all not-found page is now public. These are new:
+
+| Section | It says                                                                                    | What shipped, and why                                                                                                                                                                                                                                                                            |
+| ------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| §3      | Pages live at `/`, `/results`, `/matches/[id]`, `/decks`, `/team`, and `/admin/archetypes` | They live under `/t/:teamId`, so a link always names its team; the old addresses redirect (#450). `/t/:teamId/seasons` and `/teams/new` are new (#649, #456)                                                                                                                                     |
+| §4      | The bootstrap is fetched from `/api/v1/bootstrap` on startup                               | It is fetched per team, `/api/v1/teams/:teamId/bootstrap`, on the first page of that team and again on a switch (#450)                                                                                                                                                                           |
+| §5      | The draft has a deck, opponent, entry mode, result, draw confirmation, and note            | It also has an optional teammate (#421) and three optional match details (#550)                                                                                                                                                                                                                  |
+| §5      | After a save, everything but the deck is cleared                                           | Platform and play context stay for the next match, for up to 12 hours, as the owner approved in mockup 545 (#678)                                                                                                                                                                                |
+| §7      | When access is removed, show access-required                                               | The team's own page says access was removed and links to the viewer's other teams, because losing one team no longer means having none. `/access-required` is for someone with no team at all (#450, #457). The remembered deck and match details of that team stay on the device until sign-out |
+| §8      | Component folders are `logger`, `results`, `decks`, and `team`                             | `src/components/seasons/` is new. The styles its sheets share are in `src/components/seasons/season-sheet.css`, loaded scoped by each (#649, #679)                                                                                                                                               |
+
+#### Known limits
+
+- **Switching team from Seasons opens the other team's Log,** not its Seasons page. `src/components/TeamSwitcher.vue` lists the pages that carry over, and Seasons isn't one of them. The other team may also have the flag off.
+- **Keyboard-only logging takes more Tabs with match details on:** one to pass the closed section when it is empty, two when it holds values, because the chip has its own "Clear details" button. Taps are the same (#694).
+- **Saving the remembered deck has no timeout,** and a team switch waits for every write. If the server never answers that one request, the switcher stays disabled until the browser gives up on it (`src/composables/useRememberedDeck.ts`).
+- **A flag change shows only when the bootstrap is read again:** after a reload, a team switch, joining a team, a change to the viewer's own role, or a match save that answers 404 (#705).
+- **A deleted season can stay in the list** if the answer to the delete, the reload after it, and the reload after the second try are all lost. The page says the season is deleted and that the list couldn't refresh (#722).
+- **Creating a team can still make two teams** in the cases listed under P0.5 server, Known limits (#709).
+- **Large pages.** The biggest are now `src/pages/TeamPage.vue` at about 740 lines and `src/pages/ResultsPage.vue` at about 650.
+- **`shortcut:` / `ponytail:` comments:** none in `src` or `tests/e2e`. The two in the go-live list are gone.
+
+The go-live limit "One team per session" no longer holds, and the comment list and page sizes there are replaced by the ones above. The other limits still hold.
+
+#### Proposed updates to the design docs (P0.5 frontend)
+
+For the owner to decide. These bring FRONTEND_ARCHITECTURE.md in line with the table above.
+
+1. **§1:** mark multiple teams, seasons, and match details as shipped (#431, #640, #548).
+2. **§3:** list the pages under `/t/:teamId`, add Seasons and `/teams/new`, and say that old addresses redirect to the last team used.
+3. **§4:** say that the bootstrap is per team, and that switching teams clears the old team's data.
+4. **§5:** add the teammate and match details to the draft, and platform and play context to what stays after a save.
+5. **§6:** name the teammate switch, and the season that picking a format selects.
+6. **§7:** say that losing one team shows that team's own message, and that access-required is for someone with no team. Decide whether losing a team should also clear its remembered deck and match details from the device; today only sign-out, a lost session, or joining a team does.
+7. **§8:** add the seasons folder.
