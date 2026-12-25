@@ -42,6 +42,7 @@ const {
   detailErrors,
   detailsRefused,
   summary,
+  failedText,
   focusFirstInvalid,
 } = useDraftErrors(draft)
 
@@ -66,7 +67,7 @@ async function onSubmit() {
   const saved = await draft.saveEdit()
   if (saved) return emit('saved', saved)
   // Deleted in another tab meanwhile: the details then show Not found.
-  if (draft.failed.value?.status === 404) return emit('reload')
+  if (draft.matchGone.value) return emit('reload')
   if (noteError.value) noteOpen.value = true
   if (detailsRefused.value) detailsOpen.value = true
   await nextTick()
@@ -140,16 +141,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
       </svg>
       <div class="mt-alert__body">
         <span class="mt-alert__title">Couldn't save your changes</span>
-        <span
-          >Your changes are still here.
-          {{
-            teammateError
-              ? 'Check the teammate opponent, then save again.'
-              : detailsRefused
-                ? 'Check the details, then save again.'
-                : 'Check your connection and try again.'
-          }}</span
-        >
+        <span>{{ failedText('Your changes are') }}</span>
       </div>
     </div>
 

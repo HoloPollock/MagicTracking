@@ -471,7 +471,7 @@ const summaryLabel = computed(
       </div>
       <div v-else-if="summary.total === 0 && hasFilters" class="rs-empty">
         <strong>No matches for these filters</strong>
-        <span class="mt-help">Try another deck or format.</span>
+        <span class="mt-help">Try other filters.</span>
         <button class="mt-button mt-button--secondary" type="button" @click="clearFilters">
           Clear filters
         </button>

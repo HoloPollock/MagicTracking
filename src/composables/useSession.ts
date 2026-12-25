@@ -154,14 +154,14 @@ export function retrySession() {
 }
 
 /**
- * Re-reads the bootstrap after the viewer's own role changed, so capabilities follow it. A newer
- * load wins. A lost session or lost access ends the session like any request; any other failure
- * keeps the current session (the change itself already succeeded).
+ * Re-reads the bootstrap after the viewer's own role or a feature flag changed. A load already in
+ * flight brings the same news, and a newer one wins. A lost session or lost access ends the session
+ * like any request; any other failure keeps the current session.
  */
 export async function refreshSession() {
+  if (!team || status.value !== 'ready') return
   const started = ++generation
   request = null
-  if (!team) return
   try {
     const data = await apiRequest(teamPath('/bootstrap', team), {
       schema: bootstrapResponseSchema,

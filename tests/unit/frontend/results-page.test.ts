@@ -153,7 +153,8 @@ describe('results page', () => {
 
   it('shows the empty states and clears filters', async () => {
     const w = await mountAt('/results?format=modern', () => json(200, buildSummary()), true)
-    expect(w.text()).toContain('No matches for these filters')
+    expect(w.get('.rs-empty').text()).toContain('No matches for these filters')
+    expect(w.get('.rs-empty .mt-help').text()).toBe('Try other filters.')
     await w.get('.rs-empty button').trigger('click')
     await flushPromises()
     expect(w.router.currentRoute.value.query).toEqual({})
