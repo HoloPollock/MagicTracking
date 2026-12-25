@@ -8,7 +8,7 @@ import App from '../../../src/App.vue'
 import { createAppRouter } from '../../../src/router'
 import { refreshSession } from '../../../src/composables/useSession'
 import { bootstrapFixture, readySession, TEAM_API, teamRoute, TEAM_ROUTE } from './session-fixture'
-import { buildBootstrap } from '../../builders/bootstrap'
+import { buildBootstrap, type FlagOverrides } from '../../builders/bootstrap'
 import { buildListedMatch, buildMatchList } from '../../builders/matches'
 import {
   buildMatchupRow,
@@ -27,13 +27,14 @@ type Route = [prefix: string, answer: (url: string) => Response | Promise<Respon
 
 async function mountAt(
   path: string,
-  summary: () => Response | Promise<Response>,
+  summary: (url: string) => Response | Promise<Response>,
   attach = false,
   routes: Route[] = [],
+  flags: FlagOverrides = {},
 ) {
-  await readySession()
+  await readySession({ flags })
   const fetch = vi.fn(async (url: string) => {
-    if (url.startsWith(`${TEAM_API}/reports/summary`)) return summary()
+    if (url.startsWith(`${TEAM_API}/reports/summary`)) return summary(url)
     const extra = routes.find(([prefix]) => url.startsWith(prefix))
     if (extra) return extra[1](url)
     if (url.startsWith(`${TEAM_API}/reports/matchups`)) {
@@ -62,6 +63,15 @@ async function mountAt(
   return Object.assign(wrapper, { router, fetch })
 }
 
+beforeAll(() => {
+  // happy-dom lacks the modal dialog methods; the browser provides them.
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+  }
+})
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -677,16 +687,6 @@ describe('results: teammate line in Recent matches (#432)', () => {
 })
 
 describe('results filters sheet', () => {
-  beforeAll(() => {
-    // happy-dom lacks the modal dialog methods; the browser provides them.
-    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
-      this.setAttribute('open', '')
-    }
-    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
-      this.removeAttribute('open')
-    }
-  })
-
   const me = bootstrapFixture.viewer.membershipId
   const ids = {
     pioDeck: '20000000-0000-4000-8000-000000000001',
@@ -1360,4 +1360,156 @@ describe('results filters sheet', () => {
     expect(document.activeElement).toBe(radio('All'))
     w.unmount()
   })
+})
+
+describe('results: platform and play context filters (#639)', () => {
+  type Results = Awaited<ReturnType<typeof mountAt>>
+  let mounted: Results | null = null
+  afterEach(() => {
+    mounted?.unmount()
+    mounted = null
+  })
+  const open = async (
+    path: string,
+    {
+      on = true,
+      summary = () => json(200, decisiveSummary),
+    }: { on?: boolean; summary?: Parameters<typeof mountAt>[1] } = {},
+  ) => (mounted = await mountAt(path, summary, true, [], { matchDetails: on }))
+  const openFilters = async (path: string, on = true) => {
+    const w = await open(path, { on })
+    await w.get('.rs-filterbar button').trigger('click')
+    await flushPromises()
+    return w
+  }
+  const showing = (w: Results) => w.get('.rs-filterbar [role="status"]').text()
+  const query = (w: Results) => w.router.currentRoute.value.query
+  /** What each report and the match list were asked for, as [platform, context]. */
+  const asked = (w: Results) =>
+    w.fetch.mock.calls
+      .map(([url]) => new URL(url, 'http://x'))
+      .filter(({ pathname }) => /\/(reports\/\w+|matches)$/.test(pathname))
+      .map(({ searchParams }) => [searchParams.get('platform'), searchParams.get('context')])
+  const chosen = (w: Results, id: string) =>
+    w.get<HTMLSelectElement>(id).element.selectedOptions[0]!.text.trim()
+
+  it.each(['my', 'team'])('offers both after Opposing archetype in %s results', async (view) => {
+    const w = await openFilters(`/results?view=${view}`)
+    const labels = w.findAll('dialog .mt-label').map((l) => l.text())
+    expect(labels.slice(-3)).toEqual(['Opposing archetype', 'Platform', 'Play context'])
+    const options = (id: string) => w.findAll(`${id} option`).map((o) => o.text())
+    expect(options('#rs-f-platform')).toEqual([
+      'All platforms',
+      'Paper',
+      'Magic Online',
+      'Magic Arena',
+      'Not set',
+    ])
+    expect(options('#rs-f-context')).toEqual([
+      'All play contexts',
+      'Testing',
+      'League or ladder',
+      'Tournament',
+      'Not set',
+    ])
+    expect(chosen(w, '#rs-f-platform')).toBe('All platforms')
+    expect(chosen(w, '#rs-f-context')).toBe('All play contexts')
+  })
+
+  it('puts the choices in the URL and asks every report and the match list for them', async () => {
+    const w = await openFilters('/results?view=team')
+    await w.get('#rs-f-platform').setValue('magic_online')
+    await w.get('#rs-f-context').setValue('not_set')
+    w.fetch.mockClear()
+    await w.get('dialog form').trigger('submit')
+    await flushPromises()
+    expect(query(w)).toEqual({ view: 'team', platform: 'magic_online', context: 'not_set' })
+    // Summary, opposing archetypes, players, and recent matches.
+    expect(asked(w)).toEqual(Array(4).fill(['magic_online', 'not_set']))
+  })
+
+  it("narrows the sheet's Player choices by the values picked so far", async () => {
+    const w = await openFilters('/results?view=team')
+    w.fetch.mockClear()
+    await w.get('#rs-f-platform').setValue('paper')
+    await w.get('#rs-f-context').setValue('testing')
+    await flushPromises()
+    const calls = w.fetch.mock.calls.map(([url]) => url)
+    expect(calls.at(-1)).toContain(`${TEAM_API}/reports/players?`)
+    expect(asked(w).at(-1)).toEqual(['paper', 'testing'])
+  })
+
+  it('closes the sheet and drops both when the flag goes off while it is open', async () => {
+    const w = await openFilters('/results?platform=paper')
+    const answer = w.fetch.getMockImplementation()!
+    w.fetch.mockClear()
+    w.fetch.mockImplementation(async (url) =>
+      url === `${TEAM_API}/bootstrap` ? json(200, buildBootstrap()) : answer(url),
+    )
+    await refreshSession()
+    await flushPromises()
+    expect(w.find('dialog').exists()).toBe(false)
+    expect(showing(w)).toBe('All formats, all decks')
+    expect(new Set(asked(w).map(String))).toEqual(new Set([',']))
+    expect(w.text()).not.toContain('Some filters were removed')
+  })
+
+  it('opens a link with them chosen, and names them last in "Showing"', async () => {
+    const w = await openFilters(
+      '/results?opponentArchetype=unknown&platform=paper&context=tournament',
+    )
+    expect(showing(w)).toBe('Showing vs Unknown archetype · Paper · Tournament')
+    expect(w.get('.rs-stat').text()).toContain('vs Unknown archetype · Paper · Tournament')
+    expect(chosen(w, '#rs-f-platform')).toBe('Paper')
+    expect(chosen(w, '#rs-f-context')).toBe('Tournament')
+    expect(new Set(asked(w).map(String))).toEqual(new Set(['paper,tournament']))
+  })
+
+  it('says which one is not set', async () => {
+    const w = await open('/results?platform=not_set&context=not_set')
+    expect(showing(w)).toBe('Showing Platform not set · Play context not set')
+  })
+
+  it('clears both with "Clear all filters"', async () => {
+    const w = await openFilters('/results?platform=paper&context=testing')
+    await w.get('dialog form > button[type="button"]').trigger('click')
+    await flushPromises()
+    expect(query(w)).toEqual({})
+    expect(showing(w)).toBe('All formats, all decks')
+  })
+
+  it('never shows the numbers of the platform chosen before', async () => {
+    let answerPaper!: (res: Response) => void
+    const w = await open('/results?platform=paper', {
+      summary: (url) =>
+        url.includes('platform=paper')
+          ? new Promise<Response>((resolve) => (answerPaper = resolve))
+          : json(200, buildSummary({ wins: 2, losses: 1 })),
+    })
+    await w.router.push({ query: { platform: 'magic_arena' } })
+    await flushPromises()
+    answerPaper(json(200, buildSummary({ wins: 9, losses: 0 })))
+    await flushPromises()
+    expect(w.get('.rs-stat').text()).toContain('2–1–0')
+  })
+
+  it('drops an unknown value with the usual notice, and keeps the other one', async () => {
+    const w = await open('/results?platform=webcam&context=testing')
+    expect(w.get('.mt-alert--info').text()).toContain('Some filters were removed')
+    expect(query(w)).toEqual({ context: 'testing' })
+    expect(new Set(asked(w).map(String))).toEqual(new Set([',testing']))
+  })
+
+  it.each(['platform=paper&context=testing', 'platform=webcam&context=x'])(
+    'with the flag off, has no selects and ignores a link with %s without a notice',
+    async (link) => {
+      const w = await openFilters(`/results?${link}`, false)
+      expect(w.find('dialog').exists()).toBe(true)
+      expect(w.find('#rs-f-platform').exists()).toBe(false)
+      expect(w.find('#rs-f-context').exists()).toBe(false)
+      expect(new Set(asked(w).map(String))).toEqual(new Set([',']))
+      expect(showing(w)).toBe('All formats, all decks')
+      expect(w.text()).not.toContain('Some filters were removed')
+    },
+  )
 })

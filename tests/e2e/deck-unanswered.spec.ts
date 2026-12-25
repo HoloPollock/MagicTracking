@@ -1,4 +1,3 @@
-import type { Page } from '@playwright/test'
 import {
   createDeckRequestSchema,
   deckSchema,
@@ -7,7 +6,7 @@ import {
   type TeamDeck,
 } from '../../shared/contracts/decks'
 import { expect, test } from './fixtures'
-import { ENERGY, endpointPath, options, signedInLogger } from './logger-stub'
+import { ENERGY, endpointPath, fillNewDeck, signedInLogger } from './logger-stub'
 
 const mine = (over: Partial<TeamDeck> = {}): TeamDeck => ({
   ...ENERGY,
@@ -15,16 +14,6 @@ const mine = (over: Partial<TeamDeck> = {}): TeamDeck => ({
   matchCount: 0,
   ...over,
 })
-
-async function fillNewDeck(page: Page) {
-  await page.goto('/decks?new=1')
-  const sheet = page.getByRole('dialog', { name: 'New deck' })
-  await sheet.getByLabel('Deck name').fill('Friday Energy')
-  await sheet.getByRole('radio', { name: 'Modern' }).click()
-  await sheet.getByRole('combobox').fill('boros')
-  await options(page).filter({ hasText: 'Boros Energy' }).first().click()
-  return sheet
-}
 
 // A create the server saves but never answers must not become two decks (#568).
 test('a deck that saved without an answer is not created twice', async ({ page }) => {

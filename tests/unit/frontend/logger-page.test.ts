@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Deck } from '../../../shared/contracts/decks'
-import { loadSession, resetSessionForTests } from '../../../src/composables/useSession'
+import {
+  clearPrivateState,
+  loadSession,
+  refreshSession,
+  resetSessionForTests,
+} from '../../../src/composables/useSession'
 import { newTeam, welcomeTeam } from '../../../src/composables/useWelcome'
 import { LOAD_TIMEOUT_MS } from '../../../src/lib/api'
 import LoggerPage from '../../../src/pages/LoggerPage.vue'
@@ -32,6 +37,8 @@ const deck: Deck = {
 const savedMatch = buildMatch()
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const refuse = (fieldErrors: object) => () =>
+  json(422, { error: { code: 'validation_failed', message: 'x', requestId: 'r', fieldErrors } })
 
 async function setup(
   boot: BootstrapOverrides,
@@ -80,6 +87,7 @@ beforeEach(() => {
   confirm.mockReturnValue(true)
   vi.stubGlobal('confirm', confirm)
 })
+enableAutoUnmount(afterEach)
 afterEach(() => {
   document.body.innerHTML = ''
   vi.restoreAllMocks()
@@ -989,6 +997,31 @@ describe('logger page: teammate opponent (#421)', () => {
     expect(wrapper.get('.mt-selection.mt-input--invalid').text()).toContain('Sam Okafor')
   })
 
+  it('names the teammate first when a detail is refused too', async () => {
+    const { wrapper, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1', flags: { matchDetails: true } },
+      refuse({
+        platform: [{ code: 'invalid_value', message: 'x' }],
+        opponentMember: [{ code: 'opponent_member_invalid', message: 'x' }],
+      }),
+      members,
+    )
+    await button('Opponent was a teammate').trigger('click')
+    await flushPromises()
+    await wrapper.get('[aria-label="Teammates"] [role="option"]').trigger('click')
+    await button('Add details').trigger('click')
+    await button('Paper').trigger('click')
+    await button("Don't know?").trigger('click')
+    for (const r of ['Win', 'Win']) await button(r).trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('#details-platform-error').exists()).toBe(true)
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      'Check the teammate opponent, then save again.',
+    )
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear teammate opponent')
+  })
+
   it.each([
     ['opponent_member_self', 'Choose a teammate other than yourself.'],
     ['invalid_type', 'Check this field and try again.'],
@@ -1029,8 +1062,6 @@ describe('logger page: optional details (#550)', () => {
   type Logger = Awaited<ReturnType<typeof setup>>
   const open = (onSave?: () => Response | Promise<Response>, matchDetails = true) =>
     setup({ decks: [deck], rememberedDeckId: 'd1', flags: { matchDetails } }, onSave)
-  const refuse = (fieldErrors: object) => () =>
-    json(422, { error: { code: 'validation_failed', message: 'x', requestId: 'r', fieldErrors } })
   const unavailable = () =>
     json(503, { error: { code: 'unavailable', message: 'x', requestId: 'r' } })
 
@@ -1077,12 +1108,13 @@ describe('logger page: optional details (#550)', () => {
     ])
     expect(toggles[1]!.attributes('aria-expanded')).toBe('false')
     await toggles[1]!.trigger('click')
+    expect(toggles[1]!.attributes('aria-expanded')).toBe('true')
     expect(checked(page)).toEqual(['Not set', 'Not set', 'Not set'])
     await logMatch(page)
     for (const field of FIELDS) expect(sent(page)[0]).not.toHaveProperty(field)
   })
 
-  it('sends the three values, names them when saved, then closes and clears', async () => {
+  it('sends the three values, names them when saved, then closes and clears play or draw', async () => {
     const page = await open(() => json(201, buildMatch(ALL)))
     await chooseAll(page)
     await logMatch(page)
@@ -1091,9 +1123,8 @@ describe('logger page: optional details (#550)', () => {
       'Rakdos Midrange · Pioneer · Magic Online · League or ladder · On the play',
     )
     expect(page.wrapper.find('#details-panel [role="radio"]').exists()).toBe(false)
-    expect(chip(page).exists()).toBe(false)
     await logMatch(page)
-    for (const field of FIELDS) expect(sent(page)[1]).not.toHaveProperty(field)
+    expect(sent(page)[1]).not.toHaveProperty('playDraw')
   })
 
   it('sends only what is set, and "Not set" takes a value back', async () => {
@@ -1138,6 +1169,13 @@ describe('logger page: optional details (#550)', () => {
     await group.trigger('keydown', { key: 'ArrowLeft' })
     expect(checked(page)[0]).toBe('Magic Arena')
     expect(group.findAll('[tabindex="0"]')).toHaveLength(1)
+  })
+
+  it("makes each group's chosen option its tab stop", async () => {
+    const page = await open()
+    await chooseAll(page)
+    const stops = page.wrapper.findAll('#details-panel [tabindex="0"]')
+    expect(stops.map((s) => s.text())).toEqual(['Magic Online', 'League or ladder', 'On the play'])
   })
 
   it('keeps the details for Match only, another deck, and another opponent', async () => {
@@ -1204,6 +1242,16 @@ describe('logger page: optional details (#550)', () => {
     },
   )
 
+  it("choosing one detail keeps the other details' errors", async () => {
+    const refused = [{ code: 'invalid_value', message: 'raw' }]
+    const page = await open(refuse({ platform: refused, playContext: refused, playDraw: refused }))
+    await chooseAll(page)
+    await logMatch(page)
+    await choose(page, 'Paper')
+    const errors = FIELDS.map((f) => page.wrapper.find(`#details-${f}-error`).exists())
+    expect(errors).toEqual([false, true, true])
+  })
+
   it('counts a chosen detail as unsaved, but not an opened section', async () => {
     const page = await open()
     await choose(page)
@@ -1216,5 +1264,187 @@ describe('logger page: optional details (#550)', () => {
     await page.router.push(teamRoute('/results'))
     expect(confirm).toHaveBeenCalledOnce()
     expect(page.router.currentRoute.value.name).toBe('logger')
+  })
+
+  describe('carried over from the last match (#678)', () => {
+    const HOUR = 60 * 60 * 1000
+    const KEY = `mt:last-details:${bootstrapFixture.viewer.membershipId}`
+    const CARRIED = 'Change details: Magic Online, League or ladder Same as your last match'
+    const LINE = 'Platform and play context are the same as your last match.'
+    const stored = () => JSON.parse(localStorage.getItem(KEY) ?? 'null') as object | null
+    /** Opens the logger with a match saved `ago` milliseconds earlier. */
+    const openAfter = (
+      ago: number,
+      { on = true, onSave = () => json(201, buildMatch(ALL)), key = KEY } = {},
+    ) =>
+      setup(
+        { decks: [deck], rememberedDeckId: 'd1', flags: { matchDetails: on } },
+        onSave,
+        undefined,
+        () =>
+          localStorage.setItem(
+            key,
+            JSON.stringify({
+              platform: ALL.platform,
+              playContext: ALL.playContext,
+              savedAt: Date.now() - ago,
+            }),
+          ),
+      )
+    /** Whether closing the tab would ask "Leave site?". */
+    const asksToLeave = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+
+    it('shows them on the chip and at the top of the open section, and sends them', async () => {
+      const page = await open(() => json(201, buildMatch(ALL)))
+      await chooseAll(page)
+      await logMatch(page)
+      expect(chip(page).text()).toBe(CARRIED)
+      expect(page.wrapper.get('form > [role="status"]').text()).toContain('Saved: Win')
+      await chip(page).trigger('click')
+      expect(page.wrapper.get('#details-panel > :first-child').text()).toContain(LINE)
+      expect(checked(page)).toEqual(['Magic Online', 'League or ladder', 'Not set'])
+      await logMatch(page)
+      expect(sent(page)[1]).toMatchObject({ platform: ALL.platform, playContext: ALL.playContext })
+      expect(sent(page)[1]).not.toHaveProperty('playDraw')
+    })
+
+    it('carries nothing after a match that had neither, even if an earlier one did', async () => {
+      const page = await openAfter(HOUR, {
+        onSave: () => json(201, buildMatch({ playDraw: 'play' })),
+      })
+      await page.wrapper.get('[aria-label="Clear details"]').trigger('click')
+      await logMatch(page)
+      expect(chip(page).exists()).toBe(false)
+      await page.button('Add details').trigger('click')
+      expect(page.wrapper.get('#details-panel').text()).not.toContain(LINE)
+      expect(checked(page)).toEqual(['Not set', 'Not set', 'Not set'])
+      expect(stored()).toMatchObject({ platform: null, playContext: null })
+    })
+
+    it.each([
+      ['just under', true, 12 * HOUR - 1000],
+      ['just over', false, 12 * HOUR + 1000],
+    ])('on opening the logger %s 12 hours later, carries over: %s', async (_when, carries, ago) => {
+      const page = await openAfter(ago)
+      expect(chip(page).exists()).toBe(carries)
+      if (carries) expect(chip(page).text()).toBe(CARRIED)
+    })
+
+    it.each([
+      ['just under', true, 12 * HOUR - 1000],
+      ['just over', false, 12 * HOUR + 1000],
+    ])(
+      'in a tab left open, a match started %s 12 hours later carries over: %s',
+      async (_when, carries, wait) => {
+        const page = await openAfter(0)
+        const now = Date.now()
+        vi.spyOn(Date, 'now').mockReturnValue(now + wait)
+        await page.button("Don't know?").trigger('click')
+        await flushPromises()
+        expect(chip(page).exists()).toBe(carries)
+        await page.wrapper.get('[aria-controls="details-panel"]').trigger('click')
+        expect(page.wrapper.get('#details-panel').text().includes(LINE)).toBe(carries)
+      },
+    )
+
+    it('in a tab left open past 12 hours, changing a detail first keeps only that one', async () => {
+      const page = await openAfter(0)
+      await chip(page).trigger('click')
+      const now = Date.now()
+      vi.spyOn(Date, 'now').mockReturnValue(now + 12 * HOUR + 1000)
+      await radio(page, 'On the draw').trigger('click')
+      expect(checked(page)).toEqual(['Not set', 'Not set', 'On the draw'])
+      await logMatch(page)
+      expect(sent(page)[0]).toMatchObject({ playDraw: 'draw' })
+      expect(sent(page)[0]).not.toHaveProperty('platform')
+      expect(sent(page)[0]).not.toHaveProperty('playContext')
+    })
+
+    it('keeps them for a match started before the 12 hours were up and saved after', async () => {
+      const page = await openAfter(0)
+      await page.button("Don't know?").trigger('click')
+      const now = Date.now()
+      vi.spyOn(Date, 'now').mockReturnValue(now + 12 * HOUR + 1000)
+      for (const r of ['Win', 'Win']) await page.button(r).trigger('click')
+      expect(chip(page).text()).toBe(CARRIED)
+      await save(page)
+      expect(sent(page)[0]).toMatchObject({ platform: ALL.platform, playContext: ALL.playContext })
+    })
+
+    it('stops saying so once a detail changes, but not when the same one is chosen again', async () => {
+      const page = await openAfter(HOUR)
+      await chip(page).trigger('click')
+      await radio(page, 'Magic Online').trigger('click')
+      expect(page.wrapper.get('#details-panel').text()).toContain(LINE)
+      await radio(page, 'On the draw').trigger('click')
+      expect(page.wrapper.get('#details-panel').text()).not.toContain(LINE)
+      await page.button('Details').trigger('click')
+      expect(chip(page).text()).toBe('Change details: Magic Online, League or ladder, On the draw')
+    })
+
+    it('does not count as an unsaved match until a detail changes', async () => {
+      const page = await openAfter(HOUR)
+      expect(asksToLeave()).toBe(false)
+      await chip(page).trigger('click')
+      await radio(page, 'Paper').trigger('click')
+      expect(asksToLeave()).toBe(true)
+    })
+
+    it('keeps them, still marked, after a failed save, and remembers nothing new', async () => {
+      const page = await openAfter(HOUR, { onSave: unavailable })
+      const before = stored()
+      await logMatch(page)
+      expect(chip(page).text()).toBe(CARRIED)
+      expect(stored()).toEqual(before)
+    })
+
+    it("ignores another membership's, and stored text it can't read", async () => {
+      const other = await openAfter(HOUR, { key: 'mt:last-details:someone-else' })
+      expect(chip(other).exists()).toBe(false)
+      other.wrapper.unmount()
+      const broken = await setup(
+        { decks: [deck], rememberedDeckId: 'd1', flags: { matchDetails: true } },
+        undefined,
+        undefined,
+        () => localStorage.setItem(KEY, '{"platform":"webcam"'),
+      )
+      expect(chip(broken).exists()).toBe(false)
+      expect(broken.wrapper.text()).toContain('Log a match')
+    })
+
+    it('forgets them at sign-out', async () => {
+      await openAfter(HOUR)
+      expect(stored()).not.toBeNull()
+      clearPrivateState('unauthenticated')
+      expect(stored()).toBeNull()
+    })
+
+    it('with the flag off, reads, sends and remembers nothing', async () => {
+      const page = await openAfter(HOUR, { on: false })
+      const before = stored()
+      expect(page.wrapper.html()).not.toMatch(/details-|Same as your last match/)
+      await logMatch(page)
+      for (const field of FIELDS) expect(sent(page)[0]).not.toHaveProperty(field)
+      expect(stored()).toEqual(before)
+    })
+
+    it('drops them, unsent, when the flag goes off while the logger is open', async () => {
+      const page = await openAfter(HOUR)
+      const answer = page.fetch.getMockImplementation()!
+      page.fetch.mockImplementation(async (url, init) =>
+        url.endsWith('/bootstrap')
+          ? json(200, buildBootstrap({ decks: [deck], rememberedDeckId: 'd1' }))
+          : answer(url, init),
+      )
+      await refreshSession()
+      await flushPromises()
+      await logMatch(page)
+      expect(sent(page)).toHaveLength(1)
+      for (const field of FIELDS) expect(sent(page)[0]).not.toHaveProperty(field)
+    })
   })
 })

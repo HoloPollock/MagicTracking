@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { FORMATS } from '../../shared/contracts/common'
+import { FORMATS, PLATFORMS, PLAY_CONTEXTS, PLAY_DRAW } from '../../shared/contracts/common'
 import type { ListedMatch } from '../../shared/contracts/matches'
 import MatchEditForm from '../components/match/MatchEditForm.vue'
 import { useDialog } from '../composables/useDialog'
+import { useFlag } from '../composables/useFlag'
 import { useMatch } from '../composables/useMatch'
 import { useTeammates } from '../composables/useTeam'
 import { RESULT_ICONS, RESULT_TONES, RESULT_WORDS, scoreGames } from '../lib/results'
@@ -15,6 +16,7 @@ const router = useRouter()
 const { match, status, reload, remove } = useMatch(() => String(route.params.id))
 // Only a match against a teammate needs the roster: it says whether they have left the team.
 const roster = useTeammates()
+const detailsOn = useFlag('matchDetails')
 watch(
   () => match.value?.opponentMember,
   (teammate) => teammate && void roster.load(),
@@ -266,6 +268,20 @@ async function confirmDelete() {
                 >{{ view.m.outcome }} · {{ RESULT_WORDS[view.m.outcome] }}</span
               >{{ ' ' }}<span class="mt-help">(match only, no game results)</span>
             </dd>
+          </template>
+          <template v-if="detailsOn">
+            <template v-if="view.m.playDraw">
+              <dt>Play or draw</dt>
+              <dd>{{ PLAY_DRAW[view.m.playDraw] }} in game 1</dd>
+            </template>
+            <template v-if="view.m.platform">
+              <dt>Platform</dt>
+              <dd>{{ PLATFORMS[view.m.platform] }}</dd>
+            </template>
+            <template v-if="view.m.playContext">
+              <dt>Play context</dt>
+              <dd>{{ PLAY_CONTEXTS[view.m.playContext] }}</dd>
+            </template>
           </template>
           <dt>Note</dt>
           <dd>

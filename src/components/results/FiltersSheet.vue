@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import type { Archetype } from '../../../shared/contracts/archetypes'
-import { FORMATS, type Format } from '../../../shared/contracts/common'
+import { FORMATS, PLATFORMS, PLAY_CONTEXTS, type Format } from '../../../shared/contracts/common'
 import type { TeamDeck } from '../../../shared/contracts/decks'
 import type { Season } from '../../../shared/contracts/seasons'
 import {
@@ -23,6 +23,8 @@ const props = defineProps<{
   /** The team's decks, archived ones included (the page's deck list). */
   decks: readonly TeamDeck[]
   seasons: Seasons | null
+  /** Whether to offer the match detail filters. */
+  details: boolean
 }>()
 const emit = defineEmits<{ close: []; apply: [filters: ReportFilters] }>()
 
@@ -357,6 +359,29 @@ function showResults() {
           Try again
         </button>
       </p>
+
+      <template v-if="details">
+        <div class="mt-field">
+          <label class="mt-label" for="rs-f-platform">Platform</label>
+          <select id="rs-f-platform" v-model="draft.platform" class="mt-input rs-select">
+            <option :value="undefined">All platforms</option>
+            <option v-for="(label, value) in PLATFORMS" :key="value" :value="value">
+              {{ label }}
+            </option>
+            <option value="not_set">Not set</option>
+          </select>
+        </div>
+        <div class="mt-field">
+          <label class="mt-label" for="rs-f-context">Play context</label>
+          <select id="rs-f-context" v-model="draft.context" class="mt-input rs-select">
+            <option :value="undefined">All play contexts</option>
+            <option v-for="(label, value) in PLAY_CONTEXTS" :key="value" :value="value">
+              {{ label }}
+            </option>
+            <option value="not_set">Not set</option>
+          </select>
+        </div>
+      </template>
 
       <p ref="choicesHelp" class="mt-help" tabindex="-1">
         <template v-if="!team">Team results also have a Player filter. </template>Choices only list

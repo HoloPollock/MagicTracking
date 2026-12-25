@@ -139,6 +139,8 @@ async function closeSheet(focusHeading = false) {
   closing = false
   await nextTick()
   const row = id ? document.querySelector<HTMLElement>(`[data-deck-id="${id}"]`) : null
+  // The first deck swaps this link behind the open sheet; Safari won't focus it before layout.
+  newDeckLink.value?.$el.getBoundingClientRect()
   ;((focusHeading ? null : (row ?? newDeckLink.value?.$el)) ?? ownHeading.value)?.focus()
 }
 

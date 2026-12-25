@@ -13,7 +13,7 @@ import AuthLayout from '../components/AuthLayout.vue'
         and how to have it deleted.
       </p>
       <!-- Change this date whenever the wording changes. -->
-      <p class="mt-help">Last updated <time datetime="2026-12-07">7 Dec 2026</time></p>
+      <p class="mt-help">Last updated <time datetime="2026-12-25">25 Dec 2026</time></p>
     </div>
 
     <section class="pv-section" aria-labelledby="pv-store">
@@ -26,7 +26,10 @@ import AuthLayout from '../components/AuthLayout.vue'
         <li>
           <strong>Your decks and matches.</strong> The decks you save, and for each match: the date,
           the format, your deck and its archetype, the opponent's archetype (or Unknown), each
-          game's result, and any note you add.
+          game's result, and any note you add. If you mark your opponent as a teammate, the match
+          also holds who they were. If you add details, a match also holds the platform, the play
+          context (such as Testing or Tournament), and whether you were on the play or on the draw
+          in game 1.
         </li>
         <li>
           <strong>Your place on the team.</strong> Your role (member, team sharer or admin) and any
@@ -45,6 +48,12 @@ import AuthLayout from '../components/AuthLayout.vue'
         <li>
           <strong>Your last deck.</strong> The deck you last logged with, so the next match starts
           with it.
+        </li>
+        <li>
+          <strong>Your team's seasons and timezone.</strong> If your team uses seasons: the name,
+          format and dates an admin gives each one, and the team's timezone, which decides when a
+          season's days start and end. An admin chooses the timezone. The form fills it in from
+          their browser, and they can change it before saving.
         </li>
       </ul>
     </section>
@@ -67,9 +76,17 @@ import AuthLayout from '../components/AuthLayout.vue'
           While you join a team: a short-lived cookie with your invite, and the team's name, until
           sign-in finishes.
         </li>
+        <li>The last team you opened, so the app opens there next time.</li>
         <li>The last deck you used, so the next match is quicker to log.</li>
+        <li>
+          The platform and play context of your last match, if you set them. They fill in the next
+          match you log within 12 hours.
+        </li>
       </ul>
-      <p>Signing out removes your sign-in and the remembered deck from this browser.</p>
+      <p>
+        Signing out removes your sign-in and the remembered team, deck, platform and play context
+        from this browser.
+      </p>
     </section>
 
     <section class="pv-section" aria-labelledby="pv-why">
@@ -85,7 +102,8 @@ import AuthLayout from '../components/AuthLayout.vue'
       <ul>
         <li>
           <strong>Your team.</strong> Everyone on your team can see your name, decks, matches, notes
-          and results. Only you can change your own matches and decks.
+          and results, and the team's seasons and timezone. Only you can change your own matches and
+          decks. Only admins can change seasons and the timezone.
         </li>
         <li>
           <strong>Nobody outside your team.</strong> Other teams and people without an invite can't
@@ -115,13 +133,18 @@ import AuthLayout from '../components/AuthLayout.vue'
           matches stay in the team's results under your name, marked as a former member.
         </li>
         <li>
+          <strong>Your team's seasons and timezone:</strong> while your team uses MagicTracking. An
+          admin can change them, or delete a season, at any time. They stay if the admin who set
+          them leaves or deletes their account.
+        </li>
+        <li>
           <strong>Sign-ins:</strong> 7 days, renewed while you use the app. Expired sign-ins are
           deleted.
         </li>
         <li><strong>Invite links:</strong> deleted 30 days after they expire or are revoked.</li>
         <li>
-          <strong>Match saves:</strong> we keep a copy of each save, without its note, for 24 hours,
-          so a save that's sent twice is only logged once.
+          <strong>Match saves:</strong> we keep a copy of each save, without its note, for up to 2
+          days, so a save that's sent twice is only logged once.
         </li>
         <li>
           <strong>Technical logs:</strong> Vercel keeps logs of requests to the app, which can
