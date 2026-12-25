@@ -47,8 +47,6 @@ export async function resolveMembership(
  * Keeps the team from being emptied or deleted until the write commits. Take it before locking a
  * membership or claiming a unique name, if the write then inserts a row that references the team or
  * can wait for one that does: `leaveTeam` locks the team first, so the two could deadlock.
- * `no key update` also makes the writes that ask for it run one at a time, without blocking the
- * default, which logging a match takes.
  */
 export const lockTeam = (
   tx: Tx,
