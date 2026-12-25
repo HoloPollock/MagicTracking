@@ -62,7 +62,7 @@ const outcome = (p: Promise<unknown>) =>
   p.then(
     () => 'saved',
     (e: unknown) => {
-      if (e instanceof AppError) return Object.values(e.fieldErrors ?? {})[0]?.[0]?.code ?? e.code
+      if (e instanceof AppError) return e.fieldErrors?.body?.[0]?.code ?? e.code
       if (e instanceof EraseRefused) return e.message
       throw e
     },
