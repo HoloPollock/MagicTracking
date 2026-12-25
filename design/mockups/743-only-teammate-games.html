@@ -1418,22 +1418,22 @@
             </thead>
             <tbody>
               <tr>
-                <td>Format and season only</td>
-                <td>Any</td>
-                <td>“No matches in {season}”, as today (mockup 641 and #689). Not changed here.</td>
-              </tr>
-              <tr>
                 <td>None</td>
                 <td>1 or more</td>
                 <td>“Only games between teammates so far”, then Recent matches</td>
               </tr>
               <tr>
-                <td>Any other</td>
+                <td>Any, even just a season</td>
                 <td>1 or more</td>
                 <td>
                   “Only games between teammates for these filters”, then Recent matches. Never with
-                  “No matches for these filters”.
+                  “No matches for these filters” or “No matches in {season}”.
                 </td>
+              </tr>
+              <tr>
+                <td>Format and season only</td>
+                <td>0</td>
+                <td>“No matches in {season}”, as today (mockup 641)</td>
               </tr>
               <tr>
                 <td>Any other</td>
@@ -1464,8 +1464,8 @@
               would only repeat that there is nothing to count.
             </li>
             <li>
-              <strong>With a filter on,</strong> the filter bar keeps its “Clear filters” button.
-              The hint adds no second one.
+              <strong>With a filter on,</strong> the filter bar keeps its “Clear filters” button,
+              and “Show all seasons” when a season is on. The hint adds no second one.
             </li>
           </ul>
           <h3>Recent matches</h3>
