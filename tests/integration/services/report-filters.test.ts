@@ -168,6 +168,16 @@ describe('season filter, the same on all four reports (#648)', () => {
     expect([await total({ season: one }), await total({ season: two })]).toEqual([1, 1])
   })
 
+  it('Havana, whose clocks repeated midnight on 2 November 2025: that day starts at the first one', async () => {
+    await setZone('America/Havana')
+    const one = await addSeason('2025-10-01')
+    const two = await addSeason('2025-11-02')
+    await log('2025-11-02T03:59:59Z') // 1 November, 23:59:59 in Havana
+    expect([await total({ season: one }), await total({ season: two })]).toEqual([1, 0])
+    await log('2025-11-02T04:00:00Z') // 2 November, 00:00:00, the first of two
+    expect([await total({ season: one }), await total({ season: two })]).toEqual([1, 1])
+  })
+
   it('the match list pages through a season: every match in it once, and no other', async () => {
     const spring = await addSeason('2027-03-01', '2027-04-30')
     await log('2027-02-20T20:00:00Z')
@@ -311,6 +321,30 @@ describe('platform and context filters, the same on all four reports (#638)', ()
     expect(await reports.summary(my)).toMatchObject({ total: 3 })
     expect((await reports.matchups(my)).rows.map((r) => r.total).sort()).toEqual([1, 2])
     expect((await reports.matches(my)).items).toHaveLength(3)
+  })
+
+  it('a teammate match counts only when its platform matches', async () => {
+    await db.delete(match)
+    await log(at, { platform: 'paper', opponentMembershipId: mate })
+    for (const [platform, n] of [
+      ['paper', 1],
+      ['magic_arena', 0],
+    ] as const) {
+      const team = reportFiltersSchema.parse({ view: 'team', platform })
+      const my = reportFiltersSchema.parse({ view: 'my', platform })
+      const rows = Array(n).fill({ total: 1 })
+      expect(await readSummary(db, viewer, team, true), platform).toMatchObject({ total: n })
+      expect((await readMatchups(db, viewer, team, 'deck', true)).rows).toMatchObject(rows)
+      expect(
+        (await readPlayers(db, viewer, playersQuerySchema.parse(team), true)).rows,
+      ).toMatchObject(rows.map((summary) => ({ summary })))
+      expect((await reports.matches(team)).items).toHaveLength(n)
+      expect(await reports.summary(my)).toMatchObject({ total: n })
+      expect((await reports.matchups(my)).rows).toMatchObject(rows)
+      expect((await reports.matches(my)).items).toHaveLength(n)
+      // Left out by default, and then only the matching ones are reported as left out.
+      expect(await reports.summary(team)).toMatchObject({ total: 0, excludedTeammateGames: n })
+    }
   })
 
   it('a filter that leaves only draws, or nothing, has no estimate', async () => {
