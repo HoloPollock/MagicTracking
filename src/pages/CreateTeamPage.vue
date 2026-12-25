@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   createTeamRequestSchema,
@@ -35,6 +35,8 @@ const limitTitle = ref<HTMLElement | null>(null)
 /** Teams that can't be the one this page made; null until a list has loaded. */
 let earlierTeams: string[] | null = null
 let unanswered = false
+let left = false
+onUnmounted(() => (left = true))
 
 onMounted(async () => {
   try {
@@ -75,6 +77,7 @@ async function showFieldErrors(team: string | null, name: string | null) {
 async function createOnce(body: CreateTeamRequest) {
   if (unanswered) {
     const { teams } = await loadTeamList()
+    if (left) return null
     const before = earlierTeams
     const made =
       before &&
@@ -102,6 +105,7 @@ async function create() {
       name: teamName.value.trim(),
       displayName: displayName.value.trim(),
     })
+    if (!team) return
     localStore.set(LAST_TEAM_KEY, team.teamId)
     newTeam.value = { teamId: team.teamId, name: team.name }
     await router.push({ name: 'logger', params: { teamId: team.teamId } })

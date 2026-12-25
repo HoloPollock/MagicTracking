@@ -449,7 +449,7 @@ BACKEND_ARCHITECTURE.md was updated along with most of this work. These differen
 
 #### Known limits
 
-- **Creating a team or a season has no idempotency key.** If the answer to `POST /teams` is lost and the person tries again, the page first looks for the new team in `GET /teams` and opens it (#709). They still get two teams, both counting toward their three, if the first request is still saving at that moment or they reload the page before trying again. A repeated `POST /seasons` can't make a second season: its first day is already taken, so it gets `season_overlap`.
+- **Creating a team or a season has no idempotency key.** If the answer to `POST /teams` is lost and the person tries again, the page first looks for the new team in `GET /teams` and opens it (#709). They still get two teams, both counting toward their three, if the first request is still saving at that moment, the list didn't load when the page opened, or they reload the page or change the name before trying again. A repeated `POST /seasons` can't make a second season: its first day is already taken, so it gets `season_overlap`.
 - **Three teams is a limit at one time, not in total.** Someone can leave a team and create another, and can hold more than three if an admin restores them to one they made. MULTI_TEAM.md accepts this.
 - **The season filter can't use an index.** It turns each match's time into a local date. SEASONS.md accepts this at a team's size; revisit it if a measured report is slow.
 - **Season dates depend on the database's timezone data.** A future clock change that a country cancels can move which day a match near midnight falls on once that data is updated (#680).

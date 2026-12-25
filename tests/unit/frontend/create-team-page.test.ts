@@ -258,6 +258,30 @@ describe('trying again after a lost answer (#709)', () => {
     expect(w.router.currentRoute.value.path).toBe(`/t/${NEW_ID}`)
   })
 
+  it('still finds the first lost team after another name was tried and lost too', async () => {
+    const w = await loseAnswer({ later: listing(made) })
+    w.routes['POST /teams'] = lost
+    await fill(w, 'Saturday')
+    expect(w.sent).toHaveLength(2)
+    await fill(w, 'Friday')
+    expect(w.sent).toHaveLength(2)
+    expect(w.router.currentRoute.value.path).toBe(`/t/${NEW_ID}`)
+  })
+
+  it.each([
+    ['has the team', [made]],
+    ['has no such team', []],
+  ])('does nothing more if they leave before a list that %s arrives', async (_what, added) => {
+    let answer!: (r: Response) => void
+    const w = await loseAnswer({ later: () => new Promise((resolve) => (answer = resolve)) })
+    await w.again()
+    await w.router.push('/privacy')
+    answer(listing(...added)())
+    await flushPromises()
+    expect(w.sent).toHaveLength(1)
+    expect(w.router.currentRoute.value.path).toBe('/privacy')
+  })
+
   it.each<[string, Route]>([
     [
       'a field error',
