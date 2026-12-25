@@ -70,7 +70,7 @@ function assertAdmin(viewer: ResolvedMembership) {
 }
 
 /**
- * Every season write takes this lock first, so two admins' writes run one after the other and the
+ * Create, edit, and delete take this lock first, so two admins' writes run one after the other and the
  * second sees the first's change. Not `FOR UPDATE`: that would block logging a match, whose
  * foreign key takes a `FOR KEY SHARE` lock on the team.
  */
@@ -180,20 +180,20 @@ export async function deleteSeason(
   })
 }
 
-/** `PUT /time-zone` (admins). Postgres accepts made-up zones like `FOO+5`, so only listed names pass. */
+/**
+ * `PUT /time-zone` (admins). Postgres accepts made-up zones like `FOO+5`, so only listed names pass.
+ * The update itself takes the lock of `lockTeam`, so this waits for other season writes too.
+ */
 export async function setTimeZone(
   db: NodePgDatabase,
   viewer: ResolvedMembership,
   { timeZone }: TimeZoneSetting,
 ): Promise<TimeZoneSetting> {
   assertAdmin(viewer)
-  return db.transaction(async (tx) => {
-    await lockTeam(tx, viewer)
-    const { rows } = await tx.execute(sql`SELECT 1 FROM pg_timezone_names WHERE name = ${timeZone}`)
-    if (rows.length === 0) {
-      throw fieldError('timeZone', TIME_ZONE_UNKNOWN, 'Choose a timezone from the list.')
-    }
-    await tx.update(team).set({ timeZone }).where(eq(team.id, viewer.teamId))
-    return { timeZone }
-  })
+  const { rows } = await db.execute(sql`SELECT 1 FROM pg_timezone_names WHERE name = ${timeZone}`)
+  if (rows.length === 0) {
+    throw fieldError('timeZone', TIME_ZONE_UNKNOWN, 'Choose a timezone from the list.')
+  }
+  await db.update(team).set({ timeZone }).where(eq(team.id, viewer.teamId))
+  return { timeZone }
 }
