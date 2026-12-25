@@ -7,8 +7,8 @@
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="../components.css" />
     <!--
-      Mockup for #665: the public /privacy page with the wording that match details (#550) and
-      seasons (#647, #649) add. It replaces 268-privacy.html. Layout is unchanged (the wordmark is from mockup 329); every sentence
+      Mockup for #665: the public /privacy page with the wording that match details (#550, #678) and
+      seasons (#647, #649) add, plus three older gaps the owner added on #668. It replaces 268-privacy.html. Layout is unchanged (the wordmark is from mockup 329); every sentence
       not listed under "What changed" is the live page's, including the corrections from #513.
       `mt-` classes are the specification; `ds-` classes are scaffolding for this page only. The
       one `ds-todo` mark is the date, which the frontend fills in (#666); it never ships as a mark.
@@ -193,9 +193,10 @@
     <header class="ds-header">
       <h1>Privacy page: match details and seasons (#665)</h1>
       <p>
-        The public <code>/privacy</code> page, updated for match details and seasons. It has one
-        state: static text, the same signed in or out, with no loading, empty or error state.
-        Highlighted text is a placeholder for the frontend to fill in.
+        The public <code>/privacy</code> page, updated for match details and seasons, and to fix
+        three gaps on the live page. It has one state: static text, the same signed in or out, with
+        no loading, empty or error state. Highlighted text is a placeholder for the frontend to fill
+        in.
       </p>
       <nav aria-label="Sections of this mockup">
         <ol>
@@ -247,8 +248,9 @@
                   <li>
                     <strong>Your decks and matches.</strong> The decks you save, and for each match:
                     the date, the format, your deck and its archetype, the opponent's archetype (or
-                    Unknown), each game's result, and any note you add. If you add details, a match
-                    also holds the platform, the play context (such as Testing or Tournament), and
+                    Unknown), each game's result, and any note you add. If you mark your opponent as
+                    a teammate, the match also holds who they were. If you add details, a match also
+                    holds the platform, the play context (such as Testing or Tournament), and
                     whether you were on the play or on the draw in game 1.
                   </li>
                   <li>
@@ -299,6 +301,7 @@
                     While you join a team: a short-lived cookie with your invite, and the team's
                     name, until sign-in finishes.
                   </li>
+                  <li>The last team you opened, so the app opens there next time.</li>
                   <li>The last deck you used, so the next match is quicker to log.</li>
                   <li>
                     The platform and play context of your last match, if you set them. They fill in
@@ -306,7 +309,7 @@
                   </li>
                 </ul>
                 <p>
-                  Signing out removes your sign-in and the remembered deck, platform and play
+                  Signing out removes your sign-in and the remembered team, deck, platform and play
                   context from this browser.
                 </p>
               </section>
@@ -370,7 +373,7 @@
                   </li>
                   <li>
                     <strong>Match saves:</strong> we keep a copy of each save, without its note, for
-                    24 hours, so a save that's sent twice is only logged once.
+                    up to 2 days, so a save that's sent twice is only logged once.
                   </li>
                   <li>
                     <strong>Technical logs:</strong> Vercel keeps logs of requests to the app, which
@@ -452,6 +455,19 @@
               <td>New item “Your team's seasons and timezone”.</td>
             </tr>
             <tr>
+              <td>What we keep</td>
+              <td>Older gap</td>
+              <td>
+                Your decks and matches: the sentence starting “If you mark your opponent as a
+                teammate”.
+              </td>
+            </tr>
+            <tr>
+              <td>In your browser</td>
+              <td>Older gap</td>
+              <td>New item on the last team you opened, and “team” in the signing-out sentence.</td>
+            </tr>
+            <tr>
               <td>In your browser</td>
               <td>Match details</td>
               <td>
@@ -472,6 +488,11 @@
               <td>Seasons</td>
               <td>New item “Your team's seasons and timezone”.</td>
             </tr>
+            <tr>
+              <td>How long we keep it</td>
+              <td>Older gap</td>
+              <td>Match saves: “for up to 2 days” in place of “for 24 hours”.</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -484,7 +505,7 @@
         <li>
           <strong>True whether or not a feature is on:</strong> the new items in What we keep and In
           your browser say “If you add details”, “If your team uses seasons” and “if you set them”,
-          so the page can go live before either feature does.
+          so the page can go live before either feature does. The older gaps are true today.
         </li>
       </ul>
     </section>
@@ -529,7 +550,7 @@
           <strong>Focus order:</strong> skip link → Back to sign in. No other interactive elements.
         </li>
         <li>
-          <strong>Carried-over details:</strong> the wording relies on #550 as specified: kept on
+          <strong>Carried-over details:</strong> the wording relies on #678 as specified: kept on
           the device, ignored after 12 hours, removed at sign-out. If the build differs, tell the
           Designer before it ships.
         </li>
