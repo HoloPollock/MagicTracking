@@ -27,7 +27,8 @@ select,
 textarea {
   font: inherit;
 }
-input {
+input,
+select {
   text-overflow: ellipsis;
 }
 /* Alerts, hints and field errors name archetypes, which may have no space to wrap at. */
