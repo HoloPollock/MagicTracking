@@ -16,6 +16,8 @@ describe('findSeasonOverlap', () => {
     expect(overlap('2027-04-15')).toBe('startsOn Spring')
     expect(overlap('2027-04-30')).toBe('startsOn Spring')
     expect(overlap('2027-05-01')).toBeNull()
+    // The last day clashes too; the first day is named.
+    expect(overlap('2027-04-15', '2027-07-01')).toBe('startsOn Spring')
   })
 
   it('refuses the same first day, open season or not', () => {
