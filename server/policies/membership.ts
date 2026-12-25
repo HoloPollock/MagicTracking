@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { isPathId } from '../../shared/contracts/common'
 import { membership } from '../db/schema/team'
-import type { Db } from '../db/types'
+import type { Db, Tx } from '../db/types'
 import { AppError } from '../utils/errors'
 import type { Role } from './permissions'
 
@@ -43,10 +43,28 @@ export async function resolveMembership(
   return active(row)
 }
 
+/**
+ * The caller's membership as it is now, locked until the write commits: they may have lost the role
+ * since the request started. A write that also locks the team, or inserts a row that references it,
+ * must lock the team first, as `leaveTeam` does, or the two can deadlock.
+ */
+export async function recheckMembership(
+  tx: Tx,
+  viewer: ResolvedMembership,
+): Promise<ResolvedMembership> {
+  const [row] = await tx
+    .select(columns)
+    .from(membership)
+    .where(eq(membership.id, viewer.membershipId))
+    .for('share')
+  if (!row) throw accessRemoved()
+  return active(row)
+}
+
+const accessRemoved = () => new AppError('access_removed', 'You do not have access to this team.')
+
 function active(row: { [K in keyof typeof columns]: string }): ResolvedMembership {
-  if (row.status !== 'active') {
-    throw new AppError('access_removed', 'You do not have access to this team.')
-  }
+  if (row.status !== 'active') throw accessRemoved()
   // The column's CHECK constraint guarantees one of the three roles.
   const { membershipId, teamId, role, displayName } = row
   return { membershipId, teamId, role: role as Role, displayName }

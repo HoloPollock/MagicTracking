@@ -88,9 +88,13 @@ beforeAll(async () => {
   await db
     .insert(user)
     .values({ id: `arch-${run}`, name: 'Player', email: `arch-${run}@users.invalid` })
-  await db
-    .insert(membership)
-    .values({ id: owner, teamId: teams.a, userId: `arch-${run}`, displayName: 'O' })
+  await db.insert(membership).values({
+    id: owner,
+    teamId: teams.a,
+    userId: `arch-${run}`,
+    displayName: 'O',
+    role: 'admin',
+  })
   const arch = (k: string, name: string, format = 'modern', teamId = teams.a, id = a[k]!) => ({
     id,
     teamId,
