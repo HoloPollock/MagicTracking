@@ -1042,7 +1042,7 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
     /** Refuses details from the first save on; `stillThere` answers the check for the match. */
     async function editAndSave(
       stillThere: () => Response,
-      { refreshed = () => json(200, buildBootstrap()), detail = true } = {},
+      { refreshed = () => json(200, buildBootstrap()), detail = true, rest = true } = {},
     ) {
       const saved = match({ ...ALL, note: 'Edited note', version: 2 })
       const w = await open(match(ALL))
@@ -1059,11 +1059,13 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
         return base(url, init)
       })
       await w.edit()
-      await w.get('textarea').setValue('Edited note')
-      await w.press('Undo game 3')
-      await w.press('Loss')
-      await w.get('[aria-label="Clear opponent"]').trigger('click')
-      await w.press("Don't know? Mark as Unknown")
+      if (rest) {
+        await w.get('textarea').setValue('Edited note')
+        await w.press('Undo game 3')
+        await w.press('Loss')
+        await w.get('[aria-label="Clear opponent"]').trigger('click')
+        await w.press("Don't know? Mark as Unknown")
+      }
       if (detail) {
         await w.chip().trigger('click')
         await w.radio('Paper').trigger('click')
@@ -1110,6 +1112,17 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
       expect(w.get('[role="alert"]').text()).toContain(
         'Your changes are still here. Try again. If it keeps failing, reload the page.',
       )
+    })
+
+    it('offers no retry for the rest when only the details were changed', async () => {
+      const w = await editAndSave(() => json(200, match(ALL)), { rest: false })
+      expect(w.get('h1').text()).toBe('Edit match')
+      expect(w.get('[role="alert"]').text()).toContain(
+        "Details can't be saved right now, and you didn't change anything else. Cancel to go back to the match.",
+      )
+      await w.press('Cancel')
+      expect(w.get('h1').text()).toBe('Match details')
+      expect(w.bodies).toHaveLength(1)
     })
 
     it('blames the details only when some were changed', async () => {

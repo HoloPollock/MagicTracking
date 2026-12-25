@@ -77,6 +77,9 @@ export function useDraftErrors(draft: Draft) {
 
   const failedText = (kept: 'Your entry is' | 'Your changes are') => {
     if (draft.detailsDropped.value) {
+      if (!draft.isDirty.value) {
+        return "Details can't be saved right now, and you didn't change anything else. Cancel to go back to the match."
+      }
       return `${kept} still here, except the details, which can't be saved right now. Try again to save the rest.`
     }
     const next = teammateError.value
