@@ -30,6 +30,9 @@ function need<T>(what: Parameters<typeof notInTeam>[0], row: T | undefined): T {
   return row
 }
 
+const detailIs = (column: typeof match.platform | typeof match.playContext, value: string) =>
+  value === 'not_set' ? isNull(column) : eq(column, value)
+
 /** Validate the filters against the viewer's team and turn them into WHERE conditions. */
 async function matchConditions(
   db: Db,
@@ -39,6 +42,9 @@ async function matchConditions(
   const { teamId } = viewer
   // Here, not in the four services, so no report can miss it; and before any other 404.
   if (filters.season !== undefined) await requireFlag(db, viewer, 'seasons')
+  if (filters.platform !== undefined || filters.context !== undefined) {
+    await requireFlag(db, viewer, 'matchDetails')
+  }
   const lookup = async <T>(id: string, read: () => Promise<T[]>) =>
     isPathId(id) ? (await read())[0] : undefined
   const groupOf = async (id: string) =>
@@ -60,6 +66,8 @@ async function matchConditions(
     ownArchetype: own,
     opponentArchetype: opponent,
     season: seasonId,
+    platform,
+    context,
   } = filters
   if (player !== undefined) {
     need(
@@ -107,6 +115,8 @@ async function matchConditions(
     where.push(eq(match.format, s.format), sql`${day} >= ${s.startsOn}`)
     if (s.lastDay !== null) where.push(sql`${day} <= ${s.lastDay}`)
   }
+  if (platform !== undefined) where.push(detailIs(match.platform, platform))
+  if (context !== undefined) where.push(detailIs(match.playContext, context))
   if (own !== undefined) where.push(eq(ownArchetype.canonicalId, await groupOf(own)))
   if (opponent === 'unknown') where.push(isNull(match.opponentArchetypeId))
   else if (opponent !== undefined) {
