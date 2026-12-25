@@ -586,7 +586,7 @@ describe('match details: edit', () => {
     expect(document.activeElement).toBe(byText('Edit match'))
   })
 
-  it('keeps the edits and offers “Try again” when the save fails', async () => {
+  it('keeps the edits and offers “Try again” when the save fails, without checking the match or features', async () => {
     const w = await mountEdit(() =>
       json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } }),
     )
@@ -597,6 +597,7 @@ describe('match details: edit', () => {
     expect(byText('Try again')).toBeDefined()
     expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('Edited note')
     expect(fields().hasAttribute('inert')).toBe(false)
+    expect(w.fetch.mock.lastCall?.[1]?.method).toBe('PATCH')
   })
 
   it('locks the form on a stale version and reloads the latest record on request', async () => {
@@ -1099,9 +1100,11 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
       expect(w.get('.mt-alert--success').text()).toContain('Changes saved')
     })
 
-    it('shows Not found when the match really was deleted', async () => {
-      const w = await editAndSave(() => apiError(404, 'not_found'))
+    it('shows Not found when the match really was deleted, without re-reading the features', async () => {
+      const refreshed = vi.fn(() => json(200, buildBootstrap()))
+      const w = await editAndSave(() => apiError(404, 'not_found'), { refreshed })
       expect(w.get('h1').text()).toBe('Match not found')
+      expect(refreshed).not.toHaveBeenCalled()
     })
 
     it('keeps everything entered, details included, when the checks fail too', async () => {

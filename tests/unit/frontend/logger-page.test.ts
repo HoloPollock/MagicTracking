@@ -1266,33 +1266,59 @@ describe('logger page: optional details (#550)', () => {
     expect(page.router.currentRoute.value.name).toBe('logger')
   })
 
-  it('keeps the entry when details are switched off before the save, and saves it without them (#705)', async () => {
-    const page = await open()
-    const base = page.fetch.getMockImplementation()!
-    page.fetch.mockImplementation(async (url, init) => {
-      if (url.endsWith('/bootstrap'))
-        return json(200, buildBootstrap({ decks: [deck], rememberedDeckId: 'd1' }))
-      if (url.endsWith('/matches') && FIELDS.some((f) => f in JSON.parse(String(init!.body))))
-        return json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } })
-      return base(url, init)
+  describe('switched off before the save (#705)', () => {
+    /** Refuses the first save, which names details; `retry` answers one without them. */
+    async function logRefused(retry?: () => Response) {
+      const page = await open(retry)
+      const base = page.fetch.getMockImplementation()!
+      page.fetch.mockImplementation(async (url, init) => {
+        if (url.endsWith('/bootstrap'))
+          return json(200, buildBootstrap({ decks: [deck], rememberedDeckId: 'd1' }))
+        if (url.endsWith('/matches') && FIELDS.some((f) => f in JSON.parse(String(init!.body))))
+          return json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } })
+        return base(url, init)
+      })
+      await chooseAll(page)
+      await logMatch(page)
+      return page
+    }
+
+    it('keeps the entry, and saves it without the details on the next try', async () => {
+      const page = await logRefused()
+      const alert = page.wrapper.get('[role="alert"]').text()
+      expect(alert).toContain("Couldn't save the match")
+      expect(alert).toContain(
+        "Your entry is still here, except the details, which can't be saved right now. Try again to save the rest.",
+      )
+      expect(page.wrapper.text()).toContain('Unknown archetype')
+      await save(page)
+      expect(sent(page)).toHaveLength(2)
+      expect(sent(page)[1]).toMatchObject({
+        deckId: 'd1',
+        opponent: { kind: 'unknown' },
+        result: { mode: 'games', games: ['W', 'W'] },
+      })
+      for (const field of FIELDS) expect(sent(page)[1]).not.toHaveProperty(field)
+      expect(page.wrapper.get('form > [role="status"]').text()).toContain('Saved: Win')
     })
-    await chooseAll(page)
-    await logMatch(page)
-    const alert = page.wrapper.get('[role="alert"]').text()
-    expect(alert).toContain("Couldn't save the match")
-    expect(alert).toContain(
-      "Your entry is still here, except the details, which can't be saved right now. Try again to save the rest.",
-    )
-    expect(page.wrapper.text()).toContain('Unknown archetype')
-    await save(page)
-    expect(sent(page)).toHaveLength(2)
-    expect(sent(page)[1]).toMatchObject({
-      deckId: 'd1',
-      opponent: { kind: 'unknown' },
-      result: { mode: 'games', games: ['W', 'W'] },
+
+    it('blames the details only for the save that dropped them', async () => {
+      const page = await logRefused(unavailable)
+      await save(page)
+      expect(sent(page)).toHaveLength(2)
+      expect(page.wrapper.get('[role="alert"]').text()).toContain(
+        'Your entry is still here. Try again. If it keeps failing, reload the page.',
+      )
     })
-    for (const field of FIELDS) expect(sent(page)[1]).not.toHaveProperty(field)
-    expect(page.wrapper.get('form > [role="status"]').text()).toContain('Saved: Win')
+
+    it("leaves without asking when only the details it can't show are left", async () => {
+      const page = await logRefused()
+      await page.wrapper.get('[aria-label="Clear opponent"]').trigger('click')
+      for (const game of [2, 1]) await page.button(`Undo game ${game}`).trigger('click')
+      await page.router.push(teamRoute('/results'))
+      expect(confirm).not.toHaveBeenCalled()
+      expect(page.router.currentRoute.value.name).toBe('results')
+    })
   })
 
   describe('carried over from the last match (#678)', () => {
