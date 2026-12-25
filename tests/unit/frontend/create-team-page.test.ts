@@ -122,12 +122,25 @@ describe('create a team (#456)', () => {
     expect((w.get('#team-name').element as HTMLInputElement).value).toBe('Fourth team')
   })
 
-  it('a server error keeps the entry and offers Try again', async () => {
-    api({ 'GET /teams': teamList, 'POST /teams': () => fail(500, 'internal') })
+  const offline = 'Check your connection and try again.'
+  const tooFast = 'You’re going a bit fast. Wait a minute, then try again.'
+  const ourSide = 'Something went wrong on our side. Try again in a moment.'
+  it.each<[string, string, Route]>([
+    ['no response', offline, () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a timeout', offline, () => Promise.reject(new DOMException('late', 'TimeoutError'))],
+    ['too many requests', tooFast, () => fail(429, 'rate_limited')],
+    ['a firewall limit', tooFast, () => new Response('Too Many Requests', { status: 429 })],
+    ['a server error', ourSide, () => fail(500, 'internal')],
+    ['a refusal', ourSide, () => fail(403, 'forbidden')],
+    ['an unreadable answer', ourSide, () => new Response('<html>', { status: 502 })],
+  ])('%s keeps the entry, says "%s", and offers Try again', async (_what, text, answer) => {
+    api({ 'GET /teams': teamList, 'POST /teams': answer })
     const w = await mountCreate()
     await fill(w, 'Friday', 'Sam')
-    expect(w.get('[role="alert"]').text()).toContain("Couldn't create the team")
-    expect(w.get('[role="alert"]').text()).not.toContain('raw')
+    const alert = w.get('[role="alert"]')
+    expect(alert.get('.mt-alert__title').text()).toBe("Couldn't create the team")
+    expect(alert.text()).toContain(`Your entry is still here. ${text}`)
+    expect(alert.text()).not.toContain('raw')
     expect((w.get('#team-name').element as HTMLInputElement).value).toBe('Friday')
     expect(w.get('button[type="submit"]').text()).toBe('Try again')
   })

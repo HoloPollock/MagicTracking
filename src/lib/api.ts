@@ -166,6 +166,10 @@ async function send<S extends z.ZodType>(
     if (!parsed.success && res.status === 401) {
       fail(new ApiError(401, 'unauthenticated', 'Sign in to continue.'), path)
     }
+    // The Vercel Firewall does the rate limiting, with its own 429 body.
+    if (!parsed.success && res.status === 429) {
+      throw new ApiError(429, 'rate_limited', 'Too many requests.')
+    }
     if (!parsed.success) throw badResponse(res.status)
     const { code, message, requestId, fieldErrors } = parsed.data.error
     fail(new ApiError(res.status, code, message, requestId, fieldErrors), path)
