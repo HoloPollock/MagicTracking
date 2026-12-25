@@ -47,7 +47,7 @@ const refusal = (field: string, code: string, message = 'server text') =>
 const unavailable = () =>
   json(503, { error: { code: 'unavailable', message: 'raw', requestId: 'r' } })
 
-type Answer = (call: string, body: unknown) => Response | Promise<Response> | undefined
+type Answer = (call: string, body: unknown) => Response | Promise<Response | undefined> | undefined
 
 async function open(
   answer: Answer = () => undefined,
@@ -1000,11 +1000,11 @@ function server(
 }
 
 /** Applies the first write, then loses its answer and the reload after it. */
-function losesFirstWrite(): Answer {
+function losesFirstWrite(answerSecondWrite: () => Response | undefined = () => undefined): Answer {
   let writes = 0
   let reloadLost = false
   const api = server((_call, apply) => {
-    if (++writes > 1) return undefined
+    if (++writes > 1) return writes === 2 ? answerSecondWrite() : undefined
     apply()
     reloadLost = true
     return lostAnswer()
@@ -1016,12 +1016,12 @@ function losesFirstWrite(): Answer {
   }
 }
 /** Once something has been written, the list can't be loaded again. */
-function cannotRefresh(api = server()): Answer {
+function cannotRefresh(respond = server().respond): Answer {
   let down = false
   return (call, body) => {
     if (call === 'GET /seasons' && down) return unavailable()
     down ||= !call.startsWith('GET')
-    return api.respond(call, body)
+    return respond(call, body)
   }
 }
 
@@ -1192,6 +1192,28 @@ describe('editing a season', () => {
     expect(value('name')).toBe('Spring RCQ')
     await submit(page, { name: 'Spring' })
     expect(notice()).toContain('Spring saved')
+  })
+
+  it('still sends the old name after a lost answer and then an ordinary failure', async () => {
+    const page = await open(losesFirstWrite(unavailable))
+    await pressAction('Edit Spring, Modern')
+    await submit(page, { name: 'Spring RCQ' })
+    expect(alert()).toContain(CONNECTION_TEXT)
+    await submit(page)
+    expect(alert()).toContain(SERVER_TEXT)
+    await submit(page, { name: 'Spring' })
+    expect(page.writes()).toHaveLength(3)
+    expect(alert()).toContain('This season changed somewhere else')
+  })
+
+  it('never takes the list it already had as proof of a save when the reload fails', async () => {
+    const page = await open(cannotRefresh(losesFirstWrite()))
+    await pressAction('Edit Spring, Modern')
+    await submit(page, { name: 'Spring RCQ' })
+    await submit(page, { name: 'Spring' })
+    expect(page.writes()).toHaveLength(2)
+    expect(notice()).toBe('')
+    expect(alert()).toContain('This season changed somewhere else')
   })
 
   it.each([
@@ -1373,6 +1395,33 @@ describe('deleting a season', () => {
     await press('Delete season', asked()!)
     expect(asked()).toBeNull()
     expect(notice()).toContain('Spring deleted')
+  })
+
+  it('after a lost answer, a retry that fails says why, and one that finds it gone counts as deleted', async () => {
+    await open(losesFirstWrite(unavailable))
+    await pressAction('Delete Spring, Modern')
+    await press('Delete season', asked()!)
+    expect(problem()).toContain(CONNECTION_TEXT)
+    await press('Delete season', asked()!)
+    expect(notice()).toBe('')
+    expect(problem()).toBe(`Couldn't delete the season ${SERVER_TEXT}`)
+    await press('Delete season', asked()!)
+    expect(asked()).toBeNull()
+    expect(notice()).toContain('Spring deleted')
+  })
+
+  it('says it is already gone when the failure before that cannot have deleted it', async () => {
+    let up = false
+    const api = server(() => (up ? undefined : unavailable()))
+    await open(api.respond)
+    await pressAction('Delete Spring, Modern')
+    await press('Delete season', asked()!)
+    expect(problem()).toContain(SERVER_TEXT)
+    up = true
+    api.set([SUMMER, WINTER])
+    await press('Delete season', asked()!)
+    expect(notice()).toBe('')
+    expect(problem()).toBe(`Couldn't delete the season ${GONE}`)
   })
 
   it('stays open when its answer was lost and the season is still there', async () => {
@@ -1612,6 +1661,42 @@ describe('changing the timezone', () => {
       expect(notice()).toContain('midnight in America/Vancouver')
     })
 
+    it('still asks when an ordinary failure came in between', async () => {
+      const page = await open(losesFirstWrite(unavailable))
+      await press('Change timezone')
+      for (const failure of [CONNECTION_TEXT, SERVER_TEXT]) {
+        await choose(page, 'Asia/Tokyo')
+        await press('Change timezone', confirm())
+        expect(problem()).toContain(failure)
+      }
+      await choose(page, 'America/Vancouver')
+      expect(confirm()?.open).toBe(true)
+      expect(text(document.getElementById('season-zone-confirm-text'))).toContain(
+        'in America/Vancouver instead of Asia/Tokyo.',
+      )
+    })
+
+    it('while the timezone is checked, cannot close or check twice', async () => {
+      const api = server(lostAnswer)
+      let loads = 0
+      let finish = () => {}
+      const page = await putBack(async (call, body) => {
+        if (call === 'GET /seasons' && ++loads > 2)
+          await new Promise<void>((resolve) => (finish = resolve))
+        return api.respond(call, body)
+      })
+      expect(loads).toBe(3)
+      await page.wrapper.get('form.tm-form').trigger('submit')
+      await flushPromises()
+      expect(loads).toBe(3)
+      zoneSheet()!.querySelector<HTMLElement>('[aria-label="Close"]')!.click()
+      await flushPromises()
+      expect(zoneSheet()?.open).toBe(true)
+      finish()
+      await flushPromises()
+      expect(zoneSheet()).toBeNull()
+    })
+
     it('just closes when the change did not save', async () => {
       const page = await putBack(server(lostAnswer).respond)
       expect(zoneSheet()).toBeNull()
@@ -1619,7 +1704,7 @@ describe('changing the timezone', () => {
     })
 
     it('stays open while the timezone cannot be checked', async () => {
-      await putBack(cannotRefresh(server(lostAnswer)))
+      await putBack(cannotRefresh(server(lostAnswer).respond))
       expect(problem()).toBe(`Couldn't change the timezone ${SERVER_TEXT}`)
       expect(zone().value).toBe('America/Vancouver')
       expect(document.activeElement).toBe(button('Try again', zoneSheet()!))
