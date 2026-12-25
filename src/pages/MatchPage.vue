@@ -76,6 +76,11 @@ function startEdit() {
   savedNotice.value = false
   editing.value = true
 }
+watch(match, (m) => {
+  if (!m || route.query.edit !== '1') return
+  if (m.isOwn) startEdit()
+  void router.replace({ query: { ...route.query, edit: undefined } })
+})
 async function endEdit() {
   editing.value = false
   await nextTick()

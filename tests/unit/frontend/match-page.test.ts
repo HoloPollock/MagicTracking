@@ -5,6 +5,7 @@ import { createMemoryHistory, createWebHistory } from 'vue-router'
 import type { ListedMatch } from '../../../shared/contracts/matches'
 import type { MatchupGroup } from '../../../shared/contracts/reports'
 import App from '../../../src/App.vue'
+import { readLastDetails } from '../../../src/composables/useLastDetails'
 import { createAppRouter } from '../../../src/router'
 import { readySession, TEAM_API, teamRoute } from './session-fixture'
 import { buildBootstrap, type FlagOverrides } from '../../builders/bootstrap'
@@ -731,6 +732,57 @@ describe('match details: edit', () => {
   })
 })
 
+describe('match details: the Edit link in Recent matches (?edit=1, #736)', () => {
+  const open = async (loaded: () => Response, patch = () => json(200, match({ version: 2 }))) => {
+    const w = await mountAt('/matches/x1?edit=1', (_method, url) => {
+      if (url.startsWith(`${TEAM_API}/archetypes?`)) return json(200, { archetypes: [] })
+      return url === `${TEAM_API}/matches/x1` ? loaded() : undefined
+    })
+    answerPatch(w, patch)
+    return w
+  }
+  const address = (w: Awaited<ReturnType<typeof open>>) => w.router.currentRoute.value.fullPath
+  const DETAILS = teamRoute('/matches/x1')
+
+  it('opens the form on your own match, focused on its heading, and leaves the plain address', async () => {
+    const w = await open(() => json(200, match()))
+    expect(w.get('h1').text()).toBe('Edit match')
+    expect(document.activeElement).toBe(w.get('h1').element)
+    expect(address(w)).toBe(DETAILS)
+  })
+
+  it('shows a teammate’s match read-only, with no form', async () => {
+    const w = await open(() => json(200, teammate()))
+    expect(w.get('h1').text()).toBe('Match details')
+    expect(w.find('form').exists()).toBe(false)
+    expect(w.get('.mt-alert--info').text()).toContain('read-only')
+  })
+
+  it.each(['Save changes', 'Cancel'])(
+    'shows the details after %s, not the form again',
+    async (b) => {
+      const w = await open(() => json(200, match()))
+      if (b === 'Save changes') await w.get('textarea').setValue('Edited note')
+      byText(b)!.click()
+      await flushPromises()
+      expect(w.get('h1').text()).toBe('Match details')
+      expect(w.text().includes('Changes saved')).toBe(b === 'Save changes')
+      expect(document.activeElement).toBe(byText('Edit match'))
+      expect(address(w)).toBe(DETAILS)
+    },
+  )
+
+  it('still opens the form when the match loads on the second try', async () => {
+    let up = false
+    const w = await open(() => (up ? json(200, match()) : apiError(500, 'internal')))
+    expect(w.find('form').exists()).toBe(false)
+    up = true
+    byText('Try again')!.click()
+    await flushPromises()
+    expect(w.get('h1').text()).toBe('Edit match')
+  })
+})
+
 describe('match details: teammate opponent (#421)', () => {
   const jordan = { membershipId: 'p3', displayName: 'Jordan Lee' }
   const roster = {
@@ -946,6 +998,21 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
     expect(w.chip().exists()).toBe(false)
     await w.press('Add details (optional)')
     expect(w.checked()).toEqual(['Not set', 'Not set', 'Not set'])
+  })
+
+  it('starts empty and sends no details while the last logged match’s are remembered (#730)', async () => {
+    const { membershipId } = buildBootstrap().viewer
+    const { platform, playContext } = ALL
+    const last = { platform, playContext, savedAt: Date.now() }
+    const w = await open(match())
+    localStorage.setItem(`mt:last-details:${membershipId}`, JSON.stringify(last))
+    expect(readLastDetails(membershipId)).toEqual(last)
+    await w.edit()
+    expect(w.chip().exists()).toBe(false)
+    await w.get('textarea').setValue('Edited note')
+    await w.save()
+    expect(w.bodies).toHaveLength(1)
+    for (const field of Object.keys(ALL)) expect(w.bodies[0]).not.toHaveProperty(field)
   })
 
   it('sends no details when only the note changed, so a tab still open when the flag goes off can save', async () => {
