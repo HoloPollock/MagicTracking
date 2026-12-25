@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { eq, sql } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
@@ -19,6 +19,7 @@ import {
   editSeason,
   setTimeZone,
 } from '../../../server/services/seasons'
+import { waitForLocks } from '../db/lock-waits'
 import { leaveTeam } from '../../../server/services/teams'
 import { AppError } from '../../../server/utils/errors'
 import { databaseUrl } from '../db/test-database'
@@ -76,15 +77,6 @@ const stored = () =>
     db.select().from(archetype).orderBy(archetype.id),
     db.select().from(invite).orderBy(invite.id),
   ])
-/** Resolves once `n` queries in this file's database wait for a lock. */
-const waiting = (n: number) =>
-  expect
-    .poll(async () => {
-      const { rows } = await db.execute(sql`SELECT 1 FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock'`)
-      return rows.length
-    })
-    .toBe(n)
 
 /** Both reach the caller's locked membership row before it is released; `first` is served first. */
 async function queued(first: () => Promise<unknown>, second: () => Promise<unknown>) {
@@ -92,9 +84,9 @@ async function queued(first: () => Promise<unknown>, second: () => Promise<unkno
   await db.transaction(async (tx) => {
     await tx.select().from(membership).where(eq(membership.id, caller)).for('update')
     const one = outcome(first())
-    await waiting(1)
+    await waitForLocks(db, 1)
     results = Promise.all([one, outcome(second())])
-    await waiting(2)
+    await waitForLocks(db, 2)
   })
   return results
 }
@@ -206,7 +198,7 @@ describe('at the same time as the role is lost', () => {
     await db.transaction(async (tx) => {
       await write(tx)
       demoted = outcome(demote())
-      await waiting(1)
+      await waitForLocks(db, 1)
     })
     expect(await demoted).toBe('saved')
   })

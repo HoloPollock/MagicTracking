@@ -84,7 +84,7 @@ export async function updateMember(
         ),
       )
       .orderBy(asc(membership.id))
-      .for('update')
+      .for('no key update')
     const activeAdminIds = rows
       .filter((r) => r.role === 'admin' && r.status === 'active')
       .map((r) => r.membershipId)

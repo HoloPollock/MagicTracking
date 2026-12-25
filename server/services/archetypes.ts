@@ -19,7 +19,7 @@ import {
 import { isPathId, type Format } from '../../shared/contracts/common'
 import { normalizeArchetypeName } from '../../shared/domain/archetype-name'
 import { archetype } from '../db/schema/catalog'
-import { recheckMembership, type ResolvedMembership } from '../policies/membership'
+import { lockTeam, recheckMembership, type ResolvedMembership } from '../policies/membership'
 import { canManageArchetypes } from '../policies/permissions'
 import { AppError, fieldError } from '../utils/errors'
 
@@ -180,6 +180,7 @@ export async function renameArchetype(
   let row
   try {
     ;[row] = await db.transaction(async (tx) => {
+      await lockTeam(tx, viewer.teamId)
       assertAdmin(await recheckMembership(tx, viewer))
       return tx
         .update(archetype)
@@ -229,7 +230,7 @@ export async function mergeArchetype(
       .from(archetype)
       .where(and(eq(archetype.teamId, viewer.teamId), inArray(archetype.id, [id, targetId])))
       .orderBy(asc(archetype.id))
-      .for('update')
+      .for('no key update')
     const source = rows.find((r) => r.id === id)
     const target = rows.find((r) => r.id === targetId)
     // An alias is not listed in the catalog; merging it alone would split its group.
