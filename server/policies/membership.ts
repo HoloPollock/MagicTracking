@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import { isPathId } from '../../shared/contracts/common'
 import { membership, team } from '../db/schema/team'
 import type { Db, Tx } from '../db/types'
@@ -56,17 +56,23 @@ export const lockTeam = (
 
 /**
  * The caller's membership as it is now, locked until the write commits: they may have lost the role
- * since the request started. `lockTeam` says when to lock the team before this.
+ * since the request started. `lockTeam` says when to lock the team before this. A write that locks
+ * a teammate too names them here: both are locked in id order, as `updateMember` does.
  */
 export async function recheckMembership(
   tx: Tx,
   viewer: ResolvedMembership,
+  teammateId?: string,
 ): Promise<ResolvedMembership> {
-  const [row] = await tx
+  const ids = [viewer.membershipId]
+  if (teammateId !== undefined && isPathId(teammateId)) ids.push(teammateId)
+  const rows = await tx
     .select(columns)
     .from(membership)
-    .where(eq(membership.id, viewer.membershipId))
+    .where(and(inArray(membership.id, ids), eq(membership.teamId, viewer.teamId)))
+    .orderBy(asc(membership.id))
     .for('share')
+  const row = rows.find((r) => r.membershipId === viewer.membershipId)
   if (!row) throw accessRemoved()
   return active(row)
 }
