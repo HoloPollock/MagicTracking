@@ -350,7 +350,7 @@ function showResults() {
         list-label="Opposing archetypes"
         clear-label="Clear opposing archetype"
         id-base="rs-f-opp"
-        placeholder="All archetypes, including Unknown"
+        placeholder="All, including Unknown"
         :allow-create="false"
         @select="draft.opponentArchetype = pickId($event)"
         @clear="draft.opponentArchetype = undefined"
