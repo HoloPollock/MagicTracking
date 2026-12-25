@@ -8,6 +8,7 @@ import {
   playContextSchema,
   playDrawSchema,
   resultSchema,
+  textSchema,
   timestampSchema,
   versionSchema,
 } from './common'
@@ -33,8 +34,7 @@ export const matchResultInputSchema = z.discriminatedUnion('mode', [
 ])
 
 /** A blank note is no note: it becomes `undefined`, so storage has a single "none" (null). */
-const noteSchema = z
-  .string()
+const noteSchema = textSchema
   .trim()
   .max(NOTE_MAX)
   .transform((note) => note || undefined)

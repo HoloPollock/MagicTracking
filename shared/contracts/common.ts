@@ -40,8 +40,13 @@ export const versionSchema = z.number().int().nonnegative()
 
 export const timestampSchema = z.iso.datetime({ offset: true })
 
+/** Free text from a client. Postgres text can't hold a NUL character, so it is refused here (#674). */
+export const textSchema = z
+  .string()
+  .refine((text) => !text.includes('\0'), 'Remove the hidden character that can’t be saved.')
+
 /** A trimmed, non-empty display name of at most `max` characters. */
-export const nameSchema = (max: number) => z.string().trim().min(1).max(max)
+export const nameSchema = (max: number) => textSchema.trim().min(1).max(max)
 
 /** A member's own display name: given on join, editable by that member (#222). */
 export const MEMBER_NAME_MAX = 40

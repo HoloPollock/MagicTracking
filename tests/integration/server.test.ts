@@ -502,6 +502,35 @@ describe('built server', () => {
       }
     })
 
+    it('a NUL character in a name or note is a 422 on that field, and saves nothing (#674)', async () => {
+      const rows = async () =>
+        (
+          await pool.query(
+            `SELECT (SELECT count(*) FROM match WHERE team_id = $1) AS matches,
+               (SELECT count(*) FROM deck WHERE team_id = $1) AS decks,
+               (SELECT count(*) FROM archetype WHERE team_id = $1) AS archetypes`,
+            [teamId],
+          )
+        ).rows
+      const before = await rows()
+      for (const [path, field, input] of [
+        ['archetypes', 'displayName', { format: 'pioneer' }],
+        ['decks', 'name', { format: 'pioneer', archetypeId }],
+        ['matches', 'note', { ...body, idempotencyKey: randomUUID() }],
+      ] as const) {
+        const res = await fetch(`${base}/api/v1/teams/${teamId}/${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: base, cookie },
+          body: JSON.stringify({ ...input, [field]: 'a\0b' }),
+        })
+        expect(res.status, path).toBe(422)
+        const { error } = errorBodySchema.parse(await res.json())
+        expect(error.code).toBe('validation_failed')
+        expect(Object.keys(error.fieldErrors ?? {})).toEqual([field])
+      }
+      expect(await rows()).toEqual(before)
+    })
+
     it('GET, PATCH, and DELETE /api/v1/matches/:id: 401, 200, 409, cross-site 403, 204, then 404 (#173, #174)', async () => {
       const one = (method = 'GET', headers: Record<string, string> = { origin: base, cookie }) =>
         fetch(`${base}/api/v1/teams/${teamId}/matches/${savedId}`, { method, headers })

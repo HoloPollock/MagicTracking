@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { formatSchema, idSchema, nameSchema, versionSchema } from './common'
+import { formatSchema, idSchema, nameSchema, textSchema, versionSchema } from './common'
 
 export const SEASON_NAME_MAX = 40
 
@@ -65,7 +65,7 @@ export type Season = z.infer<typeof seasonSchema>
 /** `POST /seasons` (201) and `PATCH /seasons/:id`. Another season's `lastDay` may have moved too. */
 export const seasonResponseSchema = seasonSchema
 
-const timeZoneSchema = z.string().min(1).max(64)
+const timeZoneSchema = textSchema.min(1).max(64)
 
 /** `GET /seasons`, for any member. `timeZone` is null until an admin chooses one. */
 export const listSeasonsResponseSchema = z.strictObject({
