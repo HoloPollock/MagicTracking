@@ -11,13 +11,17 @@ export type FlagOverrides = Partial<Record<FlagKey, boolean>>
 export const buildFlags = (over: FlagOverrides = {}) =>
   flagsSchema.parse({ ...Object.fromEntries(FLAG_KEYS.map((key) => [key, false])), ...over })
 
-export type BootstrapOverrides = Partial<Omit<BootstrapResponse, 'viewer' | 'flags'>> & {
+export type BootstrapOverrides = Partial<
+  Omit<BootstrapResponse, 'viewer' | 'capabilities' | 'flags'>
+> & {
   viewer?: Partial<Viewer>
+  capabilities?: Partial<BootstrapResponse['capabilities']>
   flags?: FlagOverrides
 }
 
 export function buildBootstrap({
   viewer,
+  capabilities,
   flags,
   ...over
 }: BootstrapOverrides = {}): BootstrapResponse {
@@ -34,6 +38,8 @@ export function buildBootstrap({
       canInvite: role !== 'member',
       canManageMembers: role === 'admin',
       canManageArchetypes: role === 'admin',
+      canManageSeasons: role === 'admin',
+      ...capabilities,
     },
     formats: [],
     decks: [],

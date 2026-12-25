@@ -1645,16 +1645,17 @@ describe('built server', () => {
       },
     )
 
-    it('bootstrap returns only the path team', async () => {
-      for (const [teamId, team, name] of [
-        [teamA, 'Team Alpha', 'In Alpha'],
-        [teamB, 'Team Bravo', 'In Bravo'],
+    it('bootstrap returns only the path team, with the rights held in it', async () => {
+      for (const [teamId, team, name, isAdmin] of [
+        [teamA, 'Team Alpha', 'In Alpha', true],
+        [teamB, 'Team Bravo', 'In Bravo', false],
       ] as const) {
         const res = await call('GET /bootstrap', teamId)
         expect(res.status).toBe(200)
         const body = bootstrapResponseSchema.parse(await res.json())
         expect(body.team.name).toBe(team)
         expect(body.viewer.displayName).toBe(name)
+        expect(body.capabilities.canManageSeasons).toBe(isAdmin)
       }
     })
 
