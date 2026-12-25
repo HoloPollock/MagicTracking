@@ -31,6 +31,10 @@ input,
 select {
   text-overflow: ellipsis;
 }
+/* Chromium and Safari keep room for the clear button even when there is nothing to clear. */
+input:placeholder-shown::-webkit-search-cancel-button {
+  display: none;
+}
 /* Alerts, hints and field errors name archetypes, which may have no space to wrap at. */
 .mt-alert__body,
 .mt-hint,

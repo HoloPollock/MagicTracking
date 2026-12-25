@@ -1,5 +1,6 @@
+import { listDecksResponseSchema } from '../../shared/contracts/decks'
 import { expect, test, type Locator } from './fixtures'
-import { opponentBox, signedInLogger } from './logger-stub'
+import { ENERGY, opponentBox, signedInLogger } from './logger-stub'
 import { buildMatchList } from '../builders/matches'
 import { buildMatchups, buildSummary } from '../builders/reports'
 
@@ -34,4 +35,25 @@ test('text fields and lists use the page font, big enough that iOS does not zoom
   const list = await font(page.getByRole('dialog', { name: 'Filters' }).locator('select').first())
   expect(list.family).toBe(family)
   expect(list.px).toBeGreaterThanOrEqual(16)
+})
+
+test('an empty deck search leaves its whole width to the hint (#741)', async ({ page }) => {
+  await signedInLogger(page)
+  const decks = Array.from({ length: 11 }, (_, i) => ({
+    ...ENERGY,
+    id: `d1000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    owner: { ...ENERGY.owner, formerMember: false },
+    matchCount: 0,
+  }))
+  await page.route('**/api/v1/**/decks*', (r) =>
+    r.fulfill({ json: listDecksResponseSchema.parse({ decks }) }),
+  )
+  await page.goto('/decks')
+  const search = page.getByRole('searchbox', { name: 'Search decks' })
+  await search.evaluate((el) => el.setAttribute('placeholder', 'Search decks '.repeat(20)))
+  const hint = await search.screenshot()
+  await page.addStyleTag({
+    content: 'input::-webkit-search-cancel-button { display: none !important }',
+  })
+  expect((await search.screenshot()).equals(hint)).toBe(true)
 })
