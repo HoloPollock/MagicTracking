@@ -41,7 +41,6 @@ async function checkInvite(db: Db, where: SQL, now: Date): Promise<InviteCheck> 
     )
     .where(where)
     // Inside `POST /join`'s transaction, a concurrent revoke or creator demotion waits for it.
-    // Locked in this order: team first, as `leaveTeam` does, or the join's insert can deadlock.
     .for('share', { of: [team, membership, invite] })
   if (!row) return { status: 'invalid' }
   const creatorCanInvite =
