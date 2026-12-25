@@ -47,10 +47,13 @@ describe('browser titles', () => {
   it.each([
     [teamRoute('/'), 'Log a match'],
     [teamRoute('/results'), 'Results'],
+    [teamRoute('/matches/m1'), 'Match details'],
     [teamRoute('/decks'), 'Decks'],
     [teamRoute('/team'), 'Team'],
     [teamRoute('/admin/archetypes'), 'Archetypes'],
     [teamRoute('/no/such/page'), 'Page not found'],
+    ['/teams/new', 'Create a team'],
+    ['/access-required', 'Team access needed'],
     ['/no/such/page', 'Page not found'],
   ])('%s is "%s"', async (path, title) => {
     await open(path)

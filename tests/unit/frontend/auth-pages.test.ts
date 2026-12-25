@@ -484,6 +484,26 @@ describe('join: redeeming the invite', () => {
     expect(replace).not.toHaveBeenCalled()
   })
 
+  it('titles the page like its heading when the team list fails after sign-in, then names the team', async () => {
+    api({ '/invites/preview': valid })
+    vi.spyOn(authClient, 'signIn').mockResolvedValue()
+    const first = await mountAt(`/join#${TOKEN}`)
+    await button(first.wrapper, 'Continue with Google').trigger('click')
+    first.wrapper.unmount()
+    resetSessionForTests()
+
+    api({ '/teams': () => json(500, {}) })
+    const { wrapper } = await mountAt('/join')
+    expect(wrapper.get('h1').text()).toBe('Join your team')
+    expect(document.title).toBe('Join your team · MagicTracking')
+
+    api({ '/teams': noTeams })
+    await button(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Join Team Thursday')
+    expect(document.title).toBe('Join Team Thursday · MagicTracking')
+  })
+
   it('shows the removed-access screen and does not restore access', async () => {
     const { router } = await returnFromProvider(() => json(200, buildJoin('access_removed')))
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('access-required'))
