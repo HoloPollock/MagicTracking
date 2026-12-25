@@ -1306,6 +1306,30 @@ describe('logger page: optional details (#550)', () => {
       },
     )
 
+    it('in a tab left open past 12 hours, changing a detail first keeps only that one', async () => {
+      const page = await openAfter(0)
+      await chip(page).trigger('click')
+      const now = Date.now()
+      vi.spyOn(Date, 'now').mockReturnValue(now + 12 * HOUR + 1000)
+      await radio(page, 'On the draw').trigger('click')
+      expect(checked(page)).toEqual(['Not set', 'Not set', 'On the draw'])
+      await logMatch(page)
+      expect(sent(page)[0]).toMatchObject({ playDraw: 'draw' })
+      expect(sent(page)[0]).not.toHaveProperty('platform')
+      expect(sent(page)[0]).not.toHaveProperty('playContext')
+    })
+
+    it('keeps them for a match started before the 12 hours were up and saved after', async () => {
+      const page = await openAfter(0)
+      await page.button("Don't know?").trigger('click')
+      const now = Date.now()
+      vi.spyOn(Date, 'now').mockReturnValue(now + 12 * HOUR + 1000)
+      for (const r of ['Win', 'Win']) await page.button(r).trigger('click')
+      expect(chip(page).text()).toBe(CARRIED)
+      await save(page)
+      expect(sent(page)[0]).toMatchObject({ platform: ALL.platform, playContext: ALL.playContext })
+    })
+
     it('stops saying so once a detail changes, but not when the same one is chosen again', async () => {
       const page = await openAfter(HOUR)
       await chip(page).trigger('click')

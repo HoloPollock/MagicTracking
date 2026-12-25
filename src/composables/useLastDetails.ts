@@ -10,7 +10,6 @@ const lastDetailsSchema = z.object({
   playContext: playContextSchema.nullable(),
   savedAt: z.number(),
 })
-/** What the last saved match recorded, to carry over to the next one (mockup 545). */
 export type LastDetails = z.infer<typeof lastDetailsSchema>
 
 onClearPrivateState(() => localStore.removeByPrefix(PREFIX))

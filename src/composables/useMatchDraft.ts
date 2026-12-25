@@ -15,6 +15,7 @@ import {
   type MatchOutcome,
 } from '../../shared/domain/match-result'
 import { ApiError, apiRequest, teamPath } from '../lib/api'
+import { isRecent, type LastDetails } from './useLastDetails'
 
 /** A stalled save must not hold the pending lock forever; a timeout ends as a retryable failure. */
 export const SAVE_TIMEOUT_MS = 15_000
@@ -68,8 +69,8 @@ export function useMatchDraft(editing?: ListedMatch) {
     playContext: editing?.playContext ?? null,
     playDraw: editing?.playDraw ?? null,
   })
-  /** The details are the last match's, untouched: shown as such, and not counted as input. */
-  const carried = ref(false)
+  const carriedFrom = ref<LastDetails | null>(null)
+  const carried = computed(() => carriedFrom.value !== null)
 
   const pending = ref(false)
   const failed = ref<ApiError | null>(null)
@@ -117,6 +118,10 @@ export function useMatchDraft(editing?: ListedMatch) {
    */
   const edit = (fields: string[], change: () => void) => {
     if (pending.value) return
+    if (isEmpty.value && carriedFrom.value && !isRecent(carriedFrom.value)) {
+      details.value = NO_DETAILS
+      carriedFrom.value = null
+    }
     change()
     failed.value = null
     fieldErrors.value = Object.fromEntries(
@@ -158,13 +163,14 @@ export function useMatchDraft(editing?: ListedMatch) {
   const setDetails = (change: Partial<MatchDetails>) =>
     edit(Object.keys(change), () => {
       const next = { ...details.value, ...change }
-      if (JSON.stringify(next) !== JSON.stringify(details.value)) carried.value = false
+      if (JSON.stringify(next) !== JSON.stringify(details.value)) carriedFrom.value = null
       details.value = next
     })
   const clearDetails = () => setDetails(NO_DETAILS)
-  const carryDetails = ({ platform, playContext }: Omit<MatchDetails, 'playDraw'>) => {
-    details.value = { platform, playContext, playDraw: null }
-    carried.value = platform !== null || playContext !== null
+  const carryDetails = (last: LastDetails) => {
+    const { platform, playContext } = last
+    details.value = { ...NO_DETAILS, platform, playContext }
+    carriedFrom.value = platform || playContext ? last : null
   }
 
   /** The request without its submission id, or null with field errors set. */
@@ -239,7 +245,6 @@ export function useMatchDraft(editing?: ListedMatch) {
       note.value = ''
       teammate.value = null
       details.value = NO_DETAILS
-      carried.value = false
       submission = null
       return match
     })
@@ -281,7 +286,7 @@ export function useMatchDraft(editing?: ListedMatch) {
     note: readonly(note),
     teammate: readonly(teammate),
     details: readonly(details),
-    carried: readonly(carried),
+    carried,
     pending: readonly(pending),
     failed: readonly(failed),
     fieldErrors: readonly(fieldErrors),
