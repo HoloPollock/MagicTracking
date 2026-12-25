@@ -24,6 +24,8 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - `PW_BASE_URL` also turns off the guard that fails a test on an unstubbed API call (`tests/e2e/fixtures.ts`), so don't use it to speed up a local run. Start the built server yourself, then use an uncommitted config that spreads `playwright.config.ts` with `webServer: undefined` and its own `use.baseURL`; with `--fully-parallel --workers=4` the suite takes about a minute (#598).
 - axe's `label-content-name-mismatch` joins text exactly as the DOM has it, and Vue drops whitespace that contains a line break between elements. Words that only layout keeps apart are read as one ("deckChoose") until the template has a real `{{ ' ' }}` between them (#600).
 - Under Playwright's `forcedColors: 'active'`, Chromium's `getComputedStyle` still reports the author's colours, so a test comparing them passes even when nothing shows on screen. Compare screenshots instead (#550).
+- Safari ignores `focus()` on an element that mounted while a modal dialog was open and hasn't been laid out since; focusing it again doesn't help, but reading its layout first does. It shows up only when the API answers within a frame, so e2e stubs hit it now and then (#649).
+- Safari's engine does run in an agent session: `apt-get install webkit2gtk-driver xvfb` gives WebKitGTK, driven by `WebKitWebDriver` with `/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser --automation`. Playwright can't use it, so script the flow over WebDriver. Use it to find a cause; the `webkit` check is still the proof (#649).
 
 ## Dev Backend
 

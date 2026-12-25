@@ -45,6 +45,8 @@ function openSheet() {
 async function closeSheet() {
   sheetOpen.value = false
   await nextTick()
+  // The first season swaps this button behind the open sheet; Safari won't focus it before layout.
+  newButton.value?.getBoundingClientRect()
   newButton.value?.focus()
 }
 function onAdded(season: Season) {
