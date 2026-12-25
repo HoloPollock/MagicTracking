@@ -5,15 +5,7 @@ import { buildListedMatch, buildMatchList } from '../builders/matches'
 import { buildMatchups, buildSummary } from '../builders/reports'
 import { buildSeason, buildSeasonList } from '../builders/seasons'
 import { expect, test, type Page } from './fixtures'
-import {
-  E2E_TEAM_ID,
-  ENERGY,
-  endpointPath,
-  gameButton,
-  ME,
-  savedMessage,
-  signedInLogger,
-} from './logger-stub'
+import { E2E_TEAM_ID, endpointPath, gameButton, savedMessage, signedInLogger } from './logger-stub'
 
 // P0.5 acceptance (ROADMAP M14): both flags on together, and both off. What one feature does alone
 // is in the acceptance-logger-entry, match-details, match-edit-details, results-details,
@@ -25,19 +17,10 @@ const WINTER = buildSeason({
   endsOn: null,
   lastDay: null,
 })
-const ownMatch = (over: Partial<ListedMatch> = {}) =>
-  buildListedMatch({
-    id: 'e2000000-0000-4000-8000-000000000001',
-    reporter: ME,
-    deck: { id: ENERGY.id, name: ENERGY.name },
-    format: 'modern',
-    ownArchetype: ENERGY.archetype,
-    ...over,
-  })
 
 /** A member's team with Winter running and `matches` in it, filtered the way the server would. */
 async function member(page: Page, flags: FlagOverrides, matches: ListedMatch[] = []) {
-  const { sent } = await signedInLogger(page, 'member', flags)
+  await signedInLogger(page, 'member', flags)
   await page.route('**/api/v1/**', (route) => {
     const request = route.request()
     const { pathname, searchParams } = new URL(request.url())
@@ -55,16 +38,12 @@ async function member(page: Page, flags: FlagOverrides, matches: ListedMatch[] =
     if (opened >= 0) {
       const match = matches[opened]!
       if (request.method() === 'PATCH') {
-        const { platform, playContext, playDraw } = editMatchRequestSchema.parse(
-          request.postDataJSON(),
-        )
-        matches[opened] = {
-          ...match,
-          ...(platform !== undefined && { platform }),
-          ...(playContext !== undefined && { playContext }),
-          ...(playDraw !== undefined && { playDraw }),
-          version: match.version + 1,
-        }
+        const {
+          platform = match.platform,
+          playContext = match.playContext,
+          playDraw = match.playDraw,
+        } = editMatchRequestSchema.parse(request.postDataJSON())
+        matches[opened] = { ...match, platform, playContext, playDraw, version: match.version + 1 }
       }
       return route.fulfill({ json: matches[opened] })
     }
@@ -85,7 +64,6 @@ async function member(page: Page, flags: FlagOverrides, matches: ListedMatch[] =
         return route.fallback()
     }
   })
-  return { sent, matches }
 }
 
 const details = (page: Page) => page.getByRole('region', { name: 'Match details' })
@@ -104,7 +82,8 @@ const showResults = (page: Page) =>
 test('both flags on: a match logged with details, then edited, is found by its new platform and its season together', async ({
   page,
 }) => {
-  const { matches } = await member(page, { matchDetails: true, seasons: true })
+  const matches: ListedMatch[] = []
+  await member(page, { matchDetails: true, seasons: true }, matches)
   const choose = (group: string, name: string) =>
     page.getByRole('radiogroup', { name: group }).getByRole('radio', { name }).click()
 
@@ -155,20 +134,20 @@ test('both flags on: a match logged with details, then edited, is found by its n
   await filtersSheet(page).getByLabel('Platform').selectOption('Magic Arena')
   await showResults(page)
   await expect(page.getByText('Showing Modern · Winter · Magic Arena')).toBeVisible()
-  await expect(recentMatches(page)).toHaveCount(0)
+  await expect(page.getByText('No matches for these filters')).toBeVisible()
 })
 
-test('a match with nothing recorded has no details row, and only the Not set filters find it', async ({
+test('a match with nothing recorded has no details row, and the Not set filters find it', async ({
   page,
 }) => {
-  await member(page, { matchDetails: true, seasons: true }, [ownMatch()])
+  await member(page, { matchDetails: true, seasons: true }, [buildListedMatch()])
   await page.goto('/results')
   await expect(recentMatches(page)).toHaveCount(1)
   await openFilters(page)
   await filtersSheet(page).getByLabel('Platform').selectOption('Paper')
   await showResults(page)
   await expect(page.getByText('Showing Paper')).toBeVisible()
-  await expect(recentMatches(page)).toHaveCount(0)
+  await expect(page.getByText('No matches for these filters')).toBeVisible()
 
   await openFilters(page)
   await filtersSheet(page).getByLabel('Platform').selectOption('Not set')
@@ -183,7 +162,7 @@ test('a match with nothing recorded has no details row, and only the Not set fil
 test('both flags off: match detail, edit and Results show no match details or season controls', async ({
   page,
 }) => {
-  const recorded = ownMatch({ platform: 'paper', playContext: 'testing', playDraw: 'play' })
+  const recorded = buildListedMatch({ platform: 'paper', playContext: 'testing', playDraw: 'play' })
   await member(page, {}, [recorded])
   await page.goto(`/matches/${recorded.id}`)
   await expect(details(page).getByRole('term').filter({ hasText: 'Deck' })).toBeVisible()
