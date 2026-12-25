@@ -65,16 +65,7 @@ export default defineConfig([
   },
   {
     files: ['src/**/*.{ts,vue}'],
-    ignores: [
-      'src/composables/useDialog.ts',
-      // Not moved to useDialog yet (#633); take each file off as it moves.
-      'src/components/TeamSwitcher.vue',
-      'src/components/decks/DeckSheet.vue',
-      'src/components/logger/DeckPicker.vue',
-      'src/components/logger/TeammatePicker.vue',
-      'src/components/results/FiltersSheet.vue',
-      'src/pages/LoggerPage.vue',
-    ],
+    ignores: ['src/composables/useDialog.ts'],
     rules: { 'no-restricted-syntax': noShowModal, 'vue/no-restricted-syntax': noShowModal },
   },
   {
