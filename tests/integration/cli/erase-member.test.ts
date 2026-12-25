@@ -351,7 +351,6 @@ describe('eraseMember', () => {
 describe('eraseMember at the same time as that person joins another team', () => {
   const erased = { userId: null, name: FORMER_MEMBER, status: 'removed' }
 
-  /** Both wait for the user's row, and `first` gets it first. The host is left out of `newTeam`. */
   async function race(first: 'erase' | 'join') {
     const [from, to, userId] = [await newTeam(), await newTeam(), await newUser()]
     const member = await join(from, userId, 'admin', 'Joiner')
