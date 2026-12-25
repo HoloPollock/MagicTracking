@@ -84,6 +84,16 @@ describe('listSeasons', () => {
     expect(await statusIn('Pacific/Kiritimati', west, null)).toBe('running')
   })
 
+  it('an open season has ended once the next one starts', async () => {
+    await add({ name: 'Old', startsOn: '2020-01-01' })
+    await add({ name: 'New', startsOn: '2021-01-01' })
+    const { seasons } = await listSeasons(db, memberOf(teams.a))
+    expect(seasons.map((s) => [s.name, s.status])).toEqual([
+      ['New', 'running'],
+      ['Old', 'ended'],
+    ])
+  })
+
   it('a team with no timezone yet reads as null with no seasons', async () => {
     await setZone(null)
     expect(await listSeasons(db, memberOf(teams.a))).toEqual({ timeZone: null, seasons: [] })
