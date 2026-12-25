@@ -8,8 +8,9 @@ import type {
   Invite,
   InviteListResponse,
 } from '../../shared/contracts/team'
-import { invite, membership } from '../db/schema/team'
-import type { ResolvedMembership } from '../policies/membership'
+import { invite, membership, team } from '../db/schema/team'
+import type { Db } from '../db/types'
+import { recheckMembership, type ResolvedMembership } from '../policies/membership'
 import { canGenerateInvite, canRevokeInvite } from '../policies/permissions'
 import { AppError } from '../utils/errors'
 import { hashInviteToken } from './access'
@@ -24,7 +25,7 @@ function assertCanInvite(viewer: ResolvedMembership) {
 }
 
 /** Invite rows with their creator, team-scoped; newest first. Never selects the token hash. */
-function readInvites(db: NodePgDatabase, teamId: string, where: SQL | undefined, now: Date) {
+function readInvites(db: Db, teamId: string, where: SQL | undefined, now: Date) {
   return db
     .select({
       id: invite.id,
@@ -59,19 +60,23 @@ export async function createInvite(
 ): Promise<CreateInviteResponse> {
   assertCanInvite(viewer)
   const token = randomBytes(32).toString('base64url')
-  const [row] = await db
-    .insert(invite)
-    .values({
-      teamId: viewer.teamId,
-      creatorMembershipId: viewer.membershipId,
-      tokenHash: hashInviteToken(token),
-      expiresAt: input.expiresIn === 'never' ? null : new Date(now.getTime() + SEVEN_DAYS_MS),
-      createdAt: now,
-    })
-    .returning({ id: invite.id })
-  if (!row) throw new Error('invite insert returned no row')
-  const [created] = await readInvites(db, viewer.teamId, eq(invite.id, row.id), now)
-  return { ...created!, token }
+  return db.transaction(async (tx) => {
+    await tx.select({ id: team.id }).from(team).where(eq(team.id, viewer.teamId)).for('key share')
+    assertCanInvite(await recheckMembership(tx, viewer))
+    const [row] = await tx
+      .insert(invite)
+      .values({
+        teamId: viewer.teamId,
+        creatorMembershipId: viewer.membershipId,
+        tokenHash: hashInviteToken(token),
+        expiresAt: input.expiresIn === 'never' ? null : new Date(now.getTime() + SEVEN_DAYS_MS),
+        createdAt: now,
+      })
+      .returning({ id: invite.id })
+    if (!row) throw new Error('invite insert returned no row')
+    const [created] = await readInvites(tx, viewer.teamId, eq(invite.id, row.id), now)
+    return { ...created!, token }
+  })
 }
 
 /** `GET /invites`: every link for an admin; a team sharer sees only their own. */
@@ -93,18 +98,22 @@ export async function revokeInvite(
   id: string,
 ): Promise<void> {
   assertCanInvite(viewer)
-  const [row] = isPathId(id)
-    ? await db
-        .select({ creator: invite.creatorMembershipId })
-        .from(invite)
-        .where(and(eq(invite.id, id), eq(invite.teamId, viewer.teamId)))
-    : []
-  if (!row) throw new AppError('not_found', 'That invite link does not exist.')
-  if (!canRevokeInvite(viewer, row.creator)) {
-    throw new AppError('forbidden', 'Team sharers can only revoke links they created.')
-  }
-  await db
-    .update(invite)
-    .set({ revokedAt: sql`coalesce(${invite.revokedAt}, now())` })
-    .where(eq(invite.id, id))
+  await db.transaction(async (tx) => {
+    const current = await recheckMembership(tx, viewer)
+    assertCanInvite(current)
+    const [row] = isPathId(id)
+      ? await tx
+          .select({ creator: invite.creatorMembershipId })
+          .from(invite)
+          .where(and(eq(invite.id, id), eq(invite.teamId, viewer.teamId)))
+      : []
+    if (!row) throw new AppError('not_found', 'That invite link does not exist.')
+    if (!canRevokeInvite(current, row.creator)) {
+      throw new AppError('forbidden', 'Team sharers can only revoke links they created.')
+    }
+    await tx
+      .update(invite)
+      .set({ revokedAt: sql`coalesce(${invite.revokedAt}, now())` })
+      .where(eq(invite.id, id))
+  })
 }
