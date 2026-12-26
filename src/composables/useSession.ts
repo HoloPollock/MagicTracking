@@ -47,6 +47,17 @@ export function mayAskAgain(teamId: string) {
   return !askedAgain.has(teamId) && !!askedAgain.add(teamId)
 }
 
+let remembered = false
+/**
+ * Saves the team to land on next time, once its page is open. Only once per load: another tab may
+ * sign out meanwhile, which clears it.
+ */
+export function rememberTeam() {
+  if (team === null || status.value !== 'ready' || remembered) return
+  remembered = true
+  localStore.set(LAST_TEAM_KEY, team)
+}
+
 /** The team the loaded (or loading) bootstrap is for, or null before the first team page. */
 export function sessionTeam() {
   return team
@@ -128,6 +139,7 @@ function resetTeam(next: string | null, nextStatus: SessionStatus) {
   generation++
   request = null
   bootstrap.value = null
+  remembered = false
   team = next
   status.value = nextStatus
   if (hadTeam || next === null) for (const clear of teamClearers) clear()
@@ -221,6 +233,7 @@ export function resetSessionForTests() {
   bootstrap.value = null
   request = null
   team = null
+  remembered = false
   generation++
   // Run the clearers rather than dropping them: modules register theirs once, at import.
   for (const clear of [...teamClearers, ...privateClearers]) clear()

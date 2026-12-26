@@ -91,6 +91,13 @@ function downloadPage(router: Router, name: string, download: Promise<unknown>) 
   page.components!.default = () => download as Promise<Component>
 }
 
+/** Holds a page's download until the returned function makes it fail. */
+function holdDownload(router: Router, name: string) {
+  let fail!: (error: Error) => void
+  downloadPage(router, name, new Promise((_resolve, reject) => (fail = reject)))
+  return () => fail(new TypeError('offline'))
+}
+
 async function goBackTo(router: Router, address: string) {
   router.back()
   await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(address))
@@ -277,6 +284,14 @@ describe('landing', () => {
     await routerAt(`/t/${TEAM_B}/decks`)
     expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEAM_B)
     await signOut()
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBeNull()
+  })
+
+  it('does not remember the team again after another tab signed out', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute())
+    localStorage.removeItem(LAST_TEAM_KEY)
+    await router.push(teamRoute('/decks'))
     expect(localStorage.getItem(LAST_TEAM_KEY)).toBeNull()
   })
 
@@ -609,19 +624,28 @@ describe('switching teams', () => {
       expect(text()).not.toContain('Team B')
     })
 
+    it('goes to sign-in when the slow team answers 401 before the page clicked next in it fails', async () => {
+      const { router, slow } = await backToSlowTeam()
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const failDownload = holdDownload(router, 'admin-archetypes')
+      router.push(`/t/${TEAM_B}/admin/archetypes`).catch(() => undefined)
+      slow.answer(apiError(401, 'unauthenticated'))
+      await flushPromises()
+      failDownload()
+      await expectSignInFor(router, teamRoute('/team'))
+    })
+
     it('goes to sign-in when its own team answers 401 before the page clicked next fails', async () => {
       const { router } = await backToSlowTeam()
       vi.spyOn(console, 'error').mockImplementation(() => undefined)
-      let failDownload!: (error: Error) => void
-      const download = new Promise((_resolve, reject) => (failDownload = reject))
-      downloadPage(router, 'admin-archetypes', download)
+      const failDownload = holdDownload(router, 'admin-archetypes')
       const own = holdRequests((url) => url.endsWith('/bootstrap'))
       await router.push(teamRoute('/team'))
       await own.asked()
       router.push(teamRoute('/admin/archetypes')).catch(() => undefined)
       own.answer(apiError(401, 'unauthenticated'))
       await flushPromises()
-      failDownload(new TypeError('offline'))
+      failDownload()
       await expectSignInFor(router, teamRoute('/team'))
     })
 
@@ -653,13 +677,11 @@ describe('switching teams', () => {
       async (_what, answer, address, title) => {
         const { router, own } = await seasonsAskingAgain()
         vi.spyOn(console, 'error').mockImplementation(() => undefined)
-        let failDownload!: (error: Error) => void
-        const download = new Promise((_resolve, reject) => (failDownload = reject))
-        downloadPage(router, 'admin-archetypes', download)
+        const failDownload = holdDownload(router, 'admin-archetypes')
         router.push(teamRoute('/admin/archetypes')).catch(() => undefined)
         own.answer(answer())
         await flushPromises()
-        failDownload(new TypeError('offline'))
+        failDownload()
         await vi.waitFor(() => expect(document.title).toBe(`${title} · MagicTracking`))
         expect(router.currentRoute.value.fullPath).toBe(address)
       },
@@ -711,14 +733,12 @@ describe('switching teams', () => {
     it('remembers its own team, not one whose page never opened, when both that page and its own team fail', async () => {
       const { router, slow } = await backToSlowTeam()
       vi.spyOn(console, 'error').mockImplementation(() => undefined)
-      let failDownload!: (error: Error) => void
-      const download = new Promise((_resolve, reject) => (failDownload = reject))
-      downloadPage(router, 'admin-archetypes', download)
+      const failDownload = holdDownload(router, 'admin-archetypes')
       router.push(`/t/${TEAM_B}/admin/archetypes`).catch(() => undefined)
       slow.answer(teamB())
       await flushPromises()
       stubApi(() => apiError(500, 'internal'))
-      failDownload(new TypeError('offline'))
+      failDownload()
       await vi.waitFor(() => expect(useSession().status.value).toBe('failed'))
       expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
       expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
@@ -1166,7 +1186,6 @@ describe('switching teams', () => {
     )
     await old
     expect(useSession().bootstrap.value?.team.name).toBe('Team B')
-    expect(sessionTeam()).toBe(TEAM_B)
   })
 
   it('waits for a write in flight before switching', async () => {

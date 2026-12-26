@@ -17,6 +17,7 @@ import {
   loadTeams,
   markLandingFailed,
   markTeamRemoved,
+  rememberTeam,
   sessionTeam,
   useSession,
   type SessionStatus,
@@ -70,7 +71,8 @@ export function installSessionGuards(router: Router) {
       undecided = true
       await loadSession(teamId)
     }
-    if (nav !== navigations || !undecided) return
+    if (nav !== navigations) return
+    if (!undecided && liveStatus.value !== 'unauthenticated') return
     undecided = false
     const next = afterTeamLoad(page, page)
     if (next === true) showTeam()
@@ -184,11 +186,8 @@ export function installSessionGuards(router: Router) {
     document.title = title ? `${title} · MagicTracking` : 'MagicTracking'
   }
 
-  /** The page on screen has its team: that team is the one to land on next time. */
   function showTeam() {
-    const { teamId } = router.currentRoute.value.params
-    if (typeof teamId === 'string' && liveStatus.value === 'ready')
-      localStore.set(LAST_TEAM_KEY, teamId)
+    if (router.currentRoute.value.params.teamId === sessionTeam()) rememberTeam()
     setTitle()
   }
 
