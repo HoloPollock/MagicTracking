@@ -85,3 +85,74 @@ test('the invite page offers sign-in only once a slow sign-out has worked (#827)
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible()
   await expect(page).toHaveURL('/join')
 })
+
+/** "Signing out…" on Decks, with Log a step forward; the answer comes as the page asks to undo a move. */
+async function signingOutOnDecks(
+  page: Page,
+  isMobile: boolean,
+  { status, undoRuns = true }: { status: number; undoRuns?: boolean },
+) {
+  await page.addInitScript(`{
+    const send = window.fetch
+    let answer
+    const answered = new Promise((resolve) => (answer = resolve))
+    window.fetch = (input, init) =>
+      String(input.url ?? input).includes('/api/auth/sign-out') ? answered : send(input, init)
+    const go = history.go.bind(history)
+    history.go = (steps) => {
+      if (${undoRuns}) go(steps)
+      window.undoAsked = true
+      answer(Response.json({}, { status: ${status} }))
+    }
+  }`)
+  await signedInLogger(page)
+  await page.route('**/api/v1/teams/*/decks', (route) => route.fulfill({ json: { decks: [] } }))
+  await page.getByRole('link', { name: 'Decks' }).click()
+  await expect(page).toHaveURL(DECKS)
+  await page.getByRole('link', { name: 'Log', exact: true }).click()
+  await expect(page).toHaveURL(`/t/${E2E_TEAM_ID}`)
+  await page.evaluate('history.back()')
+  await expect(page.getByRole('heading', { level: 1, name: 'Decks' })).toBeVisible()
+  if (isMobile) await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expectWaiting(page)
+}
+
+const DECKS = `/t/${E2E_TEAM_ID}/decks`
+const MOVES = {
+  Forward: 'history.forward()',
+  Back: 'history.back()',
+  'the skip link': `document.querySelector('.mt-skip-link').click()`,
+}
+for (const [name, move] of Object.entries(MOVES)) {
+  for (const status of [200, 500]) {
+    test(`a ${status} that arrives while ${name} is being undone keeps its ending (#843)`, async ({
+      page,
+      isMobile,
+    }) => {
+      await signingOutOnDecks(page, isMobile, { status })
+      await page.evaluate(move)
+      const ending = page.getByRole('button', {
+        name: status === 200 ? 'Continue with Google' : 'Try again',
+      })
+      await expect(ending).toBeVisible()
+      expect(await page.evaluate('window.undoAsked')).toBe(true)
+      await page.waitForTimeout(300) // the wrong page came back a moment after the ending
+      await expect(ending).toBeVisible()
+      await expect(page).toHaveURL(status === 200 ? '/login' : '/login?signout=failed')
+
+      await page.evaluate('history.back()')
+      await expect(page).toHaveURL(DECKS)
+    })
+  }
+}
+
+test('the ending still opens if the browser never runs the undo (#843)', async ({
+  page,
+  isMobile,
+}) => {
+  await signingOutOnDecks(page, isMobile, { status: 500, undoRuns: false })
+  await page.evaluate(MOVES.Forward)
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await expect(page).toHaveURL('/login?signout=failed')
+})

@@ -34,6 +34,8 @@ const UNAVAILABLE_TEAM_TITLES: Partial<Record<SessionStatus, string>> = {
   'team-removed': 'No longer on this team',
 }
 
+const UNDO_TIMEOUT_MS = 1000
+
 /**
  * Client guards are navigation feedback only; the server authorizes every request
  * (FRONTEND_ARCHITECTURE §3). Bare routes (login, join, access-required) are public; a
@@ -99,6 +101,18 @@ export function installSessionGuards(router: Router) {
   history.go = (steps, triggerListeners = true) => {
     if (triggerListeners || !shown()) go(steps, triggerListeners)
   }
+  /** Set while the browser still has to run an undo. A page opened before then would be stepped back off. */
+  let undone: Promise<unknown> | undefined
+  function undo(steps: number) {
+    const before = history.state
+    go(-steps, false)
+    const movedAtOnce = history.state !== before
+    if (movedAtOnce) return
+    undone = new Promise((resolve) => {
+      window.addEventListener('popstate', resolve, { once: true })
+      setTimeout(resolve, UNDO_TIMEOUT_MS)
+    })
+  }
   /** One a leave guard still holds ends later, and must not be taken for a newer one to its address. */
   function keepHeld() {
     open = open.filter((n) => !n.asked).map(({ address }) => ({ address, steps: 0 }))
@@ -117,7 +131,7 @@ export function installSessionGuards(router: Router) {
       return
     }
     const steps = open.reduce((sum, replaced) => sum + replaced.steps, ended!.steps)
-    if (steps) go(-steps, false)
+    if (steps) undo(steps)
     keepHeld()
     void loadOwnTeam()
   }
@@ -169,6 +183,7 @@ export function installSessionGuards(router: Router) {
 
   // After the pages' own leave guards, so a kept match draft switches nothing.
   router.beforeResolve(async (to, from) => {
+    await undone
     if (heldBySignOut(to, from)) return false
     const { teamId } = to.params
     if (typeof teamId !== 'string') return true
