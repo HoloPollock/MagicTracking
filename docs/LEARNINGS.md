@@ -11,6 +11,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - Screenshots on issues and PRs: the `github.com/user-attachments/...` links return 403 from agent sessions. Get the comment with `-H 'Accept: application/vnd.github.full+json' --jq .body_html`, take the `private-user-images.githubusercontent.com` `src` (a signed URL that lasts a few minutes, so replace `&amp;` with `&`), `curl` it to a file, then Read the image.
 - A link of 150 characters or more in a GitHub body posted from an agent session arrives as code text, so a screenshot shows as its address. Keep branch slugs and screenshot names short, and check the saved body's `body_html` for `<img` (#705).
 - Subagents share your scratchpad and working tree, and a "read-only" reviewer may unpack or edit files in either. Don't run a proof or a long test there while one is running, or give the reviewer its own folder name (#630).
+- A subagent started with `isolation: "worktree"` works in `.claude/worktrees/` inside the repo, and until it ends `bun run lint` fails there with a thousand "No tsconfigRootDir was set" parsing errors. Run `bun run check` after it returns (#806).
 
 ## Planner
 

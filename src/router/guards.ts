@@ -63,9 +63,9 @@ export function installSessionGuards(router: Router) {
     const { teamId } = page.params
     if (typeof teamId !== 'string') return
     dropOtherTeam(teamId)
-    if (sessionTeam() !== teamId || liveStatus.value !== 'loading') return
     const nav = navigations
-    await loadSession(teamId)
+    if (sessionTeam() === teamId && liveStatus.value === 'loading') await loadSession(teamId)
+    else if (liveStatus.value !== 'unauthenticated') return
     if (nav !== navigations) return
     const next = afterTeamLoad(page, page)
     if (next === true) setTitle()

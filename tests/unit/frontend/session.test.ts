@@ -67,7 +67,7 @@ async function appAt(path: string) {
   const router = await routerAt(path)
   const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
   const tryAgain = () => wrapper.findAll('button').find((b) => b.text() === 'Try again')
-  return { router, tryAgain }
+  return { router, tryAgain, text: () => wrapper.text() }
 }
 
 /** Holds the requests `held` picks until they are answered; the rest get a loaded team. */
@@ -506,13 +506,13 @@ describe('switching teams', () => {
     /** On team A's Team page, with Back already waiting for team B. */
     async function backToSlowTeam(page = '/team', target = '/decks') {
       stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
-      const { router, tryAgain } = await appAt(teamRoute('/results'))
+      const { router, tryAgain, text } = await appAt(teamRoute('/results'))
       await router.push(`/t/${TEAM_B}${target}`)
       await router.push(teamRoute(page))
       const slow = holdRequests((url) => url.includes(TEAM_B))
       router.back()
       await slow.asked()
-      return { router, tryAgain, slow }
+      return { router, tryAgain, text, slow }
     }
 
     function expectOwnTeam(router: Router, page = '/team') {
@@ -571,6 +571,49 @@ describe('switching teams', () => {
       expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
       expect(useSession().bootstrap.value).toBeNull()
       expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
+    })
+
+    it.each([
+      ['loads', teamB],
+      ['fails', () => apiError(500, 'internal')],
+    ])(
+      'shows loading on the old page when the slow team %s before the page clicked next in it downloads',
+      async (_what, answer) => {
+        const { router, text, slow } = await backToSlowTeam()
+        downloadPage(router, 'admin-archetypes', new Promise(() => undefined))
+        void router.push(`/t/${TEAM_B}/admin/archetypes`)
+        slow.answer(answer())
+        await flushPromises()
+        expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+        expect(text()).toContain('Loading your team…')
+        expect(text()).not.toMatch(/Team B|Try again/)
+      },
+    )
+
+    it('shows loading on the old page while Page not found downloads for the slow team', async () => {
+      const { router, text, slow } = await backToSlowTeam('/team', '/seasons')
+      downloadPage(router, 'team-not-found', new Promise(() => undefined))
+      slow.answer(teamB())
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+      expect(text()).toContain('Loading your team…')
+      expect(text()).not.toContain('Team B')
+    })
+
+    it('goes to sign-in when its own team answers 401 before the page clicked next fails', async () => {
+      const { router } = await backToSlowTeam()
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      let failDownload!: (error: Error) => void
+      const download = new Promise((_resolve, reject) => (failDownload = reject))
+      downloadPage(router, 'admin-archetypes', download)
+      const own = holdRequests((url) => url.endsWith('/bootstrap'))
+      await router.push(teamRoute('/team'))
+      await own.asked()
+      router.push(teamRoute('/admin/archetypes')).catch(() => undefined)
+      own.answer(apiError(401, 'unauthenticated'))
+      await flushPromises()
+      failDownload(new TypeError('offline'))
+      await expectSignInFor(router, teamRoute('/team'))
     })
 
     it('shows "Try again" when its own team fails to load again, and that loads it', async () => {
