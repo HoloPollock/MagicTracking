@@ -22,7 +22,7 @@ onMounted(() => {
 })
 
 watchEffect(() => {
-  void route.fullPath // the router resets the title on every navigation, even to #main
+  void route.fullPath
   document.title =
     state.value === 'failed' ? "Couldn't load MagicTracking" : `${route.meta.title} · MagicTracking`
 })
