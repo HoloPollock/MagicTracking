@@ -1673,14 +1673,34 @@ describe('results: every team report is a game between teammates (#744)', () => 
   it('names the filtered player from Recent matches, in the filter line and the Filters sheet', async () => {
     const w = await mountOnly('/results?view=team&player=m2')
     expect(filterLine(w)).toContain('Showing Alex Rivera')
-    const asked = () =>
-      w.fetch.mock.calls.map(([url]) => url).filter((url) => /member|matches/.test(url))
+    const asked = () => w.fetch.mock.calls.map(([url]) => url)
     const before = asked()
     await w.get('.rs-filterbar button[aria-haspopup="dialog"]').trigger('click')
     await flushPromises()
     const select = w.get<HTMLSelectElement>('#rs-f-player').element
     expect(select.selectedOptions[0]!.text.trim()).toBe('Alex Rivera')
-    expect(asked()).toEqual(before)
+    const pickLists = [
+      '/decks',
+      '/archetypes?format=modern',
+      '/archetypes?format=standard',
+      '/archetypes?format=pioneer',
+      '/reports/players?view=team',
+    ]
+    expect(asked()).toEqual([...before, ...pickLists.map((path) => TEAM_API + path)])
+    w.unmount()
+  })
+
+  it('keeps the filtered name when another filter leaves no rows to read it from', async () => {
+    let list = items
+    const w = await mountOnly('/results?view=team&player=m2', {
+      matches: () => json(200, buildMatchList({ items: list })),
+    })
+    expect(filterLine(w)).toContain('Showing Alex Rivera')
+    list = []
+    await w.router.push(teamRoute('/results?view=team&player=m2&format=modern'))
+    await flushPromises()
+    expect(w.text().replace(filterLine(w), '')).not.toContain('Alex Rivera')
+    expect(filterLine(w)).toContain('Showing Alex Rivera · Modern')
     w.unmount()
   })
 

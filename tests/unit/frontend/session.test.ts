@@ -367,7 +367,8 @@ describe('switching teams', () => {
     expect(useSession().status.value).toBe('failed')
     down = false
     leaveFailedState()
-    await router.replace({ path: router.currentRoute.value.fullPath, force: true }) // as App does
+    const { path, query, hash } = router.currentRoute.value
+    await router.replace({ path, query, hash, force: true }) // as App does
     expect(router.currentRoute.value.path).toBe(`/t/${TEAM_B}`)
   })
 
