@@ -41,7 +41,7 @@ You are the inspector. You don't build or fix anything. You check that what was 
    - Optional sections not collapsed.
    - P0.5/P1 features built early.
    - UI that drifts from the approved mockups or tokens.
-   - **Personal-data register drift.** Each run, compare `docs/privacy/DATA_DECISIONS.md` with `server/db/schema/**` and the `console.*` calls in `server/**`. A personal-data column or log field with no row, or a row whose field no longer exists, is a `from:auditor` finding.
+   - **Personal-data register drift.** Each run, compare `docs/privacy/DATA_DECISIONS.md` with `server/db/schema/**` and the `serverLog` calls in `server/**`. A personal-data column or log field with no row, or a row whose field no longer exists, is a `from:auditor` finding.
 6. **Process health.**
    - Tickets in the same status for more than 24 hours.
    - PRs sent back by QA 2+ times.
