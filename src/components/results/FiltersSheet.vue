@@ -20,6 +20,8 @@ import OpponentPicker from '../logger/OpponentPicker.vue'
 const props = defineProps<{
   filters: ReportFilters
   viewer: string
+  /** Names the page has already loaded, by membership, for a chosen player the list doesn't have. */
+  playerNames: ReadonlyMap<string, string>
   /** The team's decks, archived ones included (the page's deck list). */
   decks: readonly TeamDeck[]
   seasons: Seasons | null
@@ -294,7 +296,7 @@ function showResults() {
             v-if="draft.player && !playerRows.some((r) => r.player.membershipId === draft.player)"
             :value="draft.player"
           >
-            Selected player
+            {{ playerNames.get(draft.player) ?? 'Selected player' }}
           </option>
           <option
             v-for="r in playerRows"
