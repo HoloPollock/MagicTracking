@@ -1108,9 +1108,12 @@ describe('bootstrap gate', () => {
           up ? json(200, bootstrapFixture) : new Response('down', { status: 502 }),
       })
       const { wrapper, router } = await mountAt(teamRoute(path))
+      const asked = () => fetch.mock.calls.filter(([url]) => url === `${TEAM_API}/bootstrap`).length
+      expect(asked()).toBe(1)
 
       await button(wrapper, 'Try again').trigger('click')
       await flushPromises()
+      expect(asked()).toBe(2)
       expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't load MagicTracking")
       expect(router.currentRoute.value.fullPath).toBe(teamRoute(path))
 
