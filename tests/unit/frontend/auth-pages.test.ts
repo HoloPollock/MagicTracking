@@ -1189,6 +1189,29 @@ describe('join: redeeming the invite', () => {
       expect(wrapper.find('#join-name-error').exists()).toBe(false)
     })
 
+    it("drops the first link's failed join when the second one opens", async () => {
+      api({ '/invites/preview': twoLinks, '/bootstrap': NO_ACCESS, '/join': down })
+      const { wrapper, router } = await mountAt('/join#one')
+      await submitName(wrapper)
+      expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't join Team One")
+      await router.push('/join#two')
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    })
+
+    it('checks a link opened from "Open your invite link again" and shows its form', async () => {
+      const fetch = api({ '/invites/preview': twoLinks, '/bootstrap': NO_ACCESS })
+      const { wrapper, router } = await mountAt('/join')
+      expect(wrapper.get('h1').text()).toBe('Open your invite link again')
+      await router.push('/join#two')
+      await flushPromises()
+      const checked = fetch.mock.calls.filter(([url]) => url.endsWith('/invites/preview'))
+      expect(checked.map(([, init]) => tokenIn(init))).toEqual(['two'])
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+      expect(wrapper.find('#join-name').exists()).toBe(true)
+    })
+
     it.each([
       ['loads', twoLinks, 'Join Team Two'],
       ["can't be checked either", down, 'Join your team'],
