@@ -1683,10 +1683,12 @@ describe('losing the session later', () => {
         .find((b) => name.test(b.textContent.trim()))!
         .click(),
     )
-  it.each([
-    ['match on the logger', '', [press(/^Win/)]],
-    ['edit of a match', '/matches/x1', [press(/^Edit/), press(/^Win/)]],
-  ])('goes to sign-in without asking about an unsaved %s', async (_what, path, steps) => {
+  const UNSAVED: [string, string, (() => Promise<void>)[], string][] = [
+    ['match on the logger', '', [press(/^Win/)], 'Leave without saving this match?'],
+    ['edit of a match', '/matches/x1', [press(/^Edit/), press(/^Win/)], 'Discard your changes?'],
+  ]
+  /** The page at `path` after `steps`; `confirm` answers its question. */
+  async function openDraft(path: string, steps: (() => Promise<void>)[]) {
     const match = buildListedMatch({ games: ['W'] })
     const { viewer } = bootstrap
     const deck = {
@@ -1698,9 +1700,10 @@ describe('losing the session later', () => {
       hasMatches: true,
       version: 1,
     }
-    stubApi((url) => {
+    const fetch = stubApi((url) => {
       if (url === '/bootstrap')
         return json(200, buildBootstrap({ decks: [deck], rememberedDeckId: deck.id }))
+      if (url === '/api/auth/sign-out') return json(200, { success: true })
       return url === '/matches/x1' ? json(200, match) : undefined
     })
     const confirm = vi.fn(() => false)
@@ -1710,6 +1713,65 @@ describe('losing the session later', () => {
       await step()
       await flushPromises()
     }
+    return {
+      router,
+      confirm,
+      signOuts: () => fetch.mock.calls.filter(([url]) => url === '/api/auth/sign-out').length,
+      async pressSignOut() {
+        await press(/^Sign out$/)()
+        await flushPromises()
+      },
+    }
+  }
+
+  it.each(UNSAVED)('Sign out asks about an unsaved %s first (#837)', async (...row) => {
+    const [, path, steps, question] = row
+    const { router, confirm, signOuts, pressSignOut } = await openDraft(path, steps)
+    const main = document.getElementById('main')!
+    const games = () => main.querySelector('[aria-label="Games entered"]')!.textContent
+    const entered = games()
+    expect(entered).toContain('W')
+
+    ;(document.activeElement as HTMLElement).blur() // Safari doesn't focus a tapped button
+    await pressSignOut()
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(question)
+    expect(signOuts()).toBe(0)
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute() + path)
+    expect(useSession().status.value).toBe('ready')
+    expect(games()).toBe(entered)
+    expect(document.activeElement).toBe(main)
+
+    confirm.mockClear().mockReturnValue(true)
+    await pressSignOut()
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(signOuts()).toBe(1)
+    expect(router.currentRoute.value.fullPath).toBe('/login')
+  })
+
+  it.each(UNSAVED)('Sign out asks nothing without an unsaved %s (#837)', async (...row) => {
+    const [, path, steps] = row
+    const { router, confirm, signOuts, pressSignOut } = await openDraft(path, steps.slice(0, -1))
+    await pressSignOut()
+    expect(confirm).not.toHaveBeenCalled()
+    expect(signOuts()).toBe(1)
+    expect(router.currentRoute.value.fullPath).toBe('/login')
+  })
+
+  it('Sign out asks nothing on another page after an unsaved match was left (#837)', async () => {
+    const [, path, steps] = UNSAVED[0]!
+    const { router, confirm, signOuts, pressSignOut } = await openDraft(path, steps)
+    confirm.mockReturnValue(true)
+    await router.push(teamRoute('/decks'))
+    await flushPromises()
+    confirm.mockClear()
+    await pressSignOut()
+    expect(confirm).not.toHaveBeenCalled()
+    expect(signOuts()).toBe(1)
+  })
+
+  it.each(UNSAVED)('goes to sign-in without asking about an unsaved %s', async (...row) => {
+    const [, path, steps] = row
+    const { router, confirm } = await openDraft(path, steps)
     await router.push('/privacy')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe(teamRoute() + path) // it is unsaved

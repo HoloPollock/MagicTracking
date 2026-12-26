@@ -1,12 +1,19 @@
-import { nextTick } from 'vue'
+import { nextTick, onScopeDispose } from 'vue'
 import { useRouter } from 'vue-router'
 import type { ApiError } from '../lib/api'
+import { focusMainIfLost } from '../lib/focus'
 import { hideSigningOut, signOutFromPage, signOutPending } from './useSession'
 
 export const signInPage = (signOutFailed: boolean) => ({
   name: 'login',
   query: signOutFailed ? { signout: 'failed' } : {},
 })
+
+const questions = new Set<() => boolean>()
+export function askBeforeSignOut(mayLeave: () => boolean) {
+  questions.add(mayLeave)
+  onScopeDispose(() => questions.delete(mayLeave))
+}
 
 /** Every Sign out ends on the sign-in page, which says so if the request failed (mockup 809). */
 export function useSignOut() {
@@ -24,7 +31,9 @@ export function useSignOut() {
     document.getElementById('main')?.focus()
   }
   async function signOutAndLeave() {
-    if (!signOutPending()) await leave(await signOutFromPage())
+    if (signOutPending()) return
+    if (![...questions].every((mayLeave) => mayLeave())) return focusMainIfLost()
+    await leave(await signOutFromPage())
   }
   return { leave, signOutAndLeave }
 }

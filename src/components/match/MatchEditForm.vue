@@ -6,6 +6,7 @@ import type { ListedMatch } from '../../../shared/contracts/matches'
 import { useFlag } from '../../composables/useFlag'
 import { useMatchDraft } from '../../composables/useMatchDraft'
 import { useDraftErrors, useOpponentCatalog } from '../../composables/useMatchForm'
+import { askBeforeSignOut } from '../../composables/useSignOut'
 import type { Teammates } from '../../composables/useTeam'
 import GameEditor from '../logger/GameEditor.vue'
 import MatchDetailsField from '../logger/MatchDetailsField.vue'
@@ -84,6 +85,7 @@ function cancel() {
   if (draft.pending.value) return
   if (mayLeave()) emit('close')
 }
+askBeforeSignOut(mayLeave)
 onBeforeRouteLeave(mayLeave)
 onBeforeRouteUpdate(mayLeave)
 const onUnload = (event: BeforeUnloadEvent) => {
