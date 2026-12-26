@@ -1087,6 +1087,19 @@ describe('refreshing the session', () => {
     await expectSignInFor(router, teamRoute('/decks'))
   })
 
+  it('returns to the page on screen after a click on it replaced a Back still downloading', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt('/privacy')
+    router.options.history.replace(teamRoute('/results'))
+    await router.push(teamRoute('/team'))
+    downloadPage(router, 'results', new Promise(() => {}))
+    router.back()
+    await flushPromises()
+    await router.push(teamRoute('/team'))
+    await requestGets401()
+    await expectSignInFor(router, teamRoute('/team'))
+  })
+
   it('returns to the page on screen after / led back to it', async () => {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     const router = await routerAt(teamRoute())
