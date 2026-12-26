@@ -307,6 +307,32 @@ describe('updateMember', () => {
     })
   })
 
+  it('an admin leaving while they remove the only other admin: the removal saves, the leave is refused', async () => {
+    const v = await setup({ a: 'admin', b: 'admin', member: 'member' })
+    const { membershipId } = v.a!
+    const removeB = () => code(updateMember(db, v.a!, v.b!.membershipId, { status: 'removed' }))
+    const leave = () => code(leaveTeam(db, v.a!))
+    expect(await queued(db, membership, membershipId, removeB, leave)).toEqual([
+      'resolved',
+      `validation_failed:${LAST_ADMIN}`,
+    ])
+    expect(await roleOf(membershipId)).toEqual({ role: 'admin', status: 'active' })
+    expect(await roleOf(v.b!.membershipId)).toEqual({ role: 'admin', status: 'removed' })
+  })
+
+  it('the only admin steps down while they promote a member: both save', async () => {
+    const v = await setup({ admin: 'admin', c: 'member' })
+    const { membershipId } = v.admin!
+    const promoteC = () => code(updateMember(db, v.admin!, v.c!.membershipId, { role: 'admin' }))
+    const stepDown = () => code(updateMember(db, v.admin!, membershipId, { role: 'member' }))
+    expect(await queued(db, membership, membershipId, promoteC, stepDown)).toEqual([
+      'resolved',
+      'resolved',
+    ])
+    expect(await roleOf(membershipId)).toEqual({ role: 'member', status: 'active' })
+    expect(await roleOf(v.c!.membershipId)).toEqual({ role: 'admin', status: 'active' })
+  })
+
   it('removing someone again keeps the session of a later sign-in', async () => {
     const v = await setup({ admin: 'admin', sharer: 'team_sharer' })
     const { membershipId, userId } = v.sharer!
