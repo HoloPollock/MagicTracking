@@ -17,7 +17,6 @@ import {
   loadTeams,
   markLandingFailed,
   markTeamRemoved,
-  rememberTeam,
   sessionTeam,
   useSession,
   type SessionStatus,
@@ -58,8 +57,11 @@ export function installSessionGuards(router: Router) {
     // Only for another team: opening the slow one again shares its request.
     if (typeof own === 'string' && params.teamId !== sessionTeam()) dropOtherTeam(own)
   }
-  /** The page on screen's own team was asked for again, and nothing has acted on the answer yet. */
-  let undecided = false
+  // The latest load of a team, and the last one a team page on screen has acted on. `loadSession`
+  // shares its promise between callers, so they differ only while there is a new answer to act on.
+  let latest: Promise<SessionStatus> | undefined
+  let actedOn: typeof latest
+  const load = (teamId: string) => (latest = loadSession(teamId))
   /** Nothing opens, so the page on screen may need its own team again after a dropped switch. */
   async function loadOwnTeam() {
     const page = router.currentRoute.value
@@ -67,16 +69,13 @@ export function installSessionGuards(router: Router) {
     if (typeof teamId !== 'string') return
     dropOtherTeam(teamId)
     const nav = navigations
-    if (sessionTeam() === teamId && liveStatus.value === 'loading') {
-      undecided = true
-      await loadSession(teamId)
-    }
+    if (sessionTeam() === teamId && liveStatus.value === 'loading') void load(teamId)
+    if (latest !== actedOn) await latest
     if (nav !== navigations) return
-    if (!undecided && liveStatus.value !== 'unauthenticated') return
-    undecided = false
+    if (latest === actedOn && liveStatus.value !== 'unauthenticated') return
     const next = afterTeamLoad(page, page)
-    if (next === true) showTeam()
-    else void router.push(next)
+    showTeam()
+    if (next !== true) void router.push(next)
   }
   const { history } = router.options
   const { push, replace } = router
@@ -160,7 +159,7 @@ export function installSessionGuards(router: Router) {
     if (sessionTeam() !== null && sessionTeam() !== teamId) await writesSettled()
     // vue-router drops a superseded navigation itself; `false` would also undo its Back (see `stay`).
     if (nav !== navigations) return true
-    await loadSession(teamId)
+    await load(teamId)
     return nav !== navigations || afterTeamLoad(to, from)
   })
 
@@ -186,14 +185,19 @@ export function installSessionGuards(router: Router) {
     document.title = title ? `${title} · MagicTracking` : 'MagicTracking'
   }
 
+  /** The page on screen takes its team's latest answer. */
   function showTeam() {
-    if (router.currentRoute.value.params.teamId === sessionTeam()) rememberTeam()
+    const { teamId } = router.currentRoute.value.params
+    if (typeof teamId === 'string' && latest !== actedOn) {
+      actedOn = latest
+      // Once per answer: another tab may sign out meanwhile, which clears it.
+      if (liveStatus.value === 'ready') localStore.set(LAST_TEAM_KEY, teamId)
+    }
     setTitle()
   }
 
   router.afterEach((to, from, failure) => {
     if (failure) return stay(to)
-    undecided = false
     if (to.matched.at(-1) === from.matched.at(-1)) keepHeld()
     else open = [] // a page that has gone may never answer
     showTeam()

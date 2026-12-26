@@ -307,6 +307,18 @@ describe('landing', () => {
     expect(localStorage.getItem(LAST_TEAM_KEY)).toBeNull()
   })
 
+  it('remembers a team whose answer came while a public page was opening, once its page opens', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt('/privacy')
+    downloadPage(router, 'team-not-found', new Promise(() => undefined))
+    void router.push(teamRoute('/seasons'))
+    await vi.waitFor(() => expect(useSession().status.value).toBe('ready'))
+    await flushPromises()
+    await router.push('/access-required')
+    await router.push(teamRoute())
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
+  })
+
   it('keeps the last team when a page opens whose team fails to load', async () => {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     const router = await routerAt(teamRoute())
@@ -663,7 +675,7 @@ describe('switching teams', () => {
     })
 
     /** On team A's Seasons, asking for team A again after a dropped switch to slow team B. */
-    async function seasonsAskingAgain() {
+    async function seasonsAskingAgain(clicked = '/seasons') {
       const flags = { seasons: true }
       stubApi((path) => (path === '/bootstrap' ? json(200, buildBootstrap({ flags })) : undefined))
       const router = await routerAt(teamRoute('/seasons'))
@@ -671,13 +683,25 @@ describe('switching teams', () => {
       void router.push(`/t/${TEAM_B}`)
       await slow.asked()
       const own = holdRequests((url) => url.endsWith('/bootstrap'))
-      void router.push(teamRoute('/seasons'))
+      void router.push(teamRoute(clicked))
       await own.asked()
       return { router, own }
     }
     const withoutSeasons = () => json(200, buildBootstrap({ flags: { seasons: false } }))
 
-    it.each([
+    /** On team A's Seasons, with a click on Decks asking again after a re-read of the session. */
+    async function seasonsAskingAfterRefresh() {
+      const seasons = () => json(200, buildBootstrap({ flags: { seasons: true } }))
+      stubApi((path) => (path === '/bootstrap' ? seasons() : undefined))
+      const router = await routerAt(teamRoute('/seasons'))
+      await refreshSession()
+      const own = holdRequests((url) => url.endsWith('/bootstrap'))
+      void router.push(teamRoute('/decks'))
+      await own.asked()
+      return { router, own }
+    }
+
+    const answers: [string, () => Response, string, string][] = [
       ['has lost Seasons: the Log opens', withoutSeasons, teamRoute(), 'Log a match'],
       [
         'has removed the viewer: the title says so',
@@ -685,10 +709,16 @@ describe('switching teams', () => {
         teamRoute('/seasons'),
         'No longer on this team',
       ],
-    ])(
-      'acts on its own team answering before the page clicked next fails, when it %s',
-      async (_what, answer, address, title) => {
-        const { router, own } = await seasonsAskingAgain()
+    ]
+    const askedAgainBy: [string, () => ReturnType<typeof seasonsAskingAgain>][] = [
+      ['a click on the page on screen', seasonsAskingAgain],
+      ['a click on another page', () => seasonsAskingAgain('/decks')],
+      ['a click after a re-read of the session', seasonsAskingAfterRefresh],
+    ]
+    it.each(answers.flatMap((row) => askedAgainBy.map((by) => [...by, ...row] as const)))(
+      'acts on its own team, asked again by %s, answering before the page clicked next fails',
+      async (_by, ask, _what, answer, address, title) => {
+        const { router, own } = await ask()
         vi.spyOn(console, 'error').mockImplementation(() => undefined)
         const failDownload = holdDownload(router, 'admin-archetypes')
         router.push(teamRoute('/admin/archetypes')).catch(() => undefined)
@@ -697,6 +727,30 @@ describe('switching teams', () => {
         failDownload()
         await vi.waitFor(() => expect(document.title).toBe(`${title} · MagicTracking`))
         expect(router.currentRoute.value.fullPath).toBe(address)
+      },
+    )
+
+    it.each(['before', 'after'])(
+      'opens and remembers its own team when access is back and the page clicked next fails %s it answers',
+      async (when) => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined)
+        stubApi(() => apiError(403, 'access_removed'))
+        const router = await routerAt(teamRoute())
+        expect(document.title).toBe('No longer on this team · MagicTracking')
+        const own = holdRequests((url) => url.endsWith('/bootstrap'))
+        void router.push(teamRoute('/decks'))
+        await own.asked()
+        const failDownload = holdDownload(router, 'admin-archetypes')
+        router.push(teamRoute('/admin/archetypes')).catch(() => undefined)
+        await flushPromises()
+        const steps = [failDownload, () => own.answer(json(200, bootstrap))]
+        for (const step of when === 'before' ? steps : steps.reverse()) {
+          step()
+          await flushPromises()
+        }
+        expect(router.currentRoute.value.fullPath).toBe(teamRoute())
+        expect(document.title).toBe('Log a match · MagicTracking')
+        expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
       },
     )
 
@@ -1402,6 +1456,20 @@ describe('Try again', () => {
 })
 
 describe('losing the session later', () => {
+  it('still goes to sign-in when a click replaces it and that page fails to download', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/team'))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    downloadPage(router, 'admin-archetypes', Promise.reject(new TypeError('offline')))
+    const { push } = router
+    vi.spyOn(router, 'push').mockImplementationOnce((to) => {
+      void push(to) // the way to sign-in, replaced at once by the click
+      return push(teamRoute('/admin/archetypes')).catch(() => undefined)
+    })
+    await requestGets401()
+    await expectSignInFor(router, teamRoute('/team'))
+  })
+
   it.each([
     ['the current team', () => teamPath('/decks')],
     ['no team', () => '/teams'],
