@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
@@ -322,6 +322,24 @@ it.each([
     expect(await outcome(logging)).toBe('saved')
   })
   expect(await changed).toBe('saved')
+})
+
+it('logging a match does not wait for a change to another member in progress', async () => {
+  const other = randomUUID()
+  await db.insert(membership).values({ id: other, teamId, displayName: 'Other' })
+  await db.transaction(async (tx) => {
+    await updateMember(tx, admin, other, { role: 'team_sharer' })
+    const logging = db.transaction(async (own) => {
+      await own.execute(sql`SET LOCAL lock_timeout = '1s'`)
+      return createMatch(own, { id: 'mate' }, teamId, {
+        deckId: mateDeck,
+        opponent: { kind: 'unknown' },
+        result,
+        idempotencyKey: randomUUID(),
+      })
+    })
+    expect(await outcome(logging)).toBe('saved')
+  })
 })
 
 it('renaming an archetype while someone adds that name and someone else leaves: all finish', async () => {
