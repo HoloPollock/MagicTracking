@@ -106,7 +106,7 @@ test('a signed-in non-member names themselves, joins, and can rename from "Your 
   ).toBeFocused()
 })
 
-// `location.hash` goes through the browser's history, which the unit tests' `router.push` doesn't.
+// Changing only the fragment goes through the browser's history; the unit tests' `router.push` doesn't.
 test('still opens the team when the same link is opened again while joining', async ({ page }) => {
   let joined = false
   let answerJoin!: () => void
@@ -131,7 +131,7 @@ test('still opens the team when the same link is opened again while joining', as
   const asked = page.waitForRequest('**/api/v1/join')
   await page.getByRole('button', { name: 'Join team' }).click()
   await asked
-  await page.evaluate((token) => (location.hash = token), TOKEN)
+  await page.goto(`/join#${TOKEN}`)
   await expect(page).toHaveURL(/\/join$/)
   answerJoin()
   await expect(page.getByRole('status')).toContainText('Welcome to Team Thursday')
