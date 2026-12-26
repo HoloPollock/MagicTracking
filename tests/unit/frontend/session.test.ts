@@ -30,6 +30,7 @@ import {
   teamRoute,
 } from './session-fixture'
 import { buildBootstrap } from '../../builders/bootstrap'
+import { buildListedMatch } from '../../builders/matches'
 import { buildTeam, buildTeams } from '../../builders/teams'
 
 const json = (status: number, body: unknown) =>
@@ -59,6 +60,13 @@ async function routerAt(path: string) {
   await router.push(path)
   await router.isReady()
   return router
+}
+
+async function appAt(path: string) {
+  const router = await routerAt(path)
+  const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+  const tryAgain = () => wrapper.findAll('button').find((b) => b.text() === 'Try again')
+  return { router, tryAgain }
 }
 
 const REMEMBERED = [LAST_TEAM_KEY, 'mt:last-deck:m1', 'mt:last-deck:m2', 'mt:last-details:m1']
@@ -570,13 +578,6 @@ describe('after sign-out', () => {
 })
 
 describe('Try again', () => {
-  async function appAt(path: string) {
-    const router = await routerAt(path)
-    const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
-    const tryAgain = () => wrapper.findAll('button').find((b) => b.text() === 'Try again')
-    return { router, tryAgain }
-  }
-
   it('goes to sign-in with the full address, forgetting this browser, when the team answers 401', async () => {
     const asked = teamRoute('/results?view=team#main')
     stubApi(() => apiError(500, 'internal'))
@@ -634,6 +635,54 @@ describe('losing the session later', () => {
 
     await router.push(teamRoute('/results')) // Back, or any link to a private page
     expect(router.currentRoute.value.name).toBe('login')
+  })
+
+  const press = (name: RegExp) => () =>
+    vi.waitFor(() =>
+      [...document.querySelectorAll('button')]
+        .find((b) => name.test(b.textContent.trim()))!
+        .click(),
+    )
+  it.each([
+    ['match on the logger', '', [press(/^Win/)]],
+    ['edit of a match', '/matches/x1', [press(/^Edit/), press(/^Win/)]],
+  ])('goes to sign-in without asking about an unsaved %s', async (_what, path, steps) => {
+    const match = buildListedMatch({ games: ['W'] })
+    const { viewer } = bootstrap
+    const deck = {
+      ...match.deck,
+      format: match.format,
+      archetype: match.ownArchetype,
+      owner: { membershipId: viewer.membershipId, displayName: viewer.displayName },
+      archivedAt: null,
+      hasMatches: true,
+      version: 1,
+    }
+    stubApi((url) => {
+      if (url === '/bootstrap')
+        return json(200, buildBootstrap({ decks: [deck], rememberedDeckId: deck.id }))
+      return url === '/matches/x1' ? json(200, match) : undefined
+    })
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    const { router } = await appAt(teamRoute() + path)
+    for (const step of steps) {
+      await step()
+      await flushPromises()
+    }
+    await router.push('/privacy')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute() + path) // it is unsaved
+    confirm.mockClear()
+
+    for (const key of REMEMBERED) localStorage.setItem(key, 'x')
+    stubApi(() => apiError(401, 'unauthenticated'))
+    await apiRequest(teamPath('/decks'), { schema: z.unknown() }).catch(() => undefined)
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.next).toBe(teamRoute() + path)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(remembered()).toEqual([])
   })
 
   it('ignores a lost-access answer for the team before a switch', async () => {

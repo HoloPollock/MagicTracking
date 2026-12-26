@@ -1,3 +1,4 @@
+import { nextTick } from 'vue'
 import type { Router } from 'vue-router'
 import { ApiError, setAuthFailureHandler, setRouteTeam, writesSettled } from '../lib/api'
 import { localStore } from '../lib/storage'
@@ -113,7 +114,7 @@ export function installSessionGuards(router: Router) {
     if (code === 'unauthenticated') {
       clearPrivateState('unauthenticated')
       const next = openingTeamPage?.nav === navigations ? openingTeamPage.fullPath : fullPath
-      void router.push({ name: 'login', query: { next } })
+      void nextTick(() => router.push({ name: 'login', query: { next } }))
     } else {
       markTeamRemoved() // App shows this team's access-removed page in place
       if (!meta.bare) setTitle()
