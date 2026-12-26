@@ -275,10 +275,10 @@ describe('updateMember', () => {
   it('removing someone again keeps the session of a later sign-in', async () => {
     const v = await setup({ admin: 'admin', sharer: 'team_sharer' })
     const { membershipId, userId } = v.sharer!
-    const link = await makeInvite(v.sharer!)
     const removed = await updateMember(db, v.admin!, membershipId, { status: 'removed' })
     expect(await sessions(userId)).toBe(0)
     await signIn(userId)
+    const link = await makeInvite(v.sharer!)
 
     const again = await updateMember(db, v.admin!, membershipId, { status: 'removed' })
     expect(await sessions(userId)).toBe(1)
