@@ -48,6 +48,7 @@ const joinFailed = ref(false)
 const heading = ref<HTMLHeadingElement | null>(null)
 const joinButton = ref<HTMLButtonElement | null>(null)
 let request: AbortController | null = null
+let linksOpened = 0
 let unmounted = false
 onBeforeUnmount(() => {
   unmounted = true
@@ -57,21 +58,21 @@ onBeforeUnmount(() => {
 async function check() {
   if (missing.value || request) return
   failed.value = false
-  request = new AbortController()
+  const mine = (request = new AbortController())
   try {
     // The server answers `invalid` for a short or malformed token, so there's no pre-check here.
     preview.value = await apiRequest('/invites/preview', {
       method: 'POST',
       body: { token },
       schema: invitePreviewResponseSchema,
-      signal: request.signal,
+      signal: mine.signal,
       timeoutMs: 10_000,
     })
     if (preview.value.status === 'valid') await whoIsHere()
   } catch {
-    if (!request.signal.aborted) failed.value = true
+    if (!mine.signal.aborted) failed.value = true
   } finally {
-    request = null
+    if (request === mine) request = null
   }
 }
 /**
@@ -80,11 +81,13 @@ async function check() {
  * asked for a name (mockup 17).
  */
 async function whoIsHere() {
+  const link = linksOpened
   const session = await loadTeams().then(
     (teams) => (teams.length ? 'ready' : 'no-access'),
     (error: unknown) =>
       error instanceof ApiError && error.code === 'unauthenticated' ? 'unauthenticated' : 'failed',
   )
+  if (link !== linksOpened) return
   if (unmounted) return // left while the teams loaded: no redirect off the page the user chose
   if (session === 'ready') {
     token = ''
@@ -189,10 +192,12 @@ async function onSignOut() {
 
 /** Try again disappears with the result, so focus goes to the new heading. */
 async function retry() {
+  const link = linksOpened
   if (returning.value) {
     failed.value = false
     await whoIsHere()
   } else await check()
+  if (link !== linksOpened) return
   await nextTick()
   heading.value?.focus()
 }
@@ -202,6 +207,7 @@ async function retry() {
  */
 onBeforeRouteUpdate((to) => {
   if (!to.hash) return
+  linksOpened++
   request?.abort()
   request = null
   token = to.hash.slice(1)
