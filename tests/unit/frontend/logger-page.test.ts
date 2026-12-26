@@ -1006,27 +1006,6 @@ describe('logger page: switching teams', () => {
     expect(asking()).toBe(false)
   })
 
-  it('asks nothing after a failed save when "Leave without saving?" was cancelled meanwhile', async () => {
-    let answer!: (res: Response) => void
-    const { wrapper, router, button } = await setup(
-      { decks: [deck], rememberedDeckId: 'd1' },
-      () => new Promise<Response>((r) => (answer = r)),
-    )
-    await button("Don't know?").trigger('click')
-    await button('Win').trigger('click')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    void router.push(`/t/${TEAM_B}`)
-    await flushPromises()
-    confirm.mockReturnValue(false)
-    await router.push('/privacy')
-
-    answer(json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } }))
-    await flushPromises()
-    expect(wrapper.text()).toContain("Couldn't save the match")
-    expect(asking()).toBe(false)
-  })
-
   describe('a save that fails while a switch waits for it (#822)', () => {
     async function failedSave(meanwhile: (router: Router) => unknown = () => undefined) {
       let answer!: (res: Response) => void
@@ -1045,6 +1024,13 @@ describe('logger page: switching teams', () => {
       expect(page.wrapper.text()).toContain("Couldn't save the match")
       return { ...page, navigation }
     }
+
+    it('asks nothing when "Leave without saving?" was cancelled meanwhile', async () => {
+      confirm.mockReturnValue(false)
+      await failedSave((router) => router.push('/privacy'))
+      expect(confirm).toHaveBeenCalled()
+      expect(asking()).toBe(false)
+    })
 
     it('still asks, and Discard and switch works', async () => {
       const { router, navigation } = await failedSave()
