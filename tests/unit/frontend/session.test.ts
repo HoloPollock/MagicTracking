@@ -980,23 +980,101 @@ describe('switching teams', () => {
     expect(router.options.history.location).toBe(results)
   })
 
-  it('undoes a refused Back after a page that was left never answered one to the same address', async () => {
+  it.each([
+    ['a public page', '/privacy'],
+    ['another page of the same team', teamRoute('/decks')],
+  ])(
+    'undoes a refused Back after a page left for %s never answered one to the same address',
+    async (_what, next) => {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      const router = await routerAt(teamRoute('/results'))
+      await router.push(teamRoute('/team'))
+      const answers = holdLeaving(router)
+      router.back()
+      await flushPromises()
+      void router.push(next)
+      await flushPromises()
+      answers[1]!(true)
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(next))
+      router.options.history.replace(teamRoute('/results'))
+      await router.push(teamRoute('/team'))
+      router.back()
+      await flushPromises()
+      answers[2]!(false)
+      await flushPromises()
+      expect(router.options.history.location).toBe(teamRoute('/team'))
+    },
+  )
+
+  it('never asks the browser to move by 0, which reloads the page, when a click is refused', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const history = createMemoryHistory()
+    const go = vi.spyOn(history, 'go')
+    const router = createAppRouter(history)
+    installSessionGuards(router)
+    await router.push(teamRoute('/team'))
+    const answers = holdLeaving(router)
+    void router.push(teamRoute('/results'))
+    await flushPromises()
+    answers[0]!(false)
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+    expect(go).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['jump back two entries', -2, '/privacy'],
+    ['Forward', 1, teamRoute('/decks')],
+  ])('puts the address back after a refused %s', async (_what, steps, target) => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt('/privacy')
+    await router.push(teamRoute('/results'))
+    await router.push(teamRoute('/team'))
+    await router.push(teamRoute('/decks'))
+    await router.push('/access-required') // an undo that moves too far would reach it
+    router.go(-2)
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team')))
+    const answers = holdLeaving(router)
+    router.go(steps)
+    await flushPromises()
+    expect(router.options.history.location).toBe(target)
+    answers[0]!(false)
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+    expect(router.options.history.location).toBe(teamRoute('/team'))
+  })
+
+  it('ends on the address two Backs share when the first is refused and the second accepted', async () => {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     const router = await routerAt(teamRoute('/results'))
+    router.options.history.push(teamRoute('/results'))
     await router.push(teamRoute('/team'))
     const answers = holdLeaving(router)
     router.back()
     await flushPromises()
-    void router.push('/privacy')
-    await flushPromises()
-    answers[1]!(true)
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/privacy'))
-    router.options.history.replace(teamRoute('/results'))
-    await router.push(teamRoute('/team'))
     router.back()
     await flushPromises()
-    answers[2]!(false)
+    answers[0]!(false)
     await flushPromises()
+    answers[1]!(true)
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute('/results')))
+    await flushPromises()
+    expect(router.options.history.location).toBe(teamRoute('/results'))
+  })
+
+  it('puts the address back when Back to an old address redirects to a page that fails to download', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const router = await routerAt('/privacy')
+    router.options.history.push('/decks')
+    await router.push(teamRoute('/team'))
+    await router.push('/access-required') // an undo that moves too far would reach it
+    await goBackTo(router, teamRoute('/team'))
+    downloadPage(router, 'decks', Promise.reject(new TypeError('offline')))
+    router.back()
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled())
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
     expect(router.options.history.location).toBe(teamRoute('/team'))
   })
 
