@@ -1,6 +1,7 @@
+import { buildListedMatch } from '../builders/matches'
 import { buildSeason, buildSeasonList } from '../builders/seasons'
 import { expect, test, type Page } from './fixtures'
-import { E2E_TEAM_ID, endpointPath, signedInLogger } from './logger-stub'
+import { E2E_TEAM_ID, endpointPath, ME, signedInLogger } from './logger-stub'
 
 const PRIVACY = '/privacy'
 const SEASONS = `/t/${E2E_TEAM_ID}/seasons`
@@ -45,6 +46,44 @@ for (const presses of [1, 2]) {
     }
   })
 }
+
+test('refusing a second press of "Skip to content", which adds no entry, keeps the address', async ({
+  page,
+}) => {
+  await signedInLogger(page)
+  const match = buildListedMatch({ reporter: ME })
+  await page.route('**/api/v1/**', (route) =>
+    endpointPath(new URL(route.request().url()).pathname) === `/matches/${match.id}`
+      ? route.fulfill({ json: match })
+      : route.fallback(),
+  )
+  const details = `/t/${E2E_TEAM_ID}/matches/${match.id}`
+  await page.goto(PRIVACY)
+  await page.goto(details)
+  await page.getByRole('button', { name: 'Edit match' }).click()
+  const form = page.getByRole('form', { name: 'Edit match' })
+  await form.getByRole('button', { name: /^Add note/ }).click()
+  await form.getByRole('textbox', { name: 'Note' }).fill('Kept a slow hand.')
+
+  const answer = async (leave: boolean, act: () => Promise<unknown>) => {
+    const asked = page.waitForEvent('dialog').then(async (dialog) => {
+      expect(dialog.message()).toBe('Discard your changes?')
+      await (leave ? dialog.accept() : dialog.dismiss())
+    })
+    await act()
+    await asked
+    await page.waitForTimeout(300) // the wrong address arrived a moment after the refusal
+    await expect(form.getByRole('textbox', { name: 'Note' })).toHaveValue('Kept a slow hand.')
+    await expect(page).toHaveURL(`${details}#main`)
+  }
+  const skip = async () => {
+    await page.getByRole('link', { name: 'Skip to content' }).focus()
+    await page.keyboard.press('Enter')
+  }
+  await answer(true, skip)
+  await answer(false, skip)
+  await answer(false, () => page.evaluate('history.back()'))
+})
 
 test('Back from the "Skip to content" entry, replaced by a click whose page fails to download, keeps the address', async ({
   page,
