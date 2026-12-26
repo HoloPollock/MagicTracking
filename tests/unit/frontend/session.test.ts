@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest'
 import type { Component } from 'vue'
 import { createMemoryHistory, type Router } from 'vue-router'
 import App from '../../../src/App.vue'
@@ -15,6 +15,7 @@ import {
   refreshSession,
   resetSessionForTests,
   sessionTeam,
+  SIGN_OUT_QUIET_MS,
   signOut,
   useSession,
 } from '../../../src/composables/useSession'
@@ -1747,6 +1748,29 @@ describe('losing the session later', () => {
     expect(signOuts()).toBe(1)
     expect(router.currentRoute.value.fullPath).toBe('/login')
   })
+
+  it.each(UNSAVED)(
+    'Sign out asks once about an unsaved %s when it is slow and fails (#837)',
+    async (...row) => {
+      const [, path, steps] = row
+      const { router, confirm, pressSignOut } = await openDraft(path, steps)
+      confirm.mockReturnValue(true)
+      let sent = 0
+      const signOut = holdRequests((url) => url === '/api/auth/sign-out' && ++sent > 0)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      onTestFinished(() => void vi.useRealTimers())
+      await pressSignOut()
+      await pressSignOut()
+      vi.advanceTimersByTime(SIGN_OUT_QUIET_MS)
+      await flushPromises()
+      expect(document.querySelector('h1')!.textContent).toBe('Signing out…')
+      signOut.answer(json(500, {}))
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/login?signout=failed')
+      expect(confirm).toHaveBeenCalledOnce()
+      expect(sent).toBe(1)
+    },
+  )
 
   it.each(UNSAVED)('Sign out asks nothing without an unsaved %s (#837)', async (...row) => {
     const [, path, steps] = row
