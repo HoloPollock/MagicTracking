@@ -525,6 +525,27 @@ describe('switching teams', () => {
     },
   )
 
+  it('undoes Back once when a click on the same page replaces it and its download fails', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const router = await routerAt('/access-required')
+    router.options.history.push(teamRoute('/results'))
+    await router.push(teamRoute('/team'))
+    await router.push('/privacy')
+    await goBackTo(router, teamRoute('/team'))
+    let failDownload!: (error: Error) => void
+    downloadPage(router, 'results', new Promise((_resolve, reject) => (failDownload = reject)))
+    router.back()
+    await flushPromises()
+    const click = router.push(teamRoute('/results')).catch(() => undefined)
+    await flushPromises()
+    failDownload(new TypeError('offline'))
+    await click
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+    expect(router.options.history.location).toBe(teamRoute('/team'))
+  })
+
   /** On Results, then Decks, then a slow switch to team B left with Back; both teams still load. */
   async function leaveSlowSwitch() {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))

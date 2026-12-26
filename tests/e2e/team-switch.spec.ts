@@ -81,23 +81,24 @@ test("team A's data never renders under team B's URL", async ({ page }) => {
   await expect(page.getByText('Team Thursday')).toHaveCount(0)
 })
 
+async function switchTeam(page: Page, isMobile: boolean, from: string, to: string) {
+  if (isMobile) await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('button', { name: `Current team ${from}` }).click()
+  await page.getByRole('dialog').getByRole('link', { name: to }).click()
+}
+
 for (const status of [200, 500]) {
   test(`Back twice past a slow team keeps the address of the page on screen (${status})`, async ({
     page,
     isMobile,
   }) => {
     const { holdB, releaseB } = await twoTeams(page)
-    const switchFrom = async (from: string, to: string) => {
-      if (isMobile) await page.getByRole('button', { name: 'More' }).click()
-      await page.getByRole('button', { name: `Current team ${from}` }).click()
-      await page.getByRole('dialog').getByRole('link', { name: to }).click()
-    }
     const deck = page.locator('#deck-value')
     await page.goto(`/t/${E2E_TEAM_ID}`)
-    await switchFrom('Team Thursday', 'Friday Testing')
+    await switchTeam(page, isMobile, 'Team Thursday', 'Friday Testing')
     releaseB()
     await expect(deck).toContainText(PHOENIX.name)
-    await switchFrom('Friday Testing', 'Team Thursday')
+    await switchTeam(page, isMobile, 'Friday Testing', 'Team Thursday')
     await expect(deck).toContainText(ENERGY.name)
 
     holdB()
@@ -116,3 +117,33 @@ for (const status of [200, 500]) {
     await expect(deck).toContainText(ENERGY.name)
   })
 }
+
+test('Back past a slow team to a page that fails to download puts the address back in one move', async ({
+  page,
+  isMobile,
+}) => {
+  const { holdB, releaseB } = await twoTeams(page)
+  const deck = page.locator('#deck-value')
+  await page.goto(`/t/${E2E_TEAM_ID}/nope`)
+  await page.getByRole('main').getByRole('link').first().click()
+  await expect(deck).toContainText(ENERGY.name)
+  await switchTeam(page, isMobile, 'Team Thursday', 'Friday Testing')
+  releaseB()
+  await expect(deck).toContainText(PHOENIX.name)
+  await switchTeam(page, isMobile, 'Friday Testing', 'Team Thursday')
+  await expect(deck).toContainText(ENERGY.name)
+  await page.reload() // the first page's code is no longer in memory
+  await expect(deck).toContainText(ENERGY.name)
+
+  holdB()
+  await page.route('**/assets/NotFoundPage*', (route) => route.abort())
+  await page.evaluate(`window.moves = 0; addEventListener('popstate', () => moves++)`)
+  await page.evaluate('history.back()')
+  await expect(page).toHaveURL(`/t/${TEAM_B}`)
+  await page.evaluate('history.go(-2)')
+  await expect(page).toHaveURL(`/t/${E2E_TEAM_ID}`)
+  await page.waitForTimeout(300) // a second move back would follow the first
+  await expect(page).toHaveURL(`/t/${E2E_TEAM_ID}`)
+  // Two moves would make vue-router open the page on screen again, asking its leave prompt.
+  expect(await page.evaluate('moves')).toBe(3)
+})

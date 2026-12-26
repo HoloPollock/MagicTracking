@@ -3,6 +3,7 @@ import {
   isNavigationFailure,
   NavigationFailureType,
   START_LOCATION,
+  type RouteLocation,
   type RouteLocationNormalized,
   type RouteLocationRaw,
   type Router,
@@ -45,7 +46,8 @@ export function installSessionGuards(router: Router) {
   let navigations = 0
   // Every navigation since the last one that ended, the newest last. Back moves the address bar `steps`
   // before any guard runs, and vue-router undoes that only for a navigation that is refused or fails.
-  let open: { address: string; steps: number }[] = []
+  // `asked` (before redirects) and `opening` are set once the pages' leave guards let it through.
+  let open: { address: string; steps: number; asked?: RouteLocation; opening?: string }[] = []
   function start(to: RouteLocationRaw, steps = 0) {
     navigations++
     open.push({ address: router.resolve(to).fullPath, steps })
@@ -58,21 +60,29 @@ export function installSessionGuards(router: Router) {
   history.listen((to, _from, { delta }) => {
     if (router.currentRoute.value !== START_LOCATION) start(to, delta)
   })
-  let opening: { nav: number; fullPath: string } | undefined
+  // The browser history silences only one move at a time, so vue-router's undo and ours go as one.
+  const go = history.go.bind(history)
+  let undo = 0
+  history.go = (steps, triggerListeners = true) => {
+    if (triggerListeners) return go(steps)
+    undo += steps
+    queueMicrotask(() => {
+      if (undo) go(undo, false)
+      undo = 0
+    })
+  }
   /** A refused or failed navigation: if it was the newest, the address goes back to the page on screen. */
   function stay(to: RouteLocationNormalized) {
-    const { fullPath } = to.redirectedFrom ?? to
-    const index = open.map(({ address }) => address).lastIndexOf(fullPath)
+    const asked = to.redirectedFrom ?? to
+    const index = open.findIndex((n) =>
+      n.asked ? n.asked === asked : n.address === asked.fullPath,
+    )
     if (index < 0) return
     open.splice(index, 1)
     if (index < open.length) return // a newer one decides
     const steps = open.reduce((sum, replaced) => sum + replaced.steps, 0)
     if (steps) history.go(-steps, false)
-    settle()
-  }
-  function settle() {
     open = []
-    opening = undefined
   }
 
   setRouteTeam(() => {
@@ -81,7 +91,8 @@ export function installSessionGuards(router: Router) {
   })
 
   router.beforeEach(async (to) => {
-    opening = { nav: navigations, fullPath: to.fullPath }
+    const newest = open.at(-1)
+    if (newest) Object.assign(newest, { asked: to.redirectedFrom ?? to, opening: to.fullPath })
     // A signed-in member has no use for the sign-in screen.
     if (to.name === 'login' && liveStatus.value === 'ready') return safeNextPath(to.query.next)
     if (!to.meta.landing) return true
@@ -142,7 +153,7 @@ export function installSessionGuards(router: Router) {
       if (!isNavigationFailure(failure, NavigationFailureType.cancelled)) stay(to)
       return
     }
-    settle()
+    open = []
     setTitle()
   })
   router.onError((error, to) => {
@@ -158,7 +169,7 @@ export function installSessionGuards(router: Router) {
     const { fullPath, meta } = router.currentRoute.value
     if (code === 'unauthenticated') {
       clearPrivateState('unauthenticated')
-      const next = opening?.nav === navigations ? opening.fullPath : fullPath
+      const next = open.at(-1)?.opening ?? fullPath
       void nextTick(() => router.push({ name: 'login', query: { next } }))
     } else {
       markTeamRemoved() // App shows this team's access-removed page in place
