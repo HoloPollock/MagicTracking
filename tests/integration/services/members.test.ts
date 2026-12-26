@@ -12,6 +12,7 @@ import { resolveMembership } from '../../../server/policies/membership'
 import { listMatches } from '../../../server/services/match-list'
 import { listMembers, renameSelf, updateMember } from '../../../server/services/members'
 import { readPlayers } from '../../../server/services/reports'
+import { leaveTeam } from '../../../server/services/teams'
 import { AppError } from '../../../server/utils/errors'
 import { databaseUrl } from '../db/test-database'
 
@@ -20,6 +21,10 @@ const db = drizzle(pool)
 const run = Math.random().toString(36).slice(2, 8)
 const teams: string[] = []
 type Role = ResolvedMembership['role']
+
+const signIn = (userId: string) =>
+  db.execute(sql`INSERT INTO session (id, expires_at, token, user_id)
+    VALUES (${randomUUID()}, now() + interval '1 day', ${randomUUID()}, ${userId})`)
 
 /** A fresh team with one membership per entry; each user also gets a session. */
 async function setup(spec: Record<string, Role | 'removed'>) {
@@ -37,8 +42,7 @@ async function setup(spec: Record<string, Role | 'removed'>) {
     await db.execute(sql`INSERT INTO membership (id, team_id, user_id, display_name, role, status, removed_at)
       VALUES (${membershipId}, ${teamId}, ${userId}, ${`Test ${k}`}, ${role},
         ${r === 'removed' ? 'removed' : 'active'}, ${r === 'removed' ? sql`now()` : null})`)
-    await db.execute(sql`INSERT INTO session (id, expires_at, token, user_id)
-      VALUES (${randomUUID()}, now() + interval '1 day', ${randomUUID()}, ${userId})`)
+    await signIn(userId)
     v[k] = { membershipId, teamId, role, displayName: `Test ${k}`, userId }
   }
   return v
@@ -195,6 +199,7 @@ describe('updateMember', () => {
     const v = await setup({ admin: 'admin', sharer: 'team_sharer' })
     const s = v.sharer!
     const link = await makeInvite(s)
+    await signIn(s.userId)
     const arch = randomUUID()
     const deckId = randomUUID()
     await db.execute(sql`INSERT INTO archetype (id, team_id, format, display_name, normalized_name, canonical_id)
@@ -251,6 +256,34 @@ describe('updateMember', () => {
       'access_removed',
     )
     expect(await code(resolveMembership(db, { id: userId }, b.admin!.teamId))).toBe('resolved')
+  })
+
+  it('removing someone who already left keeps them signed in', async () => {
+    const v = await setup({ admin: 'admin', sharer: 'team_sharer' })
+    const { membershipId, userId } = v.sharer!
+    const link = await makeInvite(v.sharer!)
+    await leaveTeam(db, v.sharer!)
+    const { members } = await listMembers(db, v.admin!)
+    const left = members.find((m) => m.membershipId === membershipId)!
+
+    const removed = await updateMember(db, v.admin!, membershipId, { status: 'removed' })
+    expect(await sessions(userId)).toBe(1)
+    expect(removed).toEqual(left)
+    expect(await isRevoked(link)).toBe(true)
+  })
+
+  it('removing someone again keeps the session of a later sign-in', async () => {
+    const v = await setup({ admin: 'admin', sharer: 'team_sharer' })
+    const { membershipId, userId } = v.sharer!
+    const link = await makeInvite(v.sharer!)
+    const removed = await updateMember(db, v.admin!, membershipId, { status: 'removed' })
+    expect(await sessions(userId)).toBe(0)
+    await signIn(userId)
+
+    const again = await updateMember(db, v.admin!, membershipId, { status: 'removed' })
+    expect(await sessions(userId)).toBe(1)
+    expect(again).toEqual(removed)
+    expect(await isRevoked(link)).toBe(true)
   })
 
   it('demotion to member stops their links; a sharer → admin change keeps them', async () => {
