@@ -662,6 +662,7 @@ describe('join: redeeming the invite', () => {
     expect(wrapper.get('h1').text()).toBe('Open your invite link again')
     expect(document.activeElement).toBe(wrapper.get('h1').element)
     expect(wrapper.find('[role="status"]').exists()).toBe(false) // not stuck on "Checking…"
+    expect(wrapper.get('a.mt-button--tertiary').attributes('href')).toBe('/login')
   })
 
   it('ignores a pending join once another invite link opens in the tab', async () => {
