@@ -196,7 +196,9 @@ describe('at the same time as the role is lost', () => {
   describe.each([
     ['leaves', leave, LAST_ADMIN],
     ['is erased', erase, expect.stringContaining(`${caller} is the last active admin`)],
-  ])("the team's only admin %s while someone joins with their link", (_, lose, refusal) => {
+  ])("the team's only admin %s", (_, lose, refusal) => {
+    const former = randomUUID()
+    const restore = () => updateMember(db, resolved, former, { status: 'active' })
     const active = () =>
       db
         .select({ userId: membership.userId, role: membership.role })
@@ -212,20 +214,49 @@ describe('at the same time as the role is lost', () => {
         .where(eq(membership.id, boss)),
     )
 
-    it('admin first: the join finds the link revoked, and the team is marked empty', async () => {
+    it('while someone joins with their link, admin first: the join finds the link revoked, and the team is marked empty', async () => {
       expect(await queued(lose, joining)).toEqual(['saved', 'saved'])
       expect(joined).toEqual({ outcome: 'revoked' })
       expect(await active()).toEqual([])
       expect(await emptiedAt()).toBeInstanceOf(Date)
     })
 
-    it('join first: the admin is refused and stays, and the team is not marked empty', async () => {
+    it('while someone joins with their link, join first: the admin is refused and stays, and the team is not marked empty', async () => {
       expect(await queued(join, lose)).toEqual(['saved', refusal])
       expect(await active()).toEqual([
         { userId: 'caller', role: 'admin' },
         { userId: 'joiner', role: 'member' },
       ])
       expect(await emptiedAt()).toBeNull()
+    })
+
+    describe('while they restore a former member', () => {
+      beforeEach(() =>
+        db.insert(membership).values({
+          id: former,
+          teamId,
+          userId: 'joiner',
+          displayName: 'Former',
+          role: 'member',
+          status: 'removed',
+          removedAt: new Date(),
+        }),
+      )
+
+      it('admin first: the restore is refused, and the team is marked empty', async () => {
+        expect(await queued(lose, restore)).toEqual(['saved', 'forbidden'])
+        expect(await active()).toEqual([])
+        expect(await emptiedAt()).toBeInstanceOf(Date)
+      })
+
+      it('restore first: the admin is refused and stays, and the team is not marked empty', async () => {
+        expect(await queued(restore, lose)).toEqual(['saved', refusal])
+        expect(await active()).toEqual([
+          { userId: 'caller', role: 'admin' },
+          { userId: 'joiner', role: 'member' },
+        ])
+        expect(await emptiedAt()).toBeNull()
+      })
     })
   })
 

@@ -12,7 +12,7 @@ import {
 import { session } from '../db/schema/auth'
 import { invite, membership } from '../db/schema/team'
 import type { Db } from '../db/types'
-import type { ResolvedMembership } from '../policies/membership'
+import { lockTeam, type ResolvedMembership } from '../policies/membership'
 import { canChangeAdmin, canManageMembers, type Role } from '../policies/permissions'
 import { AppError, fieldError } from '../utils/errors'
 
@@ -58,9 +58,9 @@ export const revokeInvitesBy = (tx: Db, membershipId: string) =>
     .where(and(eq(invite.creatorMembershipId, membershipId), isNull(invite.revokedAt)))
 
 /**
- * `PATCH /members/:id` (admins only): a role change, a removal, or a restore. The team's active
- * admins and the target are locked first, so two concurrent demotions can't both pass the
- * last-admin check (`canChangeAdmin`).
+ * `PATCH /members/:id` (admins only): a role change, a removal, or a restore. The team is locked
+ * first, so member changes run one at a time: two demotions can't both pass the last-admin check
+ * (`canChangeAdmin`), and `leaveTeam` and `erase-member` count a member restored here.
  */
 export async function updateMember(
   db: NodePgDatabase,
@@ -71,6 +71,7 @@ export async function updateMember(
   if (!canManageMembers(viewer)) throw forbidden()
   if (!isPathId(id)) throw notFound()
   return db.transaction(async (tx) => {
+    await lockTeam(tx, viewer.teamId, 'no key update')
     const rows = await tx
       .select({ ...memberColumns, userId: membership.userId })
       .from(membership)
