@@ -257,6 +257,37 @@ describe('a member who loses access to the team', () => {
     expect(await outcome(write())).toBe('access_removed')
     expect(await stored()).toEqual(before)
   })
+
+  it.each([
+    [
+      'deck',
+      (idempotencyKey: string, name: string) =>
+        createDeck(db, member, { ...newDeck, name, idempotencyKey }),
+    ],
+    [
+      'match',
+      (idempotencyKey: string, note: string) =>
+        createMatch(db, { id: 'mate' }, teamId, {
+          deckId: mateDeck,
+          opponent,
+          result,
+          note,
+          idempotencyKey,
+        }),
+    ],
+  ])('resending a saved %s after they left: refused, unchanged or changed', async (_, send) => {
+    const key = randomUUID()
+    await send(key, 'Original')
+    expect(await outcome(send(key, 'Original'))).toBe('saved')
+    expect(await outcome(send(key, 'Changed'))).toBe('idempotency_conflict')
+    await leave()
+    const before = await stored()
+    expect({
+      unchanged: await outcome(send(key, 'Original')),
+      changed: await outcome(send(key, 'Changed')),
+    }).toEqual({ unchanged: 'access_removed', changed: 'access_removed' })
+    expect(await stored()).toEqual(before)
+  })
 })
 
 it('two teammates logging against each other do not wait for each other', async () => {
