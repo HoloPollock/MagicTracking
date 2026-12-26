@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { Archetype } from '../../shared/contracts/archetypes'
 import { FORMATS, PLATFORMS, PLAY_CONTEXTS } from '../../shared/contracts/common'
@@ -9,7 +9,6 @@ import {
   summaryResponseSchema,
   teammateGamesQuerySchema,
   type MatchupsResponse,
-  type PlayersResponse,
   type ReportFilters,
 } from '../../shared/contracts/reports'
 import AlertBox from '../components/AlertBox.vue'
@@ -200,11 +199,7 @@ const archetypeName = (id: string) =>
 const filterNames = computed(() => {
   const f = filters.value
   const names: string[] = []
-  if (f.player)
-    names.push(
-      knownPlayers.value.find((r) => r.player.membershipId === f.player)?.player.displayName ??
-        'Selected player',
-    )
+  if (f.player) names.push(playerNames.get(f.player) ?? 'Selected player')
   if (f.format) names.push(FORMATS[f.format])
   if (f.season) {
     names.push(season.value?.name ?? (seasonGone.value ? 'Deleted season' : 'Selected season'))
@@ -247,11 +242,17 @@ const players = useReport(
   key,
   withTeammates(() => (team.value ? {} : null)),
 )
-// The last loaded rows name the player filter, so the name doesn't flicker while a report reloads.
-const knownPlayers = shallowRef<PlayersResponse['rows']>([])
-watch(players.data, (data) => data && (knownPlayers.value = data.rows))
-watch(viewer, () => (knownPlayers.value = []))
 const recent = useRecentMatches(key)
+// Every player named by a loaded report or match, kept so the filter's name doesn't flicker on a reload.
+const playerNames = reactive(new Map<string, string>())
+watch([players.data, recent.items], ([report, matches]) => {
+  for (const { player } of [
+    ...(report?.rows ?? []),
+    ...matches.map((m) => ({ player: m.reporter })),
+  ])
+    playerNames.set(player.membershipId, player.displayName)
+})
+watch(viewer, () => playerNames.clear())
 const tables = [own, opponents, players, recent]
 const tablesFailed = computed(() =>
   (onlyTeammateGames.value ? [recent] : tables).some((r) => r.status.value === 'failed'),
@@ -358,6 +359,7 @@ const summaryLabel = computed(
       v-if="filtersOpen"
       :filters="filters"
       :viewer="viewer()"
+      :player-names="playerNames"
       :decks="decks.decks.value"
       :seasons="seasonsOn ? seasons : null"
       :details="detailsOn"

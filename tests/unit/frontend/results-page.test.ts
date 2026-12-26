@@ -646,6 +646,32 @@ describe('results: include games between teammates (#422)', () => {
     w.unmount()
   })
 
+  it.each([
+    [
+      'Players (team)',
+      '/reports/players',
+      () => buildPlayers({ rows: [buildPlayerRow(decisive)] }),
+    ],
+    [
+      'By opposing archetype (team)',
+      '/reports/matchups',
+      () => buildMatchups({ groupBy: 'opponentArchetype', rows: [buildMatchupRow(decisive)] }),
+    ],
+  ])('offers Try again when the %s table fails, and brings it back', async (label, path, body) => {
+    let down = true
+    const w = await mountAt('/results?view=team', () => json(200, decisiveSummary), true, [
+      [`${TEAM_API}${path}`, () => (down ? json(500, {}) : json(200, body()))],
+    ])
+    expect(w.get('.rs-grid [role="alert"]').text()).toContain("Some tables couldn't load.")
+    expect(w.find(`[aria-label="${label}"]`).exists()).toBe(false)
+    down = false
+    await w.get('.rs-grid [role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(w.find('.rs-grid [role="alert"]').exists()).toBe(false)
+    expect(w.find(`[aria-label="${label}"]`).exists()).toBe(true)
+    w.unmount()
+  })
+
   it('has no switch in My results and never sends it there', async () => {
     const w = await mountAt('/results?includeTeammateGames=true', () => json(200, decisiveSummary))
     expect(toggle(w).exists()).toBe(false)
@@ -1563,7 +1589,11 @@ describe('results: every team report is a game between teammates (#744)', () => 
   const items = [match('t1', true), match('t2', false)]
   const mountOnly = (
     path: string,
-    { excluded = 2, matches = () => json(200, buildMatchList({ items })) } = {},
+    {
+      excluded = 2,
+      matches = () => json(200, buildMatchList({ items })),
+      bootstrap = () => json(200, bootstrapFixture),
+    } = {},
   ) =>
     mountAt(
       path,
@@ -1572,7 +1602,10 @@ describe('results: every team report is a game between teammates (#744)', () => 
           ? json(200, buildSummary({ wins: 1, losses: 1 }))
           : json(200, buildSummary({ excludedTeammateGames: excluded })),
       true,
-      [[`${TEAM_API}/matches`, matches]],
+      [
+        [`${TEAM_API}/matches`, matches],
+        [`${TEAM_API}/bootstrap`, bootstrap],
+      ],
     )
   type Page = Awaited<ReturnType<typeof mountOnly>>
   const regions = (w: Page) => w.findAll('[role="region"]').map((r) => r.attributes('aria-label'))
@@ -1632,6 +1665,65 @@ describe('results: every team report is a game between teammates (#744)', () => 
     await w.get('.rs-grid [role="alert"] button').trigger('click')
     await flushPromises()
     expect(regions(w)).toEqual(['Recent matches (team)'])
+    w.unmount()
+  })
+
+  const filterLine = (w: Page) => w.get('.rs-filterbar').text()
+
+  it('names the filtered player from Recent matches, in the filter line and the Filters sheet', async () => {
+    const w = await mountOnly('/results?view=team&player=m2')
+    expect(filterLine(w)).toContain('Showing Alex Rivera')
+    const asked = () =>
+      w.fetch.mock.calls.map(([url]) => url).filter((url) => !url.includes('/reports/players'))
+    const before = asked()
+    await w.get('.rs-filterbar button[aria-haspopup="dialog"]').trigger('click')
+    await flushPromises()
+    const select = w.get<HTMLSelectElement>('#rs-f-player').element
+    expect(select.selectedOptions[0]!.text.trim()).toBe('Alex Rivera')
+    expect(asked().filter((url) => /member|matches/.test(url))).toEqual(
+      before.filter((url) => /member|matches/.test(url)),
+    )
+    w.unmount()
+  })
+
+  it('says "Selected player" in both places when no loaded data has the name', async () => {
+    const w = await mountOnly('/results?view=team&player=m9')
+    expect(filterLine(w)).toContain('Showing Selected player')
+    await w.get('.rs-filterbar button[aria-haspopup="dialog"]').trigger('click')
+    await flushPromises()
+    const select = w.get<HTMLSelectElement>('#rs-f-player').element
+    expect(select.selectedOptions[0]!.text.trim()).toBe('Selected player')
+    w.unmount()
+  })
+
+  it.each([
+    [
+      'the account changes',
+      async (_w: Page) => {
+        await refreshSession()
+      },
+    ],
+    [
+      'another team opens',
+      async (w: Page) => {
+        await w.router.push('/t/00000000-0000-4000-8000-0000000000bb/results?view=team&player=m2')
+      },
+    ],
+  ])('forgets a name from Recent matches when %s', async (_what, change) => {
+    let known = true
+    const other = buildBootstrap({
+      viewer: { membershipId: '22222222-2222-4222-8222-222222222222' },
+    })
+    const w = await mountOnly('/results?view=team&player=m2', {
+      matches: () => json(200, buildMatchList({ items: known ? items : [] })),
+      bootstrap: () => json(200, other),
+    })
+    expect(filterLine(w)).toContain('Showing Alex Rivera')
+    known = false
+    await change(w)
+    await flushPromises()
+    expect(filterLine(w)).toContain('Showing Selected player')
+    expect(w.text()).not.toContain('Alex Rivera')
     w.unmount()
   })
 
