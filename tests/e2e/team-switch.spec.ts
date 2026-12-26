@@ -228,6 +228,9 @@ for (const [answer, path] of [
     await page.evaluate('history.back()')
     await refused
     await expect(page).toHaveURL(home)
+    await expect(sheet).toBeHidden()
+    await expect(page.getByText('Unknown archetype')).toBeVisible()
+    await expect(page.locator('#main :focus')).toBeInViewport()
 
     await page.evaluate('history.back()')
     await page.waitForTimeout(300) // the wrong address arrived a moment after the question
@@ -257,6 +260,7 @@ test('Forward to the team an unsaved match is still asking about names the page 
   await expect(sheet).toBeVisible()
   await page.evaluate('history.back()')
   await expect(page).toHaveURL(home)
+  await expect(sheet).toBeHidden()
   await page.evaluate('history.forward()')
   await page.waitForTimeout(300) // the wrong address arrived a moment after the question
   await expect(page).toHaveURL(results)

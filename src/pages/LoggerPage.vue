@@ -145,8 +145,8 @@ const switchTo = ref<string | null>(null)
 /** Rendered only while asking, so no hidden dialog sits in the page. */
 const asking = ref(false)
 let answerDiscard: ((discard: boolean) => void) | null = null
-/** Counts asks, so a teams list answering late names only the team of the latest one. */
-let asks = 0
+/** Counts page changes, so a late teams list or a finished save acts only for the latest one. */
+let changes = 0
 
 const {
   open: openDiscard,
@@ -165,13 +165,17 @@ function discardAndSwitch() {
   settleDiscard(true)
   keepLogging() // already answered, so this only closes the sheet
 }
+/** The router drops an unanswered page change when a newer one starts, so its question goes too. */
+function dropQuestion() {
+  changes++
+  keepLogging()
+}
 async function askDiscard(teamId: string): Promise<boolean> {
-  keepLogging() // a newer navigation replaces an unanswered one
   switchTo.value = null
-  const ask = ++asks
+  const change = changes
   loadTeams().then(
     (teams) => {
-      if (ask === asks && asking.value)
+      if (change === changes && asking.value)
         switchTo.value = teams.find((t) => t.teamId === teamId)?.name ?? null
     },
     () => undefined, // the body still holds without the name
@@ -185,6 +189,7 @@ async function askDiscard(teamId: string): Promise<boolean> {
 
 /** Every way the team changes (switcher, back/forward, an edited URL) asks before discarding. */
 async function onTeamChange(to: RouteLocationNormalized) {
+  const change = changes
   // A save in flight decides first: wait until the draft itself has taken its answer.
   if (draft.pending.value) {
     await new Promise<void>((resolve) => {
@@ -195,16 +200,21 @@ async function onTeamChange(to: RouteLocationNormalized) {
       })
     })
   }
+  if (change !== changes) return false
   return draft.isEmpty.value || askDiscard(String(to.params.teamId))
 }
 const otherTeam = (to: RouteLocationNormalized, from: RouteLocationNormalized) =>
   typeof to.params.teamId === 'string' && to.params.teamId !== from.params.teamId
 
-onBeforeRouteUpdate((to, from) => !otherTeam(to, from) || onTeamChange(to))
+onBeforeRouteUpdate((to, from) => {
+  dropQuestion()
+  return !otherTeam(to, from) || onTeamChange(to)
+})
 
 /** Leaving a non-empty draft asks first (FRONTEND_ARCHITECTURE §5). */
 const LEAVE = 'Leave without saving this match?'
 onBeforeRouteLeave((to, from) => {
+  dropQuestion()
   if (otherTeam(to, from)) return onTeamChange(to)
   // A landing path only redirects into a team; the guard asks then, if it is another one.
   return to.meta.landing || draft.isEmpty.value || window.confirm(LEAVE)
