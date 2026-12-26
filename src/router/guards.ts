@@ -39,6 +39,8 @@ export function installSessionGuards(router: Router) {
   router.push = (to) => (navigations++, push(to))
   router.replace = (to) => (navigations++, replace(to))
   router.options.history.listen(() => navigations++) // back, forward, and router.go
+  /** The team page being opened; only the newest navigation's counts. */
+  let opening: { nav: number; fullPath: string } | undefined
 
   setRouteTeam(() => {
     const { teamId } = router.currentRoute.value.params
@@ -73,6 +75,7 @@ export function installSessionGuards(router: Router) {
     const { teamId } = to.params
     if (typeof teamId !== 'string') return true
     const nav = navigations
+    opening = { nav, fullPath: to.fullPath }
     // A switch waits for writes in flight, so the user always sees whether one saved.
     if (sessionTeam() !== null && sessionTeam() !== teamId) await writesSettled()
     // vue-router drops a superseded navigation's result, but not this guard's side effects.
@@ -110,7 +113,8 @@ export function installSessionGuards(router: Router) {
     const { fullPath, meta } = router.currentRoute.value
     if (code === 'unauthenticated') {
       clearPrivateState('unauthenticated')
-      void router.push({ name: 'login', query: { next: fullPath } })
+      const next = opening?.nav === navigations ? opening.fullPath : fullPath
+      void router.push({ name: 'login', query: { next } })
     } else {
       markTeamRemoved() // App shows this team's access-removed page in place
       if (!meta.bare) setTitle()
