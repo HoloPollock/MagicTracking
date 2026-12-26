@@ -144,8 +144,9 @@ async function join() {
   joinButton.value?.focus() // the field goes inert while joining (mockup 17)
   joining.value = true
   const link = linksOpened
-  let latestMove = leavingFor
-  const stopFollowing = router.beforeEach((to) => void (latestMove = to))
+  const stopFollowing = router.beforeEach((to) => {
+    if (unmounted) leavingFor = to
+  })
   try {
     const result = await apiRequest('/join', {
       method: 'POST',
@@ -155,7 +156,7 @@ async function join() {
     })
     const { outcome } = result
     const member = outcome === 'joined' || outcome === 'already_member'
-    const toldNoTeam = latestMove?.name === 'access-required'
+    const toldNoTeam = leavingFor?.name === 'access-required'
     if (leavingFor && !(member && toldNoTeam)) return
     if (member) clearPrivateState('no-access') // the next page re-runs the bootstrap
     if (link !== linksOpened && !toldNoTeam) return
@@ -231,6 +232,7 @@ async function recheck() {
  */
 onBeforeRouteUpdate((to) => {
   if (!to.hash) return
+  leavingFor = null
   const stripped = { name: 'join', replace: true }
   if (joining.value && to.hash.slice(1) === token) return stripped
   linksOpened++
