@@ -157,6 +157,40 @@ test('Back past a slow team to a page that fails to download puts the address ba
   expect(await page.evaluate('moves')).toBe(3)
 })
 
+test("a slow team left with Back never fills the first team's page while the next one downloads or after it fails", async ({
+  page,
+}) => {
+  const { releaseB } = await twoTeams(page)
+  const home = `/t/${E2E_TEAM_ID}`
+  const deck = page.locator('#deck-value')
+  await page.goto(home)
+  await expect(deck).toContainText(ENERGY.name)
+  await addEntries(page, `${home}/results`, `/t/${TEAM_B}`, home)
+  await expect(deck).toContainText(ENERGY.name)
+
+  let failDownload!: () => void
+  const held = new Promise<void>((resolve) => (failDownload = resolve))
+  await page.route('**/assets/ResultsPage*.js', async (route) => {
+    await held
+    await route.abort()
+  })
+  const slowTeam = page.waitForRequest(`**/api/v1/teams/${TEAM_B}/bootstrap`)
+  await page.evaluate('history.back()')
+  await slowTeam
+  const download = page.waitForRequest('**/assets/ResultsPage*.js')
+  await page.evaluate('history.back()')
+  await download
+  const answered = page.waitForResponse(`**/api/v1/teams/${TEAM_B}/bootstrap`)
+  releaseB()
+  await (await answered).finished()
+  await page.waitForTimeout(300) // the other team's deck arrived a moment after the answer
+  await expect(page.getByText(PHOENIX.name)).toHaveCount(0)
+
+  failDownload()
+  await expect(deck).toContainText(ENERGY.name)
+  await expect(page).toHaveURL(home)
+})
+
 test('Back twice from an unsaved match names the page it opened, not the team it asked about', async ({
   page,
 }) => {

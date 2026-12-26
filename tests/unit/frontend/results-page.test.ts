@@ -6,7 +6,7 @@ import type { ListedMatch } from '../../../shared/contracts/matches'
 import type { MatchupGroup, MatchupRow } from '../../../shared/contracts/reports'
 import App from '../../../src/App.vue'
 import { createAppRouter } from '../../../src/router'
-import { refreshSession } from '../../../src/composables/useSession'
+import { loadSession, refreshSession } from '../../../src/composables/useSession'
 import { bootstrapFixture, readySession, TEAM_API, teamRoute, TEAM_ROUTE } from './session-fixture'
 import { buildBootstrap, type FlagOverrides } from '../../builders/bootstrap'
 import { buildListedMatch, buildMatchList } from '../../builders/matches'
@@ -1586,6 +1586,7 @@ describe('results: platform and play context filters (#639)', () => {
 })
 
 describe('results: every team report is a game between teammates (#744)', () => {
+  const TEAM_B = '00000000-0000-4000-8000-0000000000bb'
   const items = [match('t1', true), match('t2', false)]
   const mountOnly = (
     path: string,
@@ -1605,6 +1606,7 @@ describe('results: every team report is a game between teammates (#744)', () => 
       [
         [`${TEAM_API}/matches`, matches],
         [`${TEAM_API}/bootstrap`, bootstrap],
+        [`/api/v1/teams/${TEAM_B}/bootstrap`, bootstrap],
       ],
     )
   type Page = Awaited<ReturnType<typeof mountOnly>>
@@ -1744,7 +1746,8 @@ describe('results: every team report is a game between teammates (#744)', () => 
     [
       'another team opens',
       async (w: Page) => {
-        await w.router.push('/t/00000000-0000-4000-8000-0000000000bb/results?view=team&player=m2')
+        await loadSession(TEAM_B) // the router guard does this in the app
+        await w.router.push(`/t/${TEAM_B}/results?view=team&player=m2`)
       },
     ],
   ])('forgets a name from Recent matches when %s', async (_what, change) => {

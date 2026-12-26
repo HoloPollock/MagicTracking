@@ -5,7 +5,7 @@ import AppShell from './components/AppShell.vue'
 import AuthLayout from './components/AuthLayout.vue'
 import LoadFailed from './components/LoadFailed.vue'
 import TeamUnavailablePage from './pages/TeamUnavailablePage.vue'
-import { leaveFailedState, useSession } from './composables/useSession'
+import { leaveFailedState, sessionTeam, useSession } from './composables/useSession'
 
 const route = useRoute()
 const router = useRouter()
@@ -15,11 +15,15 @@ const { status } = useSession()
 const gate = computed(() => {
   if (route.matched.length === 0) return 'loading'
   if (route.meta.bare) return null
+  // Read first: the team isn't reactive, but the status changes whenever it does.
+  const loaded = status.value
+  // The team being switched to can load before its page's code: it must not fill the page still here.
+  if (!route.meta.landing && route.params.teamId !== sessionTeam()) return 'loading'
   // A landing path is never a page: the guard is still on its way into a team.
-  if (status.value === 'ready' && !route.meta.landing) return null
-  if (status.value === 'team-not-found' || status.value === 'team-removed') return status.value
+  if (loaded === 'ready' && !route.meta.landing) return null
+  if (loaded === 'team-not-found' || loaded === 'team-removed') return loaded
   // Signed out or lost access: show loading, not the app, while the guard redirects.
-  return status.value === 'failed' ? 'failed' : 'loading'
+  return loaded === 'failed' ? 'failed' : 'loading'
 })
 
 async function retry() {
