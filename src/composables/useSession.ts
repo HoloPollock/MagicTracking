@@ -73,7 +73,10 @@ export function loadSession(teamId: string): Promise<SessionStatus> {
     (error: unknown) => {
       if (started !== generation) return request ?? status.value
       if (error instanceof ApiError) {
-        if (error.code === 'unauthenticated') return (status.value = 'unauthenticated')
+        if (error.code === 'unauthenticated') {
+          clearPrivateState('unauthenticated')
+          return status.value
+        }
         // Asked again on the next visit, so access restored meanwhile shows without a reload.
         request = null
         if (error.code === 'not_found') return (status.value = 'team-not-found')
@@ -158,11 +161,8 @@ export async function signOut() {
   clearPrivateState('unauthenticated')
 }
 
-/** Re-runs the bootstrap after a failed load. */
-export function retrySession() {
+export function leaveFailedState() {
   if (status.value === 'failed') status.value = 'loading'
-  // Without a team (a failed landing), the guard re-runs the landing on the retried navigation.
-  return team ? loadSession(team) : Promise.resolve(status.value)
 }
 
 /**
@@ -172,10 +172,11 @@ export function retrySession() {
  */
 export async function refreshSession() {
   if (!team || status.value !== 'ready') return
+  const asked = team
   const started = ++generation
   request = null
   try {
-    const data = await apiRequest(teamPath('/bootstrap', team), {
+    const data = await apiRequest(teamPath('/bootstrap', asked), {
       schema: bootstrapResponseSchema,
       timeoutMs: BOOTSTRAP_TIMEOUT_MS,
     })
@@ -184,7 +185,7 @@ export async function refreshSession() {
     if (!(error instanceof ApiError)) throw error
     // `unauthenticated` and `access_removed` already went to the handler; a bootstrap `forbidden`
     // also means no active membership (see loadSession).
-    if (error.code === 'forbidden') reportAuthFailure('access_removed')
+    if (error.code === 'forbidden') reportAuthFailure('access_removed', asked)
   }
 }
 

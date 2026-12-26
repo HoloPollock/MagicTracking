@@ -5,7 +5,7 @@ import AppShell from './components/AppShell.vue'
 import AuthLayout from './components/AuthLayout.vue'
 import LoadFailed from './components/LoadFailed.vue'
 import TeamUnavailablePage from './pages/TeamUnavailablePage.vue'
-import { retrySession, useSession } from './composables/useSession'
+import { leaveFailedState, useSession } from './composables/useSession'
 
 const route = useRoute()
 const router = useRouter()
@@ -23,7 +23,7 @@ const gate = computed(() => {
 })
 
 async function retry() {
-  await retrySession()
+  leaveFailedState()
   const { path, query, hash } = route
   await router.replace({ path, query, hash, force: true })
   // The Try again button is gone now; put focus at the start of whatever replaced it.

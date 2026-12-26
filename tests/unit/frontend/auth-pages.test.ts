@@ -1344,7 +1344,7 @@ describe('bootstrap gate', () => {
     expect(wrapper.text()).not.toContain('Loading your team…')
   })
 
-  it('offers Try again when the bootstrap fails, and retries', async () => {
+  it('offers Try again when the bootstrap fails, and shows it is loading while it retries', async () => {
     const fetch = vi.fn(async () => new Response('down', { status: 502 }))
     vi.stubGlobal('fetch', fetch)
     const { wrapper } = await mountAt(teamRoute('/results'))
@@ -1352,8 +1352,14 @@ describe('bootstrap gate', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't load MagicTracking")
     expect(wrapper.find('nav').exists()).toBe(false)
 
-    fetch.mockResolvedValue(new Response(JSON.stringify(bootstrapFixture), { status: 200 }))
+    let answer!: (res: Response) => void
+    fetch.mockReturnValueOnce(new Promise<Response>((r) => (answer = r)))
     await button(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="status"]').text()).toBe('Loading your team…')
+
+    fetch.mockResolvedValue(new Response('down', { status: 502 }))
+    answer(new Response(JSON.stringify(bootstrapFixture), { status: 200 }))
     await flushPromises()
     // The results page then loads its own data; count only the bootstrap requests.
     const calls = fetch.mock.calls as unknown as [string][]
@@ -1373,9 +1379,12 @@ describe('bootstrap gate', () => {
           up ? json(200, bootstrapFixture) : new Response('down', { status: 502 }),
       })
       const { wrapper, router } = await mountAt(teamRoute(path))
+      const asked = () => fetch.mock.calls.filter(([url]) => url === `${TEAM_API}/bootstrap`).length
+      expect(asked()).toBe(1)
 
       await button(wrapper, 'Try again').trigger('click')
       await flushPromises()
+      expect(asked()).toBe(2)
       expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't load MagicTracking")
       expect(router.currentRoute.value.fullPath).toBe(teamRoute(path))
 
