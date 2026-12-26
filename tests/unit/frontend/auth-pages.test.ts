@@ -1109,6 +1109,18 @@ describe('join: redeeming the invite', () => {
       await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
     })
 
+    it('stays on the page they left for when a further move from it fails', async () => {
+      const { router, answer } = await pressJoin()
+      await router.push('/privacy')
+      const stop = router.beforeResolve(() => {
+        throw new Error('chunk')
+      })
+      await router.push('/login').catch(() => undefined)
+      stop()
+      await answer(joinedOk())
+      expect(router.currentRoute.value.fullPath).toBe('/privacy')
+    })
+
     it.each([
       ['straight from the form', undefined],
       ['after opening a second link', '/join#two'],
