@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './fixtures'
-import { CATALOG, E2E_TEAM_ID, ENERGY, ME, PHOENIX, endpointPath } from './logger-stub'
+import { CATALOG, E2E_TEAM_ID, ENERGY, ME, PHOENIX, endpointPath, gameButton } from './logger-stub'
 import { buildBootstrap } from '../builders/bootstrap'
-import { buildMatchList } from '../builders/matches'
+import { buildMatch, buildMatchList } from '../builders/matches'
 import { buildMatchups, buildSummary } from '../builders/reports'
 import { buildTeam, buildTeams } from '../builders/teams'
 
@@ -298,3 +298,56 @@ test('Back twice past a page whose download then fails names the page it opened'
   await page.waitForTimeout(300) // the wrong address arrived a moment after the failure
   await expect(page).toHaveURL(home)
 })
+
+for (const saves of [false, true]) {
+  test(`tapping "Log" while a save holds a Back to another team drops the switch (${saves ? 'saved' : 'failed'})`, async ({
+    page,
+    isMobile,
+  }) => {
+    const { releaseB } = await twoTeams(page)
+    releaseB()
+    let answerSave!: () => void
+    const held = new Promise<void>((resolve) => (answerSave = resolve))
+    await page.route(`**/api/v1/teams/${E2E_TEAM_ID}/matches`, async (route) => {
+      await held
+      return saves
+        ? route.fulfill({ status: 201, json: buildMatch() })
+        : route.fulfill({
+            status: 503,
+            json: { error: { code: 'unavailable', message: 'x', requestId: 'e2e' } },
+          })
+    })
+    const home = `/t/${E2E_TEAM_ID}`
+    const deck = page.locator('#deck-value')
+    const sheet = page.getByRole('alertdialog', { name: 'Discard this match?' })
+    await page.goto(home)
+    await expect(deck).toContainText(ENERGY.name)
+    await addEntries(page, `/t/${TEAM_B}`, home)
+    await page.getByRole('button', { name: 'Mark as Unknown' }).click()
+    await gameButton(page, 'Win').click()
+    const saving = page.waitForRequest(`**/api/v1/teams/${E2E_TEAM_ID}/matches`)
+    await page.getByRole('button', { name: /^Save/ }).click()
+    await saving
+    await page.evaluate('history.back()')
+    await expect(page).toHaveURL(`/t/${TEAM_B}`)
+    await page.getByRole('link', { name: 'Log', exact: true }).click()
+    await expect(page).toHaveURL(home)
+    answerSave()
+
+    await expect(page.getByText(saves ? /^Saved/ : "Couldn't save the match")).toBeVisible()
+    await page.waitForTimeout(300) // the question arrived a moment after the message
+    await expect(sheet).toBeHidden()
+    await expect(page).toHaveURL(home)
+    await expect(deck).toContainText(ENERGY.name)
+    await expect(page.getByText('Unknown archetype', { exact: true })).toBeVisible({
+      visible: !saves,
+    })
+    if (saves) return
+
+    await switchTeam(page, isMobile, 'Team Thursday', 'Friday Testing')
+    await sheet.getByRole('button', { name: 'Discard and switch' }).click()
+    await expect(deck).toContainText(PHOENIX.name)
+    await expect(page).toHaveURL(`/t/${TEAM_B}`)
+    await expect(sheet).toBeHidden()
+  })
+}
