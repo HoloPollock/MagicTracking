@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watchEffect } from 'vue'
-import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import {
   invitePreviewResponseSchema,
   joinResponseSchema,
@@ -49,7 +49,10 @@ const heading = ref<HTMLHeadingElement | null>(null)
 const joinButton = ref<HTMLButtonElement | null>(null)
 let request: AbortController | null = null
 let linksOpened = 0
+let signingOut: Promise<void> | undefined
 let unmounted = false
+let leaving = false
+onBeforeRouteLeave(() => void (leaving = true))
 onBeforeUnmount(() => {
   unmounted = true
   request?.abort()
@@ -61,14 +64,14 @@ async function check() {
   const mine = (request = new AbortController())
   try {
     // The server answers `invalid` for a short or malformed token, so there's no pre-check here.
-    preview.value = await apiRequest('/invites/preview', {
+    const answer = await apiRequest('/invites/preview', {
       method: 'POST',
       body: { token },
       schema: invitePreviewResponseSchema,
       signal: mine.signal,
       timeoutMs: 10_000,
     })
-    if (preview.value.status === 'valid') await whoIsHere()
+    if (answer.status !== 'valid' || (await whoIsHere())) preview.value = answer
   } catch {
     if (!mine.signal.aborted) failed.value = true
   } finally {
@@ -78,7 +81,7 @@ async function check() {
 /**
  * A member goes straight to the logger with no message; anyone else signs in or joins here. Back
  * from the provider, a signed-in non-member gets the join form, so nobody already on the team is
- * asked for a name (mockup 17).
+ * asked for a name (mockup 17). True once `signedIn` is known, so the link's own page can show.
  */
 async function whoIsHere() {
   const link = linksOpened
@@ -87,25 +90,25 @@ async function whoIsHere() {
     (error: unknown) =>
       error instanceof ApiError && error.code === 'unauthenticated' ? 'unauthenticated' : 'failed',
   )
-  if (link !== linksOpened) return
-  if (unmounted) return // left while the teams loaded: no redirect off the page the user chose
+  if (link !== linksOpened) return false
+  if (unmounted) return false // left while the teams loaded: no redirect off the page the user chose
   if (session === 'ready') {
     token = ''
     await router.replace('/')
-    return
+    return false
   }
   if (session === 'failed') {
     // Can't tell who this is, so neither sign-in nor Join would be right: offer Try again.
-    preview.value = null
     failed.value = true
-    return
+    return false
   }
   if (session === 'unauthenticated' && returning.value) {
     returning.value = null // the sign-in didn't complete: the link has to be opened again
     missing.value = true
-    return
+    return false
   }
   signedIn.value = session === 'no-access'
+  return true
 }
 
 async function showNameError(message: string) {
@@ -126,28 +129,32 @@ async function join() {
   joinFailed.value = false
   joinButton.value?.focus() // the field goes inert while joining (mockup 17)
   joining.value = true
-  const sent = token
+  leaving = false
+  const link = linksOpened
   try {
     const result = await apiRequest('/join', {
       method: 'POST',
-      body: { ...(sent && { token: sent }), displayName: name.value.trim() },
+      body: { ...(token && { token }), displayName: name.value.trim() },
       schema: joinResponseSchema,
       timeoutMs: 15_000,
     })
-    if (token !== sent) return // another invite link opened meanwhile: this answer is stale
+    if (leaving) return
+    const { outcome } = result
+    const member = outcome === 'joined' || outcome === 'already_member'
+    if (member) clearPrivateState('no-access') // the next page re-runs the bootstrap
+    if (link !== linksOpened) return
     token = ''
-    if (result.outcome === 'joined' || result.outcome === 'already_member') {
-      clearPrivateState('no-access') // membership changed: the next page re-runs the bootstrap
+    if (member) {
       if (result.outcome === 'joined') welcomeTeam.value = result.teamName
       await router.replace('/')
-    } else if (result.outcome === 'access_removed') {
+    } else if (outcome === 'access_removed') {
       await router.replace({ name: 'access-required' }) // only an admin can restore it
     } else {
-      await show({ status: result.outcome })
+      await show({ status: outcome })
     }
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
-    if (token !== sent) return
+    if (leaving || link !== linksOpened) return
     const serverProblem = error.fieldErrors?.displayName?.[0]
     if (serverProblem) {
       joining.value = false // un-inert the field before focusing it
@@ -166,7 +173,7 @@ async function join() {
       await show({ status: 'invalid' }) // e.g. a 422 for a malformed token
     }
   } finally {
-    joining.value = false
+    if (link === linksOpened) joining.value = false
   }
 }
 /** Swaps to an outcome screen and moves focus to its heading, as the spinner or button is gone. */
@@ -185,13 +192,13 @@ async function onSignOut() {
     returning.value = null
     missing.value = true
   }
-  await signOut()
+  await (signingOut = signOut())
   await nextTick()
   heading.value?.focus() // the button is gone
 }
 
-/** Try again disappears with the result, so focus goes to the new heading. */
-async function retry() {
+/** What was on screen (Try again, or another link) is gone, so focus goes to the new heading. */
+async function recheck() {
   const link = linksOpened
   if (returning.value) {
     failed.value = false
@@ -216,8 +223,12 @@ onBeforeRouteUpdate((to) => {
   preview.value = null
   failed.value = false
   returning.value = null
+  joining.value = false
   joinFailed.value = false
-  void nextTick(check)
+  nameError.value = null
+  void nextTick()
+    .then(() => signingOut)
+    .then(recheck)
   return { name: 'join', replace: true }
 })
 onMounted(async () => {
@@ -358,7 +369,7 @@ watchEffect(() => {
       <AlertBox tone="danger" title="Couldn't check this invite link">
         Check your connection, then try again.
       </AlertBox>
-      <button type="button" class="mt-button mt-button--primary mt-button--block" @click="retry">
+      <button type="button" class="mt-button mt-button--primary mt-button--block" @click="recheck">
         Try again
       </button>
     </template>

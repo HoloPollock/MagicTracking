@@ -830,6 +830,216 @@ describe('join: redeeming the invite', () => {
     })
   })
 
+  describe('an answer that comes after a second link, a sign-out, or leaving', () => {
+    /** A response the test gives when it wants to. */
+    function held() {
+      let answer!: (r: Response) => void
+      const response = new Promise<Response>((resolve) => (answer = resolve))
+      return {
+        response,
+        async answer(r: Response) {
+          answer(r)
+          await flushPromises()
+        },
+      }
+    }
+    const nameError = () =>
+      json(422, {
+        error: {
+          code: 'validation_failed',
+          message: 'x',
+          requestId: 'r',
+          fieldErrors: { displayName: [{ code: 'too_small', message: 'x' }] },
+        },
+      })
+    const down = () => new Response('<html>', { status: 503 })
+    /** Links `#one` and `#two` name Team One and Team Two. */
+    const twoLinks = (init?: RequestInit) => {
+      const { token } = JSON.parse(String(init!.body)) as { token: string }
+      return json(200, { status: 'valid', teamName: token === 'two' ? 'Team Two' : 'Team One' })
+    }
+
+    it("shows neither form nor sign-in for the second link until it knows who's here", async () => {
+      const second = held()
+      const teams = vi.fn<() => Response | Promise<Response>>(noTeams)
+      api({ '/invites/preview': twoLinks, '/teams': teams })
+      const { wrapper, router } = await mountAt('/join#one')
+      expect(wrapper.find('#join-name').exists()).toBe(true)
+
+      teams.mockReturnValue(second.response)
+      await router.push('/join#two')
+      await flushPromises()
+      expect(teams).toHaveBeenCalledTimes(2)
+      expect(wrapper.get('h1').text()).toBe('Checking your invite…')
+      expect(wrapper.findAll('button')).toEqual([]) // no Join, Sign out or provider buttons
+
+      await second.answer(noTeams())
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+      expect(wrapper.find('#join-name').exists()).toBe(true)
+    })
+
+    it('checks a link opened during sign-out only once the sign-out has finished', async () => {
+      let signedIn = true
+      let finish!: () => void
+      vi.spyOn(authClient, 'signOut').mockReturnValue(
+        new Promise((resolve) => {
+          finish = () => {
+            signedIn = false
+            resolve()
+          }
+        }),
+      )
+      const fetch = api({
+        '/invites/preview': twoLinks,
+        '/bootstrap': () =>
+          signedIn ? NO_ACCESS() : json(401, { error: { code: 'unauthenticated' } }),
+      })
+      const { wrapper, router } = await mountAt('/join#one')
+      await button(wrapper, 'Not you? Sign out').trigger('click')
+      fetch.mockClear()
+      await router.push('/join#two')
+      await flushPromises()
+      expect(fetch).not.toHaveBeenCalled()
+      expect(wrapper.get('h1').text()).toBe('Checking your invite…')
+
+      finish()
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+      expect(button(wrapper, 'Continue with Google')).toBeDefined()
+      expect(wrapper.find('#join-name').exists()).toBe(false)
+    })
+
+    /** "Join team" pressed on link one; `answer` is its answer, and a success puts them on a team. */
+    async function pressJoin() {
+      const joins = [held(), held()]
+      let sent = 0
+      let joined = false
+      const fetch = api({
+        '/invites/preview': twoLinks,
+        '/bootstrap': () => (joined ? json(200, bootstrapFixture) : NO_ACCESS()),
+        '/join': () => joins[sent++]!.response,
+      })
+      const mounted = await mountAt('/join#one')
+      await submitName(mounted.wrapper)
+      expect(joinBodies(fetch)).toHaveLength(1)
+      return {
+        ...mounted,
+        fetch,
+        serverJoins: () => void (joined = true),
+        answer(r: Response) {
+          joined = r.status === 200
+          return joins[0]!.answer(r)
+        },
+      }
+    }
+
+    const outcomes: [string, () => Response][] = [
+      ['a success', () => json(200, buildJoin('joined'))],
+      ['a name error', nameError],
+      ['a failure', down],
+    ]
+
+    it.each([
+      ...outcomes,
+      ['removed access', () => json(200, buildJoin('access_removed'))],
+      ['a refusal', NO_ACCESS],
+    ] as typeof outcomes)(
+      'stays on the page they left for when Join team answers late with %s',
+      async (_what, late) => {
+        const { router, answer } = await pressJoin()
+        await router.push('/privacy')
+        await answer(late())
+        expect(router.currentRoute.value.fullPath).toBe('/privacy')
+      },
+    )
+
+    it('opens the new team on the next visit when the join succeeded after they left', async () => {
+      const { router, answer } = await pressJoin()
+      await router.push('/privacy')
+      await answer(json(200, buildJoin('joined')))
+      await router.push('/')
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute())
+      expect(useSession().status.value).toBe('ready')
+    })
+
+    it('keeps a team page they already reached when the join answers after it loaded', async () => {
+      const { wrapper, router, answer, serverJoins } = await pressJoin()
+      serverJoins()
+      await router.push('/')
+      await flushPromises()
+      expect(wrapper.find('nav').exists()).toBe(true)
+      await answer(json(200, buildJoin('joined')))
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute())
+      expect(wrapper.find('nav').exists()).toBe(true) // not back to "Loading your team…"
+    })
+
+    it('lets a move that is still loading win over the late join', async () => {
+      const { router, answer } = await pressJoin()
+      let open!: () => void
+      const loading = new Promise<void>((resolve) => (open = resolve))
+      const stop = router.beforeResolve(() => loading)
+      const move = router.push('/privacy')
+      await flushPromises()
+      await answer(json(200, buildJoin('joined')))
+      stop()
+      open()
+      await move
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/privacy')
+    })
+
+    it.each(outcomes)(
+      "leaves the second link's form alone when the first one's join ends in %s",
+      async (what, late) => {
+        const { wrapper, router, fetch, answer } = await pressJoin()
+        await router.push('/join#two')
+        await flushPromises()
+        expect(wrapper.get('h1').text()).toBe('Join Team Two')
+        expect(wrapper.get('.jn-fields').attributes('inert')).toBeUndefined()
+        expect(button(wrapper, 'Join team').attributes('aria-disabled')).toBeUndefined()
+
+        const cleared = vi.fn()
+        const stop = onClearPrivateState(cleared)
+        await submitName(wrapper, 'Mina')
+        expect(joinBodies(fetch).at(-1)).toEqual({ token: 'two', displayName: 'Mina' })
+        const before = wrapper.html()
+        expect(before).toContain('Joining Team Two…')
+        await answer(late())
+        stop()
+        expect(cleared).toHaveBeenCalledTimes(what === 'a success' ? 1 : 0)
+        expect(router.currentRoute.value.fullPath).toBe('/join')
+        expect(wrapper.html()).toBe(before)
+      },
+    )
+
+    it("drops the first link's name error when the second one opens", async () => {
+      api({ '/invites/preview': twoLinks, '/bootstrap': NO_ACCESS })
+      const { wrapper, router } = await mountAt('/join#one')
+      await submitName(wrapper, ' ')
+      expect(wrapper.find('#join-name-error').exists()).toBe(true)
+      await router.push('/join#two')
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+      expect(wrapper.find('#join-name-error').exists()).toBe(false)
+    })
+
+    it("puts focus on the second link's heading when it replaced a Try again", async () => {
+      const first = held()
+      const preview = vi.fn<(init?: RequestInit) => Response | Promise<Response>>(down)
+      api({ '/invites/preview': preview, '/bootstrap': NO_ACCESS })
+      const { wrapper, router } = await mountAt('/join#one')
+      preview.mockReturnValueOnce(first.response)
+      preview.mockImplementation(twoLinks)
+      const again = button(wrapper, 'Try again')
+      again.element.focus()
+      await again.trigger('click')
+      await router.push('/join#two')
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+      expect(document.activeElement).toBe(wrapper.get('h1').element)
+    })
+  })
+
   it('offers the providers again after Not you? Sign out', async () => {
     api({ '/invites/preview': valid, '/bootstrap': NO_ACCESS })
     vi.spyOn(authClient, 'signOut').mockResolvedValue()
