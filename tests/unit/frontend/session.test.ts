@@ -1366,6 +1366,29 @@ describe('switching teams', () => {
     expect(router.currentRoute.value.name).toBe('team-not-found')
   })
 
+  it('loads nothing for a team left again while a refused Back was still being undone (#843)', async () => {
+    const fetch = stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const history = createMemoryHistory()
+    const go = history.go.bind(history)
+    // Like a browser, which runs the undo later.
+    history.go = (steps, trigger = true) => void (trigger && go(steps))
+    const router = createAppRouter(history)
+    installSessionGuards(router)
+    await router.push('/privacy')
+    await router.push(teamRoute())
+    router.beforeEach((to) => to.name !== 'privacy')
+    router.back()
+    await flushPromises()
+
+    const toTeamB = router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    const away = router.push('/access-required')
+    window.dispatchEvent(new Event('popstate'))
+    await Promise.all([toTeamB, away])
+    expect(router.currentRoute.value.name).toBe('access-required')
+    expect(fetch.mock.calls.filter(([url]) => url.includes(TEAM_B))).toEqual([])
+  })
+
   it('drops a bootstrap from the old team that answers after the switch', async () => {
     const answers = new Map<string, (res: Response) => void>()
     vi.stubGlobal(

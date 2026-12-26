@@ -101,7 +101,7 @@ export function installSessionGuards(router: Router) {
   history.go = (steps, triggerListeners = true) => {
     if (triggerListeners || !shown()) go(steps, triggerListeners)
   }
-  /** Set while the browser still has to run an undo. A page opened before then would be stepped back off. */
+  /** Resolves once the browser has run the last undo. A page opened before then is stepped back off. */
   let undone: Promise<unknown> | undefined
   function undo(steps: number) {
     const before = history.state
@@ -183,11 +183,11 @@ export function installSessionGuards(router: Router) {
 
   // After the pages' own leave guards, so a kept match draft switches nothing.
   router.beforeResolve(async (to, from) => {
+    const nav = navigations
     await undone
     if (heldBySignOut(to, from)) return false
     const { teamId } = to.params
     if (typeof teamId !== 'string') return true
-    const nav = navigations
     // A switch waits for writes in flight, so the user always sees whether one saved.
     if (sessionTeam() !== null && sessionTeam() !== teamId) await writesSettled()
     if (heldBySignOut(to, from)) return false
