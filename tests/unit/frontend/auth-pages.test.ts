@@ -688,28 +688,37 @@ describe('join: redeeming the invite', () => {
     const tokenIn = (init?: RequestInit) =>
       (JSON.parse(String(init!.body)) as { token: string }).token
 
+    /** A team list whose first read hangs until `answerFirst`; later reads get `next`. */
+    function slowFirstTeams(next: () => Response) {
+      let answer: ((r: Response) => void) | undefined
+      let reads = 0
+      return {
+        teams: () => (reads++ ? next() : new Promise<Response>((resolve) => (answer = resolve))),
+        async answerFirst(response: Response) {
+          await vi.waitFor(() => expect(answer).toBeDefined())
+          answer!(response)
+          await settle()
+        },
+        asked: () => vi.waitFor(() => expect(answer).toBeDefined()),
+      }
+    }
+
     /** Opens link one, whose team list hangs until `answerFirst`, then link two in the same tab. */
     async function openTwo(secondTeams: () => Response) {
-      let answer!: (r: Response) => void
-      let reads = 0
+      const { teams, answerFirst, asked } = slowFirstTeams(secondTeams)
       const fetch = api({
         '/invites/preview': (init) =>
           json(200, {
             status: 'valid',
             teamName: tokenIn(init) === 'two' ? 'Team Two' : 'Team One',
           }),
-        '/teams': () =>
-          reads++ ? secondTeams() : new Promise<Response>((resolve) => (answer = resolve)),
+        '/teams': teams,
         '/join': () => json(200, buildJoin('expired')),
       })
       const { wrapper, router } = await mountAt('/join#one')
-      await vi.waitFor(() => expect(answer).toBeDefined())
+      await asked()
       await router.push('/join#two')
       await flushPromises()
-      const answerFirst = async (response: Response) => {
-        answer(response)
-        await settle()
-      }
       return { fetch, wrapper, router, answerFirst }
     }
 
@@ -737,40 +746,33 @@ describe('join: redeeming the invite', () => {
 
     it('keeps a link opened while the page back from sign-in is still checking who it is', async () => {
       sessionStorage.setItem('mt:joining-team', 'Team One')
-      let answer!: (r: Response) => void
-      let reads = 0
+      const { teams, answerFirst } = slowFirstTeams(noTeams)
       api({
         '/invites/preview': () => json(200, { status: 'valid', teamName: 'Team Two' }),
-        '/teams': () =>
-          reads++ ? noTeams() : new Promise<Response>((resolve) => (answer = resolve)),
+        '/teams': teams,
       })
       const { wrapper, router } = await mountAt('/join')
       await router.push('/join#two')
       await flushPromises()
-      answer(myTeams())
-      await settle()
+      await answerFirst(myTeams())
       expect(router.currentRoute.value.fullPath).toBe('/join')
       expect(wrapper.get('h1').text()).toBe('Join Team Two')
     })
 
-    it("shows the second link when it replaces the first one's unanswered preview", async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(
-          (url: string, init: RequestInit) =>
-            new Promise<Response>((resolve, reject) => {
-              if (url.endsWith('/teams')) resolve(noTeams())
-              else if (tokenIn(init) === 'two') setTimeout(() => resolve(valid()), 5)
-              else
-                init.signal!.addEventListener('abort', () => reject(init.signal!.reason as Error))
-            }),
-        ),
-      )
+    it("leaves focus in the second link's form when the first one's Try again answers late", async () => {
+      const { teams, answerFirst, asked } = slowFirstTeams(noTeams)
+      let up = false
+      api({ '/invites/preview': () => (up ? valid() : down()), '/teams': teams })
       const { wrapper, router } = await mountAt('/join#one')
+      up = true
+      await button(wrapper, 'Try again').trigger('click')
+      await asked()
       await router.push('/join#two')
       await flushPromises()
-      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-      await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Join Team Thursday'))
+      const field = wrapper.get<HTMLInputElement>('#join-name').element
+      field.focus()
+      await answerFirst(noTeams())
+      expect(document.activeElement).toBe(field)
     })
 
     it("a third link cancels the second one's preview after the first answers late", async () => {
@@ -805,6 +807,26 @@ describe('join: redeeming the invite', () => {
       previews.get('two')!.answer(named('Team Two'))
       await settle()
       expect(wrapper.get('h1').text()).toBe('Join Team Three')
+    })
+
+    it("shows the second link when it replaces the first one's unanswered preview", async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          (url: string, init: RequestInit) =>
+            new Promise<Response>((resolve, reject) => {
+              if (url.endsWith('/teams')) resolve(noTeams())
+              else if (tokenIn(init) === 'two') setTimeout(() => resolve(valid()), 5)
+              else
+                init.signal!.addEventListener('abort', () => reject(init.signal!.reason as Error))
+            }),
+        ),
+      )
+      const { wrapper, router } = await mountAt('/join#one')
+      await router.push('/join#two')
+      await flushPromises()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Join Team Thursday'))
     })
   })
 

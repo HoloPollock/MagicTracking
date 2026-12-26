@@ -192,10 +192,12 @@ async function onSignOut() {
 
 /** Try again disappears with the result, so focus goes to the new heading. */
 async function retry() {
+  const link = linksOpened
   if (returning.value) {
     failed.value = false
     await whoIsHere()
   } else await check()
+  if (link !== linksOpened) return
   await nextTick()
   heading.value?.focus()
 }
