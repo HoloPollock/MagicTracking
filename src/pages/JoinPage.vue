@@ -16,7 +16,15 @@ import AlertBox from '../components/AlertBox.vue'
 import AuthLayout from '../components/AuthLayout.vue'
 import NameField from '../components/NameField.vue'
 import ProviderButtons from '../components/ProviderButtons.vue'
-import { clearPrivateState, loadTeams, signOut } from '../composables/useSession'
+import SigningOut from '../components/SigningOut.vue'
+import {
+  clearPrivateState,
+  hideSigningOut,
+  loadTeams,
+  signOutFromPage,
+  signOutPending,
+  useSession,
+} from '../composables/useSession'
 import { signInPage, useSignOut } from '../composables/useSignOut'
 import { welcomeTeam } from '../composables/useWelcome'
 import { ApiError, apiRequest } from '../lib/api'
@@ -27,6 +35,7 @@ import { fieldErrorText } from '../lib/errorText'
 const route = useRoute()
 const router = useRouter()
 const { leave } = useSignOut()
+const { signingOutShown } = useSession()
 
 /**
  * The raw token lives only in this component's memory: it's read once, removed from the visible
@@ -58,7 +67,7 @@ const joinButton = ref<HTMLButtonElement | null>(null)
 let request: AbortController | null = null
 let linksOpened = 0
 const signOutFailed = ref(false)
-let signingOut: ReturnType<typeof signOut> | undefined
+let signingOut: ReturnType<typeof signOutFromPage> | undefined
 let unmounted = false
 let leavingFor: RouteLocationNormalized | null = null
 onBeforeRouteLeave((to) => void (leavingFor = to))
@@ -139,7 +148,7 @@ async function showNameError(message: string) {
  * the outcome; nothing is assumed here.
  */
 async function join() {
-  if (joining.value) return
+  if (joining.value || signOutPending()) return
   const problem = memberNameError(name.value)
   if (problem) return showNameError(problem)
   nameError.value = null
@@ -203,18 +212,18 @@ async function show(outcome: Exclude<InvitePreviewResponse, { status: 'valid' }>
   heading.value?.focus()
 }
 async function onSignOut() {
-  if (joining.value) return
-  // Hide the form first, so Join can't be pressed while signing out. Back from the provider
-  // there's no token to sign in with again: the link has to be reopened.
+  if (joining.value || signOutPending()) return
+  const link = linksOpened
+  const failure = await (signingOut = signOutFromPage())
+  signOutFailed.value = failure !== null
+  if (unmounted || (failure && link === linksOpened)) return leave(failure)
   signedIn.value = false
+  // Back from the provider there's no token to sign in with again: the link has to be reopened.
   if (returning.value) {
     returning.value = null
     missing.value = true
   }
-  const link = linksOpened
-  const failure = await (signingOut = signOut())
-  signOutFailed.value = failure !== null
-  if (failure && (unmounted || link === linksOpened)) return leave(failure)
+  hideSigningOut()
   await nextTick()
   heading.value?.focus() // the button is gone
 }
@@ -275,6 +284,7 @@ const titles = {
 // replace above, so the router's title reset can't win.
 watchEffect(() => {
   void route.fullPath
+  if (signingOutShown.value) return
   const p = preview.value
   if (returning.value && !failed.value) {
     document.title = `${titles.valid(returning.value)} · MagicTracking`
@@ -292,7 +302,8 @@ watchEffect(() => {
 </script>
 
 <template>
-  <AuthLayout>
+  <SigningOut v-if="signingOutShown" />
+  <AuthLayout v-else>
     <template v-if="missing">
       <div class="mt-auth__intro">
         <h1 ref="heading" tabindex="-1" class="mt-page-title">Open your invite link again</h1>

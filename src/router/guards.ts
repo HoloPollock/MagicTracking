@@ -18,6 +18,7 @@ import {
   markLandingFailed,
   markTeamRemoved,
   sessionTeam,
+  signOutPending,
   useSession,
   type SessionStatus,
 } from '../composables/useSession'
@@ -39,7 +40,7 @@ const UNAVAILABLE_TEAM_TITLES: Partial<Record<SessionStatus, string>> = {
  * team route loads that team's bootstrap.
  */
 export function installSessionGuards(router: Router) {
-  const { status: liveStatus } = useSession()
+  const { status: liveStatus, signingOutShown } = useSession()
   // Counts navigations from the moment they start (a newer one may still be held in a page's leave
   // guard, which runs before any global guard), so a guard that resumes after one does nothing.
   let navigations = 0
@@ -62,6 +63,7 @@ export function installSessionGuards(router: Router) {
   const load = (teamId: string) => (latestLoad = loadSession(teamId))
   /** Nothing opens, so the page on screen may need its own team again after a dropped switch. */
   async function loadOwnTeam() {
+    if (signOutPending()) return // its answer decides where to go
     const page = router.currentRoute.value
     const { teamId } = page.params
     if (typeof teamId !== 'string') return
@@ -120,6 +122,15 @@ export function installSessionGuards(router: Router) {
     void loadOwnTeam()
   }
 
+  /**
+   * While a sign-out waits for its answer, sign-in never opens early, and once "Signing out…" shows
+   * nothing else does either (mockup 826). Another invite link is let through: /join checks it after.
+   */
+  function heldBySignOut(to: RouteLocationNormalized, from: RouteLocationNormalized) {
+    if (!signOutPending() || (to.name === 'join' && from.name === 'join')) return false
+    return signingOutShown.value || to.name === 'login'
+  }
+
   setRouteTeam(() => {
     const { teamId } = router.currentRoute.value.params
     return typeof teamId === 'string' ? teamId : undefined
@@ -157,6 +168,7 @@ export function installSessionGuards(router: Router) {
 
   // After the pages' own leave guards, so a kept match draft switches nothing.
   router.beforeResolve(async (to, from) => {
+    if (heldBySignOut(to, from)) return false
     const { teamId } = to.params
     if (typeof teamId !== 'string') return true
     const nav = navigations
@@ -211,6 +223,7 @@ export function installSessionGuards(router: Router) {
   })
 
   setAuthFailureHandler((code, team) => {
+    if (signOutPending()) return // it may be what ended the session
     // Only a session that was working; the bootstrap's own failure goes through the guard.
     if (liveStatus.value !== 'ready') return
     // A late answer for the team before a switch says nothing about this one.
