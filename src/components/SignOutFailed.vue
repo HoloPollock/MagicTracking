@@ -1,21 +1,18 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef, watchPostEffect } from 'vue'
+import { onMounted, ref, shallowRef, watchPostEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AlertBox from './AlertBox.vue'
 import { signOut } from '../composables/useSession'
-import { signInPage, useSignOut } from '../composables/useSignOut'
+import { signInPage } from '../composables/useSignOut'
 import type { ApiError } from '../lib/api'
 import { errorText } from '../lib/errorText'
 
 const route = useRoute()
 const router = useRouter()
-const { leave } = useSignOut()
 const alertKey = ref(0)
 const failedAgain = shallowRef<ApiError | null>(null)
 const busy = ref(false)
-let left = false
 onMounted(() => alertKey.value++)
-onBeforeUnmount(() => (left = true))
 
 watchPostEffect(() => {
   void route.fullPath
@@ -23,10 +20,8 @@ watchPostEffect(() => {
 })
 
 async function tryAgain() {
-  if (busy.value) return
   busy.value = true
   const error = await signOut()
-  if (left) return leave(error)
   if (error) {
     await router.push(signInPage(true))
     failedAgain.value = error
