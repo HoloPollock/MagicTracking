@@ -1,7 +1,5 @@
 import { nextTick } from 'vue'
 import {
-  isNavigationFailure,
-  NavigationFailureType,
   START_LOCATION,
   type RouteLocation,
   type RouteLocationNormalized,
@@ -48,6 +46,7 @@ export function installSessionGuards(router: Router) {
   // the address bar `steps` before any guard runs; `stay` moves it back. `asked` (before redirects)
   // and `opening` are set once the pages' leave guards let it through.
   let open: { address: string; steps: number; asked?: RouteLocation; opening?: string }[] = []
+  const passed = new WeakSet<RouteLocation>() // every `asked`, so a late one never matches by address
   function start(to: RouteLocationRaw, steps = 0) {
     navigations++
     open.push({ address: router.resolve(to).fullPath, steps })
@@ -67,11 +66,11 @@ export function installSessionGuards(router: Router) {
   history.go = (steps, triggerListeners = true) => {
     if (triggerListeners || !shown()) go(steps, triggerListeners)
   }
-  /** A refused or failed navigation: if it was the newest, the address goes back to the page on screen. */
+  /** A navigation that opened nothing: if it was the newest, the address goes back to the page on screen. */
   function stay(to: RouteLocationNormalized) {
     const asked = to.redirectedFrom ?? to
     const index = open.findIndex((n) =>
-      n.asked ? n.asked === asked : n.address === asked.fullPath,
+      n.asked ? n.asked === asked : !passed.has(asked) && n.address === asked.fullPath,
     )
     if (index < 0) return // a newer one has opened its page
     const [ended] = open.splice(index, 1)
@@ -91,8 +90,10 @@ export function installSessionGuards(router: Router) {
   })
 
   router.beforeEach(async (to) => {
+    const asked = to.redirectedFrom ?? to
+    passed.add(asked)
     const newest = open.at(-1)
-    if (newest) Object.assign(newest, { asked: to.redirectedFrom ?? to, opening: to.fullPath })
+    if (newest) Object.assign(newest, { asked, opening: to.fullPath })
     // A signed-in member has no use for the sign-in screen.
     if (to.name === 'login' && liveStatus.value === 'ready') return safeNextPath(to.query.next)
     if (!to.meta.landing) return true
@@ -149,10 +150,7 @@ export function installSessionGuards(router: Router) {
   }
 
   router.afterEach((to, _from, failure) => {
-    if (failure) {
-      if (!isNavigationFailure(failure, NavigationFailureType.cancelled)) stay(to)
-      return
-    }
+    if (failure) return stay(to)
     open = []
     setTitle()
   })

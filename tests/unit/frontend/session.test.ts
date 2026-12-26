@@ -490,6 +490,15 @@ describe('switching teams', () => {
     expect(sessionTeam()).toBe(TEST_TEAM_ID)
   })
 
+  /** Holds every page change away from the page on screen; answers come in the order asked. */
+  function holdLeaving(router: Router) {
+    const answers: ((leave: boolean) => void)[] = []
+    router.currentRoute.value.matched
+      .at(-1)!
+      .leaveGuards.add(() => new Promise<boolean>((resolve) => answers.push(resolve)))
+    return answers
+  }
+
   it('puts the address back when Back fails before any page has opened', async () => {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -522,10 +531,7 @@ describe('switching teams', () => {
       await router.push(teamRoute('/team'))
       let failDownload!: (error: Error) => void
       downloadPage(router, 'results', new Promise((_resolve, reject) => (failDownload = reject)))
-      const answers: ((leave: boolean) => void)[] = []
-      router.currentRoute.value.matched
-        .at(-1)!
-        .leaveGuards.add(() => new Promise<boolean>((resolve) => answers.push(resolve)))
+      const answers = holdLeaving(router)
       router.back()
       await flushPromises()
       if (!ask) answers[0]!(true)
@@ -540,6 +546,57 @@ describe('switching teams', () => {
       }
       await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/privacy'))
       expect(router.options.history.location).toBe('/privacy')
+    },
+  )
+
+  it('undoes a refused Back that replaced a click on the same page', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt('/privacy')
+    await router.push(teamRoute('/team'))
+    const answers = holdLeaving(router)
+    void router.push('/privacy')
+    await flushPromises()
+    router.back()
+    await flushPromises()
+    answers[0]!(true)
+    await flushPromises()
+    answers[1]!(false)
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+    expect(router.options.history.location).toBe(teamRoute('/team'))
+  })
+
+  it.each([
+    ['fails to download', true],
+    ['loads its team', false],
+  ])(
+    'leaves a Back that is still asking alone when an older one to the same page %s',
+    async (_what, fails) => {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const results = `/t/${TEAM_B}/results`
+      const router = await routerAt('/privacy')
+      router.options.history.push(results)
+      await router.push('/access-required')
+      let failDownload!: (error: Error) => void
+      const download = new Promise((_resolve, reject) => (failDownload = reject))
+      if (fails) downloadPage(router, 'results', download)
+      const team = holdRequests((url) => url.includes(TEAM_B))
+      router.back()
+      await flushPromises()
+      if (!fails) await team.asked()
+      await router.push(teamRoute('/team'))
+      const answers = holdLeaving(router)
+      router.back()
+      await flushPromises()
+      if (fails) failDownload(new TypeError('offline'))
+      else team.answer(json(200, bootstrap))
+      await flushPromises()
+      expect(router.options.history.location).toBe(results)
+      answers[0]!(false)
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+      expect(router.options.history.location).toBe(teamRoute('/team'))
     },
   )
 
@@ -558,10 +615,7 @@ describe('switching teams', () => {
       await goBackTo(router, teamRoute('/team'))
       let failDownload!: (error: Error) => void
       downloadPage(router, 'results', new Promise((_resolve, reject) => (failDownload = reject)))
-      const answers: ((leave: boolean) => void)[] = []
-      router.currentRoute.value.matched
-        .at(-1)!
-        .leaveGuards.add(() => new Promise<boolean>((resolve) => answers.push(resolve)))
+      const answers = holdLeaving(router)
       router.back()
       await flushPromises()
       if (!ask) answers[0]!(true)
