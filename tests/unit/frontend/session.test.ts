@@ -295,6 +295,18 @@ describe('landing', () => {
     expect(localStorage.getItem(LAST_TEAM_KEY)).toBeNull()
   })
 
+  it('does not remember a team left for a public page before its own page opened', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt('/privacy')
+    downloadPage(router, 'team-not-found', new Promise(() => undefined))
+    void router.push(`/t/${TEAM_B}/seasons`) // it has no Seasons, so Page not found downloads
+    await vi.waitFor(() => expect(useSession().status.value).toBe('ready'))
+    await flushPromises()
+    await router.push('/access-required')
+    expect(router.currentRoute.value.path).toBe('/access-required')
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBeNull()
+  })
+
   it('keeps the last team when a page opens whose team fails to load', async () => {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     const router = await routerAt(teamRoute())
@@ -407,6 +419,7 @@ describe('switching teams', () => {
     expect(cleared).toHaveBeenCalledOnce()
     expect(fetch.mock.calls.at(-1)![0]).toBe(`/api/v1/teams/${TEAM_B}/bootstrap`)
     expect(useSession().status.value).toBe('ready')
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEAM_B)
   })
 
   it.each([
