@@ -106,7 +106,7 @@ export function installSessionGuards(router: Router) {
     // Only a session that was working; the bootstrap's own failure goes through the guard.
     if (liveStatus.value !== 'ready') return
     // A late answer for the team before a switch says nothing about this one.
-    if (code === 'access_removed' && team && team !== sessionTeam()) return
+    if (team && team !== sessionTeam()) return
     const { fullPath, meta } = router.currentRoute.value
     if (code === 'unauthenticated') {
       clearPrivateState('unauthenticated')
