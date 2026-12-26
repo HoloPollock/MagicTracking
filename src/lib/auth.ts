@@ -1,3 +1,5 @@
+import { ApiError } from './api'
+
 export type Provider = 'google' | 'discord'
 
 export const providerLabels: Record<Provider, string> = { google: 'Google', discord: 'Discord' }
@@ -21,11 +23,16 @@ export const authClient = {
   },
 
   async signOut(): Promise<void> {
-    await fetch('/api/auth/sign-out', {
+    const res = await fetch('/api/auth/sign-out', {
       method: 'POST',
       credentials: 'same-origin',
       signal: AbortSignal.timeout(15_000),
+    }).catch(() => {
+      throw new ApiError(0, 'network_error', 'Sign-out got no answer')
     })
+    if (res.ok) return
+    const code = res.status === 429 ? 'rate_limited' : 'bad_response'
+    throw new ApiError(res.status, code, 'Sign-out was refused')
   },
 }
 

@@ -160,10 +160,14 @@ export function markLandingFailed() {
   resetTeam(null, 'failed')
 }
 
-/** Ends the session on the server, and forgets private data here even if that request fails. */
-export async function signOut() {
-  await authClient.signOut().catch(() => undefined)
+/** Ends the session on the server, and forgets private data here even if that fails, which it returns. */
+export async function signOut(): Promise<ApiError | null> {
+  const failure = await authClient.signOut().then(
+    () => null,
+    (error: ApiError) => error,
+  )
   clearPrivateState('unauthenticated')
+  return failure
 }
 
 export function leaveFailedState() {
