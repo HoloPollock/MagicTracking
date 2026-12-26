@@ -21,7 +21,11 @@ export const authClient = {
   },
 
   async signOut(): Promise<void> {
-    await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'same-origin' })
+    await fetch('/api/auth/sign-out', {
+      method: 'POST',
+      credentials: 'same-origin',
+      signal: AbortSignal.timeout(15_000),
+    })
   },
 }
 
