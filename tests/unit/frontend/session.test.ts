@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMemoryHistory } from 'vue-router'
+import { createMemoryHistory, type Router } from 'vue-router'
 import App from '../../../src/App.vue'
 import {
   BOOTSTRAP_TIMEOUT_MS,
@@ -64,6 +64,7 @@ async function routerAt(path: string) {
 const REMEMBERED = [LAST_TEAM_KEY, 'mt:last-deck:m1', 'mt:last-deck:m2', 'mt:last-details:m1']
 const remembered = () => REMEMBERED.filter((key) => localStorage.getItem(key) !== null)
 
+enableAutoUnmount(afterEach)
 beforeEach(() => {
   resetSessionForTests()
   localStorage.clear()
@@ -573,13 +574,13 @@ describe('Try again', () => {
     const router = await routerAt(path)
     const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
     const tryAgain = () => wrapper.findAll('button').find((b) => b.text() === 'Try again')
-    return { router, wrapper, tryAgain }
+    return { router, tryAgain }
   }
 
   it('goes to sign-in with the full address, forgetting this browser, when the team answers 401', async () => {
     const asked = teamRoute('/results?view=team#main')
     stubApi(() => apiError(500, 'internal'))
-    const { router, wrapper, tryAgain } = await appAt(asked)
+    const { router, tryAgain } = await appAt(asked)
     for (const key of REMEMBERED) localStorage.setItem(key, 'x')
 
     stubApi(() => apiError(401, 'unauthenticated'))
@@ -587,7 +588,6 @@ describe('Try again', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
     expect(router.currentRoute.value.query.next).toBe(asked)
     expect(remembered()).toEqual([])
-    wrapper.unmount()
   })
 
   it('stays after a landing at / fails twice, then opens the team', async () => {
@@ -596,7 +596,7 @@ describe('Try again', () => {
       if (!up) return apiError(500, 'internal')
       return path === '/bootstrap' ? json(200, bootstrap) : undefined
     })
-    const { router, wrapper, tryAgain } = await appAt('/')
+    const { router, tryAgain } = await appAt('/')
     await tryAgain()!.trigger('click')
     await flushPromises()
     expect(fetch).toHaveBeenCalledTimes(2)
@@ -607,7 +607,6 @@ describe('Try again', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
     expect(useSession().status.value).toBe('ready')
     expect(tryAgain()).toBeUndefined()
-    wrapper.unmount()
   })
 })
 
@@ -677,17 +676,21 @@ describe('losing the session later', () => {
 })
 
 describe('refreshing the session', () => {
-  it('returns to the page that was clicked when the sign-in has ended by the next page change', async () => {
+  it.each([
+    ['clicked', (router: Router, to: string) => router.push(to)],
+    ['gone Back to', (router: Router) => router.back()],
+  ])('returns to the page %s when the sign-in has ended by then', async (_how, go) => {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
-    const router = await routerAt(teamRoute('/decks'))
+    const asked = teamRoute('/results?view=team#main')
+    const router = await routerAt(asked)
+    await router.push(teamRoute('/decks'))
     await refreshSession()
     for (const key of REMEMBERED) localStorage.setItem(key, 'x')
 
     stubApi(() => apiError(401, 'unauthenticated'))
-    const clicked = teamRoute('/results?view=team#main')
-    await router.push(clicked)
+    void go(router, asked)
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
-    expect(router.currentRoute.value.query.next).toBe(clicked)
+    expect(router.currentRoute.value.query.next).toBe(asked)
     expect(remembered()).toEqual([])
   })
 
