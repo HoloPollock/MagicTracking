@@ -499,6 +499,143 @@ describe('switching teams', () => {
     return answers
   }
 
+  describe('Back to a slow team that opens nothing (#806)', () => {
+    const TEAM_A_NAME = bootstrap.team.name
+    const teamB = () => json(200, buildBootstrap({ team: { name: 'Team B' } }))
+
+    /** On team A's Team page, with Back already waiting for team B. */
+    async function backToSlowTeam(page = '/team', target = '/decks') {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      const { router, tryAgain } = await appAt(teamRoute('/results'))
+      await router.push(`/t/${TEAM_B}${target}`)
+      await router.push(teamRoute(page))
+      const slow = holdRequests((url) => url.includes(TEAM_B))
+      router.back()
+      await slow.asked()
+      return { router, tryAgain, slow }
+    }
+
+    function expectOwnTeam(router: Router, page = '/team') {
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute(page))
+      expect(router.options.history.location).toBe(teamRoute(page))
+      expect(sessionTeam()).toBe(TEST_TEAM_ID)
+      expect(useSession().status.value).toBe('ready')
+      expect(useSession().bootstrap.value!.team.name).toBe(TEAM_A_NAME)
+      expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
+      expect(document.title).toBe('Team · MagicTracking')
+    }
+
+    const replacements: [string, (router: Router) => unknown][] = [
+      ['a click on the page on screen', (router) => router.push(teamRoute('/team'))],
+      [
+        'a click a leave prompt refuses',
+        (router) => {
+          router.currentRoute.value.matched.at(-1)!.leaveGuards.add(() => false)
+          return router.push(teamRoute('/results'))
+        },
+      ],
+      [
+        "a click to that team's page that fails to download",
+        (router) => {
+          vi.spyOn(console, 'error').mockImplementation(() => undefined)
+          downloadPage(router, 'admin-archetypes', Promise.reject(new TypeError('offline')))
+          return router.push(`/t/${TEAM_B}/admin/archetypes`).catch(() => undefined)
+        },
+      ],
+    ]
+    it.each(
+      replacements.flatMap(([what, go]) =>
+        [200, 500].flatMap((status) =>
+          ['before', 'after'].map((when) => ({ what, go, status, when })),
+        ),
+      ),
+    )(
+      "keeps the page's own team when it answers $status $when $what",
+      async ({ go, status, when }) => {
+        const { router, slow } = await backToSlowTeam()
+        const answer = () => slow.answer(status === 200 ? teamB() : apiError(500, 'internal'))
+        if (when === 'before') answer()
+        await go(router)
+        if (when === 'after') answer()
+        await flushPromises()
+        expectOwnTeam(router)
+      },
+    )
+
+    it('never shows the slow team on the old page while the page clicked next downloads', async () => {
+      const { router, slow } = await backToSlowTeam()
+      downloadPage(router, 'admin-archetypes', new Promise(() => undefined))
+      void router.push(teamRoute('/admin/archetypes'))
+      slow.answer(teamB())
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+      expect(useSession().bootstrap.value).toBeNull()
+      expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
+    })
+
+    it('shows "Try again" when its own team fails to load again, and that loads it', async () => {
+      const { router, tryAgain } = await backToSlowTeam()
+      stubApi(() => apiError(500, 'internal'))
+      await router.push(teamRoute('/team'))
+      await flushPromises()
+      expect(sessionTeam()).toBe(TEST_TEAM_ID)
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      await tryAgain()!.trigger('click')
+      await vi.waitFor(() => expectOwnTeam(router))
+    })
+
+    it('goes to sign-in when the sign-in is gone as its own team loads again', async () => {
+      const { router } = await backToSlowTeam()
+      stubApi(() => apiError(401, 'unauthenticated'))
+      await router.push(teamRoute('/team'))
+      await expectSignInFor(router, teamRoute('/team'))
+    })
+
+    it('opens the Log when its own team has lost Seasons as it loads again', async () => {
+      const flags = { seasons: true }
+      stubApi((path) => (path === '/bootstrap' ? json(200, buildBootstrap({ flags })) : undefined))
+      const router = await routerAt(teamRoute('/seasons'))
+      const slow = holdRequests((url) => url.includes(TEAM_B)) // answers without Seasons
+      void router.push(`/t/${TEAM_B}`)
+      await slow.asked()
+      await router.push(teamRoute('/seasons'))
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
+      expect(sessionTeam()).toBe(TEST_TEAM_ID)
+    })
+
+    it('gets its own team back when a prompt refuses the Log that replaces a missing Seasons', async () => {
+      stubApi((path, url) =>
+        path === '/bootstrap'
+          ? json(200, buildBootstrap({ flags: { seasons: !url.includes(TEAM_B) } }))
+          : undefined,
+      )
+      const router = await routerAt(teamRoute('/seasons'))
+      // The same page for another team is an update, so only the Log asks.
+      const prompt = vi.fn(() => false)
+      router.currentRoute.value.matched.at(-1)!.leaveGuards.add(prompt)
+      await router.push(`/t/${TEAM_B}/seasons`)
+      await flushPromises()
+      expect(prompt).toHaveBeenCalledOnce()
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute('/seasons'))
+      expect(sessionTeam()).toBe(TEST_TEAM_ID)
+      expect(useSession().status.value).toBe('ready')
+    })
+
+    it.each([
+      ['nothing replaces it', () => undefined],
+      ['the same team is opened again', (router: Router) => router.push(`/t/${TEAM_B}/results`)],
+    ])('asks for the slow team once when %s', async (_what, go) => {
+      const { router, slow } = await backToSlowTeam()
+      void go(router)
+      await flushPromises()
+      slow.answer(teamB())
+      await vi.waitFor(() => expect(router.currentRoute.value.params.teamId).toBe(TEAM_B))
+      const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url))
+      expect(urls.filter((url) => url.endsWith('/bootstrap'))).toHaveLength(1)
+      expect(useSession().bootstrap.value!.team.name).toBe('Team B')
+    })
+  })
+
   it('puts the address back when Back fails before any page has opened', async () => {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     vi.spyOn(console, 'error').mockImplementation(() => undefined)

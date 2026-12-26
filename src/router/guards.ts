@@ -11,6 +11,7 @@ import { localStore } from '../lib/storage'
 import { useFlag } from '../composables/useFlag'
 import {
   clearPrivateState,
+  dropOtherTeam,
   LAST_TEAM_KEY,
   loadSession,
   loadTeams,
@@ -50,7 +51,25 @@ export function installSessionGuards(router: Router) {
   const passed = new WeakSet<RouteLocation>() // every `asked`, so a late one never matches by address
   function start(to: RouteLocationRaw, steps = 0) {
     navigations++
-    open.push({ address: router.resolve(to).fullPath, steps })
+    const { fullPath, params } = router.resolve(to)
+    open.push({ address: fullPath, steps })
+    const own = router.currentRoute.value.params.teamId
+    // Only for another team: opening the slow one again shares its request.
+    if (typeof own === 'string' && params.teamId !== sessionTeam()) dropOtherTeam(own)
+  }
+  /** Nothing opens, so the page on screen may need its own team again after a dropped switch. */
+  async function loadOwnTeam() {
+    const page = router.currentRoute.value
+    const { teamId } = page.params
+    if (typeof teamId !== 'string') return
+    dropOtherTeam(teamId)
+    if (sessionTeam() !== teamId || liveStatus.value !== 'loading') return
+    const nav = navigations
+    await loadSession(teamId)
+    if (nav !== navigations) return
+    const next = afterTeamLoad(page, page)
+    if (next === true) setTitle()
+    else void router.push(next)
   }
   const { history } = router.options
   const { push, replace } = router
@@ -87,6 +106,7 @@ export function installSessionGuards(router: Router) {
     const steps = open.reduce((sum, replaced) => sum + replaced.steps, ended!.steps)
     if (steps) go(-steps, false)
     keepHeld()
+    void loadOwnTeam()
   }
 
   setRouteTeam(() => {
@@ -134,19 +154,24 @@ export function installSessionGuards(router: Router) {
     // vue-router drops a superseded navigation itself; `false` would also undo its Back (see `stay`).
     if (nav !== navigations) return true
     await loadSession(teamId)
-    if (nav !== navigations) return true
+    return nav !== navigations || afterTeamLoad(to, from)
+  })
+
+  /** Where to go instead of a page whose team has loaded, or true to show it. */
+  function afterTeamLoad(to: RouteLocationNormalized, from: RouteLocationNormalized) {
     // The live status, not the load's: sign-out or a lost session may have changed it since.
     if (liveStatus.value === 'unauthenticated')
       return { name: 'login', query: { next: to.fullPath } }
     if (to.meta.flag && liveStatus.value === 'ready' && !useFlag(to.meta.flag).value) {
       // The switcher can't know the other team's flags. Its "Try again" comes from the same address.
+      const { teamId } = to.params
       if (from.name === to.name) return { name: 'logger', params: { teamId } }
       const pathMatch = to.path.split('/').slice(3)
       const { query, hash } = to
       return { name: 'team-not-found', params: { teamId, pathMatch }, query, hash }
     }
     return true // otherwise App shows the page, "Try again", or the team's failure page
-  })
+  }
 
   function setTitle() {
     const { meta } = router.currentRoute.value

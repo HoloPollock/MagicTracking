@@ -150,6 +150,12 @@ export function forgetTeam() {
   if (team !== null) resetTeam(null, 'loading')
 }
 
+/** Forgets a team that a dropped switch was loading, so its late answer never shows on `teamId`'s page. */
+export function dropOtherTeam(teamId: string) {
+  // Null after sign-out or leaving a team: nothing to bring back.
+  if (team !== null && team !== teamId) resetTeam(teamId, 'loading')
+}
+
 /** The landing redirect couldn't read the teams list: show "Try again". */
 export function markLandingFailed() {
   resetTeam(null, 'failed')
