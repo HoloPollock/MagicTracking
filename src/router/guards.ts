@@ -1,5 +1,13 @@
 import { nextTick } from 'vue'
-import { START_LOCATION, type Router } from 'vue-router'
+import {
+  isNavigationFailure,
+  NavigationFailureType,
+  START_LOCATION,
+  type RouteLocation,
+  type RouteLocationNormalized,
+  type RouteLocationRaw,
+  type Router,
+} from 'vue-router'
 import { ApiError, setAuthFailureHandler, setRouteTeam, writesSettled } from '../lib/api'
 import { localStore } from '../lib/storage'
 import { useFlag } from '../composables/useFlag'
@@ -36,14 +44,46 @@ export function installSessionGuards(router: Router) {
   // Counts navigations from the moment they start (a newer one may still be held in a page's leave
   // guard, which runs before any global guard), so a guard that resumes after one does nothing.
   let navigations = 0
+  // Every navigation since the last one that ended, the newest last. Back moves the address bar `steps`
+  // before any guard runs, and vue-router undoes that only for a navigation that is refused or fails.
+  // `asked` (before redirects) and `opening` are set once the pages' leave guards let it through.
+  let open: { address: string; steps: number; asked?: RouteLocation; opening?: string }[] = []
+  function start(to: RouteLocationRaw, steps = 0) {
+    navigations++
+    open.push({ address: router.resolve(to).fullPath, steps })
+  }
+  const { history } = router.options
   const { push, replace } = router
-  router.push = (to) => (navigations++, push(to))
-  router.replace = (to) => (navigations++, replace(to))
+  router.push = (to) => (start(to), push(to))
+  router.replace = (to) => (start(to), replace(to))
   // Back, forward, and router.go.
-  router.options.history.listen(() => {
-    if (router.currentRoute.value !== START_LOCATION) navigations++
+  history.listen((to, _from, { delta }) => {
+    if (router.currentRoute.value !== START_LOCATION) start(to, delta)
   })
-  let opening: { nav: number; fullPath: string } | undefined
+  // The browser history silences only one move at a time, so vue-router's undo and ours go as one.
+  const go = history.go.bind(history)
+  let undo = 0
+  history.go = (steps, triggerListeners = true) => {
+    if (triggerListeners) return go(steps)
+    undo += steps
+    queueMicrotask(() => {
+      if (undo) go(undo, false)
+      undo = 0
+    })
+  }
+  /** A refused or failed navigation: if it was the newest, the address goes back to the page on screen. */
+  function stay(to: RouteLocationNormalized) {
+    const asked = to.redirectedFrom ?? to
+    const index = open.findIndex((n) =>
+      n.asked ? n.asked === asked : n.address === asked.fullPath,
+    )
+    if (index < 0) return
+    open.splice(index, 1)
+    if (index < open.length) return // a newer one decides
+    const steps = open.reduce((sum, replaced) => sum + replaced.steps, 0)
+    if (steps) history.go(-steps, false)
+    open = []
+  }
 
   setRouteTeam(() => {
     const { teamId } = router.currentRoute.value.params
@@ -51,13 +91,14 @@ export function installSessionGuards(router: Router) {
   })
 
   router.beforeEach(async (to) => {
+    const newest = open.at(-1)
+    if (newest) Object.assign(newest, { asked: to.redirectedFrom ?? to, opening: to.fullPath })
     // A signed-in member has no use for the sign-in screen.
     if (to.name === 'login' && liveStatus.value === 'ready') return safeNextPath(to.query.next)
     if (!to.meta.landing) return true
     // `/` and the old unprefixed paths go to the last team used here if it is still an active
     // one, else the oldest (MULTI_TEAM §2).
     const nav = navigations
-    opening = { nav, fullPath: to.fullPath }
     let teams
     try {
       teams = await loadTeams()
@@ -82,13 +123,12 @@ export function installSessionGuards(router: Router) {
     const { teamId } = to.params
     if (typeof teamId !== 'string') return true
     const nav = navigations
-    opening = { nav, fullPath: to.fullPath }
     // A switch waits for writes in flight, so the user always sees whether one saved.
     if (sessionTeam() !== null && sessionTeam() !== teamId) await writesSettled()
-    // vue-router drops a superseded navigation's result, but not this guard's side effects.
-    if (nav !== navigations) return false
+    // vue-router drops a superseded navigation itself; `false` would also undo its Back (see `stay`).
+    if (nav !== navigations) return true
     await loadSession(teamId)
-    if (nav !== navigations) return false
+    if (nav !== navigations) return true
     // The live status, not the load's: sign-out or a lost session may have changed it since.
     if (liveStatus.value === 'unauthenticated')
       return { name: 'login', query: { next: to.fullPath } }
@@ -108,8 +148,17 @@ export function installSessionGuards(router: Router) {
     document.title = title ? `${title} · MagicTracking` : 'MagicTracking'
   }
 
-  router.afterEach((_to, _from, failure) => {
-    if (!failure) setTitle()
+  router.afterEach((to, _from, failure) => {
+    if (failure) {
+      if (!isNavigationFailure(failure, NavigationFailureType.cancelled)) stay(to)
+      return
+    }
+    open = []
+    setTitle()
+  })
+  router.onError((error, to) => {
+    stay(to)
+    console.error(error) // vue-router logs it only when nothing listens
   })
 
   setAuthFailureHandler((code, team) => {
@@ -120,7 +169,7 @@ export function installSessionGuards(router: Router) {
     const { fullPath, meta } = router.currentRoute.value
     if (code === 'unauthenticated') {
       clearPrivateState('unauthenticated')
-      const next = opening?.nav === navigations ? opening.fullPath : fullPath
+      const next = open.at(-1)?.opening ?? fullPath
       void nextTick(() => router.push({ name: 'login', query: { next } }))
     } else {
       markTeamRemoved() // App shows this team's access-removed page in place

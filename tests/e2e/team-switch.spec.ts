@@ -22,10 +22,14 @@ const bootstrapFor = (teamId: keyof typeof teams) =>
     archetypes: [...CATALOG.modern, ...CATALOG.pioneer],
   })
 
-/** Answers both teams' calls; team B's bootstrap waits until `releaseB` is called. */
+/** Answers both teams' calls; team B's bootstrap waits until `releaseB`, and again after `holdB`. */
 async function twoTeams(page: Page) {
-  let releaseB!: () => void
-  const bReady = new Promise<void>((resolve) => (releaseB = resolve))
+  let releaseB!: (status?: number) => void
+  let bReady!: Promise<number>
+  const holdB = () => {
+    bReady = new Promise((resolve) => (releaseB = (status = 200) => resolve(status)))
+  }
+  holdB()
   await page.route('**/api/v1/**', async (route) => {
     const { pathname } = new URL(route.request().url())
     const path = endpointPath(pathname)
@@ -42,12 +46,14 @@ async function twoTeams(page: Page) {
       return route.fulfill({ json: bootstrapFor(E2E_TEAM_ID) })
     }
     if (pathname === `/api/v1/teams/${TEAM_B}/bootstrap`) {
-      await bReady
-      return route.fulfill({ json: bootstrapFor(TEAM_B) })
+      const status = await bReady
+      if (status === 200) return route.fulfill({ json: bootstrapFor(TEAM_B) })
+      const error = { code: 'internal', message: 'x', requestId: 'e2e' }
+      return route.fulfill({ status, json: { error } })
     }
     return route.fallback()
   })
-  return { releaseB }
+  return { holdB, releaseB: (status?: number) => releaseB(status) }
 }
 
 /** A client-side route change, as back/forward or the switcher (#456) make: no page load. */
@@ -73,4 +79,71 @@ test("team A's data never renders under team B's URL", async ({ page }) => {
   await expect(page.locator('#deck-value')).toContainText(PHOENIX.name)
   await expect(page.getByText(ENERGY.name)).toHaveCount(0)
   await expect(page.getByText('Team Thursday')).toHaveCount(0)
+})
+
+async function switchTeam(page: Page, isMobile: boolean, from: string, to: string) {
+  if (isMobile) await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('button', { name: `Current team ${from}` }).click()
+  await page.getByRole('dialog').getByRole('link', { name: to }).click()
+}
+
+for (const status of [200, 500]) {
+  test(`Back twice past a slow team keeps the address of the page on screen (${status})`, async ({
+    page,
+    isMobile,
+  }) => {
+    const { holdB, releaseB } = await twoTeams(page)
+    const deck = page.locator('#deck-value')
+    await page.goto(`/t/${E2E_TEAM_ID}`)
+    await switchTeam(page, isMobile, 'Team Thursday', 'Friday Testing')
+    releaseB()
+    await expect(deck).toContainText(PHOENIX.name)
+    await switchTeam(page, isMobile, 'Friday Testing', 'Team Thursday')
+    await expect(deck).toContainText(ENERGY.name)
+
+    holdB()
+    const slowAnswer = page.waitForResponse(`**/api/v1/teams/${TEAM_B}/bootstrap`)
+    await page.evaluate('history.back()')
+    await expect(page).toHaveURL(`/t/${TEAM_B}`)
+    await expect(page.getByRole('status')).toContainText('Loading your team')
+    await page.evaluate('history.back()')
+    await expect(deck).toContainText(ENERGY.name)
+    releaseB(status)
+    await (await slowAnswer).finished()
+    // The wrong address arrived a moment after the answer, so give it the time to.
+    await page.waitForTimeout(300)
+    await expect(page).toHaveURL(`/t/${E2E_TEAM_ID}`)
+    await page.reload()
+    await expect(deck).toContainText(ENERGY.name)
+  })
+}
+
+test('Back past a slow team to a page that fails to download puts the address back in one move', async ({
+  page,
+}) => {
+  await twoTeams(page)
+  const home = `/t/${E2E_TEAM_ID}`
+  const deck = page.locator('#deck-value')
+  await page.goto(home)
+  await expect(deck).toContainText(ENERGY.name)
+  // Entries the app never opened: Safari would answer a page it has loaded before from memory.
+  await page.evaluate(
+    `${JSON.stringify([`${home}/nope`, `/t/${TEAM_B}`, home])}.forEach((current) =>
+      history.pushState({ current, position: history.state.position + 1 }, '', current))`,
+  )
+  await page.reload()
+  await expect(deck).toContainText(ENERGY.name)
+
+  await page.route('**/assets/NotFoundPage*', (route) => route.abort())
+  await page.evaluate(`window.moves = 0; addEventListener('popstate', () => moves++)`)
+  await page.evaluate('history.back()')
+  await expect(page).toHaveURL(`/t/${TEAM_B}`)
+  const failed = page.waitForEvent('requestfailed')
+  await page.evaluate('history.back()')
+  await failed
+  await expect(page).toHaveURL(home)
+  await page.waitForTimeout(300) // a second move back would follow the first
+  await expect(page).toHaveURL(home)
+  // Two moves would make vue-router open the page on screen again, asking its leave prompt.
+  expect(await page.evaluate('moves')).toBe(3)
 })
