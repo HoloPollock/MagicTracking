@@ -678,7 +678,8 @@ describe('switching teams', () => {
     async function seasonsAskingAgain(clicked = '/seasons') {
       const flags = { seasons: true }
       stubApi((path) => (path === '/bootstrap' ? json(200, buildBootstrap({ flags })) : undefined))
-      const router = await routerAt(teamRoute('/seasons'))
+      const router = await routerAt(teamRoute('/admin/archetypes'))
+      await router.push(teamRoute('/seasons'))
       const slow = holdRequests((url) => url.includes(TEAM_B))
       void router.push(`/t/${TEAM_B}`)
       await slow.asked()
@@ -727,6 +728,58 @@ describe('switching teams', () => {
         failDownload()
         await vi.waitFor(() => expect(document.title).toBe(`${title} · MagicTracking`))
         expect(router.currentRoute.value.fullPath).toBe(address)
+      },
+    )
+
+    const changesThatOpenNothing: [string, (router: Router) => () => void][] = [
+      [
+        'a leave prompt refuses it',
+        (router) => {
+          const page = router.currentRoute.value.matched.at(-1)!
+          let refuse!: () => void
+          const prompt = () => new Promise<boolean>((resolve) => (refuse = () => resolve(false)))
+          page.leaveGuards.add(prompt)
+          void router.push(teamRoute('/decks'))
+          page.leaveGuards.delete(prompt)
+          return () => refuse()
+        },
+      ],
+      [
+        'it is a Back that fails to download',
+        (router) => {
+          const fail = holdDownload(router, 'admin-archetypes')
+          router.back()
+          return fail
+        },
+      ],
+      [
+        'Privacy fails to download',
+        (router) => {
+          const fail = holdDownload(router, 'privacy')
+          router.push('/privacy').catch(() => undefined)
+          return fail
+        },
+      ],
+    ]
+    it.each(
+      answers.flatMap(([what, ...row]) =>
+        changesThatOpenNothing.map(([how, start]) => [how, what, start, ...row] as const),
+      ),
+    )(
+      'after a newer page change ends (%s), acts on its own team, which answered meanwhile: it %s',
+      async (_how, _what, start, answer, address, title) => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined)
+        const { router, own } = await seasonsAskingAgain()
+        const end = start(router)
+        await flushPromises()
+        own.answer(answer())
+        await flushPromises()
+        expect(router.currentRoute.value.fullPath).toBe(teamRoute('/seasons'))
+        expect(document.title).toBe('Seasons · MagicTracking')
+        end()
+        await vi.waitFor(() => expect(document.title).toBe(`${title} · MagicTracking`))
+        expect(router.currentRoute.value.fullPath).toBe(address)
+        expect(router.options.history.location).toBe(address)
       },
     )
 
@@ -1511,6 +1564,22 @@ describe('Try again', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
     expect(router.currentRoute.value.query.next).toBe(asked)
     expect(remembered()).toEqual([])
+  })
+
+  it('remembers a team that failed to load only once Try again loads it', async () => {
+    const loaded = (path: string) => (path === '/bootstrap' ? json(200, bootstrap) : undefined)
+    stubApi((path, url) => (url.includes(TEAM_B) ? apiError(500, 'internal') : loaded(path)))
+    const { router, tryAgain } = await appAt(teamRoute())
+    await router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
+
+    stubApi(loaded)
+    await tryAgain()!.trigger('click')
+    await vi.waitFor(() => expect(useSession().status.value).toBe('ready'))
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(`/t/${TEAM_B}`)
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEAM_B)
   })
 
   it('stays after a landing at / fails twice, then opens the team', async () => {
