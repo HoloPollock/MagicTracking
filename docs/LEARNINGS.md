@@ -34,6 +34,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - Chromium's `clientWidth` on a text input already leaves out the padding, unlike on other elements. Subtracting the padding again makes a field look 52px narrower than it is; measure from `getBoundingClientRect()` less padding and borders (#763).
 - vue-router's memory history moves at once; the browser's moves later, and silences only one `history.go(n, false)` at a time. Two in the same tick send an extra popstate that unit tests can't show, so check Back handling in a browser test too (#798).
 - vue-router reports a `delta` of 0 both when a link to `#main` adds an entry and when Back leaves that entry, so a history listener can't tell the two apart (#802).
+- History, in tests and in the browser, stops at its last entry, so an undo that moves too far forward passes unnoticed. Give a Back test an entry after the page on screen (#804).
 
 ## Dev Backend
 
