@@ -3,6 +3,7 @@ import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { Archetype } from '../../shared/contracts/archetypes'
 import { FORMATS, PLATFORMS, PLAY_CONTEXTS } from '../../shared/contracts/common'
+import type { ListedMatch } from '../../shared/contracts/matches'
 import {
   matchupsResponseSchema,
   playersResponseSchema,
@@ -245,13 +246,11 @@ const players = useReport(
 const recent = useRecentMatches(key)
 // Every player named by a loaded report or match, kept so the filter's name doesn't flicker on a reload.
 const playerNames = reactive(new Map<string, string>())
-watch([players.data, recent.items], ([report, matches]) => {
-  for (const { player } of [
-    ...(report?.rows ?? []),
-    ...matches.map((m) => ({ player: m.reporter })),
-  ])
-    playerNames.set(player.membershipId, player.displayName)
-})
+const nameAll = (players: ListedMatch['reporter'][]) => {
+  for (const p of players) playerNames.set(p.membershipId, p.displayName)
+}
+watch(players.data, (data) => data && nameAll(data.rows.map((r) => r.player)))
+watch(recent.items, (items) => nameAll(items.map((m) => m.reporter)))
 watch(viewer, () => playerNames.clear())
 const tables = [own, opponents, players, recent]
 const tablesFailed = computed(() =>

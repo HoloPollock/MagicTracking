@@ -1674,15 +1674,38 @@ describe('results: every team report is a game between teammates (#744)', () => 
     const w = await mountOnly('/results?view=team&player=m2')
     expect(filterLine(w)).toContain('Showing Alex Rivera')
     const asked = () =>
-      w.fetch.mock.calls.map(([url]) => url).filter((url) => !url.includes('/reports/players'))
+      w.fetch.mock.calls.map(([url]) => url).filter((url) => /member|matches/.test(url))
     const before = asked()
     await w.get('.rs-filterbar button[aria-haspopup="dialog"]').trigger('click')
     await flushPromises()
     const select = w.get<HTMLSelectElement>('#rs-f-player').element
     expect(select.selectedOptions[0]!.text.trim()).toBe('Alex Rivera')
-    expect(asked().filter((url) => /member|matches/.test(url))).toEqual(
-      before.filter((url) => /member|matches/.test(url)),
+    expect(asked()).toEqual(before)
+    w.unmount()
+  })
+
+  it('follows a new name in the Players report, though Recent matches still has the old one', async () => {
+    let displayName = 'Alex Rivera'
+    const w = await mountAt(
+      '/results?view=team&player=m2',
+      () => json(200, decisiveSummary),
+      true,
+      [
+        [`${TEAM_API}/matches`, () => json(200, buildMatchList({ items }))],
+        [
+          `${TEAM_API}/reports/players`,
+          () => {
+            const player = { membershipId: 'm2', displayName, formerMember: false }
+            return json(200, buildPlayers({ rows: [buildPlayerRow({ player, ...decisive })] }))
+          },
+        ],
+      ],
     )
+    expect(filterLine(w)).toContain('Showing Alex Rivera')
+    displayName = 'Alex Moreno'
+    await w.get('input[role="switch"]').setValue(true)
+    await flushPromises()
+    expect(filterLine(w)).toContain('Showing Alex Moreno')
     w.unmount()
   })
 
@@ -1697,12 +1720,7 @@ describe('results: every team report is a game between teammates (#744)', () => 
   })
 
   it.each([
-    [
-      'the account changes',
-      async (_w: Page) => {
-        await refreshSession()
-      },
-    ],
+    ['the account changes', () => refreshSession()],
     [
       'another team opens',
       async (w: Page) => {
