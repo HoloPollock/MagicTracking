@@ -1,6 +1,8 @@
 import { expect, test, type Page } from './fixtures'
 import { CATALOG, E2E_TEAM_ID, ENERGY, ME, PHOENIX, endpointPath } from './logger-stub'
 import { buildBootstrap } from '../builders/bootstrap'
+import { buildMatchList } from '../builders/matches'
+import { buildMatchups, buildSummary } from '../builders/reports'
 import { buildTeam, buildTeams } from '../builders/teams'
 
 // Two teams the player belongs to; each sees only its own deck (MULTI_TEAM §8).
@@ -51,6 +53,9 @@ async function twoTeams(page: Page) {
       const error = { code: 'internal', message: 'x', requestId: 'e2e' }
       return route.fulfill({ status, json: { error } })
     }
+    if (path === '/matches') return route.fulfill({ json: buildMatchList() })
+    if (path === '/reports/summary') return route.fulfill({ json: buildSummary() })
+    if (path === '/reports/matchups') return route.fulfill({ json: buildMatchups() })
     return route.fallback()
   })
   return { holdB, releaseB: (status?: number) => releaseB(status) }
@@ -197,7 +202,9 @@ for (const [answer, path] of [
     await expect(sheet).toBeHidden()
     await page.waitForTimeout(300)
     await expect(page).toHaveURL(path)
-    await expect(page.locator('#deck-value')).toHaveCount(answer === 'Discard' ? 0 : 1)
+    await expect(page.getByRole('heading', { level: 1, name: 'Results' })).toBeVisible({
+      visible: answer === 'Discard',
+    })
   })
 }
 
