@@ -1,0 +1,141 @@
+[
+ {
+  "verdict": "needs_validation",
+  "fingerprint": "client-sign-out-failure-reported-as-signed-out",
+  "title": "A failed sign-out looks successful while the session stays valid",
+  "description": "authClient.signOut() ignores the HTTP status and signOut() swallows a rejected request. The SPA then clears its state and shows a signed-out screen. If the request never reached the server or was refused (offline, a 15 s timeout the server did not act on, a proxy or firewall 429, or possibly a 5xx), nothing ends the database session or expires the HttpOnly cookie. The next person on that browser who opens / or a team page, or goes Back to one, gets the previous user's session, with that user's teams and roles. The session lasts 7 days and renews on use, so continued use can extend it. This needs a shared browser and a failed sign-out. Suggested fix: make authClient.signOut throw when !res.ok, still clear local data, and say that sign-out did not finish, with a retry, instead of showing a plain signed-out page. Regression cases: a rejected fetch and a 429 or 500 answer must not present as signed out.",
+  "claimed_root_cause": "authClient.signOut does not check res.ok, and useSession's signOut catches every error and unconditionally sets the unauthenticated state, although only a response from the server can end the HttpOnly cookie session.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "src/components/AppShell.vue",
+    "line": 35,
+    "scope": "onSignOut",
+    "description": "The user chooses Sign out. The no-team, team-unavailable and join pages call the same signOut."
+   },
+   {
+    "kind": "propagation",
+    "file": "src/lib/auth.ts",
+    "line": 24,
+    "scope": "authClient.signOut",
+    "description": "POST /api/auth/sign-out with a 15 s timeout; the response is discarded, so 429 and 5xx resolve as success."
+   },
+   {
+    "kind": "propagation",
+    "file": "src/composables/useSession.ts",
+    "line": 160,
+    "scope": "signOut",
+    "description": "A rejected fetch (offline, timeout) is caught and discarded."
+   },
+   {
+    "kind": "sink",
+    "file": "src/composables/useSession.ts",
+    "line": 161,
+    "scope": "signOut",
+    "description": "Local state is cleared as unauthenticated and the caller shows a signed-out screen, although the server session and cookie may remain."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "src/lib/auth.ts",
+    "line": 24,
+    "description": "The fetch result is never checked."
+   },
+   {
+    "file": "src/composables/useSession.ts",
+    "line": 160,
+    "description": ".catch(() => undefined) before clearing state."
+   },
+   {
+    "file": "src/components/AppShell.vue",
+    "line": 36,
+    "description": "Unconditional navigation to the login page."
+   },
+   {
+    "file": "server/auth/auth.ts",
+    "line": 106,
+    "description": "Sessions last 7 days and renew on use, at most once a day."
+   },
+   {
+    "file": "src/router/guards.ts",
+    "line": 110,
+    "description": "A later visit to / loads the team list with whatever cookie survives."
+   },
+   {
+    "file": "src/router/guards.ts",
+    "line": 136,
+    "description": "Opening or going Back to a team page reloads its bootstrap from the server, which would succeed with a surviving cookie."
+   },
+   {
+    "file": "docs/ops/RUNBOOK.md",
+    "line": 191,
+    "description": "The documented RL auth rule limits POSTs under /api/auth/ to 20 per 60 s per IP, so sign-out can be answered 429."
+   }
+  ],
+  "blockers": [
+   "The surviving session after a failed sign-out has not been observed: local execution of target code is unavailable (node_modules absent, sandbox unproven). Better Auth's source is also unavailable, so it is unknown whether a 5xx from its sign-out handler still expires the cookie."
+  ],
+  "validation_plan": {
+   "local": "With a dummy user in a local test-mode app, make POST /api/auth/sign-out answer 429 in a browser test (and separately abort it), press Sign out, then remove the interception and open /. Expected if the claim holds: the sign-in page appears first, then the dummy user's team opens without signing in.",
+   "deployment": "Owner check on a preview with a test account: block the sign-out request in browser devtools, press Sign out, unblock, open /, and see whether the session is still there."
+  }
+ },
+ {
+  "verdict": "needs_validation",
+  "fingerprint": "server/services/members.ts:updateMember:repeat-removal-deletes-former-member-sessions",
+  "title": "Team admin can sign out a former member again by re-sending the removal",
+  "description": "PATCH /api/v1/teams/:teamId/members/:id with {status:'removed'} on an already removed membership of the path team, including one whose owner left voluntarily, still deletes every session of that user if they have no active membership in any team. The caller must be an admin of a team the victim once belonged to; any signed-in user can create a team, but the victim must have joined that team at some point. Each request ends the sessions that exist then, so repeating it can sign the victim out before they join or create another team. It is a race against those actions, and it stops working once the victim has an active membership anywhere. No team data is disclosed or changed.",
+  "claimed_root_cause": "The session deletion in updateMember's removal branch is outside the `if (isActive)` guard, so a request that removes nobody still ends the account-wide sessions of a user who is no longer in the admin's team.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "server/api/v1/teams/[teamId]/members/[id].patch.ts",
+    "line": 11,
+    "scope": "PATCH members/:id",
+    "description": "A signed-in admin of the path team submits {status:'removed'} with a former member's membership id; the team middleware checks only the caller's own membership."
+   },
+   {
+    "kind": "propagation",
+    "file": "server/services/members.ts",
+    "line": 108,
+    "scope": "updateMember",
+    "description": "The caller is an active admin and the target row belongs to their team, so the removal branch runs for an already removed target; isActive (line 109) skips only the last-admin check and the status update."
+   },
+   {
+    "kind": "sink",
+    "file": "server/services/members.ts",
+    "line": 128,
+    "scope": "updateMember",
+    "description": "All sessions of target.userId are deleted when that user has no active membership in any team."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "server/services/members.ts",
+    "line": 122,
+    "description": "The only conditions on session deletion are a non-null target.userId and no other active membership; the target's prior status is not checked."
+   },
+   {
+    "file": "docs/teams/MULTI_TEAM.md",
+    "line": 57,
+    "description": "Policy: a user who leaves a team keeps their sessions. This path lets that team's admin delete them afterwards."
+   },
+   {
+    "file": "BACKEND_ARCHITECTURE.md",
+    "line": 126,
+    "description": "Policy ties session revocation to a removal. The accepted risk in docs/security/THREAT_MODEL.md covers deletion on removal, not on a repeat request against a former member."
+   },
+   {
+    "file": "tests/integration/services/members.test.ts",
+    "line": 236,
+    "description": "The test calls repeat removal a no-op but asserts only removedAt, not sessions."
+   }
+  ],
+  "blockers": [
+   "The session deletion on a repeat removal has not been observed: local execution of target code is unavailable (node_modules absent, and the required OS sandbox with read-only target and resource limits is unproven). Source shows no other guard on the path."
+  ],
+  "validation_plan": {
+   "local": "With dummy tenants in the integration test database: user S belongs only to team A and leaves (leaveTeam) or is removed by admin A. Insert one new session row for S. Call updateMember(db, adminA, S_membershipId, {status:'removed'}) and count S's sessions. The intended count is 1; current source predicts 0. After a fix that deletes sessions only when isActive is true, expect 1, and the first removal of an active member with no other team must still leave 0."
+  }
+ }
+]

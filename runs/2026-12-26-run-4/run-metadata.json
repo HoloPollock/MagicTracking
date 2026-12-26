@@ -1,0 +1,46 @@
+{
+ "run_id": "2026-12-26-run-4",
+ "repo": "HoloPollock/MagicTracking",
+ "target": "<target>",
+ "source_ref": {
+  "commit": "6ab540640ff5d9dcf399c75ae0c173bf7d86fbe8",
+  "branch": "origin/main",
+  "dirty": false
+ },
+ "profile": "quick",
+ "scope_paths": [
+  "."
+ ],
+ "budget": {
+  "max_agent_invocations": 25,
+  "spent": 18
+ },
+ "execution_policy": "sandboxed-source-and-local-only",
+ "selected_companions": [
+  "WEB-PROTOCOL-AND-AUTH.md",
+  "DATA-ISOLATION-AND-LIFECYCLE.md",
+  "SUPPLY-CHAIN-AND-RELEASE.md",
+  "CLIENT-SIDE.md",
+  "CLOUD-AND-DEPLOYMENT.md"
+ ],
+ "prior_runs": [
+  "run-1 (926451c)",
+  "run-2 (7b01cf6)",
+  "run-3 (f7657d3)"
+ ],
+ "shared_file_owners": {
+  "run-metadata.json": "parent",
+  "architecture.md": "parent",
+  "coverage-ledger.json": "parent",
+  "findings.json": "parent",
+  "REPORT.md": "parent",
+  "FINDINGS-DETAIL.md": "parent",
+  "NEEDS-VALIDATION.md": "parent"
+ },
+ "trigger": "Scheduled weekly audit (Saturday)",
+ "run_status": "complete",
+ "budget_plan": "4 recon + 11 hunters (all 19 units, related units grouped) + 1 final critic (quick) + 9 left as validation reserve = 25.",
+ "local_execution": "unavailable: node_modules absent (installing forbidden); the combined sandbox (recursive read-only view, pids and memory limits) was not proven. All checks source-only.",
+ "final_critic": "crit-final: 2 missing units accepted and deferred (quick_profile_final_critic); 0 reassign_ids; 2 prior leads resolved.",
+ "validation": "ver-sessions and ver-signout: both needs_validation. Quick profile: Phase 3 and Phase 5 merged."
+}
