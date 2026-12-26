@@ -208,6 +208,30 @@ for (const [answer, path] of [
   })
 }
 
+test('Forward to the team an unsaved match is still asking about names the page it opens', async ({
+  page,
+}) => {
+  const { releaseB } = await twoTeams(page)
+  releaseB()
+  const home = `/t/${E2E_TEAM_ID}`
+  const results = `/t/${TEAM_B}/results`
+  await page.goto(home)
+  await addEntries(page, results, home)
+  await page.getByRole('button', { name: 'Mark as Unknown' }).click()
+  const sheet = page.getByRole('alertdialog', { name: 'Discard this match?' })
+  await page.evaluate('history.back()')
+  await expect(sheet).toBeVisible()
+  await page.evaluate('history.back()')
+  await expect(page).toHaveURL(home)
+  await page.evaluate('history.forward()')
+  await page.waitForTimeout(300) // the wrong address arrived a moment after the question
+  await expect(page).toHaveURL(results)
+  await sheet.getByRole('button', { name: 'Discard' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Results' })).toBeVisible()
+  await page.waitForTimeout(300)
+  await expect(page).toHaveURL(results)
+})
+
 test('Back twice past a page whose download then fails names the page it opened', async ({
   page,
 }) => {

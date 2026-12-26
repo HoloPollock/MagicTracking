@@ -42,9 +42,10 @@ export function installSessionGuards(router: Router) {
   // Counts navigations from the moment they start (a newer one may still be held in a page's leave
   // guard, which runs before any global guard), so a guard that resumes after one does nothing.
   let navigations = 0
-  // Every navigation since the last one that opened a page, the newest last; `stay` keeps only those
-  // a leave guard still holds. Back moves the address bar `steps` before any guard runs; `stay` moves
-  // it back. `asked` (before redirects) and `opening` are set once the leave guards let it through.
+  // Every navigation since the last one that opened a page or was undone, the newest last, and any
+  // older one the page's leave guard still holds. Back moves the address bar `steps` before any guard
+  // runs; `stay` moves it back. `asked` (before redirects) and `opening` are set once the leave guards
+  // let it through.
   let open: { address: string; steps: number; asked?: RouteLocation; opening?: string }[] = []
   const passed = new WeakSet<RouteLocation>() // every `asked`, so a late one never matches by address
   function start(to: RouteLocationRaw, steps = 0) {
@@ -66,6 +67,10 @@ export function installSessionGuards(router: Router) {
   history.go = (steps, triggerListeners = true) => {
     if (triggerListeners || !shown()) go(steps, triggerListeners)
   }
+  /** One a leave guard still holds ends later, and must not be taken for a newer one to its address. */
+  function keepHeld() {
+    open = open.filter((n) => !n.asked).map(({ address }) => ({ address, steps: 0 }))
+  }
   /** A navigation that opened nothing: if it was the newest, the address goes back to the page on screen. */
   function stay(to: RouteLocationNormalized) {
     const asked = to.redirectedFrom ?? to
@@ -81,8 +86,7 @@ export function installSessionGuards(router: Router) {
     }
     const steps = open.reduce((sum, replaced) => sum + replaced.steps, ended!.steps)
     if (steps) go(-steps, false)
-    // One a leave guard still holds ends later, and must not be taken for a newer one to its address.
-    open = open.filter((n) => !n.asked).map(({ address }) => ({ address, steps: 0 }))
+    keepHeld()
   }
 
   setRouteTeam(() => {
@@ -150,9 +154,10 @@ export function installSessionGuards(router: Router) {
     document.title = title ? `${title} · MagicTracking` : 'MagicTracking'
   }
 
-  router.afterEach((to, _from, failure) => {
+  router.afterEach((to, from, failure) => {
     if (failure) return stay(to)
-    open = []
+    if (to.matched.at(-1) === from.matched.at(-1)) keepHeld()
+    else open = [] // a page that has gone may never answer
     setTitle()
   })
   router.onError((error, to) => {
