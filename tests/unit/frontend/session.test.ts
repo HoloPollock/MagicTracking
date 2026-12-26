@@ -490,6 +490,59 @@ describe('switching teams', () => {
     expect(sessionTeam()).toBe(TEST_TEAM_ID)
   })
 
+  it('puts the address back when Back fails before any page has opened', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const history = createMemoryHistory()
+    history.push(teamRoute('/results'))
+    history.push(teamRoute('/decks'))
+    const router = createAppRouter(history)
+    installSessionGuards(router)
+    downloadPage(router, 'results', Promise.reject(new TypeError('offline')))
+    downloadPage(router, 'decks', Promise.reject(new TypeError('offline')))
+    await router.push(teamRoute('/decks')).catch(() => undefined)
+    const loaded = history.location
+    router.back()
+    await flushPromises()
+    expect(history.location).toBe(loaded)
+  })
+
+  it.each([
+    ['refused after', true, true],
+    ['refused before', true, false],
+    ['failed after', false, true],
+    ['failed before', false, false],
+  ])(
+    'names the page a second Back opened when the first Back is %s it opens',
+    async (_what, ask, late) => {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const router = await routerAt('/privacy')
+      router.options.history.push(teamRoute('/results'))
+      await router.push(teamRoute('/team'))
+      let failDownload!: (error: Error) => void
+      downloadPage(router, 'results', new Promise((_resolve, reject) => (failDownload = reject)))
+      const answers: ((leave: boolean) => void)[] = []
+      router.currentRoute.value.matched
+        .at(-1)!
+        .leaveGuards.add(() => new Promise<boolean>((resolve) => answers.push(resolve)))
+      router.back()
+      await flushPromises()
+      if (!ask) answers[0]!(true)
+      await flushPromises()
+      router.back()
+      await flushPromises()
+      const endFirst = () => (ask ? answers[0]!(false) : failDownload(new TypeError('offline')))
+      const openSecond = () => answers[1]!(true)
+      for (const step of late ? [openSecond, endFirst] : [endFirst, openSecond]) {
+        step()
+        await flushPromises()
+      }
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/privacy'))
+      expect(router.options.history.location).toBe('/privacy')
+    },
+  )
+
   it.each([
     ['refused', true],
     ['failed to download', false],

@@ -44,9 +44,9 @@ export function installSessionGuards(router: Router) {
   // Counts navigations from the moment they start (a newer one may still be held in a page's leave
   // guard, which runs before any global guard), so a guard that resumes after one does nothing.
   let navigations = 0
-  // Every navigation since the last one that ended, the newest last. Back moves the address bar `steps`
-  // before any guard runs, and vue-router undoes that only for a navigation that is refused or fails.
-  // `asked` (before redirects) and `opening` are set once the pages' leave guards let it through.
+  // Every navigation since the last one that opened a page or was undone, the newest last. Back moves
+  // the address bar `steps` before any guard runs; `stay` moves it back. `asked` (before redirects)
+  // and `opening` are set once the pages' leave guards let it through.
   let open: { address: string; steps: number; asked?: RouteLocation; opening?: string }[] = []
   function start(to: RouteLocationRaw, steps = 0) {
     navigations++
@@ -56,20 +56,16 @@ export function installSessionGuards(router: Router) {
   const { push, replace } = router
   router.push = (to) => (start(to), push(to))
   router.replace = (to) => (start(to), replace(to))
-  // Back, forward, and router.go.
+  const shown = () => router.currentRoute.value !== START_LOCATION
+  // Back, forward, and router.go. An address typed on the open page has no delta, but adds an entry.
   history.listen((to, _from, { delta }) => {
-    if (router.currentRoute.value !== START_LOCATION) start(to, delta)
+    if (shown()) start(to, delta || 1)
   })
-  // The browser history silences only one move at a time, so vue-router's undo and ours go as one.
+  // vue-router undoes a refused or failed Back even when a newer navigation has moved on from it, so
+  // once a page is shown its silent moves are dropped and only `stay` undoes one.
   const go = history.go.bind(history)
-  let undo = 0
   history.go = (steps, triggerListeners = true) => {
-    if (triggerListeners) return go(steps)
-    undo += steps
-    queueMicrotask(() => {
-      if (undo) go(undo, false)
-      undo = 0
-    })
+    if (triggerListeners || !shown()) go(steps, triggerListeners)
   }
   /** A refused or failed navigation: if it was the newest, the address goes back to the page on screen. */
   function stay(to: RouteLocationNormalized) {
@@ -77,11 +73,15 @@ export function installSessionGuards(router: Router) {
     const index = open.findIndex((n) =>
       n.asked ? n.asked === asked : n.address === asked.fullPath,
     )
-    if (index < 0) return
-    open.splice(index, 1)
-    if (index < open.length) return // a newer one decides
-    const steps = open.reduce((sum, replaced) => sum + replaced.steps, 0)
-    if (steps) history.go(-steps, false)
+    if (index < 0) return // a newer one has opened its page
+    const [ended] = open.splice(index, 1)
+    const newer = open[index]
+    if (newer) {
+      newer.steps += ended!.steps // it decides
+      return
+    }
+    const steps = open.reduce((sum, replaced) => sum + replaced.steps, ended!.steps)
+    if (steps) go(-steps, false)
     open = []
   }
 
