@@ -161,7 +161,6 @@ export async function signOut() {
   clearPrivateState('unauthenticated')
 }
 
-/** Shows the loading state again after a failed load; the retried navigation's guard asks the server. */
 export function leaveFailedState() {
   if (status.value === 'failed') status.value = 'loading'
 }
