@@ -285,6 +285,32 @@ describe('landing', () => {
       expect(useSession().status.value).toBe(status)
     },
   )
+
+  it.each([
+    ['names a team', myTeams],
+    ['fails', () => apiError(500, 'internal')],
+  ])(
+    'keeps the right address after Back twice past / when its slow answer %s',
+    async (_w, answer) => {
+      stubApi(() => apiError(500, 'internal'))
+      const router = await routerAt('/privacy')
+      await router.push('/')
+      await router.push('/access-required')
+      let answerTeams!: (res: Response) => void
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => new Promise<Response>((resolve) => (answerTeams = resolve))),
+      )
+      router.back()
+      await vi.waitFor(() => expect(answerTeams).toBeDefined())
+      router.back()
+      await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/privacy'))
+      answerTeams(answer())
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/privacy')
+      expect(router.options.history.location).toBe('/privacy')
+    },
+  )
 })
 
 describe('switching teams', () => {

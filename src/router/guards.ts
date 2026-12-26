@@ -1,4 +1,4 @@
-import type { Router } from 'vue-router'
+import { START_LOCATION, type Router } from 'vue-router'
 import { ApiError, setAuthFailureHandler, setRouteTeam, writesSettled } from '../lib/api'
 import { localStore } from '../lib/storage'
 import { useFlag } from '../composables/useFlag'
@@ -38,7 +38,10 @@ export function installSessionGuards(router: Router) {
   const { push, replace } = router
   router.push = (to) => (navigations++, push(to))
   router.replace = (to) => (navigations++, replace(to))
-  router.options.history.listen(() => navigations++) // back, forward, and router.go
+  // Back, forward, and router.go.
+  router.options.history.listen(() => {
+    if (router.currentRoute.value !== START_LOCATION) navigations++
+  })
   let opening: { nav: number; fullPath: string } | undefined
 
   setRouteTeam(() => {
@@ -58,14 +61,14 @@ export function installSessionGuards(router: Router) {
     try {
       teams = await loadTeams()
     } catch (error) {
-      if (nav !== navigations) return false
+      if (nav !== navigations) return true
       if (error instanceof ApiError && error.code === 'unauthenticated') {
         return { name: 'login', query: { next: to.fullPath } }
       }
       markLandingFailed()
       return true
     }
-    if (nav !== navigations) return false
+    if (nav !== navigations) return true
     const last = localStore.get(LAST_TEAM_KEY)
     const team = teams.find((t) => t.teamId === last) ?? teams[0]
     if (!team) return { name: 'access-required' }
