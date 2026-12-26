@@ -536,6 +536,30 @@ describe('while signing out is under way (#827)', () => {
       expect(app.wrapper.get('h1').text()).toBe('Join Team Thursday')
     })
 
+    it('never shows after a quick answer to two presses', async () => {
+      const request = held()
+      const app = await openApp(path, request.signOut, routes)
+      await app.press(name)
+      await wait(SIGN_OUT_QUIET_MS / 2)
+      await app.press(name)
+      await request.answer(200)
+      await wait(SIGN_OUT_QUIET_MS)
+      expect(app.wrapper.get('h1').text()).toBe('Join Team Thursday')
+      expect(app.button('Continue with Google')).toBeDefined()
+    })
+
+    it('takes another link out of the address at once, also after the skip link', async () => {
+      const app = await openApp(path, held().signOut, routes)
+      await app.router.push('/join#main')
+      await flushPromises()
+      await app.press(name)
+      await wait(SIGN_OUT_QUIET_MS)
+      await app.router.push('/join#another')
+      await flushPromises()
+      expectWaiting(app)
+      expect(app.address()).toBe('/join')
+    })
+
     it.each([
       [200, 'Join Team Thursday', '/join'],
       [500, 'MagicTracking', FAILED],
