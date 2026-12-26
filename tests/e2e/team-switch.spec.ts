@@ -120,30 +120,30 @@ for (const status of [200, 500]) {
 
 test('Back past a slow team to a page that fails to download puts the address back in one move', async ({
   page,
-  isMobile,
 }) => {
-  const { holdB, releaseB } = await twoTeams(page)
+  await twoTeams(page)
+  const home = `/t/${E2E_TEAM_ID}`
   const deck = page.locator('#deck-value')
-  await page.goto(`/t/${E2E_TEAM_ID}/nope`)
-  await page.getByRole('main').getByRole('link').first().click()
+  await page.goto(home)
   await expect(deck).toContainText(ENERGY.name)
-  await switchTeam(page, isMobile, 'Team Thursday', 'Friday Testing')
-  releaseB()
-  await expect(deck).toContainText(PHOENIX.name)
-  await switchTeam(page, isMobile, 'Friday Testing', 'Team Thursday')
-  await expect(deck).toContainText(ENERGY.name)
-  await page.reload() // the first page's code is no longer in memory
+  // Entries the app never opened: Safari would answer a page it has loaded before from memory.
+  await page.evaluate(
+    `${JSON.stringify([`${home}/nope`, `/t/${TEAM_B}`, home])}.forEach((current) =>
+      history.pushState({ current, position: history.state.position + 1 }, '', current))`,
+  )
+  await page.reload()
   await expect(deck).toContainText(ENERGY.name)
 
-  holdB()
   await page.route('**/assets/NotFoundPage*', (route) => route.abort())
   await page.evaluate(`window.moves = 0; addEventListener('popstate', () => moves++)`)
   await page.evaluate('history.back()')
   await expect(page).toHaveURL(`/t/${TEAM_B}`)
-  await page.evaluate('history.go(-2)')
-  await expect(page).toHaveURL(`/t/${E2E_TEAM_ID}`)
+  const failed = page.waitForEvent('requestfailed')
+  await page.evaluate('history.back()')
+  await failed
+  await expect(page).toHaveURL(home)
   await page.waitForTimeout(300) // a second move back would follow the first
-  await expect(page).toHaveURL(`/t/${E2E_TEAM_ID}`)
+  await expect(page).toHaveURL(home)
   // Two moves would make vue-router open the page on screen again, asking its leave prompt.
   expect(await page.evaluate('moves')).toBe(3)
 })
