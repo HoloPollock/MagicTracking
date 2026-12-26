@@ -144,9 +144,7 @@ async function join() {
   joinButton.value?.focus() // the field goes inert while joining (mockup 17)
   joining.value = true
   const link = linksOpened
-  const stopFollowing = router.beforeEach((to) => {
-    if (unmounted) leavingFor = to
-  })
+  const stopFollowing = router.beforeEach((to) => void (leavingFor = to))
   try {
     const result = await apiRequest('/join', {
       method: 'POST',
@@ -231,8 +229,8 @@ async function recheck() {
  * the new token, drop it from the URL too, and check it instead of the old one.
  */
 onBeforeRouteUpdate((to) => {
-  if (!to.hash) return
   leavingFor = null
+  if (!to.hash) return
   const stripped = { name: 'join', replace: true }
   if (joining.value && to.hash.slice(1) === token) return stripped
   linksOpened++
