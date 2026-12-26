@@ -88,7 +88,7 @@ for (const [path, slow] of [
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/#main$/)
     answer()
-    await expect(page.getByRole('button', { name: 'Save match' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Log a match' })).toBeVisible()
   })
 }
 
