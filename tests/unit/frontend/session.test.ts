@@ -731,8 +731,7 @@ describe('switching teams', () => {
       },
     )
 
-    /** Each starts a page change and returns what ends it without opening a page. */
-    const endings: [string, (router: Router) => () => void][] = [
+    const changesThatOpenNothing: [string, (router: Router) => () => void][] = [
       [
         'a leave prompt refuses it',
         (router) => {
@@ -764,7 +763,7 @@ describe('switching teams', () => {
     ]
     it.each(
       answers.flatMap(([what, ...row]) =>
-        endings.map(([how, start]) => [how, what, start, ...row] as const),
+        changesThatOpenNothing.map(([how, start]) => [how, what, start, ...row] as const),
       ),
     )(
       'after a newer page change ends (%s), acts on its own team, which answered meanwhile: it %s',
