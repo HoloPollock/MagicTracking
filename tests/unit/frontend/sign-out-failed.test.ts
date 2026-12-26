@@ -430,6 +430,27 @@ describe('while signing out is under way (#827)', () => {
     expect(app.address()).toBe('/login')
   })
 
+  it('loads no team for a switch that was waiting on a save', async () => {
+    const other = '00000000-0000-4000-8000-0000000000ff'
+    let save!: (res: Response) => void
+    const request = held()
+    const app = await openApp(teamRoute('/decks'), request.signOut, {
+      '/api/v1/save': () => new Promise((resolve) => (save = resolve)),
+      [`/api/v1/teams/${other}/bootstrap`]: () => json(200, bootstrapFixture),
+    })
+    void apiRequest('/save', { method: 'POST', schema: z.unknown() })
+    void app.router.push(`/t/${other}`)
+    await flushPromises()
+    await app.press('Sign out')
+    await wait(SIGN_OUT_QUIET_MS)
+    save(json(200, {}))
+    await flushPromises()
+    expectWaiting(app)
+    expect(app.requests(`/api/v1/teams/${other}/bootstrap`)).toBe(0)
+    expect(app.address()).toBe(teamRoute('/decks'))
+    expect(localStorage).toHaveLength(0)
+  })
+
   it('does not open sign-in early for a team opened just after the press that answers 401', async () => {
     const other = '00000000-0000-4000-8000-0000000000ff'
     const request = held()
@@ -513,6 +534,25 @@ describe('while signing out is under way (#827)', () => {
       await request.answer(status)
       expect(app.requests('/api/v1/invites/preview')).toBe(checked + 1)
       expect(app.wrapper.get('h1').text()).toBe('Join Team Thursday')
+    })
+
+    it.each([
+      [200, 'Join Team Thursday', '/join'],
+      [500, 'MagicTracking', FAILED],
+    ])('does not take the skip link for an invite, before a %i answer', async (...row) => {
+      const [status, heading, address] = row
+      const request = held()
+      const app = await openApp(path, request.signOut, routes)
+      const checked = app.requests('/api/v1/invites/preview')
+      await app.press(name)
+      await wait(SIGN_OUT_QUIET_MS)
+      await app.router.push('/join#main')
+      await flushPromises()
+      expect(app.address()).toBe('/join')
+      await request.answer(status)
+      expect(app.address()).toBe(address)
+      expect(app.wrapper.get('h1').text()).toBe(heading)
+      expect(app.requests('/api/v1/invites/preview')).toBe(checked)
     })
 
     it('ends on sign-in when they left it for another page meanwhile', async () => {

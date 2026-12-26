@@ -32,6 +32,9 @@ import { rememberJoining, takeJoining } from '../lib/auth'
 import { memberNameError } from '../lib/memberName'
 import { fieldErrorText } from '../lib/errorText'
 
+/** `#main` is the skip link, not an invite. */
+const tokenIn = (hash: string) => (hash === '#main' ? '' : hash.slice(1))
+
 const route = useRoute()
 const router = useRouter()
 const { leave } = useSignOut()
@@ -41,7 +44,7 @@ const { signingOutShown } = useSession()
  * The raw token lives only in this component's memory: it's read once, removed from the visible
  * URL, and sent in a POST body, never rendered or logged (FRONTEND_ARCHITECTURE §7).
  */
-let token = route.hash.slice(1)
+let token = tokenIn(route.hash)
 const preview = shallowRef<InvitePreviewResponse | null>(null)
 const failed = ref(false)
 /** The team named on "Joining <team>…" when this page is the provider's callback. */
@@ -245,13 +248,13 @@ async function recheck() {
  */
 onBeforeRouteUpdate((to) => {
   leavingFor = null
-  if (!to.hash) return
+  if (!to.hash || to.hash === '#main') return
   const stripped = { name: 'join', replace: true }
-  if (joining.value && to.hash.slice(1) === token) return stripped
+  if (joining.value && tokenIn(to.hash) === token) return stripped
   linksOpened++
   request?.abort()
   request = null
-  token = to.hash.slice(1)
+  token = tokenIn(to.hash)
   takeJoining()
   missing.value = !token
   preview.value = null

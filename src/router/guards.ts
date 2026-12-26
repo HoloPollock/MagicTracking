@@ -127,7 +127,8 @@ export function installSessionGuards(router: Router) {
    * nothing else does either (mockup 826). Another invite link is let through: /join checks it after.
    */
   function heldBySignOut(to: RouteLocationNormalized, from: RouteLocationNormalized) {
-    if (!signOutPending() || (to.name === 'join' && from.name === 'join')) return false
+    const newLink = to.name === 'join' && from.name === 'join' && to.hash !== '#main'
+    if (!signOutPending() || newLink) return false
     return signingOutShown.value || to.name === 'login'
   }
 
@@ -174,6 +175,7 @@ export function installSessionGuards(router: Router) {
     const nav = navigations
     // A switch waits for writes in flight, so the user always sees whether one saved.
     if (sessionTeam() !== null && sessionTeam() !== teamId) await writesSettled()
+    if (heldBySignOut(to, from)) return false
     // vue-router drops a superseded navigation itself; `false` would also undo its Back (see `stay`).
     if (nav !== navigations) return true
     await load(teamId)
