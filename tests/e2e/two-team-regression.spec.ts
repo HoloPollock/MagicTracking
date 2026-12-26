@@ -224,6 +224,7 @@ const PAGES = [
   { path: '/matches/', heading: /^Match details$/, shows: (t: Team) => t.match.note! },
   { path: '/decks', heading: /^Decks$/, shows: (t: Team) => t.deck.name },
   { path: '/team', heading: /^Members/, shows: (t: Team) => t.teammate.displayName },
+  { path: '/seasons', heading: /^Seasons$/, shows: (t: Team) => `${t.word} Season` },
 ]
 
 for (const [self, other] of [
@@ -359,3 +360,43 @@ for (const [path, shown] of [
     await expect(page.getByText(B.word)).toHaveCount(0)
   })
 }
+
+test('a team left with Back that answers "signed out" late keeps the first team and its draft (#775)', async ({
+  page,
+  context,
+  isMobile,
+}) => {
+  await twoTeamApi(context)
+  let answerB!: () => void
+  const slow = new Promise<void>((resolve) => (answerB = resolve))
+  await context.route(`**/api/v1/teams/${B.teamId}/bootstrap`, async (route) => {
+    await slow
+    await route.fulfill({
+      status: 401,
+      json: { error: { code: 'unauthenticated', message: 'x', requestId: 'e2e' } },
+    })
+  })
+  await page.goto(`/t/${A.teamId}/results`)
+  await page.getByRole('link', { name: 'Decks' }).click()
+  await expect(page.getByRole('heading', { name: 'Decks', level: 1 })).toBeVisible()
+
+  if (isMobile) await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('button', { name: `Current team ${A.name}` }).click()
+  const asked = page.waitForRequest(`**/api/v1/teams/${B.teamId}/bootstrap`)
+  await page.getByRole('dialog', { name: 'Your teams' }).getByRole('link', { name: B.name }).click()
+  await asked
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Results', level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'Log', exact: true }).click()
+  await gameButton(page, 'Win').click()
+  await expect(page.getByRole('group', { name: 'Add game 2 result' })).toBeVisible()
+
+  const answered = page.waitForResponse(`**/api/v1/teams/${B.teamId}/bootstrap`)
+  answerB()
+  await (await answered).finished()
+  // The answer is handled a moment after it arrives; nothing on screen should change.
+  await page.evaluate('new Promise((done) => setTimeout(done, 200))')
+  await expect(page).toHaveURL(`/t/${A.teamId}`)
+  await expect(page.locator('#deck-value')).toContainText(A.deck.name)
+  await expect(page.getByRole('group', { name: 'Add game 2 result' })).toBeVisible()
+})

@@ -17,7 +17,7 @@ import {
 } from '../../../src/composables/useSession'
 import type { TeamSummary } from '../../../shared/contracts/teams'
 import { authClient } from '../../../src/lib/auth'
-import { apiRequest, reportAuthFailure } from '../../../src/lib/api'
+import { apiRequest, reportAuthFailure, teamPath } from '../../../src/lib/api'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards, safeNextPath } from '../../../src/router/guards'
 import { z } from 'zod'
@@ -245,7 +245,8 @@ describe('switching teams', () => {
     expect(router.currentRoute.value.name).toBe('privacy')
   })
 
-  it('stays on the first team when a slow switch left with Back gets a 401 while that team reloads', async () => {
+  /** On Results, then Decks, then a slow switch to team B left with Back; both teams still load. */
+  async function leaveSlowSwitch() {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     const router = await routerAt(teamRoute('/results'))
     await router.push(teamRoute('/decks'))
@@ -255,18 +256,57 @@ describe('switching teams', () => {
       vi.fn((url: string) => new Promise<Response>((r) => answers.set(url, r))),
     )
     const bootstrapOf = (teamId: string) => `/api/v1/teams/${teamId}/bootstrap`
-    const slow = router.push(`/t/${TEAM_B}/decks`)
+    void router.push(`/t/${TEAM_B}/decks`)
     await vi.waitFor(() => expect(answers.has(bootstrapOf(TEAM_B))).toBe(true))
     router.back()
     await vi.waitFor(() => expect(answers.has(bootstrapOf(TEST_TEAM_ID))).toBe(true))
-    answers.get(bootstrapOf(TEAM_B))!(apiError(401, 'unauthenticated'))
-    await new Promise((r) => setTimeout(r, 0))
-    answers.get(bootstrapOf(TEST_TEAM_ID))!(json(200, bootstrap))
-    await slow
+    return {
+      router,
+      async slowAnswers401() {
+        answers.get(bootstrapOf(TEAM_B))!(apiError(401, 'unauthenticated'))
+        await new Promise((r) => setTimeout(r, 0))
+      },
+      async firstTeamReloads() {
+        answers.get(bootstrapOf(TEST_TEAM_ID))!(json(200, bootstrap))
+        await vi.waitFor(() => expect(useSession().status.value).toBe('ready'))
+      },
+    }
+  }
 
-    await vi.waitFor(() => expect(useSession().status.value).toBe('ready'))
+  function expectFirstTeam(router: Awaited<ReturnType<typeof routerAt>>) {
     expect(router.currentRoute.value.fullPath).toBe(teamRoute('/results'))
+    expect(useSession().status.value).toBe('ready')
+    expect(useSession().bootstrap.value).not.toBeNull()
     expect(sessionTeam()).toBe(TEST_TEAM_ID)
+  }
+
+  it('stays on the first team when a slow switch left with Back gets a 401 while that team reloads', async () => {
+    const { router, slowAnswers401, firstTeamReloads } = await leaveSlowSwitch()
+    await slowAnswers401()
+    await firstTeamReloads()
+    expectFirstTeam(router)
+  })
+
+  it('stays on the first team when a slow switch left with Back gets a 401 after that team reloaded', async () => {
+    const { router, slowAnswers401, firstTeamReloads } = await leaveSlowSwitch()
+    await firstTeamReloads()
+    const cleared = vi.fn()
+    onClearPrivateState(cleared)
+    await slowAnswers401()
+    expectFirstTeam(router)
+    expect(cleared).not.toHaveBeenCalled()
+  })
+
+  it('goes to sign-in on the next request when the sign-in was gone after all', async () => {
+    const { router, slowAnswers401, firstTeamReloads } = await leaveSlowSwitch()
+    await firstTeamReloads()
+    await slowAnswers401()
+    expectFirstTeam(router)
+
+    stubApi(() => apiError(401, 'unauthenticated'))
+    await expect(apiRequest(teamPath('/decks'), { schema: z.unknown() })).rejects.toThrow()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    expect(useSession().bootstrap.value).toBeNull()
   })
 
   it('opens the Log when a switch from Seasons to a team without it only loads on Try again', async () => {
@@ -480,7 +520,10 @@ describe('after sign-out', () => {
 })
 
 describe('losing the session later', () => {
-  it('a 401 unauthenticated clears private state and routes to login', async () => {
+  it.each([
+    ['the current team', () => teamPath('/decks')],
+    ['no team', () => '/teams'],
+  ])('a 401 for %s clears private state and routes to login', async (_what, path) => {
     let failNext = false
     stubApi(() => (failNext ? apiError(401, 'unauthenticated') : json(200, bootstrap)))
     const router = await routerAt(teamRoute('/results'))
@@ -488,10 +531,11 @@ describe('losing the session later', () => {
     onClearPrivateState(cleared)
 
     failNext = true
-    await expect(apiRequest('/decks', { schema: z.unknown() })).rejects.toMatchObject({
+    await expect(apiRequest(path(), { schema: z.unknown() })).rejects.toMatchObject({
       code: 'unauthenticated',
     })
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    expect(router.currentRoute.value.query.next).toBe(teamRoute('/results'))
 
     expect(cleared).toHaveBeenCalledOnce()
     expect(useSession().bootstrap.value).toBeNull()
