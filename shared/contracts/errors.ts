@@ -16,8 +16,6 @@ export const ERROR_CODES = [
   'idempotency_conflict',
   /** The record is still referenced (for example a deck with matches); archive it instead. */
   'in_use',
-  /** An old unprefixed route called by someone in several teams; use `/teams/:teamId/…`. */
-  'team_required',
   /** `POST /teams` by someone already in 3 teams they created (MULTI_TEAM §1). */
   'team_limit_reached',
   'rate_limited',
@@ -40,7 +38,6 @@ export const ERROR_STATUS = {
   stale_edit: 409,
   idempotency_conflict: 409,
   in_use: 409,
-  team_required: 409,
   team_limit_reached: 409,
   rate_limited: 429,
   unavailable: 503,

@@ -20,13 +20,15 @@ import OpponentPicker from '../logger/OpponentPicker.vue'
 const props = defineProps<{
   filters: ReportFilters
   viewer: string
+  /** Names the page has already loaded, by membership, for a chosen player the list doesn't have. */
+  playerNames: ReadonlyMap<string, string>
   /** The team's decks, archived ones included (the page's deck list). */
   decks: readonly TeamDeck[]
   seasons: Seasons | null
   /** Whether to offer the match detail filters. */
   details: boolean
 }>()
-const emit = defineEmits<{ close: []; apply: [filters: ReportFilters] }>()
+const emit = defineEmits<{ close: []; apply: [filters: ReportFilters]; clear: [] }>()
 
 /** Edits stay in this draft until Show results; closing the sheet discards them. */
 const draft = reactive<ReportFilters>({ ...props.filters })
@@ -294,7 +296,7 @@ function showResults() {
             v-if="draft.player && !playerRows.some((r) => r.player.membershipId === draft.player)"
             :value="draft.player"
           >
-            Selected player
+            {{ playerNames.get(draft.player) ?? 'Selected player' }}
           </option>
           <option
             v-for="r in playerRows"
@@ -332,6 +334,7 @@ function showResults() {
         :format-label="formatLabel"
         :value="chip(draft.ownArchetype)"
         label="Own archetype"
+        list-label="Own archetypes"
         clear-label="Clear own archetype"
         id-base="rs-f-own"
         placeholder="All archetypes"
@@ -346,9 +349,10 @@ function showResults() {
         :format-label="formatLabel"
         :value="chip(draft.opponentArchetype)"
         label="Opposing archetype"
+        list-label="Opposing archetypes"
         clear-label="Clear opposing archetype"
         id-base="rs-f-opp"
-        placeholder="All archetypes, including Unknown"
+        placeholder="All, including Unknown"
         :allow-create="false"
         @select="draft.opponentArchetype = pickId($event)"
         @clear="draft.opponentArchetype = undefined"
@@ -390,11 +394,7 @@ function showResults() {
       <button class="mt-button mt-button--primary mt-button--block" type="submit">
         Show results
       </button>
-      <button
-        class="mt-button mt-button--tertiary"
-        type="button"
-        @click="emit('apply', { view: draft.view })"
-      >
+      <button class="mt-button mt-button--tertiary" type="button" @click="emit('clear')">
         Clear all filters
       </button>
     </form>

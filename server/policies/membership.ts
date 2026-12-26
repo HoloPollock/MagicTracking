@@ -1,7 +1,7 @@
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import { isPathId } from '../../shared/contracts/common'
-import { membership } from '../db/schema/team'
-import type { Db } from '../db/types'
+import { membership, team } from '../db/schema/team'
+import type { Db, Tx } from '../db/types'
 import { AppError } from '../utils/errors'
 import type { Role } from './permissions'
 
@@ -43,10 +43,44 @@ export async function resolveMembership(
   return active(row)
 }
 
+/**
+ * Keeps the team from being emptied or deleted until the write commits. Take it before locking a
+ * membership or claiming a unique name, if the write then inserts a row that references the team or
+ * can wait for one that does: `leaveTeam` locks the team first, so the two could deadlock.
+ */
+export const lockTeam = (
+  tx: Tx,
+  teamId: string,
+  strength: 'key share' | 'no key update' = 'key share',
+) => tx.select({ id: team.id }).from(team).where(eq(team.id, teamId)).for(strength)
+
+/**
+ * The caller's membership as it is now, locked until the write commits: they may have lost the role
+ * since the request started. `lockTeam` says when to lock the team before this. A write that locks
+ * a teammate too names them here: both are locked in id order, as `updateMember` does.
+ */
+export async function recheckMembership(
+  tx: Tx,
+  viewer: ResolvedMembership,
+  teammateId?: string,
+): Promise<ResolvedMembership> {
+  const ids = [viewer.membershipId]
+  if (teammateId !== undefined && isPathId(teammateId)) ids.push(teammateId)
+  const rows = await tx
+    .select(columns)
+    .from(membership)
+    .where(and(inArray(membership.id, ids), eq(membership.teamId, viewer.teamId)))
+    .orderBy(asc(membership.id))
+    .for('share')
+  const row = rows.find((r) => r.membershipId === viewer.membershipId)
+  if (!row) throw accessRemoved()
+  return active(row)
+}
+
+const accessRemoved = () => new AppError('access_removed', 'You do not have access to this team.')
+
 function active(row: { [K in keyof typeof columns]: string }): ResolvedMembership {
-  if (row.status !== 'active') {
-    throw new AppError('access_removed', 'You do not have access to this team.')
-  }
+  if (row.status !== 'active') throw accessRemoved()
   // The column's CHECK constraint guarantees one of the three roles.
   const { membershipId, teamId, role, displayName } = row
   return { membershipId, teamId, role: role as Role, displayName }

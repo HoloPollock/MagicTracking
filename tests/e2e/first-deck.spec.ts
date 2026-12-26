@@ -29,5 +29,6 @@ test('adding the first deck moves focus to New deck, even when the answer comes 
 
   await expect(sheet).toBeHidden()
   await expect(page.getByText('Deck created: Friday Energy')).toBeVisible()
+  await expect(page.getByText('Add a deck to start logging')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'New deck' })).toBeFocused()
 })

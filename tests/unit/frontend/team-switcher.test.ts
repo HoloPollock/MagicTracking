@@ -3,10 +3,18 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
+import { SAVE_TIMEOUT_MS } from '../../../src/composables/useMatchDraft'
+import { rememberDeck } from '../../../src/composables/useRememberedDeck'
 import { apiRequest } from '../../../src/lib/api'
 import { createAppRouter } from '../../../src/router'
 import { z } from 'zod'
-import { readySession, TEST_TEAM_ID, teamRoute } from './session-fixture'
+import {
+  bootstrapFixture,
+  readySession,
+  stallRequests,
+  TEST_TEAM_ID,
+  teamRoute,
+} from './session-fixture'
 import { buildTeam, buildTeams } from '../../builders/teams'
 
 const OTHER = '00000000-0000-4000-8000-0000000000bb'
@@ -77,6 +85,12 @@ describe('team switcher (#456)', () => {
     expect(dialog.get('.ts-footer a').attributes('href')).toBe('/teams/new')
   })
 
+  it("opens another team's Seasons from Seasons", async () => {
+    const w = await mountAt('/seasons')
+    await w.get('.sidebar .team-switch').trigger('click')
+    expect(w.get('dialog').findAll('.ts-team')[1]!.attributes('href')).toBe(`/t/${OTHER}/seasons`)
+  })
+
   it("opens another team's Log from a page that holds one team's record", async () => {
     const w = await mountAt('/matches/m1')
     await w.get('.sidebar .team-switch').trigger('click')
@@ -138,5 +152,23 @@ describe('team switcher (#456)', () => {
     expect(trigger.attributes('aria-describedby')).toBeUndefined()
     await trigger.trigger('click')
     expect(w.find('dialog').exists()).toBe(true)
+  })
+
+  it('is available again, with no error, once an unanswered remembered-deck save times out', async () => {
+    const w = await mountAt('/')
+    const { silent, expire } = stallRequests(SAVE_TIMEOUT_MS)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) => silent(init)),
+    )
+    rememberDeck(bootstrapFixture, 'd1')
+    await flushPromises()
+    const trigger = w.get('.sidebar .team-switch')
+    expect(trigger.attributes('aria-disabled')).toBe('true')
+
+    expire()
+    await flushPromises()
+    expect(trigger.attributes('aria-disabled')).toBeUndefined()
+    expect(w.find('[role="alert"]').exists()).toBe(false)
   })
 })

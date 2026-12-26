@@ -18,6 +18,12 @@ import { season } from '../../../server/db/schema/seasons'
 import { membership, team } from '../../../server/db/schema/team'
 import { listMatches } from '../../../server/services/match-list'
 import { readMatchups, readPlayers, readSummary } from '../../../server/services/reports'
+import {
+  createSeason,
+  deleteSeason,
+  editSeason,
+  setTimeZone,
+} from '../../../server/services/seasons'
 import { databaseUrl } from '../db/test-database'
 
 const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
@@ -87,7 +93,7 @@ beforeAll(async () => {
     { id: teams.b, name: 'Filter B', timeZone: 'UTC' },
   ])
   await db.insert(membership).values([
-    { id: me, teamId: teams.a, displayName: 'Me' },
+    { id: me, teamId: teams.a, displayName: 'Me', role: 'admin' },
     { id: mate, teamId: teams.a, displayName: 'Mate' },
   ])
   for (const format of ['modern', 'standard'] as const) {
@@ -268,6 +274,57 @@ describe('season filter, the same on all four reports (#648)', () => {
       ).rejects.toMatchObject({ status: 404, message: 'No such API route' })
     }
     expect(await total({})).toBe(1)
+  })
+})
+
+describe('after an admin changes a season (SEASONS.md decision 4)', () => {
+  it('every report regroups at once, and All seasons still counts every match', async () => {
+    const admin = { ...viewer, role: 'admin' as const }
+    const dates = { startsOn: '2027-03-01', endsOn: '2027-04-30' }
+    const addSpring = () => createSeason(db, admin, { format: 'modern', name: 'Spring', ...dates })
+    const winter = await addSeason('2027-01-04')
+    const totals = async (spring?: { id: string }) => ({
+      winter: await total({ season: winter }),
+      ...(spring && { spring: await total({ season: spring.id }) }),
+      all: await total({}),
+    })
+
+    await log('2026-12-20T20:00:00Z') // before Winter
+    await log('2027-02-15T20:00:00Z')
+    await log('2027-03-01T06:59:59Z') // 28 February, 23:59:59 in Vancouver; 1 March in New York
+    await log('2027-03-01T07:00:00Z') // 1 March, 00:00:00 in Vancouver
+    await log('2027-03-05T20:00:00Z')
+    await log('2027-04-10T20:00:00Z')
+    await log('2027-05-10T20:00:00Z') // after Spring
+    expect(await totals()).toEqual({ winter: 6, all: 7 })
+
+    const added = await addSpring()
+    expect(await totals(added), 'added in the past').toEqual({ winter: 2, spring: 3, all: 7 })
+
+    const later = { name: 'Spring', ...dates, startsOn: '2027-03-08' }
+    const moved = await editSeason(db, admin, added.id, { ...later, version: added.version })
+    expect(await totals(moved), 'starts later').toEqual({ winter: 4, spring: 1, all: 7 })
+
+    const newName = { ...later, name: 'Spring RCQ', version: moved.version }
+    const renamed = await editSeason(db, admin, added.id, newName)
+    expect(await totals(renamed), 'renamed').toEqual({ winter: 4, spring: 1, all: 7 })
+
+    const noLastDay = { ...newName, endsOn: null, version: renamed.version }
+    const reopened = await editSeason(db, admin, added.id, noLastDay)
+    expect(await totals(reopened), 'last day cleared').toEqual({ winter: 4, spring: 2, all: 7 })
+
+    const back = { name: 'Spring RCQ', ...dates, version: reopened.version }
+    const restored = await editSeason(db, admin, added.id, back)
+    expect(await totals(restored), 'dates put back').toEqual({ winter: 2, spring: 3, all: 7 })
+
+    await setTimeZone(db, admin, { timeZone: 'America/New_York' })
+    expect(await totals(restored), 'timezone changed').toEqual({ winter: 1, spring: 4, all: 7 })
+    await setTimeZone(db, admin, { timeZone: 'America/Vancouver' })
+
+    await deleteSeason(db, admin, added.id, restored.version)
+    expect(await totals(), 'deleted').toEqual({ winter: 6, all: 7 })
+
+    expect(await totals(await addSpring()), 'added again').toEqual({ winter: 2, spring: 3, all: 7 })
   })
 })
 

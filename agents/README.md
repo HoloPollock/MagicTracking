@@ -208,7 +208,7 @@ If you have nothing to do, end the shift quickly. Do not invent work outside the
 
 The owner shares one Claude usage allowance with all the agents and wants to keep headroom for themselves. Every agent checks it with the same script:
 
-1. **Read usage** by running `scripts/agents/usage.sh` from the repository root. It prints one line, `5h=<x> 7d=<y> resets=<UTC time>`, or `unknown`. The numbers are fractions of the account-wide allowance (0.9 means 90%): `5h` is the 5-hour window and `7d` the weekly window. The script sends one tiny request, so run it only at the points this section names, never in a loop.
+1. **Read usage** by running `scripts/agents/usage.sh` from the repository root. It prints one line, `5h=<x> 7d=<y> resets=<UTC time>`, or `unknown`. The numbers are fractions of the account-wide allowance (0.9 means 90%): `5h` is the 5-hour window and `7d` the weekly window. `5h=0 … resets=none` means no 5-hour window is open; the weekly number still counts. The script sends one tiny request, so run it only at the points this section names, never in a loop.
 2. **If it prints `unknown`,** continue and follow your role file's rule for unknown usage, if it has one.
 3. **If either window is at 0.90 or above, skip.**
    - Do no other work and post nothing.

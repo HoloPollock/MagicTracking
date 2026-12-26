@@ -153,7 +153,8 @@ describe('results page', () => {
 
   it('shows the empty states and clears filters', async () => {
     const w = await mountAt('/results?format=modern', () => json(200, buildSummary()), true)
-    expect(w.text()).toContain('No matches for these filters')
+    expect(w.get('.rs-empty').text()).toContain('No matches for these filters')
+    expect(w.get('.rs-empty .mt-help').text()).toBe('Try other filters.')
     await w.get('.rs-empty button').trigger('click')
     await flushPromises()
     expect(w.router.currentRoute.value.query).toEqual({})
@@ -518,6 +519,38 @@ describe('results: include games between teammates (#422)', () => {
     w.unmount()
   })
 
+  it('turns off with "Clear all filters" in the Filters sheet too', async () => {
+    const w = await mountAt(
+      '/results?view=team&format=modern&includeTeammateGames=true',
+      () => json(200, decisiveSummary),
+      true,
+    )
+    const press = async (name: string) => {
+      w.findAll('button')
+        .find((b) => b.text() === name)!
+        .element.click()
+      await flushPromises()
+    }
+    await press('Filters')
+    await press('Clear all filters')
+    expect(w.router.currentRoute.value.query).toEqual({ view: 'team' })
+    expect(w.get<HTMLInputElement>('input[role="switch"]').element.checked).toBe(false)
+    expect(w.find('dialog').exists()).toBe(false)
+    expect(document.activeElement?.textContent?.trim()).toBe('Filters')
+    w.unmount()
+  })
+
+  it('names the two archetype lists in the Filters sheet apart', async () => {
+    const w = await mountAt('/results?format=modern', () => json(200, decisiveSummary), true)
+    await w.get('.rs-filterbar button').trigger('click')
+    await flushPromises()
+    expect(w.findAll('dialog [role="listbox"]').map((l) => l.attributes('aria-label'))).toEqual([
+      'Own archetypes',
+      'Opposing archetypes',
+    ])
+    w.unmount()
+  })
+
   it('hides the count line while results load', async () => {
     const w = await mountAt('/results?view=team', () => new Promise<Response>(() => {}), true)
     expect(toggle(w).exists()).toBe(true)
@@ -610,6 +643,32 @@ describe('results: include games between teammates (#422)', () => {
     await flushPromises()
     expect(w.text()).not.toContain('Sam Okafor')
     expect(w.text()).toContain('Showing Selected player')
+    w.unmount()
+  })
+
+  it.each([
+    [
+      'Players (team)',
+      '/reports/players',
+      () => buildPlayers({ rows: [buildPlayerRow(decisive)] }),
+    ],
+    [
+      'By opposing archetype (team)',
+      '/reports/matchups',
+      () => buildMatchups({ groupBy: 'opponentArchetype', rows: [buildMatchupRow(decisive)] }),
+    ],
+  ])('offers Try again when the %s table fails, and brings it back', async (label, path, body) => {
+    let down = true
+    const w = await mountAt('/results?view=team', () => json(200, decisiveSummary), true, [
+      [`${TEAM_API}${path}`, () => (down ? json(500, {}) : json(200, body()))],
+    ])
+    expect(w.get('.rs-grid [role="alert"]').text()).toContain("Some tables couldn't load.")
+    expect(w.find(`[aria-label="${label}"]`).exists()).toBe(false)
+    down = false
+    await w.get('.rs-grid [role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(w.find('.rs-grid [role="alert"]').exists()).toBe(false)
+    expect(w.find(`[aria-label="${label}"]`).exists()).toBe(true)
     w.unmount()
   })
 
@@ -1465,6 +1524,18 @@ describe('results: platform and play context filters (#639)', () => {
     expect(new Set(asked(w).map(String))).toEqual(new Set(['paper,tournament']))
   })
 
+  it('takes both out of the URL when set back to "All", without a notice', async () => {
+    const w = await openFilters('/results?format=modern&platform=paper&context=testing')
+    await w.get('#rs-f-platform option').setValue()
+    await w.get('#rs-f-context option').setValue()
+    expect(chosen(w, '#rs-f-platform')).toBe('All platforms')
+    expect(chosen(w, '#rs-f-context')).toBe('All play contexts')
+    await w.get('dialog form').trigger('submit')
+    await flushPromises()
+    expect(query(w)).toEqual({ format: 'modern' })
+    expect(w.text()).not.toContain('Some filters were removed')
+  })
+
   it('says which one is not set', async () => {
     const w = await open('/results?platform=not_set&context=not_set')
     expect(showing(w)).toBe('Showing Platform not set · Play context not set')
@@ -1512,4 +1583,199 @@ describe('results: platform and play context filters (#639)', () => {
       expect(w.text()).not.toContain('Some filters were removed')
     },
   )
+})
+
+describe('results: every team report is a game between teammates (#744)', () => {
+  const items = [match('t1', true), match('t2', false)]
+  const mountOnly = (
+    path: string,
+    {
+      excluded = 2,
+      matches = () => json(200, buildMatchList({ items })),
+      bootstrap = () => json(200, bootstrapFixture),
+    } = {},
+  ) =>
+    mountAt(
+      path,
+      (url) =>
+        url.includes('includeTeammateGames=true')
+          ? json(200, buildSummary({ wins: 1, losses: 1 }))
+          : json(200, buildSummary({ excludedTeammateGames: excluded })),
+      true,
+      [
+        [`${TEAM_API}/matches`, matches],
+        [`${TEAM_API}/bootstrap`, bootstrap],
+      ],
+    )
+  type Page = Awaited<ReturnType<typeof mountOnly>>
+  const regions = (w: Page) => w.findAll('[role="region"]').map((r) => r.attributes('aria-label'))
+
+  it.each([
+    ['/results?view=team', 'Only games between teammates so far'],
+    ['/results?view=team&format=modern', 'Only games between teammates for these filters'],
+  ])('at %s says "%s", then only Recent matches', async (path, title) => {
+    const w = await mountOnly(path)
+    expect(w.get('p.mt-hint__title').text()).toBe(title)
+    expect(w.get('.mt-hint .mt-help').text()).toBe(
+      'Turn on “Include games between teammates” to count them.',
+    )
+    expect(w.find('.mt-hint button, .mt-hint a').exists()).toBe(false)
+    expect(w.text()).not.toMatch(/No matches (yet|for these filters)/)
+    expect(regions(w)).toEqual(['Recent matches (team)'])
+    expect(w.findAll('.rs-page tbody tr')).toHaveLength(2)
+    expect(w.find('.rs-stat').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it.each([
+    ['/results?view=team', 'No matches yet'],
+    ['/results?view=team&format=modern', 'No matches for these filters'],
+  ])('at %s still says "%s" when nothing was left out', async (path, title) => {
+    const w = await mountOnly(path, { excluded: 0 })
+    expect(w.text()).toContain(title)
+    expect(w.text()).not.toContain('Only games between teammates')
+    expect(regions(w)).toEqual([])
+    w.unmount()
+  })
+
+  it('shows the numbers when the switch goes on, with focus still on it, and the text when it goes off', async () => {
+    const w = await mountOnly('/results?view=team')
+    const input = w.get<HTMLInputElement>('input[role="switch"]')
+    input.element.focus()
+    await input.setValue(true)
+    await flushPromises()
+    expect(w.get('.rs-stat').text()).toContain('2 reports')
+    expect(w.find('.mt-hint').exists()).toBe(false)
+    expect(regions(w)).toContain('Players (team)')
+    expect(document.activeElement).toBe(input.element)
+    await input.setValue(false)
+    await flushPromises()
+    expect(w.get('.mt-hint__title').text()).toBe('Only games between teammates so far')
+    expect(document.activeElement).toBe(input.element)
+    w.unmount()
+  })
+
+  it('offers Try again when Recent matches fails', async () => {
+    let fail = true
+    const w = await mountOnly('/results?view=team', {
+      matches: () => (fail ? json(500, {}) : json(200, buildMatchList({ items }))),
+    })
+    expect(w.get('.rs-grid [role="alert"]').text()).toContain("Some tables couldn't load.")
+    fail = false
+    await w.get('.rs-grid [role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(regions(w)).toEqual(['Recent matches (team)'])
+    w.unmount()
+  })
+
+  const filterLine = (w: Page) => w.get('.rs-filterbar').text()
+
+  it('names the filtered player from Recent matches, in the filter line and the Filters sheet', async () => {
+    const w = await mountOnly('/results?view=team&player=m2')
+    expect(filterLine(w)).toContain('Showing Alex Rivera')
+    const asked = () => w.fetch.mock.calls.map(([url]) => url)
+    const before = asked()
+    await w.get('.rs-filterbar button[aria-haspopup="dialog"]').trigger('click')
+    await flushPromises()
+    const select = w.get<HTMLSelectElement>('#rs-f-player').element
+    expect(select.selectedOptions[0]!.text.trim()).toBe('Alex Rivera')
+    const pickLists = [
+      '/decks',
+      '/archetypes?format=modern',
+      '/archetypes?format=standard',
+      '/archetypes?format=pioneer',
+      '/reports/players?view=team',
+    ]
+    expect(asked()).toEqual([...before, ...pickLists.map((path) => TEAM_API + path)])
+    w.unmount()
+  })
+
+  it('keeps the filtered name when another filter leaves no rows to read it from', async () => {
+    let list = items
+    const w = await mountOnly('/results?view=team&player=m2', {
+      matches: () => json(200, buildMatchList({ items: list })),
+    })
+    expect(filterLine(w)).toContain('Showing Alex Rivera')
+    list = []
+    await w.router.push(teamRoute('/results?view=team&player=m2&format=modern'))
+    await flushPromises()
+    expect(w.text().replace(filterLine(w), '')).not.toContain('Alex Rivera')
+    expect(filterLine(w)).toContain('Showing Alex Rivera · Modern')
+    w.unmount()
+  })
+
+  it('follows a new name in the Players report, though Recent matches still has the old one', async () => {
+    let displayName = 'Alex Rivera'
+    const w = await mountAt(
+      '/results?view=team&player=m2',
+      () => json(200, decisiveSummary),
+      true,
+      [
+        [`${TEAM_API}/matches`, () => json(200, buildMatchList({ items }))],
+        [
+          `${TEAM_API}/reports/players`,
+          () => {
+            const player = { membershipId: 'm2', displayName, formerMember: false }
+            return json(200, buildPlayers({ rows: [buildPlayerRow({ player, ...decisive })] }))
+          },
+        ],
+      ],
+    )
+    expect(filterLine(w)).toContain('Showing Alex Rivera')
+    displayName = 'Alex Moreno'
+    await w.get('input[role="switch"]').setValue(true)
+    await flushPromises()
+    expect(filterLine(w)).toContain('Showing Alex Moreno')
+    w.unmount()
+  })
+
+  it('says "Selected player" in both places when no loaded data has the name', async () => {
+    const w = await mountOnly('/results?view=team&player=m9')
+    expect(filterLine(w)).toContain('Showing Selected player')
+    await w.get('.rs-filterbar button[aria-haspopup="dialog"]').trigger('click')
+    await flushPromises()
+    const select = w.get<HTMLSelectElement>('#rs-f-player').element
+    expect(select.selectedOptions[0]!.text.trim()).toBe('Selected player')
+    w.unmount()
+  })
+
+  it.each([
+    ['the account changes', () => refreshSession()],
+    [
+      'another team opens',
+      async (w: Page) => {
+        await w.router.push('/t/00000000-0000-4000-8000-0000000000bb/results?view=team&player=m2')
+      },
+    ],
+  ])('forgets a name from Recent matches when %s', async (_what, change) => {
+    let known = true
+    const other = buildBootstrap({
+      viewer: { membershipId: '22222222-2222-4222-8222-222222222222' },
+    })
+    const w = await mountOnly('/results?view=team&player=m2', {
+      matches: () => json(200, buildMatchList({ items: known ? items : [] })),
+      bootstrap: () => json(200, other),
+    })
+    expect(filterLine(w)).toContain('Showing Alex Rivera')
+    known = false
+    await change(w)
+    await flushPromises()
+    expect(filterLine(w)).toContain('Showing Selected player')
+    expect(w.text()).not.toContain('Alex Rivera')
+    w.unmount()
+  })
+
+  it('stays quiet about a table it does not show', async () => {
+    const w = await mountAt(
+      '/results?view=team',
+      () => json(200, buildSummary({ excludedTeammateGames: 2 })),
+      true,
+      [
+        [`${TEAM_API}/reports/players`, () => json(500, {})],
+        [`${TEAM_API}/matches`, () => json(200, buildMatchList({ items }))],
+      ],
+    )
+    expect(w.text()).not.toContain("Some tables couldn't load.")
+    w.unmount()
+  })
 })

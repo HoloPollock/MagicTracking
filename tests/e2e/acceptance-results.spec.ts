@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './fixtures'
 import type { MatchupGroup } from '../../shared/contracts/reports'
-import { CATALOG, ENERGY, signedInLogger, endpointPath } from './logger-stub'
-import { buildMatchList } from '../builders/matches'
+import { CATALOG, E2E_TEAM_ID, ENERGY, signedInLogger, endpointPath } from './logger-stub'
+import { buildListedMatch, buildMatchList } from '../builders/matches'
 import {
   buildMatchupRow,
   buildMatchups,
@@ -198,6 +198,67 @@ test('Team results leave out games between teammates until the switch includes t
   await expect(toggle).not.toBeChecked()
 })
 
+test('a team with only games between teammates is told so, and sees them once the switch is on (#744)', async ({
+  page,
+}) => {
+  await signedInLogger(page)
+  await page.route('**/api/v1/**', (route) => {
+    const { pathname, searchParams } = new URL(route.request().url())
+    const path = endpointPath(pathname)
+    const on = searchParams.has('includeTeammateGames')
+    const excludedTeammateGames = on ? 0 : 2
+    if (path === '/reports/summary') {
+      return route.fulfill({
+        json: buildSummary({ ...(on && record(1, 1, 0)), excludedTeammateGames }),
+      })
+    }
+    if (path === '/reports/matchups') {
+      const groupBy = searchParams.get('groupBy') as MatchupGroup
+      const rows = on ? [buildMatchupRow(record(1, 1, 0))] : []
+      return route.fulfill({ json: buildMatchups({ groupBy, rows, excludedTeammateGames }) })
+    }
+    if (path === '/reports/players') {
+      const rows = on ? players.map((player) => buildPlayerRow({ player, wins: 1 })) : []
+      return route.fulfill({ json: buildPlayers({ rows, excludedTeammateGames }) })
+    }
+    if (path === '/matches') {
+      const [sam, alex] = players.map(({ membershipId, displayName }) => ({
+        membershipId,
+        displayName,
+      }))
+      const items = [
+        buildListedMatch({ reporter: sam!, opponentMember: alex! }),
+        buildListedMatch({
+          id: 'b1000000-0000-4000-8000-000000000002',
+          isOwn: false,
+          reporter: alex!,
+          opponentMember: sam!,
+        }),
+      ]
+      return route.fulfill({ json: buildMatchList({ items }) })
+    }
+    return route.fallback()
+  })
+  await page.goto('/results?view=team')
+
+  const hint = page.getByText('Only games between teammates so far')
+  const recent = page.getByRole('region', { name: 'Recent matches (team)' })
+  await expect(hint).toBeVisible()
+  await expect(page.getByText('No matches yet')).toHaveCount(0)
+  await expect(recent.getByRole('row')).toHaveCount(3) // the header and both reports
+  await expect(page.getByRole('region')).toHaveCount(1)
+
+  const toggle = page.getByRole('switch', { name: 'Include games between teammates' })
+  await toggle.focus()
+  await page.keyboard.press('Space')
+  await expect(page.getByText('2 reports', { exact: true })).toBeVisible()
+  await expect(hint).toHaveCount(0)
+  await expect(toggle).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(hint).toBeVisible()
+  await expect(toggle).toBeFocused()
+})
+
 test('an archived deck and a removed member keep their historical results', async ({ page }) => {
   await results(page, SIX_THREE_ONE, 'my')
   const decks = page.getByRole('region', { name: 'By saved deck (my)' })
@@ -255,3 +316,21 @@ for (const held of [true, false]) {
     })
   }
 }
+
+test('Try again after a failed load opens Results with the filters in its address (#774)', async ({
+  page,
+}) => {
+  await results(page, SIX_THREE_ONE, 'my')
+  const bootstrap = '**/api/v1/teams/*/bootstrap'
+  await page.route(bootstrap, (route) => route.fulfill({ status: 502, body: 'down' }))
+  const address = `/t/${E2E_TEAM_ID}/results?view=team&format=modern`
+  await page.goto(address)
+  const retry = page.getByRole('button', { name: 'Try again' })
+  await expect(retry).toBeVisible()
+
+  await page.unroute(bootstrap)
+  await retry.click()
+  await expect(page.getByRole('radio', { name: 'Team results' })).toBeChecked()
+  await expect(page.getByText('Showing Modern')).toBeVisible()
+  await expect(page).toHaveURL(address)
+})

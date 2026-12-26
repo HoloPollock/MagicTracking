@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Deck } from '../../../shared/contracts/decks'
+import type { TeamsResponse } from '../../../shared/contracts/teams'
 import {
   clearPrivateState,
   loadSession,
   refreshSession,
   resetSessionForTests,
+  TEAM_LIST,
 } from '../../../src/composables/useSession'
 import { newTeam, welcomeTeam } from '../../../src/composables/useWelcome'
 import { LOAD_TIMEOUT_MS } from '../../../src/lib/api'
@@ -47,6 +50,7 @@ async function setup(
     new Response(null, { status: 204 }),
   /** Runs after the session reset, before the page mounts. */
   before: () => void = () => undefined,
+  teamList = shallowRef<TeamsResponse | null>(null),
 ) {
   resetSessionForTests()
   localStorage.clear()
@@ -67,7 +71,10 @@ async function setup(
   await router.push(teamRoute())
   const wrapper = mount(
     { template: '<RouterView />' },
-    { global: { plugins: [router] }, attachTo: document.body },
+    {
+      global: { plugins: [router], provide: { [TEAM_LIST as symbol]: teamList } },
+      attachTo: document.body,
+    },
   )
   await flushPromises()
   const button = (name: string) => wrapper.findAll('button').find((b) => b.text().startsWith(name))!
@@ -98,7 +105,9 @@ describe('logger page', () => {
   it('asks for a first deck when there are none, with no Save button', async () => {
     const { wrapper } = await setup({ decks: [] })
     expect(wrapper.text()).toContain('Add a deck to start logging')
-    expect(wrapper.get(`a[href="${TEAM_ROUTE}/decks"]`).text()).toBe('Create a deck')
+    const create = wrapper.get(`a[href="${TEAM_ROUTE}/decks"]`)
+    expect(create.text()).toBe('Create a deck')
+    expect(create.get('svg').attributes('aria-hidden')).toBe('true')
     expect(wrapper.find('button[type="submit"]').exists()).toBe(false)
   })
 
@@ -193,6 +202,78 @@ describe('logger page', () => {
     expect(wrapper.text()).toContain('Enter at least one game result, or switch to Match only.')
     expect(document.activeElement?.id).toBe('opp-input')
     expect(fetch.mock.calls.filter(([u]) => String(u).endsWith('/matches'))).toHaveLength(0)
+  })
+
+  describe('which team the saved message names (#742)', () => {
+    const one = [buildTeam({ teamId: TEST_TEAM_ID, name: 'Team Thursday' })]
+    const two = [buildTeam({ teamId: 'other', name: 'Friday Testing' }), ...one]
+    async function saveOn(
+      teamList: Parameters<typeof setup>[4],
+      onSave?: Parameters<typeof setup>[1],
+    ) {
+      const { wrapper, button } = await setup(
+        { decks: [deck], rememberedDeckId: 'd1', team: { name: 'Team Thursday' } },
+        onSave,
+        undefined,
+        undefined,
+        teamList,
+      )
+      await button("Don't know?").trigger('click')
+      for (const r of ['Win', 'Loss', 'Win']) await button(r).trigger('click')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      return () => wrapper.get('form > [role="status"] .mt-alert__title').text()
+    }
+
+    it.each([
+      ['no team on one team', one, 'Saved: Win 2–1 vs Unknown archetype'],
+      ['this team on two', two, 'Saved to Team Thursday: Win 2–1 vs Unknown archetype'],
+    ])('names %s', async (_what, teams, text) => {
+      const title = await saveOn(shallowRef(buildTeams({ teams })))
+      expect(title()).toBe(text)
+    })
+
+    it('names the team the save started on, whatever is loaded when it answers', async () => {
+      let answer!: (r: Response) => void
+      const pending = new Promise<Response>((resolve) => (answer = resolve))
+      const title = await saveOn(shallowRef(buildTeams({ teams: two })), () => pending)
+      vi.mocked(fetch).mockResolvedValueOnce(
+        json(200, buildBootstrap({ decks: [deck], team: { name: 'Friday Testing' } })),
+      )
+      await refreshSession()
+      answer(json(201, savedMatch))
+      await flushPromises()
+      expect(title()).toBe('Saved to Team Thursday: Win 2–1 vs Unknown archetype')
+    })
+
+    it('names the team when the list arrives during the save, and is announced once', async () => {
+      let answer!: (r: Response) => void
+      const pending = new Promise<Response>((resolve) => (answer = resolve))
+      const teamList = shallowRef<TeamsResponse | null>(null)
+      const title = await saveOn(teamList, () => pending)
+      const announced: string[] = []
+      const observer = new MutationObserver(() => announced.push(title()))
+      observer.observe(document.querySelector('form > [role="status"]')!, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      })
+      teamList.value = buildTeams({ teams: two })
+      await flushPromises()
+      expect(announced).toEqual([])
+      answer(json(201, savedMatch))
+      await flushPromises()
+      expect(announced).toEqual(['Saved to Team Thursday: Win 2–1 vs Unknown archetype'])
+      observer.disconnect()
+    })
+
+    it('keeps its words when the teams list loads later, so it is announced once', async () => {
+      const teamList = shallowRef<TeamsResponse | null>(null)
+      const title = await saveOn(teamList)
+      teamList.value = buildTeams({ teams: two })
+      await flushPromises()
+      expect(title()).toBe('Saved: Win 2–1 vs Unknown archetype')
+    })
   })
 
   it('saves, confirms with the server result, keeps the deck, and clears the rest', async () => {
@@ -1266,6 +1347,61 @@ describe('logger page: optional details (#550)', () => {
     expect(page.router.currentRoute.value.name).toBe('logger')
   })
 
+  describe('switched off before the save (#705)', () => {
+    /** Refuses the first save, which names details; `retry` answers one without them. */
+    async function logRefused(retry?: () => Response) {
+      const page = await open(retry)
+      const base = page.fetch.getMockImplementation()!
+      page.fetch.mockImplementation(async (url, init) => {
+        if (url.endsWith('/bootstrap'))
+          return json(200, buildBootstrap({ decks: [deck], rememberedDeckId: 'd1' }))
+        if (url.endsWith('/matches') && FIELDS.some((f) => f in JSON.parse(String(init!.body))))
+          return json(404, { error: { code: 'not_found', message: 'x', requestId: 'r' } })
+        return base(url, init)
+      })
+      await chooseAll(page)
+      await logMatch(page)
+      return page
+    }
+
+    it('keeps the entry, and saves it without the details on the next try', async () => {
+      const page = await logRefused()
+      const alert = page.wrapper.get('[role="alert"]').text()
+      expect(alert).toContain("Couldn't save the match")
+      expect(alert).toContain(
+        "Your entry is still here, except the details, which can't be saved right now. Try again to save the rest.",
+      )
+      expect(page.wrapper.text()).toContain('Unknown archetype')
+      await save(page)
+      expect(sent(page)).toHaveLength(2)
+      expect(sent(page)[1]).toMatchObject({
+        deckId: 'd1',
+        opponent: { kind: 'unknown' },
+        result: { mode: 'games', games: ['W', 'W'] },
+      })
+      for (const field of FIELDS) expect(sent(page)[1]).not.toHaveProperty(field)
+      expect(page.wrapper.get('form > [role="status"]').text()).toContain('Saved: Win')
+    })
+
+    it('blames the details only for the save that dropped them', async () => {
+      const page = await logRefused(unavailable)
+      await save(page)
+      expect(sent(page)).toHaveLength(2)
+      expect(page.wrapper.get('[role="alert"]').text()).toContain(
+        'Your entry is still here. Try again. If it keeps failing, reload the page.',
+      )
+    })
+
+    it("leaves without asking when only the details it can't show are left", async () => {
+      const page = await logRefused()
+      await page.wrapper.get('[aria-label="Clear opponent"]').trigger('click')
+      for (const game of [2, 1]) await page.button(`Undo game ${game}`).trigger('click')
+      await page.router.push(teamRoute('/results'))
+      expect(confirm).not.toHaveBeenCalled()
+      expect(page.router.currentRoute.value.name).toBe('results')
+    })
+  })
+
   describe('carried over from the last match (#678)', () => {
     const HOUR = 60 * 60 * 1000
     const KEY = `mt:last-details:${bootstrapFixture.viewer.membershipId}`
@@ -1414,6 +1550,21 @@ describe('logger page: optional details (#550)', () => {
       )
       expect(chip(broken).exists()).toBe(false)
       expect(broken.wrapper.text()).toContain('Log a match')
+    })
+
+    it.each([
+      ['platform', { platform: 'webcam', playContext: null }],
+      ['play context', { platform: null, playContext: 'kitchen_table' }],
+    ])('ignores a stored %s that is not on the list', async (_which, values) => {
+      const page = await setup(
+        { decks: [deck], rememberedDeckId: 'd1', flags: { matchDetails: true } },
+        undefined,
+        undefined,
+        () => localStorage.setItem(KEY, JSON.stringify({ ...values, savedAt: Date.now() })),
+      )
+      expect(chip(page).exists()).toBe(false)
+      await logMatch(page)
+      for (const field of FIELDS) expect(sent(page)[0]).not.toHaveProperty(field)
     })
 
     it('forgets them at sign-out', async () => {

@@ -15,8 +15,8 @@ import { findSeasonOverlap, type SeasonDates } from '../../shared/domain/season-
 import { seasonLastDay } from '../db/queries/season-last-day'
 import { season } from '../db/schema/seasons'
 import { team } from '../db/schema/team'
-import type { Db } from '../db/types'
-import type { ResolvedMembership } from '../policies/membership'
+import type { Db, Tx } from '../db/types'
+import { recheckMembership, type ResolvedMembership } from '../policies/membership'
 import { canManageSeasons } from '../policies/permissions'
 import { AppError, fieldError, notFound } from '../utils/errors'
 
@@ -68,16 +68,17 @@ function assertAdmin(viewer: ResolvedMembership) {
 }
 
 /**
- * Create, edit, and delete take this lock first, so two admins' writes run one after the other and the
- * second sees the first's change. Not `FOR UPDATE`: that would block logging a match, whose
- * foreign key takes a `FOR KEY SHARE` lock on the team.
+ * Every write here takes this lock first, so two admins' writes run one after the other and the
+ * second sees the first's change. Not `FOR UPDATE`: that would block logging a match, whose foreign
+ * key takes a `FOR KEY SHARE` lock on the team.
  */
-async function lockTeam(tx: Db, viewer: ResolvedMembership) {
+async function lockTeamAsAdmin(tx: Tx, viewer: ResolvedMembership) {
   const [t] = await tx
     .select({ timeZone: team.timeZone })
     .from(team)
     .where(eq(team.id, viewer.teamId))
     .for('no key update')
+  assertAdmin(await recheckMembership(tx, viewer))
   return t
 }
 
@@ -115,7 +116,7 @@ export async function createSeason(
   assertAdmin(viewer)
   const { format, name, startsOn, endsOn = null } = input
   return db.transaction(async (tx) => {
-    if (!(await lockTeam(tx, viewer))?.timeZone) {
+    if (!(await lockTeamAsAdmin(tx, viewer))?.timeZone) {
       const message = 'Choose the team’s timezone before adding a season.'
       throw fieldError('body', TIME_ZONE_REQUIRED, message)
     }
@@ -130,8 +131,8 @@ export async function createSeason(
 }
 
 /** Under the team lock: the season's id, as stored, and format. 404 outside the team, 409 at another version. */
-async function seasonToChange(tx: Db, viewer: ResolvedMembership, id: string, version: number) {
-  await lockTeam(tx, viewer)
+async function seasonToChange(tx: Tx, viewer: ResolvedMembership, id: string, version: number) {
+  await lockTeamAsAdmin(tx, viewer)
   const [row] = isPathId(id)
     ? await tx
         .select({ id: season.id, format: season.format, version: season.version })
@@ -180,7 +181,6 @@ export async function deleteSeason(
 
 /**
  * `PUT /time-zone` (admins). Postgres accepts made-up zones like `FOO+5`, so only listed names pass.
- * The update itself takes the lock of `lockTeam`, so this waits for other season writes too.
  */
 export async function setTimeZone(
   db: NodePgDatabase,
@@ -192,6 +192,9 @@ export async function setTimeZone(
   if (rows.length === 0) {
     throw fieldError('timeZone', TIME_ZONE_UNKNOWN, 'Choose a timezone from the list.')
   }
-  await db.update(team).set({ timeZone }).where(eq(team.id, viewer.teamId))
+  await db.transaction(async (tx) => {
+    await lockTeamAsAdmin(tx, viewer)
+    await tx.update(team).set({ timeZone }).where(eq(team.id, viewer.teamId))
+  })
   return { timeZone }
 }

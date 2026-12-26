@@ -92,7 +92,12 @@ describe('valid examples of every request and response parse', () => {
     ok(bootstrapResponseSchema, {
       viewer: { membershipId: 'm1', displayName: 'Sam', role: 'team_sharer' },
       team: { name: 'Test Team' },
-      capabilities: { canInvite: true, canManageMembers: false, canManageArchetypes: false },
+      capabilities: {
+        canInvite: true,
+        canManageMembers: false,
+        canManageArchetypes: false,
+        canManageSeasons: false,
+      },
       formats: Object.entries(FORMATS).map(([key, label]) => ({ key, label })),
       decks: [deck],
       rememberedDeckId: 'd1',
@@ -102,7 +107,12 @@ describe('valid examples of every request and response parse', () => {
     ok(bootstrapResponseSchema, {
       viewer: { membershipId: 'm1', displayName: 'Sam', role: 'member' },
       team: { name: 'Test Team' },
-      capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
+      capabilities: {
+        canInvite: false,
+        canManageMembers: false,
+        canManageArchetypes: false,
+        canManageSeasons: false,
+      },
       formats: [],
       decks: [],
       rememberedDeckId: null,
@@ -304,7 +314,12 @@ describe('bootstrap response', () => {
     const valid = {
       viewer: { membershipId: 'm1', displayName: 'Sam', role: 'member' },
       team: { name: 'Test Team' },
-      capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
+      capabilities: {
+        canInvite: false,
+        canManageMembers: false,
+        canManageArchetypes: false,
+        canManageSeasons: false,
+      },
       formats: [],
       decks: [],
       rememberedDeckId: null,
@@ -327,7 +342,12 @@ describe('bootstrap response', () => {
     const valid = {
       viewer: { membershipId: 'm1', displayName: 'Sam', role: 'member' },
       team: { name: 'Test Team' },
-      capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
+      capabilities: {
+        canInvite: false,
+        canManageMembers: false,
+        canManageArchetypes: false,
+        canManageSeasons: false,
+      },
       formats: [],
       decks: [],
       rememberedDeckId: null,

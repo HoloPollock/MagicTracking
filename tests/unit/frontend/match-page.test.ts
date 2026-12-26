@@ -5,9 +5,10 @@ import { createMemoryHistory, createWebHistory } from 'vue-router'
 import type { ListedMatch } from '../../../shared/contracts/matches'
 import type { MatchupGroup } from '../../../shared/contracts/reports'
 import App from '../../../src/App.vue'
+import { readLastDetails } from '../../../src/composables/useLastDetails'
 import { createAppRouter } from '../../../src/router'
 import { readySession, TEAM_API, teamRoute } from './session-fixture'
-import type { FlagOverrides } from '../../builders/bootstrap'
+import { buildBootstrap, type FlagOverrides } from '../../builders/bootstrap'
 import { buildListedMatch, buildMatchList } from '../../builders/matches'
 import { buildMatchups, buildPlayers, buildSummary } from '../../builders/reports'
 
@@ -586,7 +587,7 @@ describe('match details: edit', () => {
     expect(document.activeElement).toBe(byText('Edit match'))
   })
 
-  it('keeps the edits and offers “Try again” when the save fails', async () => {
+  it('keeps the edits and offers “Try again” when the save fails, without checking the match or features', async () => {
     const w = await mountEdit(() =>
       json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } }),
     )
@@ -597,6 +598,7 @@ describe('match details: edit', () => {
     expect(byText('Try again')).toBeDefined()
     expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('Edited note')
     expect(fields().hasAttribute('inert')).toBe(false)
+    expect(w.fetch.mock.lastCall?.[1]?.method).toBe('PATCH')
   })
 
   it('locks the form on a stale version and reloads the latest record on request', async () => {
@@ -727,6 +729,82 @@ describe('match details: edit', () => {
     expect(w.get('.mt-alert--danger .mt-alert__title').text()).toBe("Can't save yet")
     // Focus goes to the first invalid control: Clear, since an opponent is chosen.
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear opponent')
+  })
+})
+
+describe('match details: the Edit link in Recent matches (?edit=1, #736)', () => {
+  const open = async (loaded: () => Response, patch = () => json(200, match({ version: 2 }))) => {
+    const w = await mountAt('/matches/x1?edit=1', (_method, url) => {
+      if (url.startsWith(`${TEAM_API}/archetypes?`)) return json(200, { archetypes: [] })
+      return url === `${TEAM_API}/matches/x1` ? loaded() : undefined
+    })
+    answerPatch(w, patch)
+    return w
+  }
+  const address = (w: Awaited<ReturnType<typeof open>>) => w.router.currentRoute.value.fullPath
+  const DETAILS = teamRoute('/matches/x1')
+
+  it('opens the form on your own match, focused on its heading, and leaves the plain address', async () => {
+    const w = await open(() => json(200, match()))
+    expect(w.get('h1').text()).toBe('Edit match')
+    expect(document.activeElement).toBe(w.get('h1').element)
+    expect(address(w)).toBe(DETAILS)
+  })
+
+  it('shows a teammate’s match read-only, with no form', async () => {
+    const w = await open(() => json(200, teammate()))
+    expect(w.get('h1').text()).toBe('Match details')
+    expect(w.find('form').exists()).toBe(false)
+    expect(w.get('.mt-alert--info').text()).toContain('read-only')
+    expect(address(w)).toBe(DETAILS)
+  })
+
+  it.each(['Save changes', 'Cancel'])(
+    'shows the details after %s, not the form again',
+    async (b) => {
+      const w = await open(() => json(200, match()))
+      if (b === 'Save changes') await w.get('textarea').setValue('Edited note')
+      byText(b)!.click()
+      await flushPromises()
+      expect(w.get('h1').text()).toBe('Match details')
+      expect(w.text().includes('Changes saved')).toBe(b === 'Save changes')
+      expect(document.activeElement).toBe(byText('Edit match'))
+      expect(address(w)).toBe(DETAILS)
+    },
+  )
+
+  it('does not open the form on another match opened before the first one loaded', async () => {
+    const w = await open(() => apiError(500, 'internal'))
+    w.fetch.mockImplementation(async () => json(200, match({ id: 'x2' })))
+    await w.router.push(teamRoute('/matches/x2'))
+    await flushPromises()
+    expect(w.get('h1').text()).toBe('Match details')
+  })
+
+  it('never cancels a page change the viewer started while the match was loading', async () => {
+    let up = false
+    const w = await open(() => (up ? json(200, match()) : apiError(500, 'internal')))
+    let arrive = () => {}
+    w.router.beforeEach((to) =>
+      to.name === 'decks' ? new Promise<void>((resolve) => (arrive = resolve)) : undefined,
+    )
+    up = true
+    byText('Try again')!.click()
+    const leaving = w.router.push(teamRoute('/decks'))
+    await flushPromises() // the match has loaded; Decks has not
+    arrive()
+    await leaving
+    expect(w.router.currentRoute.value.name).toBe('decks')
+  })
+
+  it('still opens the form when the match loads on the second try', async () => {
+    let up = false
+    const w = await open(() => (up ? json(200, match()) : apiError(500, 'internal')))
+    expect(w.find('form').exists()).toBe(false)
+    up = true
+    byText('Try again')!.click()
+    await flushPromises()
+    expect(w.get('h1').text()).toBe('Edit match')
   })
 })
 
@@ -947,6 +1025,21 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
     expect(w.checked()).toEqual(['Not set', 'Not set', 'Not set'])
   })
 
+  it('starts empty and sends no details while the last logged match’s are remembered (#730)', async () => {
+    const { membershipId } = buildBootstrap().viewer
+    const { platform, playContext } = ALL
+    const last = { platform, playContext, savedAt: Date.now() }
+    const w = await open(match())
+    localStorage.setItem(`mt:last-details:${membershipId}`, JSON.stringify(last))
+    expect(readLastDetails(membershipId)).toEqual(last)
+    await w.edit()
+    expect(w.chip().exists()).toBe(false)
+    await w.get('textarea').setValue('Edited note')
+    await w.save()
+    expect(w.bodies).toHaveLength(1)
+    for (const field of Object.keys(ALL)) expect(w.bodies[0]).not.toHaveProperty(field)
+  })
+
   it('sends no details when only the note changed, so a tab still open when the flag goes off can save', async () => {
     const w = await open(match(ALL))
     await w.edit()
@@ -980,6 +1073,15 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
     await w.save()
     expect(w.bodies).toHaveLength(1)
     expect(w.bodies[0]).toMatchObject({ platform: 'paper', playContext: null, playDraw: 'draw' })
+  })
+
+  it('sends a chosen play context', async () => {
+    const w = await open(match(ALL))
+    await w.edit()
+    await w.chip().trigger('click')
+    await w.radio('Tournament').trigger('click')
+    await w.save()
+    expect(w.bodies[0]).toMatchObject({ playContext: 'tournament' })
   })
 
   it('sends null for all three after the cross', async () => {
@@ -1025,6 +1127,22 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
     expect(document.activeElement).toBe(groups[index]!.get('[aria-checked="true"]').element)
   })
 
+  it('names the teammate first when a detail is refused too', async () => {
+    const refused = [{ code: 'invalid', message: 'x' }]
+    const w = await open(
+      match({ ...ALL, opponentMember: { membershipId: 'p2', displayName: 'Priya Nair' } }),
+      { patch: refuse(422, 'validation_failed', { platform: refused, opponentMember: refused }) },
+    )
+    await w.edit()
+    await w.get('textarea').setValue('Edited note')
+    await w.save()
+    expect(w.find('#teammate-error').exists()).toBe(true)
+    expect(w.find('#details-platform-error').exists()).toBe(true)
+    expect(w.get('[role="alert"]').text()).toContain(
+      'Check the teammate opponent, then save again.',
+    )
+  })
+
   it('keeps the chosen values when the match changed somewhere else', async () => {
     const w = await open(match(ALL), { patch: refuse(409, 'stale_edit') })
     await w.edit()
@@ -1033,5 +1151,104 @@ describe('match details: platform, play context, and play or draw (#551)', () =>
     await w.save()
     expect(w.get('.mt-alert--warning').text()).toContain('This match changed somewhere else')
     expect(w.checked()).toEqual(['Paper', 'League or ladder', 'On the play'])
+  })
+
+  describe('switched off while the edit is open (#705)', () => {
+    const DROPPED =
+      "Your changes are still here, except the details, which can't be saved right now. Try again to save the rest."
+
+    /** Refuses details from the first save on; `stillThere` answers the check for the match. */
+    async function editAndSave(
+      stillThere: () => Response,
+      { refreshed = () => json(200, buildBootstrap()), detail = true, rest = true } = {},
+    ) {
+      const saved = match({ ...ALL, note: 'Edited note', version: 2 })
+      const w = await open(match(ALL))
+      const base = w.fetch.getMockImplementation()!
+      const bodies: Record<string, unknown>[] = []
+      w.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          bodies.push(JSON.parse(String(init.body)))
+          const named = Object.keys(ALL).some((field) => field in bodies.at(-1)!)
+          return named || !detail ? apiError(404, 'not_found') : json(200, saved)
+        }
+        if (bodies.length && url.endsWith('/bootstrap')) return refreshed()
+        if (bodies.length && url === `${TEAM_API}/matches/x1`) return stillThere()
+        return base(url, init)
+      })
+      await w.edit()
+      if (rest) {
+        await w.get('textarea').setValue('Edited note')
+        await w.press('Undo game 3')
+        await w.press('Loss')
+        await w.get('[aria-label="Clear opponent"]').trigger('click')
+        await w.press("Don't know? Mark as Unknown")
+      }
+      if (detail) {
+        await w.chip().trigger('click')
+        await w.radio('Paper').trigger('click')
+      }
+      await w.save()
+      return Object.assign(w, { bodies })
+    }
+    const entered = (w: Awaited<ReturnType<typeof editAndSave>>) => {
+      expect(w.get('h1').text()).toBe('Edit match')
+      expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('Edited note')
+      expect(w.get('.mt-logger__fields').text()).toContain('Unknown archetype')
+      expect(w.get('.mt-logger__fields').attributes('inert')).toBeUndefined()
+    }
+
+    it('keeps the edit when the match still exists, and saves the rest on the next try', async () => {
+      const w = await editAndSave(() => json(200, match(ALL)))
+      entered(w)
+      const alert = w.get('[role="alert"]').text()
+      expect(alert).toContain("Couldn't save your changes")
+      expect(alert).toContain(DROPPED)
+      expect(w.find('#details-panel').exists()).toBe(false)
+      expect(document.activeElement).toBe(byText('Try again'))
+      await w.save()
+      expect(w.bodies).toHaveLength(2)
+      expect(w.bodies[1]).toMatchObject({
+        note: 'Edited note',
+        opponent: { kind: 'unknown' },
+        result: { mode: 'games', games: ['W', 'L', 'L'] },
+      })
+      for (const field of Object.keys(ALL)) expect(w.bodies[1]).not.toHaveProperty(field)
+      expect(w.get('.mt-alert--success').text()).toContain('Changes saved')
+    })
+
+    it('shows Not found when the match really was deleted, without re-reading the features', async () => {
+      const refreshed = vi.fn(() => json(200, buildBootstrap()))
+      const w = await editAndSave(() => apiError(404, 'not_found'), { refreshed })
+      expect(w.get('h1').text()).toBe('Match not found')
+      expect(refreshed).not.toHaveBeenCalled()
+    })
+
+    it('keeps everything entered, details included, when the checks fail too', async () => {
+      const down = () => apiError(503, 'unavailable')
+      const w = await editAndSave(down, { refreshed: down })
+      entered(w)
+      expect(w.checked()).toEqual(['Paper', 'League or ladder', 'On the play'])
+      expect(w.get('[role="alert"]').text()).toContain(
+        'Your changes are still here. Try again. If it keeps failing, reload the page.',
+      )
+    })
+
+    it('offers no retry for the rest when only the details were changed', async () => {
+      const w = await editAndSave(() => json(200, match(ALL)), { rest: false })
+      expect(w.get('h1').text()).toBe('Edit match')
+      expect(w.get('[role="alert"]').text()).toContain(
+        "Details can't be saved right now, and you didn't change anything else. Cancel to go back to the match.",
+      )
+      await w.press('Cancel')
+      expect(w.get('h1').text()).toBe('Match details')
+      expect(w.bodies).toHaveLength(1)
+    })
+
+    it('blames the details only when some were changed', async () => {
+      const w = await editAndSave(() => json(200, match(ALL)), { detail: false })
+      entered(w)
+      expect(w.get('[role="alert"]').text()).not.toContain('details')
+    })
   })
 })

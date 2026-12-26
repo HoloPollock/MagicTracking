@@ -2,10 +2,10 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from './components/AppShell.vue'
-import AlertBox from './components/AlertBox.vue'
 import AuthLayout from './components/AuthLayout.vue'
+import LoadFailed from './components/LoadFailed.vue'
 import TeamUnavailablePage from './pages/TeamUnavailablePage.vue'
-import { retrySession, useSession } from './composables/useSession'
+import { leaveFailedState, useSession } from './composables/useSession'
 
 const route = useRoute()
 const router = useRouter()
@@ -23,8 +23,9 @@ const gate = computed(() => {
 })
 
 async function retry() {
-  await retrySession()
-  await router.replace({ path: route.fullPath, force: true })
+  leaveFailedState()
+  const { path, query, hash } = route
+  await router.replace({ path, query, hash, force: true })
   // The Try again button is gone now; put focus at the start of whatever replaced it.
   document.getElementById('main')?.focus()
 }
@@ -42,21 +43,14 @@ async function retry() {
   </main>
   <main v-else-if="gate" id="main" tabindex="-1">
     <AuthLayout>
-      <h1 class="mt-sr-only">
-        {{ gate === 'loading' ? 'Loading your team' : "Couldn't load MagicTracking" }}
-      </h1>
-      <div v-if="gate === 'loading'" class="mt-auth__status" role="status">
-        <span class="mt-spinner mt-spinner--lg" aria-hidden="true"></span>
-        <p class="mt-help">Loading your team…</p>
-      </div>
-      <template v-else>
-        <AlertBox tone="danger" title="Couldn't load MagicTracking"
-          >Check your connection, then try again.</AlertBox
-        >
-        <button type="button" class="mt-button mt-button--primary mt-button--block" @click="retry">
-          Try again
-        </button>
+      <template v-if="gate === 'loading'">
+        <h1 class="mt-sr-only">Loading your team</h1>
+        <div class="mt-auth__status" role="status">
+          <span class="mt-spinner mt-spinner--lg" aria-hidden="true"></span>
+          <p class="mt-help">Loading your team…</p>
+        </div>
       </template>
+      <LoadFailed v-else @retry="retry" />
     </AuthLayout>
   </main>
   <main v-else-if="route.meta.bare" id="main" tabindex="-1">

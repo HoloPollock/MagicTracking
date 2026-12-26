@@ -2,7 +2,7 @@ import { computed } from 'vue'
 import type { Format } from '../../shared/contracts/common'
 import { MATCH_FIELD_CODES as C } from '../../shared/domain/match-result'
 import { OPPONENT_MEMBER_INVALID } from '../../shared/domain/teammate-opponent'
-import { fieldErrorText } from '../lib/errorText'
+import { fieldErrorText, retryText } from '../lib/errorText'
 import { useArchetypePicker } from './useArchetypePicker'
 import type { useMatchDraft } from './useMatchDraft'
 
@@ -75,6 +75,21 @@ export function useDraftErrors(draft: Draft) {
     return failed.join(' ')
   })
 
+  const failedText = (kept: 'Your entry is' | 'Your changes are') => {
+    if (draft.detailsDropped.value) {
+      if (!draft.isDirty.value) {
+        return "Details can't be saved right now, and you didn't change anything else. Cancel to go back to the match."
+      }
+      return `${kept} still here, except the details, which can't be saved right now. Try again to save the rest.`
+    }
+    const next = teammateError.value
+      ? 'Check the teammate opponent, then save again.'
+      : detailsRefused.value
+        ? 'Check the details, then save again.'
+        : draft.failed.value && retryText(draft.failed.value)
+    return `${kept} still here. ${next}`
+  }
+
   /** First invalid field, in form order (mockup 31: focus goes to the first invalid field). */
   function focusFirstInvalid(root: HTMLElement | null, focusOpponent: () => void) {
     const focus = (selector: string) => root?.querySelector<HTMLElement>(selector)?.focus()
@@ -98,6 +113,7 @@ export function useDraftErrors(draft: Draft) {
     detailErrors,
     detailsRefused,
     summary,
+    failedText,
     focusFirstInvalid,
   }
 }

@@ -1,4 +1,4 @@
-import { readonly, ref, shallowRef } from 'vue'
+import { readonly, ref, shallowRef, type InjectionKey, type ShallowRef } from 'vue'
 import {
   bootstrapResponseSchema,
   updateNameResponseSchema,
@@ -7,7 +7,7 @@ import {
 import { ApiError, apiRequest, reportAuthFailure, teamPath } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { localStore } from '../lib/storage'
-import { teamsResponseSchema } from '../../shared/contracts/teams'
+import { teamsResponseSchema, type TeamsResponse } from '../../shared/contracts/teams'
 
 /**
  * `no-access`: signed in, but without an active team membership. `team-not-found` and
@@ -39,6 +39,14 @@ export const BOOTSTRAP_TIMEOUT_MS = 15_000
 export const LAST_TEAM_KEY = 'mt:last-team'
 onClearPrivateState(() => localStore.removeByPrefix(LAST_TEAM_KEY))
 
+const askedAgain = new Set<string>()
+onClearPrivateState(() => askedAgain.clear())
+
+/** True once per team: a second automatic try could loop if the server's answers disagree (#760). */
+export function mayAskAgain(teamId: string) {
+  return !askedAgain.has(teamId) && !!askedAgain.add(teamId)
+}
+
 /** The team the loaded (or loading) bootstrap is for, or null before the first team page. */
 export function sessionTeam() {
   return team
@@ -65,7 +73,10 @@ export function loadSession(teamId: string): Promise<SessionStatus> {
     (error: unknown) => {
       if (started !== generation) return request ?? status.value
       if (error instanceof ApiError) {
-        if (error.code === 'unauthenticated') return (status.value = 'unauthenticated')
+        if (error.code === 'unauthenticated') {
+          clearPrivateState('unauthenticated')
+          return status.value
+        }
         // Asked again on the next visit, so access restored meanwhile shows without a reload.
         request = null
         if (error.code === 'not_found') return (status.value = 'team-not-found')
@@ -88,6 +99,10 @@ export function loadSession(teamId: string): Promise<SessionStatus> {
 export function loadTeamList() {
   return apiRequest('/teams', { schema: teamsResponseSchema, timeoutMs: BOOTSTRAP_TIMEOUT_MS })
 }
+
+/** The app shell's `GET /teams` answer for the pages in it; null until it loads, or if it fails. */
+export const TEAM_LIST: InjectionKey<Readonly<ShallowRef<TeamsResponse | null>>> =
+  Symbol('team list')
 
 /** Just the teams from `GET /teams`. */
 export async function loadTeams() {
@@ -146,24 +161,22 @@ export async function signOut() {
   clearPrivateState('unauthenticated')
 }
 
-/** Re-runs the bootstrap after a failed load. */
-export function retrySession() {
+export function leaveFailedState() {
   if (status.value === 'failed') status.value = 'loading'
-  // Without a team (a failed landing), the guard re-runs the landing on the retried navigation.
-  return team ? loadSession(team) : Promise.resolve(status.value)
 }
 
 /**
- * Re-reads the bootstrap after the viewer's own role changed, so capabilities follow it. A newer
- * load wins. A lost session or lost access ends the session like any request; any other failure
- * keeps the current session (the change itself already succeeded).
+ * Re-reads the bootstrap after the viewer's own role or a feature flag changed. A load already in
+ * flight brings the same news, and a newer one wins. A lost session or lost access ends the session
+ * like any request; any other failure keeps the current session.
  */
 export async function refreshSession() {
+  if (!team || status.value !== 'ready') return
+  const asked = team
   const started = ++generation
   request = null
-  if (!team) return
   try {
-    const data = await apiRequest(teamPath('/bootstrap', team), {
+    const data = await apiRequest(teamPath('/bootstrap', asked), {
       schema: bootstrapResponseSchema,
       timeoutMs: BOOTSTRAP_TIMEOUT_MS,
     })
@@ -172,7 +185,7 @@ export async function refreshSession() {
     if (!(error instanceof ApiError)) throw error
     // `unauthenticated` and `access_removed` already went to the handler; a bootstrap `forbidden`
     // also means no active membership (see loadSession).
-    if (error.code === 'forbidden') reportAuthFailure('access_removed')
+    if (error.code === 'forbidden') reportAuthFailure('access_removed', asked)
   }
 }
 

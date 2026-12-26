@@ -15,6 +15,7 @@ import { installSessionGuards } from '../../../src/router/guards'
 import {
   bootstrapFixture,
   readySession,
+  stallRequests,
   API_PREFIX,
   TEAM_API,
   TEST_TEAM_ID,
@@ -140,7 +141,7 @@ const json = (status: number, body: unknown) =>
 const myTeams = () => json(200, buildTeams({ teams: [buildTeam({ teamId: TEST_TEAM_ID })] }))
 const noTeams = () => json(200, buildTeams({ teams: [] }))
 /** Stubs the API by path; records request bodies so tests can check what was sent. */
-function api(routes: Record<string, (init?: RequestInit) => Response>) {
+function api(routes: Record<string, (init?: RequestInit) => Response | Promise<Response>>) {
   const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
     const path = url.replace(API_PREFIX, '')
     if (path === '/bootstrap' && !routes[path]) {
@@ -148,7 +149,7 @@ function api(routes: Record<string, (init?: RequestInit) => Response>) {
     }
     // `GET /teams` follows the bootstrap route: a member has the test team, a 403 has none.
     if (path === '/teams' && !routes[path]) {
-      const boot = routes['/bootstrap']?.(init)
+      const boot = await routes['/bootstrap']?.(init)
       if (!boot)
         return json(401, { error: { code: 'unauthenticated', message: 'x', requestId: 'r' } })
       return boot.status === 200 ? myTeams() : boot.status === 403 ? noTeams() : boot
@@ -244,6 +245,22 @@ describe('join', () => {
     },
   )
 
+  it("drops the first link's title when a second one can't be checked", async () => {
+    api({
+      '/invites/preview': (init) =>
+        JSON.parse(init!.body as string).token === 'second'
+          ? json(500, {})
+          : json(200, { status: 'expired' }),
+    })
+    const { wrapper, router } = await mountAt(`/join#${TOKEN}`)
+    expect(document.title).toBe('Invite link expired · MagicTracking')
+
+    await router.push('/join#second')
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Join your team')
+    expect(document.title).toBe('Join your team · MagicTracking')
+  })
+
   it('checks a second invite link opened in the same tab', async () => {
     const fetch = api({
       '/invites/preview': (init) =>
@@ -311,6 +328,8 @@ const joinBodies = (fetch: ReturnType<typeof api>) =>
   fetch.mock.calls
     .filter(([u]) => u.endsWith('/join'))
     .map(([, i]) => JSON.parse(String(i!.body)) as unknown)
+const down = () => new Response('<html>', { status: 502 })
+const tokenIn = (init?: RequestInit) => (JSON.parse(String(init!.body)) as { token: string }).token
 /** Types a name into the join form's field and presses "Join team" (or "Try again"). */
 async function submitName(wrapper: ReturnType<typeof mount>, name = '  Mina Torres ') {
   await wrapper.get('#join-name').setValue(name)
@@ -466,6 +485,20 @@ describe('join: redeeming the invite', () => {
     await flushPromises()
 
     expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('titles the page like its heading when the team list fails after sign-in, then names the team', async () => {
+    sessionStorage.setItem('mt:joining-team', 'Team Thursday')
+    api({ '/teams': () => json(500, {}) })
+    const { wrapper } = await mountAt('/join')
+    expect(wrapper.get('h1').text()).toBe('Join your team')
+    expect(document.title).toBe('Join your team · MagicTracking')
+
+    api({ '/teams': noTeams })
+    await button(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Join Team Thursday')
+    expect(document.title).toBe('Join Team Thursday · MagicTracking')
   })
 
   it('shows the removed-access screen and does not restore access', async () => {
@@ -649,6 +682,557 @@ describe('join: redeeming the invite', () => {
     expect(joinBodies(fetch).at(-1)).toEqual({ token: NEXT, displayName: 'Mina Torres' })
   })
 
+  describe('a second link opened while the first is still being checked', () => {
+    /** Long enough for a late answer to be read and acted on: nothing on screen may change. */
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+    const signedOut = () =>
+      json(401, { error: { code: 'unauthenticated', message: 'x', requestId: 'r' } })
+
+    /** A team list whose first read hangs until `answerFirst`; later reads get `next`. */
+    function slowFirstTeams(next: () => Response) {
+      let answer: ((r: Response) => void) | undefined
+      let reads = 0
+      return {
+        teams: () => (reads++ ? next() : new Promise<Response>((resolve) => (answer = resolve))),
+        async answerFirst(response: Response) {
+          await vi.waitFor(() => expect(answer).toBeDefined())
+          answer!(response)
+          await settle()
+        },
+        asked: () => vi.waitFor(() => expect(answer).toBeDefined()),
+      }
+    }
+
+    /** Opens link one, whose team list hangs until `answerFirst`, then link two in the same tab. */
+    async function openTwo(secondTeams: () => Response) {
+      const { teams, answerFirst, asked } = slowFirstTeams(secondTeams)
+      const fetch = api({
+        '/invites/preview': (init) =>
+          json(200, {
+            status: 'valid',
+            teamName: tokenIn(init) === 'two' ? 'Team Two' : 'Team One',
+          }),
+        '/teams': teams,
+        '/join': () => json(200, buildJoin('expired')),
+      })
+      const { wrapper, router } = await mountAt('/join#one')
+      await asked()
+      await router.push('/join#two')
+      await flushPromises()
+      return { fetch, wrapper, router, answerFirst }
+    }
+
+    it.each([
+      ['signed out', signedOut],
+      ['a failure', down],
+      ['a team', myTeams],
+    ])('keeps the second link when the first answers late with %s', async (_what, late) => {
+      const { fetch, wrapper, router, answerFirst } = await openTwo(noTeams)
+      await answerFirst(late())
+      expect(router.currentRoute.value.fullPath).toBe('/join')
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+      expect(wrapper.html()).not.toMatch(/#(one|two)/)
+      await submitName(wrapper)
+      expect(joinBodies(fetch)).toEqual([{ token: 'two', displayName: 'Mina Torres' }])
+    })
+
+    it('keeps the second link signed out when the first answers late with no team', async () => {
+      const { wrapper, answerFirst } = await openTwo(signedOut)
+      await answerFirst(noTeams())
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+      expect(button(wrapper, 'Continue with Google')).toBeDefined()
+      expect(wrapper.find('#join-name').exists()).toBe(false)
+    })
+
+    it('keeps a link opened while the page back from sign-in is still checking who it is', async () => {
+      sessionStorage.setItem('mt:joining-team', 'Team One')
+      const { teams, answerFirst } = slowFirstTeams(noTeams)
+      api({
+        '/invites/preview': () => json(200, { status: 'valid', teamName: 'Team Two' }),
+        '/teams': teams,
+      })
+      const { wrapper, router } = await mountAt('/join')
+      await router.push('/join#two')
+      await flushPromises()
+      await answerFirst(myTeams())
+      expect(router.currentRoute.value.fullPath).toBe('/join')
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+    })
+
+    it("leaves focus in the second link's form when the first one's Try again answers late", async () => {
+      const { teams, answerFirst, asked } = slowFirstTeams(noTeams)
+      let up = false
+      api({ '/invites/preview': () => (up ? valid() : down()), '/teams': teams })
+      const { wrapper, router } = await mountAt('/join#one')
+      up = true
+      await button(wrapper, 'Try again').trigger('click')
+      await asked()
+      await router.push('/join#two')
+      await flushPromises()
+      const field = wrapper.get<HTMLInputElement>('#join-name').element
+      field.focus()
+      await answerFirst(noTeams())
+      expect(document.activeElement).toBe(field)
+    })
+
+    it("a third link cancels the second one's preview after the first answers late", async () => {
+      const previews = new Map<string, { signal: AbortSignal; answer: (r: Response) => void }>()
+      let answerFirst!: (r: Response) => void
+      let reads = 0
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          (url: string, init: RequestInit) =>
+            new Promise<Response>((resolve) => {
+              if (url.endsWith('/teams')) {
+                if (reads++) resolve(noTeams())
+                else answerFirst = resolve
+              } else previews.set(tokenIn(init), { signal: init.signal!, answer: resolve })
+            }),
+        ),
+      )
+      const named = (teamName: string) => json(200, { status: 'valid', teamName })
+      const { wrapper, router } = await mountAt('/join#one')
+      previews.get('one')!.answer(named('Team One'))
+      await vi.waitFor(() => expect(answerFirst).toBeDefined())
+      await router.push('/join#two')
+      await vi.waitFor(() => expect(previews.has('two')).toBe(true))
+      answerFirst(noTeams())
+      await settle()
+      await router.push('/join#three')
+      await vi.waitFor(() => expect(previews.has('three')).toBe(true))
+      expect(previews.get('two')!.signal.aborted).toBe(true)
+
+      previews.get('three')!.answer(named('Team Three'))
+      previews.get('two')!.answer(named('Team Two'))
+      await settle()
+      expect(wrapper.get('h1').text()).toBe('Join Team Three')
+    })
+
+    it("shows the second link when it replaces the first one's unanswered preview", async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          (url: string, init: RequestInit) =>
+            new Promise<Response>((resolve, reject) => {
+              if (url.endsWith('/teams')) resolve(noTeams())
+              else if (tokenIn(init) === 'two') setTimeout(() => resolve(valid()), 5)
+              else
+                init.signal!.addEventListener('abort', () => reject(init.signal!.reason as Error))
+            }),
+        ),
+      )
+      const { wrapper, router } = await mountAt('/join#one')
+      await router.push('/join#two')
+      await flushPromises()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Join Team Thursday'))
+    })
+  })
+
+  describe('an answer that comes after a second link, a sign-out, or leaving', () => {
+    /** A response the test gives when it wants to. */
+    function held() {
+      let answer!: (r: Response) => void
+      const response = new Promise<Response>((resolve) => (answer = resolve))
+      return {
+        response,
+        async answer(r: Response) {
+          answer(r)
+          await flushPromises()
+        },
+      }
+    }
+    const nameError = () =>
+      json(422, {
+        error: {
+          code: 'validation_failed',
+          message: 'x',
+          requestId: 'r',
+          fieldErrors: { displayName: [{ code: 'too_small', message: 'x' }] },
+        },
+      })
+    /** Links `#one` and `#two` name Team One and Team Two. */
+    const twoLinks = (init?: RequestInit) => {
+      const teamName = tokenIn(init) === 'two' ? 'Team Two' : 'Team One'
+      return json(200, { status: 'valid', teamName })
+    }
+
+    it("shows neither form nor sign-in for the second link until it knows who's here", async () => {
+      const second = held()
+      const teams = vi.fn<() => Response | Promise<Response>>(noTeams)
+      api({ '/invites/preview': twoLinks, '/teams': teams })
+      const { wrapper, router } = await mountAt('/join#one')
+      expect(wrapper.find('#join-name').exists()).toBe(true)
+
+      teams.mockReturnValue(second.response)
+      await router.push('/join#two')
+      await flushPromises()
+      expect(teams).toHaveBeenCalledTimes(2)
+      expect(wrapper.get('h1').text()).toBe('Checking your invite…')
+      expect(wrapper.findAll('button')).toEqual([]) // no Join, Sign out or provider buttons
+
+      await second.answer(noTeams())
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+      expect(wrapper.find('#join-name').exists()).toBe(true)
+    })
+
+    it('checks a link opened during sign-out only once the sign-out has finished', async () => {
+      let signedIn = true
+      let finish!: () => void
+      vi.spyOn(authClient, 'signOut').mockReturnValue(
+        new Promise((resolve) => {
+          finish = () => {
+            signedIn = false
+            resolve()
+          }
+        }),
+      )
+      const fetch = api({
+        '/invites/preview': twoLinks,
+        '/bootstrap': () =>
+          signedIn ? NO_ACCESS() : json(401, { error: { code: 'unauthenticated' } }),
+      })
+      const { wrapper, router } = await mountAt('/join#one')
+      await button(wrapper, 'Not you? Sign out').trigger('click')
+      fetch.mockClear()
+      await router.push('/join#two')
+      await flushPromises()
+      expect(fetch).not.toHaveBeenCalled()
+      expect(wrapper.get('h1').text()).toBe('Checking your invite…')
+
+      finish()
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+      expect(button(wrapper, 'Continue with Google')).toBeDefined()
+      expect(wrapper.find('#join-name').exists()).toBe(false)
+    })
+
+    it('checks a link opened during a sign-out that never answers once its time is up', async () => {
+      const { silent, expire } = stallRequests(15_000)
+      const fetch = api({ '/invites/preview': twoLinks, '/bootstrap': NO_ACCESS })
+      const answered = fetch.getMockImplementation()!
+      fetch.mockImplementation((url, init) =>
+        url === '/api/auth/sign-out' ? silent(init) : answered(url, init),
+      )
+      const { wrapper, router } = await mountAt('/join#one')
+      await button(wrapper, 'Not you? Sign out').trigger('click')
+      await router.push('/join#two')
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe('Checking your invite…')
+      expire()
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+    })
+
+    it('never sends a link they left behind while the sign-out was running', async () => {
+      let finish!: () => void
+      vi.spyOn(authClient, 'signOut').mockReturnValue(new Promise((resolve) => (finish = resolve)))
+      const fetch = api({ '/invites/preview': twoLinks, '/bootstrap': NO_ACCESS })
+      const { wrapper, router } = await mountAt('/join#one')
+      await button(wrapper, 'Not you? Sign out').trigger('click')
+      await router.push('/join#two')
+      await router.push('/privacy')
+      fetch.mockClear()
+      finish()
+      await flushPromises()
+      expect(fetch).not.toHaveBeenCalled()
+    })
+
+    /** Link one's name form; `answer` answers its first "Join team", and a success puts them on a team. */
+    async function openForm() {
+      const joins = [held(), held()]
+      let sent = 0
+      let joined = false
+      const fetch = api({
+        '/invites/preview': twoLinks,
+        '/bootstrap': () => (joined ? json(200, bootstrapFixture) : NO_ACCESS()),
+        '/join': () => joins[sent++]!.response,
+      })
+      const mounted = await mountAt('/join#one')
+      return {
+        ...mounted,
+        fetch,
+        serverJoins: () => void (joined = true),
+        answer(r: Response) {
+          joined = r.status === 200
+          return joins[0]!.answer(r)
+        },
+      }
+    }
+
+    async function pressJoin() {
+      const opened = await openForm()
+      await submitName(opened.wrapper)
+      expect(joinBodies(opened.fetch)).toHaveLength(1)
+      return opened
+    }
+
+    const outcomes: [string, () => Response][] = [
+      ['a success', () => json(200, buildJoin('joined'))],
+      ['a name error', nameError],
+      ['a failure', down],
+    ]
+
+    it.each([
+      ...outcomes,
+      ['removed access', () => json(200, buildJoin('access_removed'))],
+      ['a refusal', NO_ACCESS],
+    ] as typeof outcomes)(
+      'stays on the page they left for when Join team answers late with %s',
+      async (_what, late) => {
+        const { router, answer } = await pressJoin()
+        await router.push('/privacy')
+        await answer(late())
+        expect(router.currentRoute.value.fullPath).toBe('/privacy')
+      },
+    )
+
+    it('goes on joining when the same link is opened again before the answer', async () => {
+      const { wrapper, router, fetch, answer } = await pressJoin()
+      await router.push('/join#one')
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/join') // the token left the address again
+      expect(button(wrapper, 'Joining Team One…')).toBeDefined()
+      await answer(json(200, buildJoin('joined')))
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
+      expect(joinBodies(fetch)).toHaveLength(1)
+    })
+
+    it('opens the new team on the next visit when the join succeeded after they left', async () => {
+      const { router, answer } = await pressJoin()
+      await router.push('/privacy')
+      await answer(json(200, buildJoin('joined')))
+      await router.push('/')
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute())
+      expect(useSession().status.value).toBe('ready')
+    })
+
+    it('keeps a team page they already reached when the join answers after it loaded', async () => {
+      const { wrapper, router, answer, serverJoins } = await pressJoin()
+      serverJoins()
+      await router.push('/')
+      await flushPromises()
+      expect(wrapper.find('nav').exists()).toBe(true)
+      await answer(json(200, buildJoin('joined')))
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute())
+      expect(wrapper.find('nav').exists()).toBe(true) // not back to "Loading your team…"
+    })
+
+    const joinedOk = () => json(200, buildJoin('joined'))
+    /** Starts a move that waits for `finish`, as a page still loading does. */
+    async function slowMove({ router }: Awaited<ReturnType<typeof mountAt>>, path = '/privacy') {
+      let open!: () => void
+      const loading = new Promise<void>((resolve) => (open = resolve))
+      const stop = router.beforeResolve((to) => (to.path === path ? loading : undefined))
+      const move = router.push(path)
+      await flushPromises()
+      return async () => {
+        stop()
+        open()
+        await move
+        await flushPromises()
+      }
+    }
+
+    it.each([
+      ['a success', joinedOk],
+      ['a refusal', NO_ACCESS],
+    ])('lets a move made while the join is pending win over %s', async (_what, late) => {
+      const page = await pressJoin()
+      const finish = await slowMove(page)
+      await page.answer(late())
+      await finish()
+      expect(page.router.currentRoute.value.fullPath).toBe('/privacy')
+    })
+
+    it.each(['before', 'after'])(
+      'lets a move that was loading when Join team was pressed win over an answer %s it ends',
+      async (when) => {
+        const page = await openForm()
+        const finish = await slowMove(page)
+        await submitName(page.wrapper)
+        if (when === 'before') await page.answer(joinedOk())
+        await finish()
+        if (when === 'after') await page.answer(joinedOk())
+        expect(page.router.currentRoute.value.fullPath).toBe('/privacy')
+      },
+    )
+
+    it('lets the latest of two moves win when the first is dropped before the answer', async () => {
+      const page = await pressJoin()
+      const finishFirst = await slowMove(page)
+      const finishSecond = await slowMove(page, '/login')
+      await finishFirst()
+      await page.answer(joinedOk())
+      await finishSecond()
+      expect(page.router.currentRoute.value.fullPath).toBe('/login')
+    })
+
+    it('joins with a second link opened while a move away was still loading', async () => {
+      const page = await openForm()
+      const finish = await slowMove(page)
+      await page.router.push('/join#two')
+      await flushPromises()
+      await submitName(page.wrapper)
+      await page.answer(joinedOk())
+      await finish()
+      expect(page.router.currentRoute.value.fullPath).toBe(teamRoute())
+    })
+
+    it("keeps the second link's form when going home failed before the first one joined", async () => {
+      const { wrapper, router, answer } = await pressJoin()
+      await router.push('/join#two')
+      const stop = router.beforeResolve(() => false)
+      await router.push('/')
+      stop()
+      await answer(joinedOk())
+      expect(router.currentRoute.value.fullPath).toBe('/join')
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+    })
+
+    it.each([
+      ['is refused', () => false],
+      [
+        "can't load",
+        () => {
+          throw new Error('chunk')
+        },
+      ],
+    ])('still opens the team after a move away that %s', async (_what, guard) => {
+      const { wrapper, router, answer } = await openForm()
+      const stop = router.beforeResolve(guard)
+      await router.push('/privacy').catch(() => undefined)
+      stop()
+      await submitName(wrapper)
+      await answer(joinedOk())
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
+    })
+
+    it('stays on the page they left for when a further move from it fails', async () => {
+      const { router, answer } = await pressJoin()
+      await router.push('/privacy')
+      const stop = router.beforeResolve(() => {
+        throw new Error('chunk')
+      })
+      await router.push('/login').catch(() => undefined)
+      stop()
+      await answer(joinedOk())
+      expect(router.currentRoute.value.fullPath).toBe('/privacy')
+    })
+
+    it.each([
+      ['straight from the form', undefined],
+      ['after opening a second link', '/join#two'],
+    ])('opens the new team from the no-team page they reached %s', async (_what, second) => {
+      const { wrapper, router, answer } = await pressJoin()
+      if (second) await router.push(second)
+      await router.push('/')
+      await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe("You're not on a team yet"))
+      await answer(joinedOk())
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
+      expect(wrapper.text()).toContain('Welcome to Team Thursday')
+    })
+
+    it('leaves the no-team page alone when they are already moving on from it', async () => {
+      const page = await pressJoin()
+      await page.router.push('/')
+      const finish = await slowMove(page)
+      await page.answer(joinedOk())
+      await finish()
+      expect(page.router.currentRoute.value.fullPath).toBe('/privacy')
+    })
+
+    it('checks the same link again when it is reopened with no join pending', async () => {
+      const preview = vi.fn<(init?: RequestInit) => Response>(down)
+      api({ '/invites/preview': preview, '/bootstrap': NO_ACCESS })
+      const { wrapper, router } = await mountAt('/join#one')
+      expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't check this invite link")
+      preview.mockImplementation(twoLinks)
+      await router.push('/join#one')
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe('Join Team One')
+    })
+
+    it.each(outcomes)(
+      "leaves the second link's form alone when the first one's join ends in %s",
+      async (what, late) => {
+        const { wrapper, router, fetch, answer } = await pressJoin()
+        await router.push('/join#two')
+        await flushPromises()
+        expect(wrapper.get('h1').text()).toBe('Join Team Two')
+        expect(wrapper.get('.jn-fields').attributes('inert')).toBeUndefined()
+        expect(button(wrapper, 'Join team').attributes('aria-disabled')).toBeUndefined()
+
+        const cleared = vi.fn()
+        const stop = onClearPrivateState(cleared)
+        await submitName(wrapper, 'Mina')
+        expect(joinBodies(fetch).at(-1)).toEqual({ token: 'two', displayName: 'Mina' })
+        const before = wrapper.html()
+        expect(before).toContain('Joining Team Two…')
+        await answer(late())
+        stop()
+        expect(cleared).toHaveBeenCalledTimes(what === 'a success' ? 1 : 0)
+        expect(router.currentRoute.value.fullPath).toBe('/join')
+        expect(wrapper.html()).toBe(before)
+      },
+    )
+
+    it("drops the first link's name error when the second one opens", async () => {
+      api({ '/invites/preview': twoLinks, '/bootstrap': NO_ACCESS })
+      const { wrapper, router } = await mountAt('/join#one')
+      await submitName(wrapper, ' ')
+      expect(wrapper.find('#join-name-error').exists()).toBe(true)
+      await router.push('/join#two')
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+      expect(wrapper.find('#join-name-error').exists()).toBe(false)
+    })
+
+    it("drops the first link's failed join when the second one opens", async () => {
+      api({ '/invites/preview': twoLinks, '/bootstrap': NO_ACCESS, '/join': down })
+      const { wrapper, router } = await mountAt('/join#one')
+      await submitName(wrapper)
+      expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't join Team One")
+      await router.push('/join#two')
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    })
+
+    it('checks a link opened from "Open your invite link again" and shows its form', async () => {
+      const fetch = api({ '/invites/preview': twoLinks, '/bootstrap': NO_ACCESS })
+      const { wrapper, router } = await mountAt('/join')
+      expect(wrapper.get('h1').text()).toBe('Open your invite link again')
+      await router.push('/join#two')
+      await flushPromises()
+      const checked = fetch.mock.calls.filter(([url]) => url.endsWith('/invites/preview'))
+      expect(checked.map(([, init]) => tokenIn(init))).toEqual(['two'])
+      expect(wrapper.get('h1').text()).toBe('Join Team Two')
+      expect(wrapper.find('#join-name').exists()).toBe(true)
+    })
+
+    it.each([
+      ['loads', twoLinks, 'Join Team Two'],
+      ["can't be checked either", down, 'Join your team'],
+    ])("focuses the second link's heading when it replaces a Try again and %s", async (...test) => {
+      const [, second, title] = test
+      const first = held()
+      const preview = vi.fn<(init?: RequestInit) => Response | Promise<Response>>(down)
+      api({ '/invites/preview': preview, '/bootstrap': NO_ACCESS })
+      const { wrapper, router } = await mountAt('/join#one')
+      preview.mockReturnValueOnce(first.response)
+      preview.mockImplementation(second)
+      const again = button(wrapper, 'Try again')
+      again.element.focus()
+      await again.trigger('click')
+      await router.push('/join#two')
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe(title)
+      expect(document.activeElement).toBe(wrapper.get('h1').element)
+    })
+  })
+
   it('offers the providers again after Not you? Sign out', async () => {
     api({ '/invites/preview': valid, '/bootstrap': NO_ACCESS })
     vi.spyOn(authClient, 'signOut').mockResolvedValue()
@@ -753,13 +1337,95 @@ describe('access required', () => {
     expect(wrapper.get('[role="status"]').text()).toBe('Checking your access…')
   })
 
-  it('keeps the not-on-the-team copy and Sign out when the list fails', async () => {
-    await readySession()
-    api({ '/teams': () => new Response('<html>', { status: 502 }) })
-    const { wrapper } = await mountAt('/access-required')
-    expect(wrapper.get('h1').text()).toBe("You're not on the team yet")
-    expect(wrapper.text()).not.toContain('Create a team')
-    expect(button(wrapper, 'Sign out')).toBeDefined()
+  describe('when the teams list fails', () => {
+    const offline = () => Promise.reject(new TypeError('Failed to fetch'))
+    const down = () => new Response('<html>', { status: 500 })
+
+    function expectFailure(wrapper: ReturnType<typeof mount>) {
+      expect(wrapper.get('h1').text()).toBe("Couldn't load MagicTracking")
+      expect(wrapper.get('[role="alert"]').text()).toContain(
+        'Check your connection, then try again.',
+      )
+      expect(wrapper.text()).not.toMatch(/not on (a|the) team|Create a team/)
+      expect(button(wrapper, 'Try again')).toBeDefined()
+      expect(button(wrapper, 'Sign out')).toBeDefined()
+      expect(document.activeElement).toBe(wrapper.get('h1').element)
+      expect(document.title).toBe("Couldn't load MagicTracking")
+    }
+
+    it.each([
+      ['offline', offline],
+      ['a 429', () => new Response('slow down', { status: 429 })],
+      ['a 500', down],
+    ])('says so on %s, without claiming there is no team', async (_what, answer) => {
+      api({ '/teams': answer })
+      const { wrapper } = await mountAt('/access-required')
+      expectFailure(wrapper)
+    })
+
+    it('says so when / found no team and only the second read fails', async () => {
+      const answers = [noTeamsFrom(null), down]
+      api({ '/teams': () => answers.shift()!() })
+      const { wrapper, router } = await mountAt('/')
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('access-required'))
+      await vi.waitFor(() => expectFailure(wrapper))
+    })
+
+    it('reads the list again on Try again: another failure, then no team', async () => {
+      const answers = [down, offline, noTeamsFrom(null)]
+      api({ '/teams': () => answers.shift()!() })
+      const { wrapper } = await mountAt('/access-required')
+
+      await button(wrapper, 'Try again').trigger('click')
+      expect(wrapper.get('[role="status"]').text()).toBe('Checking your access…')
+      await flushPromises()
+      expectFailure(wrapper)
+
+      await button(wrapper, 'Try again').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe("You're not on a team yet")
+      expect(document.activeElement).toBe(wrapper.get('h1').element)
+      expect(document.title).toBe('Team access needed · MagicTracking')
+    })
+
+    it('keeps its title when Skip to content adds #main, and gives it up to the next page', async () => {
+      api({ '/teams': down })
+      const { router } = await mountAt('/access-required')
+      await router.push('#main')
+      await flushPromises()
+      expect(document.title).toBe("Couldn't load MagicTracking")
+      await router.push('/privacy')
+      await flushPromises()
+      expect(document.title).toBe('Privacy · MagicTracking')
+    })
+
+    it('opens the team that Try again finds', async () => {
+      const assign = vi.fn()
+      vi.stubGlobal('location', { ...window.location, assign })
+      const answers = [down, myTeams]
+      api({ '/teams': () => answers.shift()!() })
+      const { wrapper } = await mountAt('/access-required')
+      expect(assign).not.toHaveBeenCalled()
+      await button(wrapper, 'Try again').trigger('click')
+      await flushPromises()
+      expect(assign).toHaveBeenCalledExactlyOnceWith('/')
+    })
+
+    it('goes to sign-in when the answer is that they are signed out', async () => {
+      api({ '/teams': () => new Response('<html>', { status: 401 }) })
+      const { router } = await mountAt('/access-required')
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    })
+
+    it('leaves them where they went when the answer comes after they left the page', async () => {
+      let answer!: (res: Response) => void
+      api({ '/teams': () => new Promise<Response>((resolve) => (answer = resolve)) })
+      const { router } = await mountAt('/access-required')
+      await router.push('/privacy')
+      answer(new Response('<html>', { status: 401 }))
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('privacy')
+    })
   })
 
   describe('no team', () => {
@@ -816,7 +1482,7 @@ describe('bootstrap gate', () => {
     expect(wrapper.text()).not.toContain('Loading your team…')
   })
 
-  it('offers Try again when the bootstrap fails, and retries', async () => {
+  it('offers Try again when the bootstrap fails, and shows it is loading while it retries', async () => {
     const fetch = vi.fn(async () => new Response('down', { status: 502 }))
     vi.stubGlobal('fetch', fetch)
     const { wrapper } = await mountAt(teamRoute('/results'))
@@ -824,8 +1490,14 @@ describe('bootstrap gate', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't load MagicTracking")
     expect(wrapper.find('nav').exists()).toBe(false)
 
-    fetch.mockResolvedValue(new Response(JSON.stringify(bootstrapFixture), { status: 200 }))
+    let answer!: (res: Response) => void
+    fetch.mockReturnValueOnce(new Promise<Response>((r) => (answer = r)))
     await button(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="status"]').text()).toBe('Loading your team…')
+
+    fetch.mockResolvedValue(new Response('down', { status: 502 }))
+    answer(new Response(JSON.stringify(bootstrapFixture), { status: 200 }))
     await flushPromises()
     // The results page then loads its own data; count only the bootstrap requests.
     const calls = fetch.mock.calls as unknown as [string][]
@@ -833,12 +1505,48 @@ describe('bootstrap gate', () => {
     expect(wrapper.find('nav').exists()).toBe(true)
   })
 
-  it('offers Try again when the teams list fails at /, and lands in a team on retry', async () => {
+  it.each([
+    ['filters', '/results?view=team&format=modern'],
+    ['hash', '/results?view=team&format=modern#main'],
+  ])(
+    'keeps the address, %s included, through a Try again that fails and one that works',
+    async (_what, path) => {
+      let up = false
+      const fetch = api({
+        '/bootstrap': () =>
+          up ? json(200, bootstrapFixture) : new Response('down', { status: 502 }),
+      })
+      const { wrapper, router } = await mountAt(teamRoute(path))
+      const asked = () => fetch.mock.calls.filter(([url]) => url === `${TEAM_API}/bootstrap`).length
+      expect(asked()).toBe(1)
+
+      await button(wrapper, 'Try again').trigger('click')
+      await flushPromises()
+      expect(asked()).toBe(2)
+      expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't load MagicTracking")
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute(path))
+
+      up = true
+      await button(wrapper, 'Try again').trigger('click')
+      await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Results'))
+      await flushPromises()
+      expect(document.activeElement).toBe(wrapper.get('#main').element)
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute(path))
+      const summary = fetch.mock.calls.map(([url]) => url).find((url) => url.includes('/summary'))!
+      expect(Object.fromEntries(new URL(summary, 'http://x').searchParams)).toEqual({
+        view: 'team',
+        format: 'modern',
+      })
+    },
+  )
+
+  it('offers Try again when the teams list fails before a team is known, and keeps the address on retry', async () => {
+    const address = '/results?view=team&format=modern#main'
     const fetch = vi.fn<(url: string) => Promise<Response>>(
       async () => new Response('down', { status: 502 }),
     )
     vi.stubGlobal('fetch', fetch)
-    const { wrapper, router } = await mountAt('/results')
+    const { wrapper, router } = await mountAt(address)
     expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't load MagicTracking")
 
     fetch.mockImplementation(async (url: string) =>
@@ -847,8 +1555,9 @@ describe('bootstrap gate', () => {
         : new Response(JSON.stringify(bootstrapFixture), { status: 200 }),
     )
     await button(wrapper, 'Try again').trigger('click')
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute('/results')))
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(teamRoute('/results')))
     await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute(address))
     expect(wrapper.find('nav').exists()).toBe(true)
   })
 })

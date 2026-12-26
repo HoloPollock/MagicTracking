@@ -9,6 +9,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - Don't run `bun run test:unit` alongside `bun run test:e2e`: `tests/integration/server.test.ts` rebuilds the `.output/` folder the e2e server runs from, so the server fails with `.output/server/index.mjs` missing (#562).
 - Vancouver stays on UTC−7 all year (BC dropped the clock change), so 20:53 Vancouver is 03:53 UTC. Don't treat it as PST.
 - Screenshots on issues and PRs: the `github.com/user-attachments/...` links return 403 from agent sessions. Get the comment with `-H 'Accept: application/vnd.github.full+json' --jq .body_html`, take the `private-user-images.githubusercontent.com` `src` (a signed URL that lasts a few minutes, so replace `&amp;` with `&`), `curl` it to a file, then Read the image.
+- A link of 150 characters or more in a GitHub body posted from an agent session arrives as code text, so a screenshot shows as its address. Keep branch slugs and screenshot names short, and check the saved body's `body_html` for `<img` (#705).
 - Subagents share your scratchpad and working tree, and a "read-only" reviewer may unpack or edit files in either. Don't run a proof or a long test there while one is running, or give the reviewer its own folder name (#630).
 
 ## Planner
@@ -22,10 +23,18 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - `.mt-sr-only` text is absolutely positioned: inside an `overflow-x: auto` table wrapper that isn't `position: relative`, it escapes the wrapper and widens the whole page at 390px. Give scroll wrappers `position: relative` (#160).
 - To run e2e against a deployed preview or staging instead of a local build: export `VERCEL_AUTOMATION_BYPASS_SECRET` from a secret store (never inline or echoed), then `PW_BASE_URL=<url> bunx playwright test --trace off --project=mobile --project=desktop tests/e2e/acceptance-*`. Nothing is built or started locally; traces record the secret, so never pass `--trace on` with it set (#347).
 - `PW_BASE_URL` also turns off the guard that fails a test on an unstubbed API call (`tests/e2e/fixtures.ts`), so don't use it to speed up a local run. Start the built server yourself, then use an uncommitted config that spreads `playwright.config.ts` with `webServer: undefined` and its own `use.baseURL`; with `--fully-parallel --workers=4` the suite takes about a minute (#598).
+- A server you started by hand keeps its port after a rebuild: the new one exits, and the tests pass against the old build. Check that the new process is still alive before running them (#705).
 - axe's `label-content-name-mismatch` joins text exactly as the DOM has it, and Vue drops whitespace that contains a line break between elements. Words that only layout keeps apart are read as one ("deckChoose") until the template has a real `{{ ' ' }}` between them (#600).
 - Under Playwright's `forcedColors: 'active'`, Chromium's `getComputedStyle` still reports the author's colours, so a test comparing them passes even when nothing shows on screen. Compare screenshots instead (#550).
 - Safari ignores `focus()` on an element that mounted while a modal dialog was open and hasn't been laid out since; focusing it again doesn't help, but reading its layout first does. It shows up only when the API answers within a frame, so a routed e2e stub hits it now and then; answer inside the page (`first-deck.spec.ts`) to hit it every time (#649, #693).
 - Safari's engine does run in an agent session: `apt-get install webkit2gtk-driver xvfb` gives WebKitGTK, driven by `WebKitWebDriver` with `/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser --automation`. Playwright can't use it, so script the flow over WebDriver. Use it to find a cause; the `webkit` check is still the proof (#649).
+- After you edit a stylesheet that a component loads with `<style scoped src>` (`season-sheet.css`), the next local Vitest run can fail every test of that page with "Cannot read properties of undefined (reading 'scoped')". Vitest's file cache still holds the component compiled with the old CSS. Run `bunx vitest --clearCache`; CI starts without the cache (#741).
+- `page.addStyleTag` throws against a preview, staging or production, whose CSP blocks inline styles. The local server and CI don't send that header, so the test passes there. Use `test.use({ bypassCSP: true })`, or don't inject styles (#741).
+- vue-router drops the query and hash from `router.replace({ path: route.fullPath, force: true })` without a warning: an object's `path` is only a path. Pass `path`, `query` and `hash` separately, and test a forced navigation on an address that has a query (#760).
+- Chromium's `clientWidth` on a text input already leaves out the padding, unlike on other elements. Subtracting the padding again makes a field look 52px narrower than it is; measure from `getBoundingClientRect()` less padding and borders (#763).
+- vue-router's memory history moves at once; the browser's moves later, and silences only one `history.go(n, false)` at a time. Two in the same tick send an extra popstate that unit tests can't show, so check Back handling in a browser test too (#798).
+- vue-router reports a `delta` of 0 both when a link to `#main` adds an entry and when Back leaves that entry, so a history listener can't tell the two apart (#802).
+- History, in tests and in the browser, stops at its last entry, so an undo that moves too far forward passes unnoticed. Give a Back test an entry after the page on screen (#804).
 
 ## Dev Backend
 
@@ -37,6 +46,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - `pg` `Pool.end()` resolves before its sockets close, so `DROP DATABASE … WITH (FORCE)` straight after it kills them mid-close: an unhandled 57P01 fails the run. Drop plainly first (it waits up to 5 s) and use FORCE only on 55006, as `tests/integration/db/drop-database.ts` does (#346).
 - Behind a transaction-mode pooler (Neon's, PgBouncer) a client never gets the 57P01 when its server session is terminated, so waiting for that `error` event hangs; assert the client can no longer query instead. Reproduce locally with `apt-get install pgbouncer` in front of the test cluster (#351).
 - Clock changes in the future are not settled: tzdata 2026f dropped Havana's change on 2027-03-14, which 2026e still has, so a test on that date passes or fails by machine. Test a skipped midnight on a past date (#680).
+- `.for('share', { of: [a, b] })` locks the tables in the order listed, so that order is part of the lock order: `checkInvite` listed the invite first while every other path locks memberships first, and a join racing a demotion deadlocked (#725).
 
 ## QA
 

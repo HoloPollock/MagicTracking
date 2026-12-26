@@ -7,7 +7,12 @@ import { match } from '../db/schema/matches'
 import { team } from '../db/schema/team'
 import type { ResolvedMembership } from '../policies/membership'
 import { readFlags } from './flags'
-import { canGenerateInvite, canManageArchetypes, canManageMembers } from '../policies/permissions'
+import {
+  canGenerateInvite,
+  canManageArchetypes,
+  canManageMembers,
+  canManageSeasons,
+} from '../policies/permissions'
 
 /**
  * `GET /bootstrap` for an already-resolved active membership (BACKEND_ARCHITECTURE §8). Every
@@ -88,6 +93,7 @@ export async function readBootstrap(
       canInvite: canGenerateInvite(viewer),
       canManageMembers: canManageMembers(viewer),
       canManageArchetypes: canManageArchetypes(viewer),
+      canManageSeasons: canManageSeasons(viewer),
     },
     formats: Object.entries(FORMATS).map(([key, label]) => ({ key: key as Format, label })),
     decks: rows.map((d) => ({

@@ -102,6 +102,30 @@ for (const failure of ['server', 'abort'] as const) {
   })
 }
 
+test('a save that finds the sign-in ended goes to sign-in without a leave prompt', async ({
+  page,
+}) => {
+  await signedInLogger(page)
+  await page.route('**/api/v1/teams/*/matches', (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: 'unauthenticated', message: 'x', requestId: 'r' } },
+    }),
+  )
+  const prompts: string[] = []
+  page.on('dialog', (dialog) => {
+    prompts.push(dialog.message())
+    return dialog.dismiss()
+  })
+  await pickOpponent(page)
+  await enterGames(page, 'Win', 'Win')
+  const { pathname } = new URL(page.url())
+  await saveButton(page).click()
+  await expect(page.getByRole('button', { name: /Continue with/ }).first()).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('next')).toBe(pathname)
+  expect(prompts).toEqual([])
+})
+
 test('ordered games save in order, and match-only saves with no games', async ({ page }) => {
   const { sent } = await signedInLogger(page)
   await pickOpponent(page)

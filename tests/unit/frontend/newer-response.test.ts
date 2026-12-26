@@ -7,6 +7,7 @@ import { teamsResponseSchema } from '../../../shared/contracts/teams'
 import { summarizeRecord } from '../../../shared/domain/record-summary'
 import { FLAG_KEYS } from '../../../shared/flags'
 import { apiRequest } from '../../../src/lib/api'
+import { buildBootstrap } from '../../builders/bootstrap'
 import { buildListedMatch } from '../../builders/matches'
 
 const flags = Object.fromEntries(FLAG_KEYS.map((key) => [key, true]))
@@ -31,16 +32,7 @@ const summary = (wins: number) => ({
   ...record(wins),
   excludedTeammateGames: 0,
 })
-const boot = {
-  viewer: { membershipId: 'p1', displayName: 'Sam', role: 'member' },
-  team: { name: 'Test Team' },
-  capabilities: { canInvite: false, canManageMembers: false, canManageArchetypes: false },
-  formats: [],
-  decks: [],
-  rememberedDeckId: null,
-  archetypes: [],
-  flags,
-}
+const boot = buildBootstrap({ flags })
 const NEW = { added: { later: 1 } }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -117,17 +109,22 @@ describe('a response from a newer server', () => {
     })
   })
 
+  it.each(Object.keys(bootstrapResponseSchema.shape.capabilities.shape))(
+    'still refuses a bootstrap missing only %s',
+    async (key) => {
+      const capabilities = { ...boot.capabilities, [key]: undefined }
+      await expect(
+        answer(bootstrapResponseSchema, { ...boot, capabilities }),
+      ).rejects.toMatchObject({ code: 'bad_response' })
+    },
+  )
+
   it.each<[string, z.ZodType, unknown]>([
     ['a missing field', teamsResponseSchema, { ...teams, ...NEW, teams: undefined }],
     [
       'a missing true/false field that is not a flag',
       matchListResponseSchema,
       { ...matches, items: [{ ...match, isOwn: undefined }] },
-    ],
-    [
-      'a missing capability',
-      bootstrapResponseSchema,
-      { ...boot, capabilities: { canInvite: true, canManageMembers: true } },
     ],
     ['no flags at all', teamsResponseSchema, { ...teams, flags: undefined }],
     [

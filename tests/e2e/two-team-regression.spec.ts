@@ -22,6 +22,7 @@ import {
   buildPlayers,
   buildSummary,
 } from '../builders/reports'
+import { buildSeason, buildSeasonList } from '../builders/seasons'
 import { buildTeam, buildTeams } from '../builders/teams'
 
 // MULTI_TEAM §9 step 8: a player in two teams never sees, logs, invites, or
@@ -148,6 +149,11 @@ function answer(t: Team, method: string, path: string, query: URLSearchParams, b
         decks: [t.deck],
         rememberedDeckId: t.deck.id,
         archetypes: t.archetypes,
+        flags: { seasons: true },
+      })
+    case 'GET /seasons':
+      return buildSeasonList({
+        seasons: [buildSeason({ id: id(t.key + 'b0', 1), name: `${t.word} Season` })],
       })
     case 'GET /archetypes':
       return listArchetypesResponseSchema.parse({ archetypes: t.archetypes })
@@ -218,6 +224,7 @@ const PAGES = [
   { path: '/matches/', heading: /^Match details$/, shows: (t: Team) => t.match.note! },
   { path: '/decks', heading: /^Decks$/, shows: (t: Team) => t.deck.name },
   { path: '/team', heading: /^Members/, shows: (t: Team) => t.teammate.displayName },
+  { path: '/seasons', heading: /^Seasons$/, shows: (t: Team) => `${t.word} Season` },
 ]
 
 for (const [self, other] of [
@@ -315,7 +322,13 @@ test("invites and role changes go to the admin's team; a member's team has no ad
 })
 
 // The switcher keeps the page, so each page's own data must reload for the new team.
-for (const path of ['', '/results', '/decks', '/team']) {
+for (const [path, shown] of [
+  ['', 'Deck'],
+  ['/results', 'Titan'],
+  ['/decks', 'Deck'],
+  ['/team', 'Teammate'],
+  ['/seasons', 'Season'],
+]) {
   test(`switching teams on "${path || '/'}", then going back, shows only the team in the URL`, async ({
     page,
     context,
@@ -323,7 +336,9 @@ for (const path of ['', '/results', '/decks', '/team']) {
   }) => {
     await twoTeamApi(context)
     await page.goto(`/t/${A.teamId}${path}`)
-    await expect(page.getByText(A.word).filter({ visible: true }).first()).toBeVisible()
+    await expect(
+      page.getByText(`${A.word} ${shown}`).filter({ visible: true }).first(),
+    ).toBeVisible()
 
     if (isMobile) await page.getByRole('button', { name: 'More' }).click()
     await page.getByRole('button', { name: `Current team ${A.name}` }).click()
@@ -332,12 +347,56 @@ for (const path of ['', '/results', '/decks', '/team']) {
       .getByRole('link', { name: B.name })
       .click()
     await expect(page).toHaveURL(`/t/${B.teamId}${path}`)
-    await expect(page.getByText(B.word).filter({ visible: true }).first()).toBeVisible()
+    await expect(
+      page.getByText(`${B.word} ${shown}`).filter({ visible: true }).first(),
+    ).toBeVisible()
     await expect(page.getByText(A.word)).toHaveCount(0)
 
     await page.goBack()
     await expect(page).toHaveURL(`/t/${A.teamId}${path}`)
-    await expect(page.getByText(A.word).filter({ visible: true }).first()).toBeVisible()
+    await expect(
+      page.getByText(`${A.word} ${shown}`).filter({ visible: true }).first(),
+    ).toBeVisible()
     await expect(page.getByText(B.word)).toHaveCount(0)
   })
 }
+
+test('a team left with Back that answers "signed out" late keeps the first team and its draft (#775)', async ({
+  page,
+  context,
+  isMobile,
+}) => {
+  await twoTeamApi(context)
+  let answerB!: () => void
+  const slow = new Promise<void>((resolve) => (answerB = resolve))
+  await context.route(`**/api/v1/teams/${B.teamId}/bootstrap`, async (route) => {
+    await slow
+    await route.fulfill({
+      status: 401,
+      json: { error: { code: 'unauthenticated', message: 'x', requestId: 'e2e' } },
+    })
+  })
+  await page.goto(`/t/${A.teamId}/results`)
+  await page.getByRole('link', { name: 'Decks' }).click()
+  await expect(page.getByRole('heading', { name: 'Decks', level: 1 })).toBeVisible()
+
+  if (isMobile) await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('button', { name: `Current team ${A.name}` }).click()
+  const asked = page.waitForRequest(`**/api/v1/teams/${B.teamId}/bootstrap`)
+  await page.getByRole('dialog', { name: 'Your teams' }).getByRole('link', { name: B.name }).click()
+  await asked
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Results', level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'Log', exact: true }).click()
+  await gameButton(page, 'Win').click()
+  await expect(page.getByRole('group', { name: 'Add game 2 result' })).toBeVisible()
+
+  const answered = page.waitForResponse(`**/api/v1/teams/${B.teamId}/bootstrap`)
+  answerB()
+  await (await answered).finished()
+  // The answer is handled a moment after it arrives; nothing on screen should change.
+  await page.evaluate('new Promise((done) => setTimeout(done, 200))')
+  await expect(page).toHaveURL(`/t/${A.teamId}`)
+  await expect(page.locator('#deck-value')).toContainText(A.deck.name)
+  await expect(page.getByRole('group', { name: 'Add game 2 result' })).toBeVisible()
+})

@@ -1,35 +1,55 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { FORMATS, formatSchema } from '../../../shared/contracts/common'
 import type { CreateSeasonRequest, Season } from '../../../shared/contracts/seasons'
 import { useDialog } from '../../composables/useDialog'
 import { useSeasonForm } from '../../composables/useSeasonForm'
-import type { Seasons } from '../../composables/useSeasons'
-import type { ApiError } from '../../lib/api'
+import { SEASON_GONE, type Seasons } from '../../composables/useSeasons'
+import { mayHaveSaved, type ApiError } from '../../lib/api'
 import { errorText } from '../../lib/errorText'
 import { onRadioGroupKey } from '../../lib/radio'
 import { formatTimeZone, timeZoneNames } from '../../lib/seasonDates'
 import AlertBox from '../AlertBox.vue'
 import FieldError from '../FieldError.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
+import StaleSeason from './StaleSeason.vue'
 
-const props = defineProps<{ seasons: Seasons }>()
-const emit = defineEmits<{ close: []; added: [season: Season] }>()
+const props = defineProps<{
+  seasons: Seasons
+  /** The season being edited; null adds one. */
+  season: Season | null
+}>()
+const emit = defineEmits<{ close: []; saved: [season: Season]; reload: [latest: Season] }>()
 
 const { timeZone } = props.seasons
-const form = useSeasonForm(props.seasons)
-const { draft, errors, summary, dirty, ownTimeZone } = form
+const form = useSeasonForm(props.seasons, props.season)
+const { draft, errors, summary, ownTimeZone } = form
 const FORMAT_VALUES = formatSchema.options
 const zones = timeZoneNames(ownTimeZone)
 
 const dialog = ref<HTMLDialogElement | null>(null)
 const closeButton = ref<HTMLButtonElement | null>(null)
 const formatGroup = ref<HTMLElement | null>(null)
+const nameInput = ref<HTMLInputElement | null>(null)
 const lastDay = ref<HTMLInputElement | null>(null)
 const saveButton = ref<HTMLButtonElement | null>(null)
 const saving = ref(false)
 const failure = ref<string | null>(null)
+/** Why this version can't be saved any more: someone else changed the season, or deleted it. */
+const lost = ref<'changed' | 'gone' | null>(null)
+const dirty = computed(() => form.dirty.value && !lost.value)
+let unanswered = false
 function showFailure(error: ApiError) {
   failure.value = `Your entry is still here. ${errorText(error)}`
+}
+async function showGone() {
+  lost.value = 'gone'
+  failure.value = SEASON_GONE
+  await nextTick()
+  closeButton.value?.focus()
+}
+function onReloaded(latest: Season | undefined) {
+  return latest ? emit('reload', latest) : showGone()
 }
 
 const tabStop = (root: HTMLElement | null | undefined) =>
@@ -41,19 +61,20 @@ async function focusFirstInvalid() {
 }
 
 async function save(confirmed?: string) {
-  if (saving.value) return
+  if (saving.value || lost.value) return
   failure.value = null
   const request = form.validate(lastDay.value?.validity.badInput ?? false)
   if (!request) return focusFirstInvalid()
+  if (props.season && !form.dirty.value && !unanswered) return requestClose()
   if (!timeZone.value) {
     const check = await whileSaving(props.seasons.load())
     if (!check.ok) return check.error ? showFailure(check.error) : undefined
   }
   if (form.overlaps()) return focusFirstInvalid()
-  const effect = form.pastEffect(request)
-  if (!effect || effect === confirmed) return send(request)
-  past.value = effect
-  return askPast()
+  const effect = form.effect(request)
+  if (!effect || effect.text === confirmed) return send(request)
+  asked.value = effect
+  return confirmation.value?.open()
 }
 function whileSaving<T>(work: Promise<T>): Promise<T> {
   saveButton.value?.focus()
@@ -61,26 +82,29 @@ function whileSaving<T>(work: Promise<T>): Promise<T> {
   return work.finally(() => (saving.value = false))
 }
 async function send(request: CreateSeasonRequest) {
+  if (props.season) return sendEdit(props.season, request)
   const result = await whileSaving(props.seasons.add(request, draft.timeZone))
-  if (result.ok) return emit('added', result.season)
-  if (form.applyRefusal(result.error)) return focusFirstInvalid()
-  showFailure(result.error)
+  if (result.ok) return emit('saved', result.season)
+  return onRefused(result.error)
+}
+async function sendEdit(season: Season, { name, startsOn, endsOn = null }: CreateSeasonRequest) {
+  const result = await whileSaving(props.seasons.edit(season, { name, startsOn, endsOn }))
+  if (result.ok) return emit('saved', result.value)
+  unanswered ||= mayHaveSaved(result.error)
+  if (result.error.code === 'stale_edit') return void (lost.value = 'changed')
+  if (result.error.code === 'not_found') return showGone()
+  return onRefused(result.error)
+}
+function onRefused(error: ApiError) {
+  if (form.applyRefusal(error)) return focusFirstInvalid()
+  showFailure(error)
 }
 
-const past = ref('')
-const pastDialog = ref<HTMLDialogElement | null>(null)
-const goBackButton = ref<HTMLButtonElement | null>(null)
-const {
-  open: askPast,
-  close: closePast,
-  on: pastEvents,
-} = useDialog(pastDialog, {
-  first: () => goBackButton.value,
-  onClose: () => saveButton.value?.focus(),
-})
-function confirmPast() {
-  closePast()
-  return save(past.value)
+const asked = ref<{ title: string; action: string; text: string } | null>(null)
+const confirmation = ref<InstanceType<typeof ConfirmDialog> | null>(null)
+function confirm() {
+  confirmation.value?.close()
+  return save(asked.value?.text)
 }
 
 const discardDialog = ref<HTMLDialogElement | null>(null)
@@ -98,7 +122,7 @@ const {
   close: requestClose,
   on: sheetEvents,
 } = useDialog(dialog, {
-  first: () => tabStop(formatGroup.value),
+  first: () => (props.season ? nameInput.value : tabStop(formatGroup.value)),
   saving: () => saving.value,
   ask() {
     if (dirty.value) void askDiscard()
@@ -124,7 +148,9 @@ defineExpose({ dirty, requestClose })
     v-on="sheetEvents"
   >
     <div class="mt-sheet__header">
-      <h2 id="season-sheet-title" class="mt-sheet__title">New season</h2>
+      <h2 id="season-sheet-title" class="mt-sheet__title">
+        {{ season ? 'Edit season' : 'New season' }}
+      </h2>
       <button
         ref="closeButton"
         class="mt-icon-button"
@@ -138,13 +164,31 @@ defineExpose({ dirty, requestClose })
       </button>
     </div>
     <form class="tm-form" novalidate :aria-busy="saving || undefined" @submit.prevent="save()">
-      <AlertBox v-if="summary" tone="danger" :title="summary.title">{{ summary.text }}</AlertBox>
+      <StaleSeason
+        v-if="season && lost === 'changed'"
+        :id="season.id"
+        :seasons="seasons"
+        @reloaded="onReloaded"
+        >Reload to see the latest version, then make your change again. Your changes here won't be
+        saved.</StaleSeason
+      >
+      <AlertBox v-else-if="summary" tone="danger" :title="summary.title">{{
+        summary.text
+      }}</AlertBox>
       <AlertBox v-else-if="failure" tone="danger" title="Couldn't save the season">{{
         failure
       }}</AlertBox>
 
-      <div class="ss-fields" :inert="saving || undefined">
-        <div class="mt-field">
+      <div class="ss-fields" :inert="saving || !!lost || undefined">
+        <div v-if="season" class="mt-field" role="group" aria-labelledby="season-format-label">
+          <span id="season-format-label" class="mt-label">Format</span>
+          <p>{{ FORMATS[season.format] }}</p>
+          <p class="mt-help">
+            The format can't change. To move a season to another format, delete it and add a new
+            one.
+          </p>
+        </div>
+        <div v-else class="mt-field">
           <span id="season-format-label" class="mt-label">Format</span>
           <div
             ref="formatGroup"
@@ -183,6 +227,7 @@ defineExpose({ dirty, requestClose })
           <label class="mt-label" for="season-name">Name</label>
           <input
             id="season-name"
+            ref="nameInput"
             v-model="draft.name"
             class="mt-input ss-input"
             :class="{ 'mt-input--invalid': errors.name }"
@@ -270,6 +315,7 @@ defineExpose({ dirty, requestClose })
       </div>
 
       <button
+        v-if="!lost"
         ref="saveButton"
         class="mt-button mt-button--primary mt-button--block"
         :class="{ 'mt-button--pending': saving }"
@@ -278,43 +324,21 @@ defineExpose({ dirty, requestClose })
         :aria-busy="saving || undefined"
       >
         <span v-if="saving" class="mt-spinner" aria-hidden="true"></span
-        >{{ saving ? 'Saving…' : failure ? 'Try again' : 'Add season' }}
+        >{{ saving ? 'Saving…' : failure ? 'Try again' : season ? 'Save changes' : 'Add season' }}
       </button>
     </form>
 
-    <dialog
-      ref="pastDialog"
-      class="mt-sheet tm-sheet"
-      role="alertdialog"
-      aria-labelledby="season-past-title"
-      aria-describedby="season-past-text"
-      v-on="pastEvents"
+    <ConfirmDialog
+      id="season-confirm"
+      ref="confirmation"
+      :title="asked?.title ?? ''"
+      :action="asked?.action ?? ''"
+      @confirm="confirm"
+      @close="saveButton?.focus()"
     >
-      <div class="mt-sheet__header">
-        <h2 id="season-past-title" class="mt-sheet__title">Add a season that already started?</h2>
-      </div>
-      <div class="tm-form">
-        <div id="season-past-text" class="tm-confirm-body">
-          <p>{{ past }}</p>
-          <p>Results regroup right away for everyone. No matches are deleted.</p>
-        </div>
-        <button
-          class="mt-button mt-button--primary mt-button--block"
-          type="button"
-          @click="confirmPast"
-        >
-          Add season
-        </button>
-        <button
-          ref="goBackButton"
-          class="mt-button mt-button--secondary mt-button--block"
-          type="button"
-          @click="closePast"
-        >
-          Go back
-        </button>
-      </div>
-    </dialog>
+      <p>{{ asked?.text }}</p>
+      <p>Results regroup right away for everyone. No matches are deleted.</p>
+    </ConfirmDialog>
 
     <dialog
       ref="discardDialog"
@@ -328,7 +352,13 @@ defineExpose({ dirty, requestClose })
         <h2 id="season-discard-title" class="mt-sheet__title">Discard your changes?</h2>
       </div>
       <div class="tm-form">
-        <p id="season-discard-text">Your new season hasn't been saved.</p>
+        <p id="season-discard-text">
+          {{
+            season
+              ? `Your changes to ${season.name} haven't been saved.`
+              : "Your new season hasn't been saved."
+          }}
+        </p>
         <button
           ref="keepEditingButton"
           class="mt-button mt-button--secondary mt-button--block"
@@ -346,25 +376,4 @@ defineExpose({ dirty, requestClose })
 </template>
 
 <style scoped src="../../pages/team-page.css"></style>
-<style scoped>
-.tm-sheet :is(h2, p) {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.ss-fields {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mt-space-4);
-}
-.ss-fields[inert] {
-  opacity: 0.6;
-}
-.ss-formats {
-  grid-template-columns: repeat(3, 1fr);
-}
-.ss-input {
-  padding-left: var(--mt-space-3);
-  font: inherit;
-  color: inherit;
-}
-</style>
+<style scoped src="./season-sheet.css"></style>

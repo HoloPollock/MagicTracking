@@ -1,13 +1,18 @@
 // @vitest-environment happy-dom
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMemoryHistory } from 'vue-router'
+import type { Component } from 'vue'
+import { createMemoryHistory, type Router } from 'vue-router'
+import App from '../../../src/App.vue'
 import {
   BOOTSTRAP_TIMEOUT_MS,
   clearPrivateState,
   LAST_TEAM_KEY,
+  leaveFailedState,
   loadSession,
   onClearPrivateState,
   onClearTeamState,
+  refreshSession,
   resetSessionForTests,
   sessionTeam,
   signOut,
@@ -15,7 +20,7 @@ import {
 } from '../../../src/composables/useSession'
 import type { TeamSummary } from '../../../shared/contracts/teams'
 import { authClient } from '../../../src/lib/auth'
-import { apiRequest, reportAuthFailure } from '../../../src/lib/api'
+import { apiRequest, reportAuthFailure, teamPath } from '../../../src/lib/api'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards, safeNextPath } from '../../../src/router/guards'
 import { z } from 'zod'
@@ -26,6 +31,7 @@ import {
   teamRoute,
 } from './session-fixture'
 import { buildBootstrap } from '../../builders/bootstrap'
+import { buildListedMatch } from '../../builders/matches'
 import { buildTeam, buildTeams } from '../../builders/teams'
 
 const json = (status: number, body: unknown) =>
@@ -57,6 +63,54 @@ async function routerAt(path: string) {
   return router
 }
 
+async function appAt(path: string) {
+  const router = await routerAt(path)
+  const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+  const tryAgain = () => wrapper.findAll('button').find((b) => b.text() === 'Try again')
+  return { router, tryAgain }
+}
+
+/** Holds the requests `held` picks until they are answered; the rest get a loaded team. */
+function holdRequests(held: (url: string, init?: RequestInit) => boolean) {
+  let answer: ((res: Response) => void) | undefined
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) =>
+      held(url, init) ? new Promise<Response>((r) => (answer = r)) : json(200, bootstrap),
+    ),
+  )
+  return {
+    asked: () => vi.waitFor(() => expect(answer).toBeDefined()),
+    answer: (res: Response) => answer!(res),
+  }
+}
+
+/** Makes a page's code download as slowly as `download` settles, as on a first visit. */
+function downloadPage(router: Router, name: string, download: Promise<unknown>) {
+  const page = router.getRoutes().find((route) => route.name === name)!
+  page.components!.default = () => download as Promise<Component>
+}
+
+async function goBackTo(router: Router, address: string) {
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(address))
+}
+
+/** Any request from the page on screen that finds the sign-in ended. */
+async function requestGets401() {
+  stubApi(() => apiError(401, 'unauthenticated'))
+  await expect(apiRequest(teamPath('/decks'), { schema: z.unknown() })).rejects.toThrow()
+}
+
+async function expectSignInFor(router: Router, next: string) {
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+  expect(router.currentRoute.value.query.next).toBe(next)
+}
+
+const REMEMBERED = [LAST_TEAM_KEY, 'mt:last-deck:m1', 'mt:last-deck:m2', 'mt:last-details:m1']
+const remembered = () => REMEMBERED.filter((key) => localStorage.getItem(key) !== null)
+
+enableAutoUnmount(afterEach)
 beforeEach(() => {
   resetSessionForTests()
   localStorage.clear()
@@ -113,6 +167,43 @@ describe('route guards', () => {
     const route = (await routerAt(teamRoute('/matches/abc?x=1'))).currentRoute.value
     expect(route.name).toBe('login')
     expect(route.query.next).toBe(teamRoute('/matches/abc?x=1'))
+  })
+
+  it.each([
+    ['opening a team', undefined],
+    ['switching to one', teamRoute('/results')],
+  ])('forgets what this browser remembered when %s gets a 401', async (_what, from) => {
+    let signedIn = true
+    stubApi((path) => {
+      if (path !== '/bootstrap') return undefined
+      return signedIn ? json(200, bootstrap) : apiError(401, 'unauthenticated')
+    })
+    const router = await routerAt(from ?? '/privacy')
+    for (const key of REMEMBERED) localStorage.setItem(key, 'x')
+    signedIn = false
+    const asked = `/t/${TEAM_B}/results?view=team#main`
+    await router.push(asked)
+
+    expect(remembered()).toEqual([])
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.next).toBe(asked)
+
+    signedIn = true
+    await router.push(safeNextPath(router.currentRoute.value.query.next))
+    expect(router.currentRoute.value.fullPath).toBe(asked)
+    expect(useSession().status.value).toBe('ready')
+  })
+
+  it.each([
+    ['offline', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a timeout', () => Promise.reject(new DOMException('Timed out.', 'TimeoutError'))],
+    ['a 5xx', () => Promise.resolve(apiError(503, 'internal'))],
+  ])('keeps what this browser remembered when the bootstrap fails with %s', async (_what, fail) => {
+    for (const key of REMEMBERED) localStorage.setItem(key, 'x')
+    vi.stubGlobal('fetch', vi.fn(fail))
+    await routerAt(teamRoute('/results'))
+    expect(useSession().status.value).toBe('failed')
+    expect(remembered()).toEqual(REMEMBERED)
   })
 
   it('sends a signed-out visitor at / to login with a return path', async () => {
@@ -195,6 +286,90 @@ describe('landing', () => {
     expect(router.currentRoute.value.fullPath).toBe('/')
     expect(useSession().status.value).toBe('failed')
   })
+
+  it('goes to login with / as the return path when a 401 ends a session that had a team open', async () => {
+    stubApi((path) =>
+      path === '/bootstrap' ? json(200, bootstrap) : apiError(401, 'unauthenticated'),
+    )
+    const router = await routerAt(teamRoute('/decks'))
+    await router.push('/')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    expect(router.currentRoute.value.fullPath).toBe('/login?next=/')
+  })
+
+  const unauthenticated = () => apiError(401, 'unauthenticated')
+  it.each([
+    ['names a team', '/nope', myTeams, '/privacy', 'loading'],
+    ['fails', '/nope', () => apiError(500, 'internal'), '/privacy', 'loading'],
+    ['fails with a team open', teamRoute(), () => apiError(500, 'x'), '/privacy', 'ready'],
+    ['is a 401', '/nope', unauthenticated, '/privacy', 'loading'],
+    [
+      'is a 401 that ends an open session',
+      teamRoute(),
+      unauthenticated,
+      '/login?next=/privacy',
+      'unauthenticated',
+    ],
+  ])(
+    'leaves the page someone moved on to alone when the slow answer for / %s',
+    async (_what, from, answer, address, status) => {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      const router = await routerAt(from)
+      let answerTeams!: (res: Response) => void
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => new Promise<Response>((resolve) => (answerTeams = resolve))),
+      )
+      const landing = router.push('/')
+      await vi.waitFor(() => expect(answerTeams).toBeDefined())
+      await router.push('/privacy')
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      answerTeams(answer())
+      await landing
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe(address)
+      expect(useSession().status.value).toBe(status)
+    },
+  )
+
+  it.each([
+    ['names a team', myTeams],
+    ['fails', () => apiError(500, 'internal')],
+  ])(
+    'keeps the right address after Back twice past / when its slow answer %s',
+    async (_w, answer) => {
+      stubApi(() => apiError(500, 'internal'))
+      const router = await routerAt('/privacy')
+      await router.push('/')
+      await router.push('/access-required')
+      leaveFailedState()
+      const teams = holdRequests((url) => url.endsWith('/teams'))
+      router.back()
+      await teams.asked()
+      router.back()
+      await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/privacy'))
+      teams.answer(answer())
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/privacy')
+      expect(router.options.history.location).toBe('/privacy')
+      expect(useSession().status.value).toBe('loading')
+    },
+  )
+
+  it('still opens the team when the address bar moves during the first load, as "Skip to content" does', async () => {
+    const teams = holdRequests((url) => url.endsWith('/teams'))
+    const history = createMemoryHistory()
+    history.push('/#main')
+    history.push('/')
+    const router = createAppRouter(history)
+    installSessionGuards(router)
+    const load = router.push('/')
+    await teams.asked()
+    history.go(-1)
+    teams.answer(myTeams())
+    await load
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute())
+  })
 })
 
 describe('switching teams', () => {
@@ -208,6 +383,481 @@ describe('switching teams', () => {
     expect(cleared).toHaveBeenCalledOnce()
     expect(fetch.mock.calls.at(-1)![0]).toBe(`/api/v1/teams/${TEAM_B}/bootstrap`)
     expect(useSession().status.value).toBe('ready')
+  })
+
+  it.each([
+    ['Seasons when that team has it', true, '/seasons'],
+    ['the Log when that team has Seasons off', false, ''],
+  ])('from Seasons, opens the other team at %s', async (_where, seasons, page) => {
+    stubApi((path, url) =>
+      path === '/bootstrap'
+        ? json(200, buildBootstrap({ flags: { seasons: seasons || !url.includes(TEAM_B) } }))
+        : undefined,
+    )
+    const router = await routerAt(teamRoute('/seasons'))
+    expect(router.currentRoute.value.name).toBe('seasons')
+    await router.push(`/t/${TEAM_B}/seasons`)
+    expect(router.currentRoute.value.path).toBe(`/t/${TEAM_B}${page}`)
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(teamRoute('/seasons')))
+  })
+
+  it('is not pulled back to a slow team without Seasons after going elsewhere', async () => {
+    let answer!: (res: Response) => void
+    stubApi(() => json(200, buildBootstrap({ flags: { seasons: true } })))
+    const router = await routerAt(teamRoute('/seasons'))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    )
+    const slow = router.push(`/t/${TEAM_B}/seasons`)
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    await router.push('/privacy')
+    answer(json(200, bootstrap))
+    await slow
+    expect(router.currentRoute.value.name).toBe('privacy')
+  })
+
+  it.each([
+    ['loads', () => json(200, bootstrap), false],
+    ['fails', () => apiError(500, 'internal'), false],
+    ['still waits for a write', () => json(200, {}), true],
+  ])(
+    'keeps the right page and address after Back twice past a slow team that %s',
+    async (_what, answer, writing) => {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      const router = await routerAt(teamRoute('/results'))
+      await router.push(`/t/${TEAM_B}/decks`)
+      await router.push(teamRoute('/team'))
+      const slow = holdRequests((url, init) => url.includes(TEAM_B) || init?.method === 'POST')
+      if (writing) void apiRequest(teamPath('/decks'), { method: 'POST', schema: z.unknown() })
+      router.back()
+      await slow.asked()
+      await flushPromises()
+      router.back()
+      const { history } = router.options
+      const expectFirstPage = () => {
+        expect(router.currentRoute.value.fullPath).toBe(teamRoute('/results'))
+        expect(history.location).toBe(teamRoute('/results'))
+        expect(document.title).toBe('Results · MagicTracking')
+        expect(sessionTeam()).toBe(TEST_TEAM_ID)
+        expect(useSession().status.value).toBe('ready')
+        expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
+      }
+      await vi.waitFor(expectFirstPage)
+      slow.answer(answer())
+      await flushPromises()
+      expectFirstPage()
+    },
+  )
+
+  it.each<[string, (router: Router) => unknown]>([
+    ['a click on the page on screen', (router) => router.push(teamRoute('/team'))],
+    ['a click a leave prompt refuses', (router) => router.push(teamRoute('/decks'))],
+    ['a second Back a leave prompt refuses', (router) => router.back()],
+    [
+      'a click whose page fails to download',
+      (router) => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined)
+        downloadPage(router, 'admin-archetypes', Promise.reject(new TypeError('offline')))
+        return router.push(teamRoute('/admin/archetypes')).catch(() => undefined)
+      },
+    ],
+  ])('puts the address back when Back to a slow team is replaced by %s', async (what, go) => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/results'))
+    await router.push(`/t/${TEAM_B}/decks`)
+    await router.push(teamRoute('/team'))
+    await router.push('/privacy')
+    await goBackTo(router, teamRoute('/team'))
+    const write = holdRequests((_url, init) => init?.method === 'POST')
+    void apiRequest(teamPath('/decks'), { method: 'POST', schema: z.unknown() })
+    router.back()
+    await flushPromises()
+    let answerPrompt: (leave: boolean) => void = () => undefined
+    if (what.includes('prompt')) {
+      const prompt = () => new Promise<boolean>((resolve) => (answerPrompt = resolve))
+      router.currentRoute.value.matched.at(-1)!.leaveGuards.add(prompt)
+    }
+    void go(router)
+    await flushPromises()
+    write.answer(json(200, {}))
+    await flushPromises()
+    answerPrompt(false) // after the slow page change was dropped
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+    expect(router.options.history.location).toBe(teamRoute('/team'))
+    expect(sessionTeam()).toBe(TEST_TEAM_ID)
+  })
+
+  /** Holds every page change away from the page on screen; answers come in the order asked. */
+  function holdLeaving(router: Router) {
+    const answers: ((leave: boolean) => void)[] = []
+    router.currentRoute.value.matched
+      .at(-1)!
+      .leaveGuards.add(() => new Promise<boolean>((resolve) => answers.push(resolve)))
+    return answers
+  }
+
+  it('puts the address back when Back fails before any page has opened', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const history = createMemoryHistory()
+    history.push(teamRoute('/results'))
+    history.push(teamRoute('/decks'))
+    const router = createAppRouter(history)
+    installSessionGuards(router)
+    downloadPage(router, 'results', Promise.reject(new TypeError('offline')))
+    downloadPage(router, 'decks', Promise.reject(new TypeError('offline')))
+    await router.push(teamRoute('/decks')).catch(() => undefined)
+    const loaded = history.location
+    router.back()
+    await flushPromises()
+    expect(history.location).toBe(loaded)
+  })
+
+  it.each([
+    ['refused after', true, true],
+    ['refused before', true, false],
+    ['failed after', false, true],
+    ['failed before', false, false],
+  ])(
+    'names the page a second Back opened when the first Back is %s it opens',
+    async (_what, ask, late) => {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const router = await routerAt('/privacy')
+      router.options.history.push(teamRoute('/results'))
+      await router.push(teamRoute('/team'))
+      let failDownload!: (error: Error) => void
+      downloadPage(router, 'results', new Promise((_resolve, reject) => (failDownload = reject)))
+      const answers = holdLeaving(router)
+      router.back()
+      await flushPromises()
+      if (!ask) answers[0]!(true)
+      await flushPromises()
+      router.back()
+      await flushPromises()
+      const endFirst = () => (ask ? answers[0]!(false) : failDownload(new TypeError('offline')))
+      const openSecond = () => answers[1]!(true)
+      for (const step of late ? [openSecond, endFirst] : [endFirst, openSecond]) {
+        step()
+        await flushPromises()
+      }
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/privacy'))
+      expect(router.options.history.location).toBe('/privacy')
+    },
+  )
+
+  it.each([
+    ['opens', `/t/${TEAM_B}/results`, true],
+    ['is refused', teamRoute('/team'), false],
+  ])(
+    'names the right page when a Back that ends the first of two refused ones %s',
+    async (_what, page, leave) => {
+      stubApi((path) => (path.endsWith('/bootstrap') ? json(200, bootstrap) : undefined))
+      const router = await routerAt('/privacy')
+      const results = `/t/${TEAM_B}/results`
+      router.options.history.push(results)
+      await router.push(teamRoute('/team'))
+      await router.push('/access-required') // an undo that moves too far would reach it
+      await goBackTo(router, teamRoute('/team'))
+      const answers = holdLeaving(router)
+      router.back()
+      await flushPromises()
+      router.back()
+      await flushPromises()
+      answers[1]!(false)
+      await flushPromises()
+      expect(router.options.history.location).toBe(teamRoute('/team'))
+      router.back()
+      await flushPromises()
+      answers[0]!(false) // as the logger does: a new question answers the one still open
+      await flushPromises()
+      expect(router.options.history.location).toBe(results)
+      answers[2]!(leave)
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(page))
+      await flushPromises()
+      expect(router.options.history.location).toBe(page)
+    },
+  )
+
+  it('names the page a Forward opens when it ends a Back still asking under the same page', async () => {
+    stubApi((path) => (path.endsWith('/bootstrap') ? json(200, bootstrap) : undefined))
+    const results = `/t/${TEAM_B}/results`
+    const router = await routerAt(teamRoute('/team'))
+    router.options.history.push(results)
+    await router.push(teamRoute('/team?again'))
+    const answers = holdLeaving(router)
+    router.back()
+    await flushPromises()
+    router.back()
+    await flushPromises()
+    answers[1]?.(true)
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team')))
+    router.go(1)
+    await flushPromises()
+    answers[0]!(false)
+    await flushPromises()
+    expect(router.options.history.location).toBe(results)
+    answers.at(-1)!(true)
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(results))
+    expect(router.options.history.location).toBe(results)
+  })
+
+  it('undoes a refused Back after a page that was left never answered one to the same address', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/results'))
+    await router.push(teamRoute('/team'))
+    const answers = holdLeaving(router)
+    router.back()
+    await flushPromises()
+    void router.push('/privacy')
+    await flushPromises()
+    answers[1]!(true)
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/privacy'))
+    router.options.history.replace(teamRoute('/results'))
+    await router.push(teamRoute('/team'))
+    router.back()
+    await flushPromises()
+    answers[2]!(false)
+    await flushPromises()
+    expect(router.options.history.location).toBe(teamRoute('/team'))
+  })
+
+  it('undoes a refused Back to a page that an earlier Back is still downloading', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt('/privacy')
+    router.options.history.push(teamRoute('/results'))
+    await router.push(teamRoute('/team'))
+    downloadPage(router, 'results', new Promise(() => undefined))
+    const answers = holdLeaving(router)
+    router.back()
+    await flushPromises()
+    answers[0]!(true)
+    await flushPromises()
+    void router.push('/privacy')
+    await flushPromises()
+    answers[1]!(false)
+    await flushPromises()
+    expect(router.options.history.location).toBe(teamRoute('/team'))
+    router.back()
+    await flushPromises()
+    answers[2]!(false)
+    await flushPromises()
+    expect(router.options.history.location).toBe(teamRoute('/team'))
+  })
+
+  it('undoes a refused Back that replaced a click on the same page', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt('/privacy')
+    await router.push(teamRoute('/team'))
+    const answers = holdLeaving(router)
+    void router.push('/privacy')
+    await flushPromises()
+    router.back()
+    await flushPromises()
+    answers[0]!(true)
+    await flushPromises()
+    answers[1]!(false)
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+    expect(router.options.history.location).toBe(teamRoute('/team'))
+  })
+
+  it.each([
+    ['fails to download', true],
+    ['loads its team', false],
+  ])(
+    'leaves a Back that is still asking alone when an older one to the same page %s',
+    async (_what, fails) => {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const results = `/t/${TEAM_B}/results`
+      const router = await routerAt('/privacy')
+      router.options.history.push(results)
+      await router.push('/access-required')
+      let failDownload!: (error: Error) => void
+      const download = new Promise((_resolve, reject) => (failDownload = reject))
+      if (fails) downloadPage(router, 'results', download)
+      const team = holdRequests((url) => url.includes(TEAM_B))
+      router.back()
+      await flushPromises()
+      if (!fails) await team.asked()
+      await router.push(teamRoute('/team'))
+      const answers = holdLeaving(router)
+      router.back()
+      await flushPromises()
+      if (fails) failDownload(new TypeError('offline'))
+      else team.answer(json(200, bootstrap))
+      await flushPromises()
+      expect(router.options.history.location).toBe(results)
+      answers[0]!(false)
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+      expect(router.options.history.location).toBe(teamRoute('/team'))
+    },
+  )
+
+  it.each([
+    ['refused', true],
+    ['failed to download', false],
+  ])(
+    'undoes each Back once when a second Back is refused after the first was %s',
+    async (_w, ask) => {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const router = await routerAt('/access-required')
+      router.options.history.push(teamRoute('/results'))
+      await router.push(teamRoute('/team'))
+      await router.push('/privacy')
+      await goBackTo(router, teamRoute('/team'))
+      let failDownload!: (error: Error) => void
+      downloadPage(router, 'results', new Promise((_resolve, reject) => (failDownload = reject)))
+      const answers = holdLeaving(router)
+      router.back()
+      await flushPromises()
+      if (!ask) answers[0]!(true)
+      await flushPromises()
+      router.back()
+      await flushPromises()
+      if (ask) answers[0]!(false)
+      else failDownload(new TypeError('offline'))
+      await flushPromises()
+      answers[1]!(false)
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+      expect(router.options.history.location).toBe(teamRoute('/team'))
+    },
+  )
+
+  it('undoes Back once when a click on the same page replaces it and its download fails', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const router = await routerAt('/access-required')
+    router.options.history.push(teamRoute('/results'))
+    await router.push(teamRoute('/team'))
+    await router.push('/privacy')
+    await goBackTo(router, teamRoute('/team'))
+    let failDownload!: (error: Error) => void
+    downloadPage(router, 'results', new Promise((_resolve, reject) => (failDownload = reject)))
+    router.back()
+    await flushPromises()
+    const click = router.push(teamRoute('/results')).catch(() => undefined)
+    await flushPromises()
+    failDownload(new TypeError('offline'))
+    await click
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+    expect(router.options.history.location).toBe(teamRoute('/team'))
+  })
+
+  it('undoes Back when a leave prompt refuses a click on the page it was opening', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt('/access-required')
+    router.options.history.push(teamRoute('/results'))
+    await router.push(teamRoute('/team'))
+    downloadPage(router, 'results', new Promise(() => {}))
+    router.back()
+    await flushPromises()
+    router.currentRoute.value.matched.at(-1)!.leaveGuards.add(() => false)
+    await router.push(teamRoute('/results'))
+    await flushPromises()
+    expect(router.options.history.location).toBe(teamRoute('/team'))
+  })
+
+  /** On Results, then Decks, then a slow switch to team B left with Back; both teams still load. */
+  async function leaveSlowSwitch() {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/results'))
+    await router.push(teamRoute('/decks'))
+    const answers = new Map<string, (res: Response) => void>()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => new Promise<Response>((r) => answers.set(url, r))),
+    )
+    const bootstrapOf = (teamId: string) => `/api/v1/teams/${teamId}/bootstrap`
+    void router.push(`/t/${TEAM_B}/decks`)
+    await vi.waitFor(() => expect(answers.has(bootstrapOf(TEAM_B))).toBe(true))
+    router.back()
+    await vi.waitFor(() => expect(answers.has(bootstrapOf(TEST_TEAM_ID))).toBe(true))
+    return {
+      router,
+      async slowAnswers401() {
+        answers.get(bootstrapOf(TEAM_B))!(apiError(401, 'unauthenticated'))
+        await new Promise((r) => setTimeout(r, 0))
+      },
+      async firstTeamReloads() {
+        answers.get(bootstrapOf(TEST_TEAM_ID))!(json(200, bootstrap))
+        await vi.waitFor(() => expect(useSession().status.value).toBe('ready'))
+      },
+    }
+  }
+
+  function expectFirstTeam(router: Awaited<ReturnType<typeof routerAt>>) {
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute('/results'))
+    expect(useSession().status.value).toBe('ready')
+    expect(useSession().bootstrap.value).not.toBeNull()
+    expect(sessionTeam()).toBe(TEST_TEAM_ID)
+  }
+
+  it('stays on the first team when a slow switch left with Back gets a 401 while that team reloads', async () => {
+    const { router, slowAnswers401, firstTeamReloads } = await leaveSlowSwitch()
+    const cleared = vi.fn()
+    onClearPrivateState(cleared)
+    await slowAnswers401()
+    await firstTeamReloads()
+    expectFirstTeam(router)
+    expect(cleared).not.toHaveBeenCalled()
+  })
+
+  it('stays on the first team when a slow switch left with Back gets a 401 after that team reloaded', async () => {
+    const { router, slowAnswers401, firstTeamReloads } = await leaveSlowSwitch()
+    await firstTeamReloads()
+    const cleared = vi.fn()
+    onClearPrivateState(cleared)
+    await slowAnswers401()
+    expectFirstTeam(router)
+    expect(cleared).not.toHaveBeenCalled()
+  })
+
+  it('goes to sign-in on the next request when the sign-in was gone after all', async () => {
+    const { router, slowAnswers401, firstTeamReloads } = await leaveSlowSwitch()
+    await firstTeamReloads()
+    await slowAnswers401()
+    expectFirstTeam(router)
+
+    const cleared = vi.fn()
+    onClearPrivateState(cleared)
+    stubApi(() => apiError(401, 'unauthenticated'))
+    await expect(apiRequest(teamPath('/decks'), { schema: z.unknown() })).rejects.toThrow()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    expect(cleared).toHaveBeenCalledOnce()
+    expect(useSession().bootstrap.value).toBeNull()
+  })
+
+  it('opens the Log when a switch from Seasons to a team without it only loads on Try again', async () => {
+    let down = true
+    stubApi((path, url) => {
+      if (path !== '/bootstrap') return undefined
+      if (!url.includes(TEAM_B)) return json(200, buildBootstrap({ flags: { seasons: true } }))
+      return down ? undefined : json(200, bootstrap)
+    })
+    const router = await routerAt(teamRoute('/seasons'))
+    await router.push(`/t/${TEAM_B}/seasons`)
+    expect(useSession().status.value).toBe('failed')
+    down = false
+    leaveFailedState()
+    const { path, query, hash } = router.currentRoute.value
+    await router.replace({ path, query, hash, force: true }) // as App does
+    expect(router.currentRoute.value.path).toBe(`/t/${TEAM_B}`)
+  })
+
+  it('still says "Page not found" at a Seasons address opened from elsewhere with Seasons off', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/results'))
+    await router.push(`/t/${TEAM_B}/seasons`)
+    expect(router.currentRoute.value.name).toBe('team-not-found')
   })
 
   it('drops a bootstrap from the old team that answers after the switch', async () => {
@@ -397,8 +1047,45 @@ describe('after sign-out', () => {
   })
 })
 
+describe('Try again', () => {
+  it('goes to sign-in with the full address, forgetting this browser, when the team answers 401', async () => {
+    const asked = teamRoute('/results?view=team#main')
+    stubApi(() => apiError(500, 'internal'))
+    const { router, tryAgain } = await appAt(asked)
+    for (const key of REMEMBERED) localStorage.setItem(key, 'x')
+
+    stubApi(() => apiError(401, 'unauthenticated'))
+    await tryAgain()!.trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    expect(router.currentRoute.value.query.next).toBe(asked)
+    expect(remembered()).toEqual([])
+  })
+
+  it('stays after a landing at / fails twice, then opens the team', async () => {
+    let up = false
+    const fetch = stubApi((path) => {
+      if (!up) return apiError(500, 'internal')
+      return path === '/bootstrap' ? json(200, bootstrap) : undefined
+    })
+    const { router, tryAgain } = await appAt('/')
+    await tryAgain()!.trigger('click')
+    await flushPromises()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(router.currentRoute.value.fullPath).toBe('/')
+
+    up = true
+    await tryAgain()!.trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
+    expect(useSession().status.value).toBe('ready')
+    expect(tryAgain()).toBeUndefined()
+  })
+})
+
 describe('losing the session later', () => {
-  it('a 401 unauthenticated clears private state and routes to login', async () => {
+  it.each([
+    ['the current team', () => teamPath('/decks')],
+    ['no team', () => '/teams'],
+  ])('a 401 for %s clears private state and routes to login', async (_what, path) => {
     let failNext = false
     stubApi(() => (failNext ? apiError(401, 'unauthenticated') : json(200, bootstrap)))
     const router = await routerAt(teamRoute('/results'))
@@ -406,10 +1093,11 @@ describe('losing the session later', () => {
     onClearPrivateState(cleared)
 
     failNext = true
-    await expect(apiRequest('/decks', { schema: z.unknown() })).rejects.toMatchObject({
+    await expect(apiRequest(path(), { schema: z.unknown() })).rejects.toMatchObject({
       code: 'unauthenticated',
     })
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    expect(router.currentRoute.value.query.next).toBe(teamRoute('/results'))
 
     expect(cleared).toHaveBeenCalledOnce()
     expect(useSession().bootstrap.value).toBeNull()
@@ -417,6 +1105,54 @@ describe('losing the session later', () => {
 
     await router.push(teamRoute('/results')) // Back, or any link to a private page
     expect(router.currentRoute.value.name).toBe('login')
+  })
+
+  const press = (name: RegExp) => () =>
+    vi.waitFor(() =>
+      [...document.querySelectorAll('button')]
+        .find((b) => name.test(b.textContent.trim()))!
+        .click(),
+    )
+  it.each([
+    ['match on the logger', '', [press(/^Win/)]],
+    ['edit of a match', '/matches/x1', [press(/^Edit/), press(/^Win/)]],
+  ])('goes to sign-in without asking about an unsaved %s', async (_what, path, steps) => {
+    const match = buildListedMatch({ games: ['W'] })
+    const { viewer } = bootstrap
+    const deck = {
+      ...match.deck,
+      format: match.format,
+      archetype: match.ownArchetype,
+      owner: { membershipId: viewer.membershipId, displayName: viewer.displayName },
+      archivedAt: null,
+      hasMatches: true,
+      version: 1,
+    }
+    stubApi((url) => {
+      if (url === '/bootstrap')
+        return json(200, buildBootstrap({ decks: [deck], rememberedDeckId: deck.id }))
+      return url === '/matches/x1' ? json(200, match) : undefined
+    })
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    const { router } = await appAt(teamRoute() + path)
+    for (const step of steps) {
+      await step()
+      await flushPromises()
+    }
+    await router.push('/privacy')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute() + path) // it is unsaved
+    confirm.mockClear()
+
+    for (const key of REMEMBERED) localStorage.setItem(key, 'x')
+    stubApi(() => apiError(401, 'unauthenticated'))
+    await apiRequest(teamPath('/decks'), { schema: z.unknown() }).catch(() => undefined)
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.next).toBe(teamRoute() + path)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(remembered()).toEqual([])
   })
 
   it('ignores a lost-access answer for the team before a switch', async () => {
@@ -455,5 +1191,236 @@ describe('losing the session later', () => {
 
     await router.push(teamRoute('/decks')) // any link inside the team asks the server again
     expect(useSession().status.value).toBe('team-removed')
+  })
+})
+
+describe('refreshing the session', () => {
+  it.each([
+    ['clicked', (router: Router, to: string) => router.push(to)],
+    ['gone Back to', (router: Router) => router.back()],
+  ])('returns to the page %s when the sign-in has ended by then', async (_how, go) => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const asked = teamRoute('/results?view=team#main')
+    const router = await routerAt(asked)
+    await router.push(teamRoute('/decks'))
+    await refreshSession()
+    for (const key of REMEMBERED) localStorage.setItem(key, 'x')
+
+    stubApi(() => apiError(401, 'unauthenticated'))
+    void go(router, asked)
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    expect(router.currentRoute.value.query.next).toBe(asked)
+    expect(remembered()).toEqual([])
+  })
+
+  it('returns to the public page the viewer went to instead of a slow team page', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/decks'))
+    await refreshSession()
+    let answer!: (res: Response) => void
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    )
+    const slow = router.push(teamRoute('/results'))
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    await router.push('/privacy')
+    answer(apiError(401, 'unauthenticated'))
+    await slow
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    expect(router.currentRoute.value.query.next).toBe('/privacy')
+  })
+
+  it('returns to the team that was clicked when a write the switch waits for gets a 401', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/decks'))
+    let answer!: (res: Response) => void
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    )
+    const write = apiRequest(teamPath('/decks'), { method: 'POST', schema: z.unknown() })
+    const clicked = `/t/${TEAM_B}/results`
+    const move = router.push(clicked)
+    await vi.dynamicImportSettled() // past the page's download, to the wait for the write
+    answer(apiError(401, 'unauthenticated'))
+    await expect(write).rejects.toMatchObject({ code: 'unauthenticated' })
+    await move
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    expect(router.currentRoute.value.query.next).toBe(clicked)
+  })
+
+  it.each([
+    ['clicked', (router: Router, to: string) => router.push(to)],
+    ['gone Back to', (router: Router) => router.back()],
+  ])('returns to the page %s when a 401 arrives while its code downloads', async (_how, go) => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const asked = teamRoute('/results?view=team#main')
+    const router = await routerAt('/privacy')
+    router.options.history.replace(asked)
+    await router.push(teamRoute('/decks'))
+    downloadPage(router, 'results', new Promise(() => {}))
+    void go(router, asked)
+    await flushPromises()
+    await requestGets401()
+    await expectSignInFor(router, asked)
+  })
+
+  it.each([
+    ['a leave prompt', 'leaveGuards', '/results'],
+    ["the page's own prompt", 'updateGuards', '/decks?new=1'],
+  ] as const)('returns to the page on screen after %s kept it', async (_what, guards, to) => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/decks'))
+    const page = router.currentRoute.value.matched.at(-1)!
+    const stay = () => false
+    page[guards].add(stay)
+    await router.push(teamRoute(to))
+    page[guards].delete(stay)
+    await requestGets401()
+    await expectSignInFor(router, teamRoute('/decks'))
+  })
+
+  it("returns to the page on screen after another page's download failed, and logs why", async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/decks'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const failure = new TypeError('Failed to fetch dynamically imported module')
+    downloadPage(router, 'results', Promise.reject(failure))
+    await expect(router.push(teamRoute('/results'))).rejects.toBe(failure)
+    expect(log).toHaveBeenCalledExactlyOnceWith(failure)
+    await requestGets401()
+    await expectSignInFor(router, teamRoute('/decks'))
+  })
+
+  it('returns to the page on screen after a click on it replaced a Back still downloading', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt('/privacy')
+    router.options.history.replace(teamRoute('/results'))
+    await router.push(teamRoute('/team'))
+    downloadPage(router, 'results', new Promise(() => {}))
+    router.back()
+    await flushPromises()
+    await router.push(teamRoute('/team'))
+    await requestGets401()
+    await expectSignInFor(router, teamRoute('/team'))
+  })
+
+  it('returns to the page on screen after the page an old address led to failed to download', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/decks'))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const failure = new TypeError('offline')
+    downloadPage(router, 'results', Promise.reject(failure))
+    await expect(router.push('/results')).rejects.toBe(failure)
+    await requestGets401()
+    await expectSignInFor(router, teamRoute('/decks'))
+  })
+
+  it('returns to the page clicked last when an older click fails to download after another page opened', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const router = await routerAt(teamRoute())
+    let failDownload!: (error: Error) => void
+    downloadPage(router, 'results', new Promise((_resolve, reject) => (failDownload = reject)))
+    const older = router.push(teamRoute('/results')).catch(() => undefined)
+    await flushPromises()
+    await router.push(teamRoute('/decks'))
+    downloadPage(router, 'team', new Promise(() => {}))
+    void router.push(teamRoute('/team'))
+    await flushPromises()
+    failDownload(new TypeError('offline'))
+    await older
+    await requestGets401()
+    await expectSignInFor(router, teamRoute('/team'))
+  })
+
+  it('returns to the page on screen after / led back to it', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute())
+    await router.push('/')
+    await requestGets401()
+    await expectSignInFor(router, teamRoute())
+  })
+
+  it('returns to the team page an old address led to when a 401 arrives while its code downloads', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute())
+    downloadPage(router, 'results', new Promise(() => {}))
+    void router.push('/results?view=team')
+    await flushPromises()
+    await requestGets401()
+    await expectSignInFor(router, teamRoute('/results?view=team'))
+  })
+
+  it('returns to the Log after a switch from Seasons was redirected there', async () => {
+    stubApi((path, url) =>
+      path === '/bootstrap'
+        ? json(200, buildBootstrap({ flags: { seasons: !url.includes(TEAM_B) } }))
+        : undefined,
+    )
+    const router = await routerAt(teamRoute('/seasons'))
+    await router.push(`/t/${TEAM_B}/seasons`)
+    await requestGets401()
+    await expectSignInFor(router, `/t/${TEAM_B}`)
+  })
+
+  it('returns to the page on screen while a newer page change waits on a leave prompt', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/decks'))
+    downloadPage(router, 'results', new Promise(() => {}))
+    void router.push(teamRoute('/results'))
+    await flushPromises()
+    const page = router.currentRoute.value.matched.at(-1)!
+    const wait = () => new Promise<boolean>(() => {})
+    page.leaveGuards.add(wait)
+    void router.push(teamRoute('/team'))
+    await flushPromises()
+    page.leaveGuards.delete(wait) // a prompt lets the move to sign-in through
+    await requestGets401()
+    await expectSignInFor(router, teamRoute('/decks'))
+  })
+
+  it('leaves a team that is still loading to its own load, so a switch never sticks', async () => {
+    resetSessionForTests()
+    let answer: (response: Response) => void = () => undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    )
+    const load = loadSession(TEAM_B)
+    const answerLoad = answer
+    const refresh = refreshSession()
+    answerLoad(json(200, bootstrap))
+    answer(json(200, bootstrap))
+    await Promise.all([load, refresh])
+    expect(useSession().status.value).toBe('ready')
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+
+  it("says the viewer is no longer on the team when that team's re-read is forbidden", async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    await routerAt(teamRoute('/results'))
+    stubApi(() => apiError(403, 'forbidden'))
+    await refreshSession()
+    expect(useSession().status.value).toBe('team-removed')
+    expect(document.title).toBe('No longer on this team · MagicTracking')
+  })
+
+  it('keeps the team switched to when the old one answers late that it is forbidden', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/results'))
+    let answer!: (res: Response) => void
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    )
+    const refresh = refreshSession()
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    await router.push(`/t/${TEAM_B}/results`)
+    answer(apiError(403, 'forbidden'))
+    await refresh
+    expect(useSession().status.value).toBe('ready')
+    expect(sessionTeam()).toBe(TEAM_B)
   })
 })

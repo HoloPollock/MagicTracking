@@ -32,6 +32,7 @@ export const bootstrapResponseSchema = z.strictObject({
     canInvite: z.boolean(),
     canManageMembers: z.boolean(),
     canManageArchetypes: z.boolean(),
+    canManageSeasons: z.boolean(),
   }),
   formats: z.array(z.strictObject({ key: formatSchema, label: z.string() })),
   /** The viewer's own active (unarchived) decks. */

@@ -14,8 +14,10 @@ import {
   type GameResult,
   type MatchOutcome,
 } from '../../shared/domain/match-result'
-import { ApiError, apiRequest, teamPath } from '../lib/api'
+import { ApiError, apiRequest, LOAD_TIMEOUT_MS, teamPath } from '../lib/api'
+import { useFlag } from './useFlag'
 import { isRecent, type LastDetails } from './useLastDetails'
+import { refreshSession } from './useSession'
 
 /** A stalled save must not hold the pending lock forever; a timeout ends as a retryable failure. */
 export const SAVE_TIMEOUT_MS = 15_000
@@ -23,6 +25,8 @@ export const SAVE_TIMEOUT_MS = 15_000
 /** Optional details (mockup 545); null is "Not set". */
 export type MatchDetails = Pick<Match, 'platform' | 'playContext' | 'playDraw'>
 const NO_DETAILS: MatchDetails = { platform: null, playContext: null, playDraw: null }
+
+const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404
 
 export type MemberRef = Match['reporter']
 
@@ -64,17 +68,22 @@ export function useMatchDraft(editing?: ListedMatch) {
   const note = ref(editing?.note ?? '')
   /** The teammate this match was against, if any (#421); independent of deck and opponent. */
   const teammate = ref<MemberRef | null>(editing?.opponentMember ?? null)
-  const details = ref<MatchDetails>({
+  const startDetails: MatchDetails = {
     platform: editing?.platform ?? null,
     playContext: editing?.playContext ?? null,
     playDraw: editing?.playDraw ?? null,
-  })
+  }
+  const details = ref<MatchDetails>(startDetails)
+  const detailsOn = useFlag('matchDetails')
+  const usedDetails = computed(() => (detailsOn.value ? details.value : startDetails))
   const carriedFrom = ref<LastDetails | null>(null)
   const carried = computed(() => carriedFrom.value !== null)
 
   const pending = ref(false)
   const failed = ref<ApiError | null>(null)
   const fieldErrors = ref<FieldErrors>({})
+  const detailsDropped = ref(false)
+  const matchGone = ref(false)
   // The submission id stays the same while the payload does, so a retry can't double-log.
   let submission: { payload: string; id: string } | null = null
 
@@ -95,7 +104,7 @@ export function useMatchDraft(editing?: ListedMatch) {
       !outcome.value &&
       !note.value.trim() &&
       !teammate.value &&
-      (carried.value || Object.values(details.value).every((value) => value === null)),
+      (carried.value || Object.values(usedDetails.value).every((value) => value === null)),
   )
   /** Edit mode: whether anything differs from the saved match the draft started from. */
   const snapshot = () =>
@@ -107,7 +116,7 @@ export function useMatchDraft(editing?: ListedMatch) {
       drawConfirmed.value,
       note.value.trim(),
       teammate.value?.membershipId,
-      details.value,
+      usedDetails.value,
     ])
   const initial = snapshot()
   const isDirty = computed(() => snapshot() !== initial)
@@ -187,7 +196,7 @@ export function useMatchDraft(editing?: ListedMatch) {
     if (!deck.value || !opponent.value || !preview.value.ok) return null
     const op = opponent.value
     const trimmedNote = note.value.trim()
-    const { platform, playContext, playDraw } = details.value
+    const { platform, playContext, playDraw } = usedDetails.value
     return {
       deckId: deck.value.id,
       opponent: op.kind === 'known' ? { kind: 'known', archetypeId: op.archetype.id } : op,
@@ -212,11 +221,17 @@ export function useMatchDraft(editing?: ListedMatch) {
     if (!request) return null
     pending.value = true
     failed.value = null
+    detailsDropped.value = false
+    const before = snapshot()
     try {
       return await send(request)
     } catch (error) {
       // Without a caller signal, apiRequest only throws ApiError; anything else is a bug.
       if (!(error instanceof ApiError)) throw error
+      if (error.status === 404 && !matchGone.value) {
+        await refreshSession() // a feature that is off answers 404 too
+        detailsDropped.value = snapshot() !== before
+      }
       failed.value = error
       if (error.fieldErrors) fieldErrors.value = error.fieldErrors
       return null
@@ -256,8 +271,9 @@ export function useMatchDraft(editing?: ListedMatch) {
   const saveEdit = (): Promise<ListedMatch | null> =>
     submit(({ opponent, result, note, opponentMember }) => {
       if (!editing) throw new Error('saveEdit needs a match to edit')
-      const { platform, playContext, playDraw } = details.value
-      return apiRequest(teamPath(`/matches/${encodeURIComponent(editing.id)}`), {
+      const { platform, playContext, playDraw } = usedDetails.value
+      const path = teamPath(`/matches/${encodeURIComponent(editing.id)}`)
+      return apiRequest(path, {
         method: 'PATCH',
         // The deck can't change; a missing note or teammate clears it (editMatchRequestSchema).
         body: {
@@ -272,6 +288,14 @@ export function useMatchDraft(editing?: ListedMatch) {
         },
         schema: matchResponseSchema,
         timeoutMs: SAVE_TIMEOUT_MS,
+      }).catch(async (error: unknown) => {
+        if (isNotFound(error)) {
+          matchGone.value = await apiRequest(path, {
+            schema: matchResponseSchema,
+            timeoutMs: LOAD_TIMEOUT_MS,
+          }).then(() => false, isNotFound)
+        }
+        throw error
       })
     })
 
@@ -290,6 +314,8 @@ export function useMatchDraft(editing?: ListedMatch) {
     pending: readonly(pending),
     failed: readonly(failed),
     fieldErrors: readonly(fieldErrors),
+    detailsDropped: readonly(detailsDropped),
+    matchGone: readonly(matchGone),
     preview,
     canAdd,
     needsDrawConfirmation,

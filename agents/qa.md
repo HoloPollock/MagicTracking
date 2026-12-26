@@ -121,7 +121,7 @@ Send it back by labelling the PR and issue `status:changes-requested` (README §
    - Unpinned versions or an unexplained `bun.lock` change.
    - Secrets, `.env`, real personal data, or logging of tokens, cookies, or notes.
    - Code that calls cloud services or deploys.
-   - `## Personal data` says None, but the diff adds a schema column, cookie, or `console.*` call holding personal data.
+   - `## Personal data` says None, but the diff adds a schema column, cookie, or `serverLog` call holding personal data.
    - A new principal, boundary, entry route, cookie, or secret without an update to `docs/security/THREAT_MODEL.md`.
 9. **Summary:** the PR body does not open with the plain-language `## Summary` (README §6), the summary is full of jargon, or it no longer matches what the PR actually does. This is a quick fix, so you may edit the PR body yourself and note it in your review instead of sending the PR back.
 10. **Ponytail** (developer PRs):

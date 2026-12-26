@@ -630,6 +630,43 @@
         font-size: var(--mt-text-md);
         margin-top: var(--mt-space-4);
       }
+      .rs-swipe {
+        display: block;
+      }
+      @media (min-width: 960px) {
+        .rs-swipe {
+          display: none !important;
+        }
+        .rs-wide {
+          grid-column: 1 / -1;
+        }
+      }
+      .mt-table a {
+        color: var(--mt-color-accent-text);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: var(--mt-touch-min);
+        min-width: var(--mt-touch-min);
+        padding: 0 var(--mt-space-2);
+      }
+      .rs-recent th,
+      .rs-recent td {
+        text-align: left;
+      }
+      .mt-outcome--win {
+        color: var(--mt-color-win-text);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-outcome--loss {
+        color: var(--mt-color-loss-text);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .tm-sub {
+        display: block;
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
     </style>
   </head>
   <body>
@@ -688,6 +725,7 @@
           <li><a href="#s-no-seasons">no-seasons</a></li>
           <li><a href="#s-season-empty">season-empty</a></li>
           <li><a href="#s-season-empty-team">season-empty-team</a></li>
+          <li><a href="#s-season-teammates">season-teammates</a></li>
           <li><a href="#s-season-deleted">season-deleted</a></li>
           <li><a href="#s-filters-before">filters-before</a></li>
           <li><a href="#s-filters-after">filters-after</a></li>
@@ -2213,7 +2251,7 @@
                   Include games between teammates</label
                 >
                 <p class="mt-help" id="c-season-empty-team">
-                  Leaving out <strong>4</strong> reports of games between teammates.
+                  No games between teammates to leave out.
                 </p>
               </div>
               <div class="mt-table-wrap">
@@ -2230,6 +2268,165 @@
             </div>
           </div>
           <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (season-empty-team, mobile)">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><button type="button" class="" aria-expanded="false">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+            </button>
+          </nav>
+        </div>
+      </section>
+      <section id="s-season-teammates" data-shot="season-teammates">
+        <p class="ds-screen__label">A season with only games between teammates, Team results</p>
+        <div class="ds-frame">
+          <nav class="mt-sidebar lg-frame-sidebar" aria-label="Main (season-teammates)">
+            <div class="mt-sidebar__brand tt-brand">MagicTracking</div>
+            <button class="yn-entry tt-switch" type="button" aria-haspopup="dialog">
+              <span class="yn-entry__text"
+                ><span class="yn-entry__label">Current team</span>
+                <span class="yn-entry__name">Team Thursday</span></span
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            ><span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-calendar" /></svg>Seasons</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-tag" /></svg>Archetypes</a
+            >
+            <div class="mt-sidebar__footer">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span>
+                  <span class="yn-entry__name">Alex Rivera</span></span
+                ><svg class="mt-icon" aria-hidden="true">
+                  <use href="#i-chevron-right" />
+                </svg></button
+              ><button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="lg-content">
+            <div class="rs-page">
+              <div class="rs-head">
+                <h2 class="mt-page-title">Results</h2>
+                <div
+                  class="mt-segmented"
+                  role="radiogroup"
+                  aria-label="Whose results"
+                  style="min-width: 240px"
+                >
+                  <button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                    tabindex="-1"
+                  >
+                    My results</button
+                  ><button
+                    class="mt-segmented__option"
+                    type="button"
+                    role="radio"
+                    aria-checked="true"
+                    tabindex="0"
+                  >
+                    Team results
+                  </button>
+                </div>
+              </div>
+              <div class="rs-filterbar">
+                <button class="mt-button mt-button--secondary" type="button" aria-haspopup="dialog">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-search" /></svg
+                  >Filters</button
+                ><span class="mt-help" role="status">Showing Modern · Spring</span
+                ><button class="mt-button mt-button--tertiary" type="button">
+                  Show all seasons</button
+                ><button class="mt-button mt-button--tertiary" type="button">Clear filters</button>
+              </div>
+              <div class="tm-switch">
+                <label class="mt-check"
+                  ><input type="checkbox" role="switch" aria-describedby="c-season-teammates" />
+                  Include games between teammates</label
+                >
+                <p class="mt-help" id="c-season-teammates">
+                  Leaving out <strong>2</strong> reports of games between teammates.
+                </p>
+              </div>
+              <div class="mt-hint">
+                <p class="mt-hint__title">Only games between teammates for these filters</p>
+                <p class="mt-help">Turn on “Include games between teammates” to count them.</p>
+              </div>
+              <div class="rs-grid">
+                <div
+                  class="mt-table-wrap rs-recent rs-wide"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Recent matches (season-teammates)"
+                >
+                  <table class="mt-table">
+                    <caption>
+                      Recent matches<span class="rs-swipe">Swipe sideways for more columns.</span
+                      ><span>Newest first. You can edit only your own reports.</span>
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Logged</th>
+                        <th scope="col">Player</th>
+                        <th scope="col">Deck</th>
+                        <th scope="col">Opponent</th>
+                        <th scope="col">Result</th>
+                        <th scope="col"><span class="mt-sr-only">Actions</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">Today, 20:14</th>
+                        <td>Sam Okafor</td>
+                        <td>Sam’s Titan</td>
+                        <td>Boros Energy<span class="tm-sub">Teammate: Alex Rivera</span></td>
+                        <td><span class="mt-outcome--loss">L · Loss 1–2</span></td>
+                        <td>
+                          <a href="#"
+                            >View<span class="mt-sr-only"> match from Today, 20:14</span></a
+                          >
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Today, 20:10</th>
+                        <td>Alex Rivera</td>
+                        <td>Friday Energy</td>
+                        <td>Amulet Titan<span class="tm-sub">Teammate: Sam Okafor</span></td>
+                        <td><span class="mt-outcome--win">W · Win 2–1</span></td>
+                        <td>
+                          <a href="#"
+                            >View<span class="mt-sr-only"> match from Today, 20:10</span></a
+                          >
+                          <span aria-hidden="true">·</span>
+                          <a href="#"
+                            >Edit<span class="mt-sr-only"> match from Today, 20:10</span></a
+                          >
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+          <nav class="mt-tabbar lg-frame-tabbar" aria-label="Main (season-teammates, mobile)">
             <a href="#"
               ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
             ><a href="#" aria-current="page"
@@ -2550,7 +2747,7 @@
                     aria-expanded="false"
                     aria-autocomplete="list"
                     aria-controls="vl-filters-before"
-                    placeholder="All archetypes, including Unknown"
+                    placeholder="All, including Unknown"
                   />
                 </div>
                 <ul
@@ -2807,7 +3004,7 @@
                     aria-expanded="false"
                     aria-autocomplete="list"
                     aria-controls="vl-filters-after"
-                    placeholder="All archetypes, including Unknown"
+                    placeholder="All, including Unknown"
                   />
                 </div>
                 <ul
@@ -3054,7 +3251,7 @@
                     aria-expanded="false"
                     aria-autocomplete="list"
                     aria-controls="vl-filters-no-format"
-                    placeholder="All archetypes, including Unknown"
+                    placeholder="All, including Unknown"
                   />
                 </div>
                 <ul
@@ -3313,7 +3510,7 @@
                     aria-expanded="false"
                     aria-autocomplete="list"
                     aria-controls="vl-filters-gap"
-                    placeholder="All archetypes, including Unknown"
+                    placeholder="All, including Unknown"
                   />
                 </div>
                 <ul
@@ -3560,7 +3757,7 @@
                     aria-expanded="false"
                     aria-autocomplete="list"
                     aria-controls="vl-filters-no-seasons"
-                    placeholder="All archetypes, including Unknown"
+                    placeholder="All, including Unknown"
                   />
                 </div>
                 <ul
@@ -3837,7 +4034,7 @@
                     aria-expanded="false"
                     aria-autocomplete="list"
                     aria-controls="vl-filters-team"
-                    placeholder="All archetypes, including Unknown"
+                    placeholder="All, including Unknown"
                   />
                 </div>
                 <ul
@@ -3911,6 +4108,12 @@
               filters. With others, keep “No matches for these filters” and its Clear filters
               button. For a season that has ended, say “It ran 1 Mar – 30 Apr 2027. No matches were
               logged on those days.”
+            </li>
+            <li>
+              <strong>Only games between teammates:</strong> on Team results, when one or more of
+              them were left out, “Only games between teammates for these filters” and Recent
+              matches replace the season text. A season follows the same rule as every other filter;
+              the full table is in <code>743-only-teammate-games.html</code>.
             </li>
             <li>
               <strong>If the seasons don't load,</strong> Filters says “Couldn't load the seasons.”

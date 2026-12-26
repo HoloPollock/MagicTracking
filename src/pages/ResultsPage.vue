@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { Archetype } from '../../shared/contracts/archetypes'
 import { FORMATS, PLATFORMS, PLAY_CONTEXTS } from '../../shared/contracts/common'
+import type { ListedMatch } from '../../shared/contracts/matches'
 import {
   matchupsResponseSchema,
   playersResponseSchema,
   summaryResponseSchema,
   teammateGamesQuerySchema,
   type MatchupsResponse,
-  type PlayersResponse,
   type ReportFilters,
 } from '../../shared/contracts/reports'
 import AlertBox from '../components/AlertBox.vue'
@@ -136,8 +136,8 @@ function openFilters() {
   if (seasonsOn.value) void seasons.load()
   filtersOpen.value = true
 }
-async function closeFilters(next?: ReportFilters) {
-  if (next) await show(next)
+async function closeFilters(next?: ReportFilters, include?: boolean) {
+  if (next) await show(next, include)
   filtersOpen.value = false
   await nextTick()
   filtersButton.value?.focus()
@@ -166,6 +166,8 @@ const {
 const excluded = computed(() =>
   status.value === 'ready' ? summary.value?.excludedTeammateGames : undefined,
 )
+const onlyTeammateGames = computed(() => summary.value?.total === 0 && !!excluded.value)
+const empty = computed(() => summary.value?.total === 0 && !excluded.value)
 
 // Names for the "Showing …" line: decks from the team list, archetypes from the format catalog.
 const decks = useDecks(viewer)
@@ -198,11 +200,7 @@ const archetypeName = (id: string) =>
 const filterNames = computed(() => {
   const f = filters.value
   const names: string[] = []
-  if (f.player)
-    names.push(
-      knownPlayers.value.find((r) => r.player.membershipId === f.player)?.player.displayName ??
-        'Selected player',
-    )
+  if (f.player) names.push(playerNames.get(f.player) ?? 'Selected player')
   if (f.format) names.push(FORMATS[f.format])
   if (f.season) {
     names.push(season.value?.name ?? (seasonGone.value ? 'Deleted season' : 'Selected season'))
@@ -245,13 +243,19 @@ const players = useReport(
   key,
   withTeammates(() => (team.value ? {} : null)),
 )
-// The last loaded rows name the player filter, so the name doesn't flicker while a report reloads.
-const knownPlayers = shallowRef<PlayersResponse['rows']>([])
-watch(players.data, (data) => data && (knownPlayers.value = data.rows))
-watch(viewer, () => (knownPlayers.value = []))
 const recent = useRecentMatches(key)
+// Every player named by a loaded report or match, kept so the filter's name doesn't flicker on a reload.
+const playerNames = reactive(new Map<string, string>())
+const nameAll = (players: ListedMatch['reporter'][]) => {
+  for (const p of players) playerNames.set(p.membershipId, p.displayName)
+}
+watch(players.data, (data) => data && nameAll(data.rows.map((r) => r.player)))
+watch(recent.items, (items) => nameAll(items.map((m) => m.reporter)))
+watch(viewer, () => playerNames.clear())
 const tables = [own, opponents, players, recent]
-const tablesFailed = computed(() => tables.some((r) => r.status.value === 'failed'))
+const tablesFailed = computed(() =>
+  (onlyTeammateGames.value ? [recent] : tables).some((r) => r.status.value === 'failed'),
+)
 function reloadTables() {
   for (const r of tables) if (r.status.value === 'failed') void r.reload()
 }
@@ -292,7 +296,7 @@ const seasonEmptyText = computed(() => {
   if (!onlySeason.value) return ''
   const { startsOn, lastDay, status } = onlySeason.value
   if (lastDay && status === 'ended')
-    return `It ran ${formatDays(startsOn, lastDay)}.${excluded.value ? '' : ' No matches were logged on those days.'}`
+    return `It ran ${formatDays(startsOn, lastDay)}. No matches were logged on those days.`
   const who = team.value ? 'the team logs' : 'you log'
   return lastDay
     ? `It runs ${formatDays(startsOn, lastDay)}. Matches ${who} on those days count here.`
@@ -354,11 +358,13 @@ const summaryLabel = computed(
       v-if="filtersOpen"
       :filters="filters"
       :viewer="viewer()"
+      :player-names="playerNames"
       :decks="decks.decks.value"
       :seasons="seasonsOn ? seasons : null"
       :details="detailsOn"
       @close="closeFilters()"
       @apply="closeFilters"
+      @clear="closeFilters({ view: filters.view }, false)"
     />
 
     <AlertBox v-if="droppedNotice" tone="info" title="Some filters were removed">
@@ -462,21 +468,21 @@ const summaryLabel = computed(
       </div>
     </div>
     <template v-else-if="summary">
-      <div v-if="summary.total === 0 && onlySeason" class="rs-empty">
+      <div v-if="empty && onlySeason" class="rs-empty">
         <strong>No matches in {{ onlySeason.name }}</strong>
         <span class="mt-help">{{ seasonEmptyText }}</span>
         <button class="mt-button mt-button--secondary" type="button" @click="showAllSeasons">
           Show all seasons
         </button>
       </div>
-      <div v-else-if="summary.total === 0 && hasFilters" class="rs-empty">
+      <div v-else-if="empty && hasFilters" class="rs-empty">
         <strong>No matches for these filters</strong>
-        <span class="mt-help">Try another deck or format.</span>
+        <span class="mt-help">Try other filters.</span>
         <button class="mt-button mt-button--secondary" type="button" @click="clearFilters">
           Clear filters
         </button>
       </div>
-      <div v-else-if="summary.total === 0" class="mt-hint">
+      <div v-else-if="empty" class="mt-hint">
         <p class="mt-hint__title">No matches yet</p>
         <p class="mt-help">Results appear after you log your first match.</p>
         <RouterLink class="mt-button mt-button--tertiary" :to="{ name: 'logger' }"
@@ -484,7 +490,14 @@ const summaryLabel = computed(
         >
       </div>
       <template v-else>
+        <div v-if="onlyTeammateGames" class="mt-hint">
+          <p class="mt-hint__title">
+            Only games between teammates {{ hasFilters ? 'for these filters' : 'so far' }}
+          </p>
+          <p class="mt-help">Turn on “Include games between teammates” to count them.</p>
+        </div>
         <ResultsSummary
+          v-else
           :summary="summary"
           :team="team"
           :include-teammates="includeTeammates"
@@ -516,7 +529,7 @@ const summaryLabel = computed(
         </div>
         <div class="rs-grid">
           <RecordTable
-            v-if="team && players.data.value"
+            v-if="team && players.data.value && !onlyTeammateGames"
             title="Players"
             :subtitle="`Player reports · ${scope}`"
             first-header="Player"
@@ -534,7 +547,7 @@ const summaryLabel = computed(
             :rows="ownRows"
           />
           <RecordTable
-            v-if="opponentRows"
+            v-if="opponentRows && !onlyTeammateGames"
             title="By opposing archetype"
             :subtitle="`${team ? 'Team reports' : 'My results'} · ${scope}`"
             first-header="Opponent"

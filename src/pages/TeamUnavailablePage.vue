@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from 'vue'
+import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { TeamSummary } from '../../shared/contracts/teams'
 import AuthLayout from '../components/AuthLayout.vue'
-import { loadTeams, signOut } from '../composables/useSession'
+import { loadTeams, mayAskAgain, signOut } from '../composables/useSession'
 import { ROLE_LABEL } from '../lib/roles'
 
 /**
@@ -14,14 +14,33 @@ defineProps<{ removed: boolean }>()
 
 const route = useRoute()
 const router = useRouter()
-/** The viewer's other active teams; none listed if the list can't load. */
+/** The viewer's other active teams; with none, this page gives way to the no-team page. */
 const teams = shallowRef<TeamSummary[]>([])
 const loaded = ref(false)
-onMounted(async () => {
-  // Whatever held focus went with the page this one replaced: start again at the top of this one.
+let leaving = false
+onUnmounted(router.beforeEach(() => void (leaving = true)))
+
+/** Whatever held focus went with the page that was replaced: start again at the top of the new one. */
+function focusReplacedPage() {
   if (document.activeElement === document.body) document.getElementById('main')?.focus()
+}
+
+onMounted(async () => {
+  focusReplacedPage()
   try {
-    teams.value = (await loadTeams()).filter((t) => t.teamId !== route.params.teamId)
+    const teamId = String(route.params.teamId)
+    const active = await loadTeams()
+    teams.value = active.filter((t) => t.teamId !== teamId)
+    if (!teams.value.length && !leaving) {
+      if (!active.length) {
+        await router.replace({ name: 'access-required' })
+      } else if (mayAskAgain(teamId)) {
+        // Still listed: access may be back. The no-team page would only reload straight back here.
+        const { path, query, hash } = route
+        await router.replace({ path, query, hash, force: true })
+      }
+      focusReplacedPage()
+    }
   } catch {
     // The message alone still holds.
   }
@@ -65,7 +84,7 @@ async function onSignOut() {
         </li>
       </ul>
     </div>
-    <!-- No other team to go to: still a way out, as on the access-required page. -->
+    <!-- No list to choose from: still a way out, as on the access-required page. -->
     <button
       v-else-if="loaded"
       type="button"
