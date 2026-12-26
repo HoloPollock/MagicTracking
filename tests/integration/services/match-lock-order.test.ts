@@ -6,7 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { OPPONENT_MEMBER_INVALID } from '../../../shared/domain/teammate-opponent'
 import { eraseMember } from '../../../server/cli/erase-member'
 import { user } from '../../../server/db/schema/auth'
-import { archetype, deck } from '../../../server/db/schema/catalog'
+import { archetype, deck, memberPreference } from '../../../server/db/schema/catalog'
 import { game, idempotencyRecord, match } from '../../../server/db/schema/matches'
 import { membership, team } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
@@ -15,6 +15,7 @@ import {
   mergeArchetype,
   renameArchetype,
 } from '../../../server/services/archetypes'
+import { createDeck, deleteDeck, patchDeck, setLastDeck } from '../../../server/services/decks'
 import { createMatch, deleteMatch, editMatch } from '../../../server/services/matches'
 import { updateMember } from '../../../server/services/members'
 import { leaveTeam } from '../../../server/services/teams'
@@ -79,7 +80,17 @@ const queued = (
   )
 
 beforeEach(async () => {
-  for (const table of [game, idempotencyRecord, match, deck, archetype, membership, team, user])
+  for (const table of [
+    game,
+    idempotencyRecord,
+    match,
+    memberPreference,
+    deck,
+    archetype,
+    membership,
+    team,
+    user,
+  ])
     await db.delete(table)
   await db
     .insert(user)
@@ -157,6 +168,7 @@ describe.each([
 
 describe('a member who loses access to the team', () => {
   const member = viewer(mate, 'member')
+  const unusedDeck = randomUUID()
   let own: string
   // Naming the admin, whose membership id is lower, makes the write lock two memberships.
   const logOwn = (opponentMember?: string) =>
@@ -170,32 +182,53 @@ describe('a member who loses access to the team', () => {
   const editOwn = () =>
     editMatch(db, member, own, { version: 1, opponent, result, opponentMember: reporter })
   const deleteOwn = () => deleteMatch(db, member, own)
+  const newDeck = { name: 'New', format: 'modern', archetypeId: ownArchetype } as const
+  const addDeck = () => createDeck(db, member, { ...newDeck, idempotencyKey: randomUUID() })
+  const renameDeck = () =>
+    patchDeck(db, member, unusedDeck, { name: 'New', archetypeId: ownArchetype, version: 1 })
+  const removeDeck = () => deleteDeck(db, member, unusedDeck)
+  const addArchetype = () => createArchetype(db, member, { format: 'modern', displayName: 'New' })
+  const rememberDeck = () => setLastDeck(db, member, mateDeck)
+  const matches = () => db.$count(match)
+  const decksNamedNew = () => db.$count(deck, eq(deck.name, 'New'))
   const stored = () =>
     Promise.all([
       db.select().from(match).orderBy(match.id),
       db.select().from(game).orderBy(game.matchId, game.ordinal),
       db.select().from(idempotencyRecord).orderBy(idempotencyRecord.key),
+      db.select().from(deck).orderBy(deck.id),
+      db.select().from(archetype).orderBy(archetype.id),
+      db.select().from(memberPreference),
     ])
   const status = async () =>
     (await db.select().from(membership).where(eq(membership.id, mate)))[0]?.status
 
   beforeEach(async () => {
     own = (await logOwn()).id
+    await db
+      .insert(deck)
+      .values({ ...newDeck, id: unusedDeck, teamId, ownerMembershipId: mate, name: 'Unused' })
   })
 
   describe.each([
-    ['logging a match', () => logOwn(), 3],
-    ['logging a match against a teammate', () => logOwn(reporter), 3],
-    ['editing their match', editOwn, 2],
-    ['deleting their match', deleteOwn, 1],
-  ])('%s', (_, write, matchesAfter) => {
+    ['logging a match', () => logOwn(), matches, 3],
+    ['logging a match against a teammate', () => logOwn(reporter), matches, 3],
+    ['editing their match', editOwn, matches, 2],
+    ['deleting their match', deleteOwn, matches, 1],
+    ['adding a deck', addDeck, decksNamedNew, 1],
+    ['editing their deck', renameDeck, decksNamedNew, 1],
+    ['deleting their deck', removeDeck, () => db.$count(deck, eq(deck.id, unusedDeck)), 0],
+    ['adding an archetype', addArchetype, () => db.$count(archetype), 3],
+    ['remembering their last deck', rememberDeck, () => db.$count(memberPreference), 1],
+  ])('%s', (_, write, count, countAfter) => {
     it.each([
-      ['leave', leave],
-      ['are removed', () => updateMember(db, admin, mate, { status: 'removed' })],
-      ['are erased', () => eraseMember(db, mate)],
-    ])('just before they %s: both are saved', async (_, lose) => {
+      ['leave', leave, countAfter],
+      ['are removed', () => updateMember(db, admin, mate, { status: 'removed' }), countAfter],
+      // Erasure deletes the remembered deck, even one saved just before it.
+      ['are erased', () => eraseMember(db, mate), write === rememberDeck ? 0 : countAfter],
+    ])('just before they %s: both are saved', async (_, lose, expected) => {
       expect(await queued(membership, mate, write, lose)).toEqual(['saved', 'saved'])
-      expect(await db.$count(match)).toBe(matchesAfter)
+      expect(await count()).toBe(expected)
       expect(await status()).toBe('removed')
     })
 
@@ -211,8 +244,13 @@ describe('a member who loses access to the team', () => {
   })
 
   it.each([
-    ['editing', editOwn],
-    ['deleting', deleteOwn],
+    ['editing their match', editOwn],
+    ['deleting their match', deleteOwn],
+    ['adding a deck', addDeck],
+    ['editing their deck', renameDeck],
+    ['deleting their deck', removeDeck],
+    ['adding an archetype', addArchetype],
+    ['remembering their last deck', rememberDeck],
   ])('%s: refused when access was lost after the request resolved it', async (_, write) => {
     await leave()
     const before = await stored()

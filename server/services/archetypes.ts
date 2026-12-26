@@ -87,6 +87,7 @@ export async function createArchetype(
   const id = randomUUID()
   const [created] = await db.transaction(async (tx) => {
     await lockTeam(tx, viewer.teamId)
+    await recheckMembership(tx, viewer)
     return tx
       .insert(archetype)
       .values({

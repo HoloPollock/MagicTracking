@@ -12,8 +12,8 @@ import {
 import { archetype, deck, memberPreference } from '../db/schema/catalog'
 import { idempotencyRecord, match } from '../db/schema/matches'
 import { membership } from '../db/schema/team'
-import type { Db } from '../db/types'
-import type { ResolvedMembership } from '../policies/membership'
+import type { Db, Tx } from '../db/types'
+import { lockTeam, recheckMembership, type ResolvedMembership } from '../policies/membership'
 import { canManageOwn } from '../policies/permissions'
 import { AppError, fieldError, notFound } from '../utils/errors'
 import { claimKey, hashRequest } from './idempotency'
@@ -126,6 +126,8 @@ export async function createDeck(
     requestHash: hashRequest(request),
   }
   return db.transaction(async (tx) => {
+    await lockTeam(tx, viewer.teamId)
+    await recheckMembership(tx, viewer)
     const previous = claim && (await claimKey(tx, claim, 'deck'))
     if (previous) return readDeck(tx, viewer.teamId, (previous as { id: string }).id)
     await assertArchetype(tx, viewer.teamId, input.format, input.archetypeId)
@@ -145,8 +147,12 @@ export async function createDeck(
   })
 }
 
-/** Lock the viewer's own deck for a write: 404 outside the team, 403 for another member's. */
-async function lockOwnDeck(tx: Db, viewer: ResolvedMembership, id: string) {
+/**
+ * Lock the viewer's membership, then their own deck, for a write: `access_removed` once they have
+ * left the team, 404 outside the team, 403 for another member's.
+ */
+async function lockOwnDeck(tx: Tx, viewer: ResolvedMembership, id: string) {
+  await recheckMembership(tx, viewer)
   const [row] = isPathId(id)
     ? await tx
         .select({
@@ -229,8 +235,9 @@ export async function setLastDeck(
   viewer: ResolvedMembership,
   lastDeckId: string,
 ): Promise<void> {
-  // FOR SHARE: a concurrent delete or archive of this deck waits, so the check still holds.
   await db.transaction(async (tx) => {
+    await recheckMembership(tx, viewer)
+    // FOR SHARE: a concurrent delete or archive of this deck waits, so the check still holds.
     const [own] = isPathId(lastDeckId)
       ? await tx
           .select({ id: deck.id })
