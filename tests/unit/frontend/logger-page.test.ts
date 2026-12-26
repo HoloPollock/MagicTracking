@@ -945,6 +945,38 @@ describe('logger page: switching teams', () => {
     expect(asking()).toBe(false)
   })
 
+  it('cancelling a later "Leave without saving?" also keeps logging, and the next switch asks again', async () => {
+    const { wrapper, router, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    await button("Don't know?").trigger('click')
+    void router.push(`/t/${TEAM_B}/results`)
+    await flushPromises()
+    expect(asking()).toBe(true)
+    confirm.mockReturnValue(false)
+    await router.push('/privacy')
+    await flushPromises()
+    expect(asking()).toBe(false)
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute())
+    expect(wrapper.text()).toContain('Unknown archetype')
+
+    const second = router.push(`/t/${TEAM_B}/results`)
+    await flushPromises()
+    sheetButton('Discard and switch').click()
+    await second
+    expect(router.currentRoute.value.fullPath).toBe(`/t/${TEAM_B}/results`)
+  })
+
+  it('closes the question when a later page change stays on this logger', async () => {
+    const { router, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    await button('Win').trigger('click')
+    void router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    expect(asking()).toBe(true)
+    await router.push(teamRoute('#main'))
+    await flushPromises()
+    expect(asking()).toBe(false)
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
   it('switches at once with an empty draft', async () => {
     const { router } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
     await router.push(`/t/${TEAM_B}/results`)
@@ -971,6 +1003,27 @@ describe('logger page: switching teams', () => {
     answer(json(201, savedMatch))
     await navigation
     expect(router.currentRoute.value.params.teamId).toBe(TEAM_B)
+    expect(asking()).toBe(false)
+  })
+
+  it('asks nothing after a failed save when "Leave without saving?" was cancelled meanwhile', async () => {
+    let answer!: (res: Response) => void
+    const { wrapper, router, button } = await setup(
+      { decks: [deck], rememberedDeckId: 'd1' },
+      () => new Promise<Response>((r) => (answer = r)),
+    )
+    await button("Don't know?").trigger('click')
+    await button('Win').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    void router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    confirm.mockReturnValue(false)
+    await router.push('/privacy')
+
+    answer(json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } }))
+    await flushPromises()
+    expect(wrapper.text()).toContain("Couldn't save the match")
     expect(asking()).toBe(false)
   })
 })
