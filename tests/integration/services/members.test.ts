@@ -7,6 +7,7 @@ import { matchListPageSchema } from '../../../shared/contracts/matches'
 import { playersQuerySchema, reportFiltersSchema } from '../../../shared/contracts/reports'
 import { LAST_ADMIN, memberListResponseSchema, memberSchema } from '../../../shared/contracts/team'
 import { match } from '../../../server/db/schema/matches'
+import { membership } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
 import { resolveMembership } from '../../../server/policies/membership'
 import { listMatches } from '../../../server/services/match-list'
@@ -14,6 +15,7 @@ import { listMembers, renameSelf, updateMember } from '../../../server/services/
 import { readPlayers } from '../../../server/services/reports'
 import { leaveTeam } from '../../../server/services/teams'
 import { AppError } from '../../../server/utils/errors'
+import { queued } from '../db/lock-waits'
 import { databaseUrl } from '../db/test-database'
 
 const pool = new pg.Pool({ connectionString: databaseUrl, max: 6 })
@@ -270,6 +272,39 @@ describe('updateMember', () => {
     expect(await sessions(userId)).toBe(1)
     expect(removed).toEqual(left)
     expect(await isRevoked(link)).toBe(true)
+  })
+
+  describe('a member leaves while an admin removes them', () => {
+    async function race() {
+      const v = await setup({ admin: 'admin', member: 'member' })
+      const { membershipId, userId } = v.member!
+      return {
+        userId,
+        membershipId,
+        leave: () => code(leaveTeam(db, v.member!)),
+        remove: () => code(updateMember(db, v.admin!, membershipId, { status: 'removed' })),
+      }
+    }
+
+    it('leave first: the waiting removal succeeds and keeps their session', async () => {
+      const { userId, membershipId, leave, remove } = await race()
+      expect(await queued(db, membership, membershipId, leave, remove)).toEqual([
+        'resolved',
+        'resolved',
+      ])
+      expect(await roleOf(membershipId)).toEqual({ role: 'member', status: 'removed' })
+      expect(await sessions(userId)).toBe(1)
+    })
+
+    it('removal first: the waiting leave is refused and their sessions have ended', async () => {
+      const { userId, membershipId, leave, remove } = await race()
+      expect(await queued(db, membership, membershipId, remove, leave)).toEqual([
+        'resolved',
+        'access_removed',
+      ])
+      expect(await roleOf(membershipId)).toEqual({ role: 'member', status: 'removed' })
+      expect(await sessions(userId)).toBe(0)
+    })
   })
 
   it('removing someone again keeps the session of a later sign-in', async () => {
