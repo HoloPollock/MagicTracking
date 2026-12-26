@@ -173,6 +173,9 @@ function dropQuestion() {
   changes++
   keepLogging()
 }
+function keepFocusInPage() {
+  if (document.activeElement === document.body) document.getElementById('main')?.focus()
+}
 async function askDiscard(teamId: string): Promise<boolean> {
   switchTo.value = null
   const change = changes
@@ -186,6 +189,7 @@ async function askDiscard(teamId: string): Promise<boolean> {
   const answer = new Promise<boolean>((resolve) => (answerDiscard = resolve))
   asking.value = true
   await nextTick()
+  keepFocusInPage()
   void openDiscard()
   return answer
 }
@@ -226,7 +230,9 @@ onBeforeRouteLeave((to, from) => {
   dropQuestion()
   if (otherTeam(to, from)) return onTeamChange(to)
   // A landing path only redirects into a team; the guard asks then, if it is another one.
-  return to.meta.landing || draft.isEmpty.value || window.confirm(LEAVE)
+  if (to.meta.landing || draft.isEmpty.value || window.confirm(LEAVE)) return true
+  keepFocusInPage()
+  return false
 })
 const onUnload = (event: BeforeUnloadEvent) => {
   if (!draft.isEmpty.value) event.preventDefault()

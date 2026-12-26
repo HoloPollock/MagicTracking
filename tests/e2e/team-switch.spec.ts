@@ -245,6 +245,53 @@ for (const [answer, path] of [
   })
 }
 
+const back = (page: Page) => page.evaluate('history.back()')
+const discardSheet = (page: Page) => page.getByRole('alertdialog', { name: 'Discard this match?' })
+async function refuseToLeave(page: Page) {
+  const refused = page.waitForEvent('dialog').then((dialog) => dialog.dismiss())
+  await back(page)
+  await refused
+}
+const waysToStay: { way: string; otherTeam: boolean; stay: (page: Page) => Promise<unknown> }[] = [
+  {
+    way: 'Keep logging',
+    otherTeam: true,
+    stay: (page) => page.getByRole('button', { name: 'Keep logging' }).click(),
+  },
+  { way: 'Esc', otherTeam: true, stay: (page) => page.keyboard.press('Escape') },
+  { way: 'the leave prompt over the sheet', otherTeam: true, stay: refuseToLeave },
+  { way: 'the leave prompt alone', otherTeam: false, stay: refuseToLeave },
+]
+for (const { way, otherTeam, stay } of waysToStay) {
+  test(`Staying with an unsaved match keeps focus in the page: ${way}`, async ({ page }) => {
+    await twoTeams(page)
+    await page.goto('/privacy')
+    await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()
+    await addEntries(page, ...(otherTeam ? [`/t/${TEAM_B}`] : []), `/t/${E2E_TEAM_ID}`)
+    const win = gameButton(page, 'Win')
+    await win.click()
+    const askAndStay = async () => {
+      if (otherTeam) {
+        await back(page)
+        await expect(discardSheet(page)).toBeVisible()
+      }
+      await stay(page)
+      await expect(discardSheet(page)).toHaveCount(0)
+    }
+
+    // Safari on a phone focuses nothing on a tap; blur() gives every browser that start.
+    await page.evaluate('document.activeElement.blur(); scrollTo(0, 120)')
+    const scrolled = await page.evaluate('scrollY')
+    await askAndStay()
+    await expect(page.locator('#main:focus, #main :focus')).toBeInViewport()
+    expect(await page.evaluate('scrollY')).toBe(scrolled)
+
+    await win.focus()
+    await askAndStay()
+    await expect(win).toBeFocused()
+  })
+}
+
 test('Forward to the team an unsaved match is still asking about names the page it opens', async ({
   page,
 }) => {
