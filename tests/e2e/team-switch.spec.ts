@@ -170,6 +170,37 @@ test('Back twice from an unsaved match names the page it opened, not the team it
   await expect(page).toHaveURL('/privacy')
 })
 
+for (const [answer, path] of [
+  ['Discard', `/t/${TEAM_B}/results`],
+  ['Keep logging', `/t/${E2E_TEAM_ID}`],
+] as const) {
+  test(`Back after keeping an unsaved match names the right page: ${answer}`, async ({ page }) => {
+    const { releaseB } = await twoTeams(page)
+    releaseB()
+    const home = `/t/${E2E_TEAM_ID}`
+    await page.goto('/privacy')
+    await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()
+    await addEntries(page, `/t/${TEAM_B}/results`, home)
+    await page.getByRole('button', { name: 'Mark as Unknown' }).click()
+    const sheet = page.getByRole('alertdialog', { name: 'Discard this match?' })
+    await page.evaluate('history.back()')
+    await expect(sheet).toBeVisible()
+    const refused = page.waitForEvent('dialog').then((dialog) => dialog.dismiss())
+    await page.evaluate('history.back()')
+    await refused
+    await expect(page).toHaveURL(home)
+
+    await page.evaluate('history.back()')
+    await page.waitForTimeout(300) // the wrong address arrived a moment after the question
+    await expect(page).toHaveURL(`/t/${TEAM_B}/results`)
+    await sheet.getByRole('button', { name: answer }).click()
+    await expect(sheet).toBeHidden()
+    await page.waitForTimeout(300)
+    await expect(page).toHaveURL(path)
+    await expect(page.locator('#deck-value')).toHaveCount(answer === 'Discard' ? 0 : 1)
+  })
+}
+
 test('Back twice past a page whose download then fails names the page it opened', async ({
   page,
 }) => {

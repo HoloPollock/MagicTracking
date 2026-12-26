@@ -549,6 +549,39 @@ describe('switching teams', () => {
     },
   )
 
+  it.each([
+    ['opens', `/t/${TEAM_B}/results`, true],
+    ['is refused', teamRoute('/team'), false],
+  ])(
+    'names the right page when a Back that ends the first of two refused ones %s',
+    async (_what, page, leave) => {
+      stubApi((path) => (path.endsWith('/bootstrap') ? json(200, bootstrap) : undefined))
+      const router = await routerAt('/privacy')
+      const results = `/t/${TEAM_B}/results`
+      router.options.history.push(results)
+      await router.push(teamRoute('/team'))
+      await router.push('/access-required') // an undo that moves too far would reach it
+      await goBackTo(router, teamRoute('/team'))
+      const answers = holdLeaving(router)
+      router.back()
+      await flushPromises()
+      router.back()
+      await flushPromises()
+      answers[1]!(false)
+      await flushPromises()
+      expect(router.options.history.location).toBe(teamRoute('/team'))
+      router.back()
+      await flushPromises()
+      answers[0]!(false) // as the logger does: a new question answers the one still open
+      await flushPromises()
+      expect(router.options.history.location).toBe(results)
+      answers[2]!(leave)
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(page))
+      await flushPromises()
+      expect(router.options.history.location).toBe(page)
+    },
+  )
+
   it('undoes a refused Back that replaced a click on the same page', async () => {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     const router = await routerAt('/privacy')
