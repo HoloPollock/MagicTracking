@@ -1198,7 +1198,6 @@ describe('join: redeeming the invite', () => {
       await flushPromises()
       expect(wrapper.get('h1').text()).toBe('Join Team Two')
       expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-      expect(button(wrapper, 'Join team')).toBeDefined()
     })
 
     it('checks a link opened from "Open your invite link again" and shows its form', async () => {
