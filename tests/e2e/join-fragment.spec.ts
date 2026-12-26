@@ -105,3 +105,35 @@ test('a signed-in non-member names themselves, joins, and can rename from "Your 
     isMobile ? more : page.getByRole('button', { name: 'Your name Mina T.' }),
   ).toBeFocused()
 })
+
+// Changing only the fragment goes through the browser's history; the unit tests' `router.push` doesn't.
+test('still opens the team when the same link is opened again while joining', async ({ page }) => {
+  let joined = false
+  let answerJoin!: () => void
+  const answered = new Promise<void>((resolve) => (answerJoin = resolve))
+  await page.route('**/api/v1/invites/preview', (route) =>
+    route.fulfill({ json: { status: 'valid', teamName: 'Team Thursday' } }),
+  )
+  await page.route('**/api/v1/teams', (route) =>
+    route.fulfill({ json: teamsList(joined ? 'member' : null) }),
+  )
+  await page.route('**/api/v1/teams/*/bootstrap', (route) =>
+    route.fulfill({ json: buildBootstrap({ team: { name: 'Team Thursday' } }) }),
+  )
+  await page.route('**/api/v1/join', async (route) => {
+    await answered
+    joined = true
+    await route.fulfill({ json: buildJoin('joined', { teamId: E2E_TEAM_ID }) })
+  })
+
+  await page.goto(`/join#${TOKEN}`)
+  await page.getByLabel('Your name on this team').fill('Mina Torres')
+  const asked = page.waitForRequest('**/api/v1/join')
+  await page.getByRole('button', { name: 'Join team' }).click()
+  await asked
+  await page.goto(`/join#${TOKEN}`)
+  await expect(page).toHaveURL(/\/join$/)
+  answerJoin()
+  await expect(page.getByRole('status')).toContainText('Welcome to Team Thursday')
+  expect(new URL(page.url()).pathname).toBe(`/t/${E2E_TEAM_ID}`)
+})
