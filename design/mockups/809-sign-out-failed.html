@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Sign-out didn't finish · MagicTracking design</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <!--
+      Mockup for #809: what someone sees when the sign-out request failed. The frontend ticket is #810.
+      Only existing tokens and components: the layout and wordmark are mockup 329, the alert is DESIGN_SYSTEM §6.
+      In the app each frame is its own page, so the h2 shown here is that page's h1, and the hidden h3 is its h2.
+    -->
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--mt-color-bg);
+        color: var(--mt-color-text);
+        font-family: var(--mt-font-sans);
+        font-size: var(--mt-text-md);
+        line-height: var(--mt-leading-normal);
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      button {
+        font: inherit;
+      }
+
+      /* ---------- Pre-access layout (unchanged from mockup 329) ---------- */
+      .mt-auth {
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        padding: var(--mt-space-10) var(--mt-space-4) var(--mt-space-8);
+      }
+      .mt-auth__panel {
+        width: 100%;
+        max-width: 400px;
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      .mt-auth__intro {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .mt-auth__intro p {
+        color: var(--mt-color-text-muted);
+      }
+      .mt-auth__actions {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+      }
+      .mt-auth__privacy {
+        align-self: flex-start;
+        padding-left: 0;
+      }
+      @media (min-width: 960px) {
+        .mt-auth {
+          justify-content: center;
+          padding-top: var(--mt-space-12);
+        }
+        .mt-auth__panel {
+          max-width: 440px;
+          padding: var(--mt-space-8);
+          background: var(--mt-color-surface);
+          border: var(--mt-border-width) solid var(--mt-color-border);
+          border-radius: var(--mt-radius-lg);
+        }
+      }
+
+      .mt-auth__intro .mt-wordmark + p {
+        margin-top: var(--mt-space-1);
+      }
+
+      /* ---------- Page scaffolding (ds-) ---------- */
+      .ds-header,
+      .ds-notes {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: var(--mt-space-6) var(--mt-space-4) var(--mt-space-4);
+      }
+      .ds-header h1 {
+        font-size: var(--mt-text-xl);
+      }
+      .ds-header p,
+      .ds-notes li,
+      .ds-notes p {
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-sm);
+      }
+      .ds-header nav ol {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-1) var(--mt-space-3);
+        list-style: none;
+        padding: 0;
+        margin: var(--mt-space-3) 0 0;
+        font-size: var(--mt-text-sm);
+      }
+      .ds-header a,
+      .ds-notes a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        min-width: var(--mt-touch-min);
+        color: var(--mt-color-accent-text);
+      }
+      .ds-screen {
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .ds-screen__label {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: var(--mt-space-3) var(--mt-space-4);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-frame {
+        min-height: 560px;
+        display: flex;
+        flex-direction: column;
+      }
+      .ds-notes h2 {
+        font-size: var(--mt-text-lg);
+        margin: var(--mt-space-6) 0 var(--mt-space-2);
+      }
+      .ds-notes ul {
+        padding-left: var(--mt-space-5);
+        margin: 0;
+      }
+      .ds-notes li {
+        margin-bottom: var(--mt-space-1);
+      }
+      .ds-notes strong {
+        color: var(--mt-color-text);
+      }
+    </style>
+  </head>
+  <body>
+    <a class="mt-skip-link" href="#main">Skip to content</a>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7.5v5.5M12 16.5v.01" />
+      </symbol>
+    </svg>
+    <header class="ds-header">
+      <h1>Sign-out didn't finish (#809)</h1>
+      <p>
+        If the sign-out request fails, the sign-in page says so and offers to try again, instead of
+        looking signed out. Screenshots: <code>design/screenshots/809-sign-out-*</code>.
+      </p>
+      <nav aria-label="States in this mockup">
+        <ol>
+          <li><a href="#s-failed">Just failed</a></li>
+          <li><a href="#s-busy">trying again</a></li>
+          <li><a href="#s-again">failed again: no answer</a></li>
+          <li><a href="#s-again-server">server problem</a></li>
+          <li><a href="#s-again-wait">too many tries</a></li>
+          <li><a href="#s-worked">Worked</a></li>
+          <li><a href="#notes">Notes</a></li>
+        </ol>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1">
+      <section class="ds-screen" id="s-failed" data-shot="failed">
+        <p class="ds-screen__label">/login?signout=failed: just failed, and after a reload</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <h2 class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </h2>
+              </div>
+              <h3 class="mt-sr-only">Sign out</h3>
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Sign-out didn't finish</span
+                  ><span
+                    >You may still be signed in on this browser, so the next person to use it could
+                    get into your account. Try again before you leave.</span
+                  >
+                </div>
+              </div>
+              <button class="mt-button mt-button--primary mt-button--block" type="button">
+                Try again
+              </button>
+              <a class="mt-button mt-button--tertiary mt-auth__privacy" href="#">Privacy</a>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-busy" data-shot="busy">
+        <p class="ds-screen__label">Trying again</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <h2 class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </h2>
+              </div>
+              <h3 class="mt-sr-only">Sign out</h3>
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Sign-out didn't finish</span
+                  ><span
+                    >You may still be signed in on this browser, so the next person to use it could
+                    get into your account. Try again before you leave.</span
+                  >
+                </div>
+              </div>
+              <button
+                class="mt-button mt-button--primary mt-button--block"
+                type="button"
+                aria-busy="true"
+                aria-disabled="true"
+              >
+                <span class="mt-spinner" aria-hidden="true"></span><span>Signing out…</span>
+              </button>
+              <a class="mt-button mt-button--tertiary mt-auth__privacy" href="#">Privacy</a>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-again" data-shot="again">
+        <p class="ds-screen__label">Failed again: no answer (offline, or it took too long)</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <h2 class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </h2>
+              </div>
+              <h3 class="mt-sr-only">Sign out</h3>
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Sign-out still didn't finish</span
+                  ><span
+                    >You may still be signed in on this browser, so the next person to use it could
+                    get into your account. Check your connection and try again.</span
+                  >
+                </div>
+              </div>
+              <button class="mt-button mt-button--primary mt-button--block" type="button">
+                Try again
+              </button>
+              <a class="mt-button mt-button--tertiary mt-auth__privacy" href="#">Privacy</a>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-again-server" data-shot="again-server">
+        <p class="ds-screen__label">Failed again: the server had a problem</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <h2 class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </h2>
+              </div>
+              <h3 class="mt-sr-only">Sign out</h3>
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Sign-out still didn't finish</span
+                  ><span
+                    >You may still be signed in on this browser, so the next person to use it could
+                    get into your account. Something went wrong on our side. Try again in a
+                    moment.</span
+                  >
+                </div>
+              </div>
+              <button class="mt-button mt-button--primary mt-button--block" type="button">
+                Try again
+              </button>
+              <a class="mt-button mt-button--tertiary mt-auth__privacy" href="#">Privacy</a>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-again-wait" data-shot="again-wait">
+        <p class="ds-screen__label">Failed again: too many tries</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <h2 class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </h2>
+              </div>
+              <h3 class="mt-sr-only">Sign out</h3>
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Sign-out still didn't finish</span
+                  ><span
+                    >You may still be signed in on this browser, so the next person to use it could
+                    get into your account. You're going a bit fast. Wait a minute, then try
+                    again.</span
+                  >
+                </div>
+              </div>
+              <button class="mt-button mt-button--primary mt-button--block" type="button">
+                Try again
+              </button>
+              <a class="mt-button mt-button--tertiary mt-auth__privacy" href="#">Privacy</a>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-worked" data-shot="worked">
+        <p class="ds-screen__label">
+          /login: trying again worked (the ordinary sign-in page, unchanged)
+        </p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <h2 class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </h2>
+                <p>Log your matches and see how your team's decks are doing.</p>
+              </div>
+              <h3 class="mt-sr-only">Sign in</h3>
+              <div class="mt-auth__actions">
+                <button
+                  class="mt-button mt-button--block mt-provider mt-provider--google"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo"
+                    src="../assets/google-g.png"
+                    alt=""
+                    width="20"
+                    height="20"
+                  /><span>Continue with Google</span></button
+                ><button
+                  class="mt-button mt-button--secondary mt-button--block mt-provider"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo mt-provider__logo--on-light"
+                    src="../assets/discord-symbol-black.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><img
+                    class="mt-provider__logo mt-provider__logo--on-dark"
+                    src="../assets/discord-symbol-white.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><span>Continue with Discord</span>
+                </button>
+              </div>
+              <div class="mt-hint">
+                <p class="mt-hint__title">Always use the same one</p>
+                <p class="mt-help">
+                  Google and Discord make separate accounts, and they can't be joined later. If
+                  you've signed in before, pick the one you used then.
+                </p>
+              </div>
+              <p class="mt-help">New to the team? Open the invite link a teammate sent you.</p>
+              <a class="mt-button mt-button--tertiary mt-auth__privacy" href="#">Privacy</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <section class="ds-notes" id="notes" aria-labelledby="notes-title">
+      <h2 id="notes-title">Notes for the developer</h2>
+      <ul>
+        <li>
+          <strong>One place.</strong> Every Sign out button leads here when its request fails: the
+          sidebar, the mobile More menu, the no-team page, “You're no longer on this team” (and “We
+          can't find that team”), and “Not you? Sign out” on the invite page. A failure is no
+          answer, no answer in time, or any answer that isn't OK. Nothing is shown on the page they
+          came from.
+        </li>
+        <li>
+          <strong>Invite page.</strong> A failed sign-out leaves /join for this page, so the invite
+          link has to be opened again. The ordinary sign-in page already says so once signing out
+          works. One exception: if another invite link was opened while signing out, stay on /join
+          and check that link. Someone who is still signed in then sees the join form with “Not you?
+          Sign out”, so the page never claims they're signed out.
+        </li>
+        <li>
+          <strong>Private data</strong> is cleared before this page shows, as today, whether or not
+          the request worked. This page names no person, team or provider.
+        </li>
+        <li>
+          <strong>Sign-in buttons are not shown</strong> until signing out works, and neither are
+          the lead line, “Always use the same one” or “New to the team?”. Beside this message they
+          would make the page look signed out. “Try again” is the only main button.
+        </li>
+        <li>
+          <strong>Address and reload.</strong> The address is <code>/login?signout=failed</code>, so
+          a reload shows the first state again, not the ordinary page. Nothing is stored in the
+          browser, so the privacy page doesn't change. When signing out works, replace the address
+          with <code>/login</code>, so Back can't return to the message. It is safe to open that
+          address when already signed out: “Try again” works and the ordinary page shows.
+        </li>
+        <li>
+          <strong>Going elsewhere.</strong> Opening the app at any other address asks the server as
+          usual: the team opens if they are still signed in, or the ordinary sign-in page shows if
+          not.
+        </li>
+        <li>
+          <strong>Trying again</strong> sends the sign-out request again. The message stays while it
+          runs, so nothing moves. The button shows a spinner and “Signing out…”, with
+          <code>aria-busy="true"</code> and <code>aria-disabled="true"</code>. Repeat presses do
+          nothing. It is never <code>disabled</code>, so it keeps focus.
+        </li>
+        <li>
+          <strong>Failed again.</strong> The title gains “still” and the last sentence says what to
+          do, from the fixed error text (DESIGN_SYSTEM §8): no answer, <code>rate_limited</code>, or
+          anything else. The first failure doesn't give a cause, because a reload can't know it.
+          Every later failure uses these same words.
+        </li>
+        <li>
+          <strong>Screen readers.</strong> Insert the alert (<code>role="alert"</code>) after the
+          page mounts, so it is read on arrival and after a reload. On each failed try, replace the
+          alert element, so the same words are read again.
+        </li>
+        <li>
+          <strong>Focus.</strong> Arriving from Sign out: move focus to
+          <code>&lt;main id="main"&gt;</code>, as the app does for other replaced pages, so the next
+          Tab reaches “Try again”. On a reload, focus starts at the top as normal. While trying, and
+          if it fails again, focus stays on the button. When it works, the button is gone, so focus
+          goes to <code>&lt;main&gt;</code> again. Order: skip link, Try again, Privacy.
+        </li>
+        <li>
+          <strong>Headings and tab title.</strong> The wordmark stays the <code>&lt;h1&gt;</code>.
+          The hidden heading under it reads “Sign out” instead of “Sign in”. The tab title is
+          “Sign-out didn't finish · MagicTracking” until it works, then “Sign in · MagicTracking”.
+        </li>
+      </ul>
+    </section>
+  </body>
+</html>
