@@ -546,6 +546,20 @@ describe('switching teams', () => {
     expect(router.options.history.location).toBe(teamRoute('/team'))
   })
 
+  it('undoes Back when a leave prompt refuses a click on the page it was opening', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt('/access-required')
+    router.options.history.push(teamRoute('/results'))
+    await router.push(teamRoute('/team'))
+    downloadPage(router, 'results', new Promise(() => {}))
+    router.back()
+    await flushPromises()
+    router.currentRoute.value.matched.at(-1)!.leaveGuards.add(() => false)
+    await router.push(teamRoute('/results'))
+    await flushPromises()
+    expect(router.options.history.location).toBe(teamRoute('/team'))
+  })
+
   /** On Results, then Decks, then a slow switch to team B left with Back; both teams still load. */
   async function leaveSlowSwitch() {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
@@ -1079,6 +1093,16 @@ describe('refreshing the session', () => {
     await router.push('/')
     await requestGets401()
     await expectSignInFor(router, teamRoute())
+  })
+
+  it('returns to the team page an old address led to when a 401 arrives while its code downloads', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute())
+    downloadPage(router, 'results', new Promise(() => {}))
+    void router.push('/results?view=team')
+    await flushPromises()
+    await requestGets401()
+    await expectSignInFor(router, teamRoute('/results?view=team'))
   })
 
   it('returns to the Log after a switch from Seasons was redirected there', async () => {
