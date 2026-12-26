@@ -796,6 +796,7 @@ describe('access required', () => {
       expect(button(wrapper, 'Try again')).toBeDefined()
       expect(button(wrapper, 'Sign out')).toBeDefined()
       expect(document.activeElement).toBe(wrapper.get('h1').element)
+      expect(document.title).toBe("Couldn't load MagicTracking")
     }
 
     it.each([
@@ -830,6 +831,18 @@ describe('access required', () => {
       await flushPromises()
       expect(wrapper.get('h1').text()).toBe("You're not on a team yet")
       expect(document.activeElement).toBe(wrapper.get('h1').element)
+      expect(document.title).toBe('Team access needed · MagicTracking')
+    })
+
+    it('keeps its title when Skip to content adds #main, and gives it up to the next page', async () => {
+      api({ '/teams': down })
+      const { router } = await mountAt('/access-required')
+      await router.push('#main')
+      await flushPromises()
+      expect(document.title).toBe("Couldn't load MagicTracking")
+      await router.push('/privacy')
+      await flushPromises()
+      expect(document.title).toBe('Privacy · MagicTracking')
     })
 
     it('opens the team that Try again finds', async () => {
@@ -931,6 +944,38 @@ describe('bootstrap gate', () => {
     expect(calls.filter(([url]) => url === `${TEAM_API}/bootstrap`)).toHaveLength(2)
     expect(wrapper.find('nav').exists()).toBe(true)
   })
+
+  it.each([
+    ['filters', '/results?view=team&format=modern'],
+    ['hash', '/results?view=team&format=modern#main'],
+  ])(
+    'keeps the address, %s included, through a Try again that fails and one that works',
+    async (_what, path) => {
+      let up = false
+      const fetch = api({
+        '/bootstrap': () =>
+          up ? json(200, bootstrapFixture) : new Response('down', { status: 502 }),
+      })
+      const { wrapper, router } = await mountAt(teamRoute(path))
+
+      await button(wrapper, 'Try again').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't load MagicTracking")
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute(path))
+
+      up = true
+      await button(wrapper, 'Try again').trigger('click')
+      await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Results'))
+      await flushPromises()
+      expect(document.activeElement).toBe(wrapper.get('#main').element)
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute(path))
+      const summary = fetch.mock.calls.map(([url]) => url).find((url) => url.includes('/summary'))!
+      expect(Object.fromEntries(new URL(summary, 'http://x').searchParams)).toEqual({
+        view: 'team',
+        format: 'modern',
+      })
+    },
+  )
 
   it('offers Try again when the teams list fails at /, and lands in a team on retry', async () => {
     const fetch = vi.fn<(url: string) => Promise<Response>>(
