@@ -59,8 +59,8 @@ export const revokeInvitesBy = (tx: Db, membershipId: string) =>
 
 /**
  * `PATCH /members/:id` (admins only): a role change, a removal, or a restore. The team is locked
- * first, so `leaveTeam` and `erase-member` count a member restored here; then its active admins and
- * the target, so two concurrent demotions can't both pass the last-admin check (`canChangeAdmin`).
+ * first, so member changes run one at a time: two demotions can't both pass the last-admin check
+ * (`canChangeAdmin`), and `leaveTeam` and `erase-member` count a member restored here.
  */
 export async function updateMember(
   db: NodePgDatabase,
