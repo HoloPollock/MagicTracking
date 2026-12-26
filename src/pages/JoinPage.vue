@@ -17,6 +17,7 @@ import AuthLayout from '../components/AuthLayout.vue'
 import NameField from '../components/NameField.vue'
 import ProviderButtons from '../components/ProviderButtons.vue'
 import { clearPrivateState, loadTeams, signOut } from '../composables/useSession'
+import { signInPage, useSignOut } from '../composables/useSignOut'
 import { welcomeTeam } from '../composables/useWelcome'
 import { ApiError, apiRequest } from '../lib/api'
 import { rememberJoining, takeJoining } from '../lib/auth'
@@ -25,6 +26,7 @@ import { fieldErrorText } from '../lib/errorText'
 
 const route = useRoute()
 const router = useRouter()
+const { leave } = useSignOut()
 
 /**
  * The raw token lives only in this component's memory: it's read once, removed from the visible
@@ -55,7 +57,8 @@ const heading = ref<HTMLHeadingElement | null>(null)
 const joinButton = ref<HTMLButtonElement | null>(null)
 let request: AbortController | null = null
 let linksOpened = 0
-let signingOut: Promise<void> | undefined
+const signOutFailed = ref(false)
+let signingOut: ReturnType<typeof signOut> | undefined
 let unmounted = false
 let leavingFor: RouteLocationNormalized | null = null
 onBeforeRouteLeave((to) => void (leavingFor = to))
@@ -208,7 +211,10 @@ async function onSignOut() {
     returning.value = null
     missing.value = true
   }
-  await (signingOut = signOut())
+  const link = linksOpened
+  const failure = await (signingOut = signOut())
+  signOutFailed.value = failure !== null
+  if (failure && (unmounted || link === linksOpened)) return leave(failure)
   await nextTick()
   heading.value?.focus() // the button is gone
 }
@@ -295,7 +301,7 @@ watchEffect(() => {
           were sent.
         </p>
       </div>
-      <RouterLink class="mt-button mt-button--tertiary" :to="{ name: 'login' }"
+      <RouterLink class="mt-button mt-button--tertiary" :to="signInPage(signOutFailed)"
         >Already on the team? Sign in</RouterLink
       >
     </template>
@@ -376,7 +382,7 @@ watchEffect(() => {
           </p>
         </template>
       </div>
-      <RouterLink class="mt-button mt-button--tertiary" :to="{ name: 'login' }"
+      <RouterLink class="mt-button mt-button--tertiary" :to="signInPage(signOutFailed)"
         >Already on the team? Sign in</RouterLink
       >
     </template>

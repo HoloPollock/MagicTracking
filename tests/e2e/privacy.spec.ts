@@ -20,8 +20,8 @@ test('/privacy loads directly with no session and makes no API request', async (
   await expect(page.getByRole('navigation')).toHaveCount(0)
   await expect(page.getByText('quinn@goodbyte.ca')).toHaveCount(3)
   // A few distinctive lines from the approved wording, so a copy drift fails here.
-  await expect(page.getByText('Last updated 25 Dec 2026')).toBeVisible()
-  await expect(page.getByRole('time')).toHaveAttribute('datetime', '2026-12-25')
+  await expect(page.getByText('Last updated 26 Dec 2026')).toBeVisible()
+  await expect(page.getByRole('time')).toHaveAttribute('datetime', '2026-12-26')
   await expect(page.getByText('run by goodbyte')).toBeVisible()
   await expect(page.getByText('7 days, renewed while you use the app')).toBeVisible()
   await expect(
@@ -57,7 +57,8 @@ test('/privacy says what match details, seasons and this browser keep', async ({
   )
   await expect(lines('In your browser')).toHaveText([
     'A cookie that keeps you signed in. No tracking cookies.',
-    "While you join a team: a short-lived cookie with your invite, and the team's name, until sign-in finishes.",
+    'When you sign in: a short-lived cookie that keeps the sign-in safe, and your choice of Google or Discord until you close the tab.',
+    "While you join a team: a short-lived cookie with your invite, and the team's name until you join or close the tab.",
     'The last team you opened, so the app opens there next time.',
     'The last deck you used, so the next match is quicker to log.',
     'The platform and play context of your last match, if you set them. They fill in the next match you log within 12 hours.',

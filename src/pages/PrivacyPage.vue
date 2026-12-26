@@ -13,7 +13,7 @@ import AuthLayout from '../components/AuthLayout.vue'
         and how to have it deleted.
       </p>
       <!-- Change this date whenever the wording changes. -->
-      <p class="mt-help">Last updated <time datetime="2026-12-25">25 Dec 2026</time></p>
+      <p class="mt-help">Last updated <time datetime="2026-12-26">26 Dec 2026</time></p>
     </div>
 
     <section class="pv-section" aria-labelledby="pv-store">
@@ -73,8 +73,12 @@ import AuthLayout from '../components/AuthLayout.vue'
       <ul>
         <li>A cookie that keeps you signed in. No tracking cookies.</li>
         <li>
-          While you join a team: a short-lived cookie with your invite, and the team's name, until
-          sign-in finishes.
+          When you sign in: a short-lived cookie that keeps the sign-in safe, and your choice of
+          Google or Discord until you close the tab.
+        </li>
+        <li>
+          While you join a team: a short-lived cookie with your invite, and the team's name until
+          you join or close the tab.
         </li>
         <li>The last team you opened, so the app opens there next time.</li>
         <li>The last deck you used, so the next match is quicker to log.</li>

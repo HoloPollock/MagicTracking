@@ -3,12 +3,14 @@ import { nextTick, onMounted, onUnmounted, ref, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthLayout from '../components/AuthLayout.vue'
 import LoadFailed from '../components/LoadFailed.vue'
-import { loadTeamList, signOut } from '../composables/useSession'
+import { loadTeamList } from '../composables/useSession'
+import { useSignOut } from '../composables/useSignOut'
 import { leftTeam } from '../composables/useWelcome'
 import { ApiError } from '../lib/api'
 
 const route = useRoute()
 const router = useRouter()
+const { signOutAndLeave } = useSignOut()
 /** The team whose access was removed (#109), from `GET /teams`. */
 const removedFrom = ref<string | null>(null)
 /** `no-team`: `GET /teams` confirmed there is none (mockup 441). */
@@ -47,11 +49,6 @@ async function check() {
   await nextTick()
   // The answer replaces "Checking your access…", so read it out unless they moved on to a control.
   if (['BODY', 'MAIN'].includes(document.activeElement!.tagName)) title.value?.focus()
-}
-
-async function onSignOut() {
-  await signOut()
-  await router.push({ name: 'login' })
 }
 </script>
 
@@ -94,7 +91,7 @@ async function onSignOut() {
       v-if="state !== 'checking'"
       type="button"
       class="mt-button mt-button--secondary mt-button--block"
-      @click="onSignOut"
+      @click="signOutAndLeave"
     >
       Sign out
     </button>

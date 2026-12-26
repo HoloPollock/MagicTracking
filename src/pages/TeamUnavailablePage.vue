@@ -3,7 +3,8 @@ import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { TeamSummary } from '../../shared/contracts/teams'
 import AuthLayout from '../components/AuthLayout.vue'
-import { loadTeams, mayAskAgain, signOut } from '../composables/useSession'
+import { loadTeams, mayAskAgain } from '../composables/useSession'
+import { useSignOut } from '../composables/useSignOut'
 import { focusMainIfLost } from '../lib/focus'
 import { ROLE_LABEL } from '../lib/roles'
 
@@ -15,6 +16,7 @@ defineProps<{ removed: boolean }>()
 
 const route = useRoute()
 const router = useRouter()
+const { signOutAndLeave } = useSignOut()
 /** The viewer's other active teams; with none, this page gives way to the no-team page. */
 const teams = shallowRef<TeamSummary[]>([])
 const loaded = ref(false)
@@ -42,11 +44,6 @@ onMounted(async () => {
   }
   loaded.value = true
 })
-
-async function onSignOut() {
-  await signOut()
-  await router.push({ name: 'login' })
-}
 </script>
 
 <template>
@@ -85,7 +82,7 @@ async function onSignOut() {
       v-else-if="loaded"
       type="button"
       class="mt-button mt-button--secondary mt-button--block"
-      @click="onSignOut"
+      @click="signOutAndLeave"
     >
       Sign out
     </button>

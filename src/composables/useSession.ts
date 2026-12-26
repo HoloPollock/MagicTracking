@@ -160,10 +160,20 @@ export function markLandingFailed() {
   resetTeam(null, 'failed')
 }
 
-/** Ends the session on the server, and forgets private data here even if that request fails. */
-export async function signOut() {
-  await authClient.signOut().catch(() => undefined)
-  clearPrivateState('unauthenticated')
+let signingOut: Promise<ApiError | null> | null = null
+/** Ends the session on the server, and forgets private data here even if that fails, which it returns. */
+export function signOut(): Promise<ApiError | null> {
+  signingOut ??= authClient
+    .signOut()
+    .then(
+      () => null,
+      (error: ApiError) => error,
+    )
+    .finally(() => {
+      signingOut = null
+      clearPrivateState('unauthenticated')
+    })
+  return signingOut
 }
 
 export function leaveFailedState() {
@@ -220,6 +230,7 @@ export function resetSessionForTests() {
   status.value = 'loading'
   bootstrap.value = null
   request = null
+  signingOut = null
   team = null
   generation++
   // Run the clearers rather than dropping them: modules register theirs once, at import.
