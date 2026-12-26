@@ -1,5 +1,12 @@
 import { nextTick } from 'vue'
-import { START_LOCATION, type RouteLocationNormalized, type Router } from 'vue-router'
+import {
+  isNavigationFailure,
+  NavigationFailureType,
+  START_LOCATION,
+  type RouteLocationNormalized,
+  type RouteLocationRaw,
+  type Router,
+} from 'vue-router'
 import { ApiError, setAuthFailureHandler, setRouteTeam, writesSettled } from '../lib/api'
 import { localStore } from '../lib/storage'
 import { useFlag } from '../composables/useFlag'
@@ -36,16 +43,36 @@ export function installSessionGuards(router: Router) {
   // Counts navigations from the moment they start (a newer one may still be held in a page's leave
   // guard, which runs before any global guard), so a guard that resumes after one does nothing.
   let navigations = 0
+  // Every navigation since the last one that ended, the newest last. Back moves the address bar `steps`
+  // before any guard runs, and vue-router undoes that only for a navigation that is refused or fails.
+  let open: { address: string; steps: number }[] = []
+  function start(to: RouteLocationRaw, steps = 0) {
+    navigations++
+    open.push({ address: router.resolve(to).fullPath, steps })
+  }
+  const { history } = router.options
   const { push, replace } = router
-  router.push = (to) => (navigations++, push(to))
-  router.replace = (to) => (navigations++, replace(to))
+  router.push = (to) => (start(to), push(to))
+  router.replace = (to) => (start(to), replace(to))
   // Back, forward, and router.go.
-  router.options.history.listen(() => {
-    if (router.currentRoute.value !== START_LOCATION) navigations++
+  history.listen((to, _from, { delta }) => {
+    if (router.currentRoute.value !== START_LOCATION) start(to, delta)
   })
-  let opening: { nav: number; to: RouteLocationNormalized } | undefined
-  const doneOpening = (to: RouteLocationNormalized) => {
-    if (opening?.to === to) opening = undefined
+  let opening: { nav: number; fullPath: string } | undefined
+  /** A refused or failed navigation: if it was the newest, the address goes back to the page on screen. */
+  function stay(to: RouteLocationNormalized) {
+    const { fullPath } = to.redirectedFrom ?? to
+    const index = open.map(({ address }) => address).lastIndexOf(fullPath)
+    if (index < 0) return
+    open.splice(index, 1)
+    if (index < open.length) return // a newer one decides
+    const steps = open.reduce((sum, replaced) => sum + replaced.steps, 0)
+    if (steps) history.go(-steps, false)
+    settle()
+  }
+  function settle() {
+    open = []
+    opening = undefined
   }
 
   setRouteTeam(() => {
@@ -54,7 +81,7 @@ export function installSessionGuards(router: Router) {
   })
 
   router.beforeEach(async (to) => {
-    opening = { nav: navigations, to }
+    opening = { nav: navigations, fullPath: to.fullPath }
     // A signed-in member has no use for the sign-in screen.
     if (to.name === 'login' && liveStatus.value === 'ready') return safeNextPath(to.query.next)
     if (!to.meta.landing) return true
@@ -87,8 +114,7 @@ export function installSessionGuards(router: Router) {
     const nav = navigations
     // A switch waits for writes in flight, so the user always sees whether one saved.
     if (sessionTeam() !== null && sessionTeam() !== teamId) await writesSettled()
-    // vue-router drops a superseded navigation itself. `false` would make it undo a Back as well,
-    // which moves the address bar off the page on screen.
+    // vue-router drops a superseded navigation itself; `false` would also undo its Back (see `stay`).
     if (nav !== navigations) return true
     await loadSession(teamId)
     if (nav !== navigations) return true
@@ -112,11 +138,15 @@ export function installSessionGuards(router: Router) {
   }
 
   router.afterEach((to, _from, failure) => {
-    doneOpening(to)
-    if (!failure) setTitle()
+    if (failure) {
+      if (!isNavigationFailure(failure, NavigationFailureType.cancelled)) stay(to)
+      return
+    }
+    settle()
+    setTitle()
   })
   router.onError((error, to) => {
-    doneOpening(to)
+    stay(to)
     console.error(error) // vue-router logs it only when nothing listens
   })
 
@@ -128,7 +158,7 @@ export function installSessionGuards(router: Router) {
     const { fullPath, meta } = router.currentRoute.value
     if (code === 'unauthenticated') {
       clearPrivateState('unauthenticated')
-      const next = opening?.nav === navigations ? opening.to.fullPath : fullPath
+      const next = opening?.nav === navigations ? opening.fullPath : fullPath
       void nextTick(() => router.push({ name: 'login', query: { next } }))
     } else {
       markTeamRemoved() // App shows this team's access-removed page in place
