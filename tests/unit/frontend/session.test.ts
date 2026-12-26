@@ -240,6 +240,77 @@ describe('landing', () => {
     expect(router.currentRoute.value.fullPath).toBe('/')
     expect(useSession().status.value).toBe('failed')
   })
+
+  it('goes to login with / as the return path when a 401 ends a session that had a team open', async () => {
+    stubApi((path) =>
+      path === '/bootstrap' ? json(200, bootstrap) : apiError(401, 'unauthenticated'),
+    )
+    const router = await routerAt(teamRoute('/decks'))
+    await router.push('/')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    expect(router.currentRoute.value.fullPath).toBe('/login?next=/')
+  })
+
+  const unauthenticated = () => apiError(401, 'unauthenticated')
+  it.each([
+    ['names a team', '/nope', myTeams, '/privacy', 'loading'],
+    ['fails', '/nope', () => apiError(500, 'internal'), '/privacy', 'loading'],
+    ['fails with a team open', teamRoute(), () => apiError(500, 'x'), '/privacy', 'ready'],
+    ['is a 401', '/nope', unauthenticated, '/privacy', 'loading'],
+    [
+      'is a 401 that ends an open session',
+      teamRoute(),
+      unauthenticated,
+      '/login?next=/privacy',
+      'unauthenticated',
+    ],
+  ])(
+    'leaves the page someone moved on to alone when the slow answer for / %s',
+    async (_what, from, answer, address, status) => {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      const router = await routerAt(from)
+      let answerTeams!: (res: Response) => void
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => new Promise<Response>((resolve) => (answerTeams = resolve))),
+      )
+      const landing = router.push('/')
+      await vi.waitFor(() => expect(answerTeams).toBeDefined())
+      await router.push('/privacy')
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      answerTeams(answer())
+      await landing
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe(address)
+      expect(useSession().status.value).toBe(status)
+    },
+  )
+
+  it.each([
+    ['names a team', myTeams],
+    ['fails', () => apiError(500, 'internal')],
+  ])(
+    'keeps the right address after Back twice past / when its slow answer %s',
+    async (_w, answer) => {
+      stubApi(() => apiError(500, 'internal'))
+      const router = await routerAt('/privacy')
+      await router.push('/')
+      await router.push('/access-required')
+      let answerTeams!: (res: Response) => void
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => new Promise<Response>((resolve) => (answerTeams = resolve))),
+      )
+      router.back()
+      await vi.waitFor(() => expect(answerTeams).toBeDefined())
+      router.back()
+      await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/privacy'))
+      answerTeams(answer())
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/privacy')
+      expect(router.options.history.location).toBe('/privacy')
+    },
+  )
 })
 
 describe('switching teams', () => {

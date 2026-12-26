@@ -66,6 +66,32 @@ test('a failed bootstrap offers Try again instead of the page', async ({ page })
   await expect(page.getByRole('navigation')).toHaveCount(0)
 })
 
+for (const [path, slow] of [
+  ['/', '**/api/v1/teams'],
+  [TEAM, '**/api/v1/teams/*/bootstrap'],
+] as const) {
+  test(`"Skip to content" during a slow first load of ${path} still opens the team`, async ({
+    page,
+  }) => {
+    let answer!: () => void
+    const answered = new Promise<void>((resolve) => (answer = resolve))
+    await signedIn(page)
+    await page.route(slow, async (route) => {
+      await answered
+      await route.fallback()
+    })
+    const asked = page.waitForRequest(slow)
+    await page.goto(path)
+    await asked
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/#main$/)
+    answer()
+    await expect(page.getByRole('heading', { level: 1, name: 'Log a match' })).toBeVisible()
+  })
+}
+
 test.describe('the real server', () => {
   // This test asks the server itself, so the unstubbed-API guard is off.
   test.use({ apiGuard: false })
