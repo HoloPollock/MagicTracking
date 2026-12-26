@@ -59,7 +59,7 @@ onBeforeUnmount(() => {
 })
 
 async function check() {
-  if (missing.value || request) return
+  if (missing.value || request || unmounted) return
   failed.value = false
   const mine = (request = new AbortController())
   try {
@@ -81,7 +81,7 @@ async function check() {
 /**
  * A member goes straight to the logger with no message; anyone else signs in or joins here. Back
  * from the provider, a signed-in non-member gets the join form, so nobody already on the team is
- * asked for a name (mockup 17). True once `signedIn` is known, so the link's own page can show.
+ * asked for a name (mockup 17).
  */
 async function whoIsHere() {
   const link = linksOpened
@@ -138,7 +138,7 @@ async function join() {
       schema: joinResponseSchema,
       timeoutMs: 15_000,
     })
-    if (leaving) return
+    if (leaving || unmounted) return
     const { outcome } = result
     const member = outcome === 'joined' || outcome === 'already_member'
     if (member) clearPrivateState('no-access') // the next page re-runs the bootstrap
@@ -154,7 +154,7 @@ async function join() {
     }
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
-    if (leaving || link !== linksOpened) return
+    if (leaving || unmounted || link !== linksOpened) return
     const serverProblem = error.fieldErrors?.displayName?.[0]
     if (serverProblem) {
       joining.value = false // un-inert the field before focusing it
@@ -214,6 +214,8 @@ async function recheck() {
  */
 onBeforeRouteUpdate((to) => {
   if (!to.hash) return
+  const stripped = { name: 'join', replace: true }
+  if (joining.value && to.hash.slice(1) === token) return stripped
   linksOpened++
   request?.abort()
   request = null
@@ -229,7 +231,7 @@ onBeforeRouteUpdate((to) => {
   void nextTick()
     .then(() => signingOut)
     .then(recheck)
-  return { name: 'join', replace: true }
+  return stripped
 })
 onMounted(async () => {
   // Wait for the replace (it resets the title), but check even if the navigation fails.
@@ -364,7 +366,7 @@ watchEffect(() => {
 
     <template v-else-if="failed">
       <div class="mt-auth__intro">
-        <h1 class="mt-page-title">Join your team</h1>
+        <h1 ref="heading" tabindex="-1" class="mt-page-title">Join your team</h1>
       </div>
       <AlertBox tone="danger" title="Couldn't check this invite link">
         Check your connection, then try again.
