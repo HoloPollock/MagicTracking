@@ -24,7 +24,8 @@ const gate = computed(() => {
 
 async function retry() {
   await retrySession()
-  await router.replace({ path: route.fullPath, force: true })
+  const { path, query, hash } = route
+  await router.replace({ path, query, hash, force: true })
   // The Try again button is gone now; put focus at the start of whatever replaced it.
   document.getElementById('main')?.focus()
 }

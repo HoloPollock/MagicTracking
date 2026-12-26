@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { nextTick, onMounted, onUnmounted, ref, watchEffect } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AuthLayout from '../components/AuthLayout.vue'
 import LoadFailed from '../components/LoadFailed.vue'
 import { loadTeamList, signOut } from '../composables/useSession'
 import { leftTeam } from '../composables/useWelcome'
 import { ApiError } from '../lib/api'
 
+const route = useRoute()
 const router = useRouter()
 /** The team whose access was removed (#109), from `GET /teams`. */
 const removedFrom = ref<string | null>(null)
@@ -18,6 +19,12 @@ onUnmounted(() => (left = true))
 onMounted(() => {
   leftTeam.value = null // the next team's logger is a new team's, not the one left
   return check()
+})
+
+watchEffect(() => {
+  void route.fullPath // the router resets the title on every navigation, even to #main
+  document.title =
+    state.value === 'failed' ? "Couldn't load MagicTracking" : `${route.meta.title} · MagicTracking`
 })
 
 async function check() {

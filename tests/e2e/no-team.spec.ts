@@ -42,10 +42,12 @@ test('a teams list that fails to load offers Try again, never "no team" (#760)',
   await expect(page.getByRole('alert')).toContainText('Check your connection, then try again.')
   await expect(page.getByText('not on a team')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
+  await expect(page).toHaveTitle("Couldn't load MagicTracking")
 
   online = true
   await retry.click()
   await expect(page.getByRole('heading', { name: "You're not on a team yet" })).toBeFocused()
+  await expect(page).toHaveTitle('Team access needed · MagicTracking')
   await expect(retry).toHaveCount(0)
 })
 

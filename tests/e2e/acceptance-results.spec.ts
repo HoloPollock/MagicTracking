@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './fixtures'
 import type { MatchupGroup } from '../../shared/contracts/reports'
-import { CATALOG, ENERGY, signedInLogger, endpointPath } from './logger-stub'
+import { CATALOG, E2E_TEAM_ID, ENERGY, signedInLogger, endpointPath } from './logger-stub'
 import { buildListedMatch, buildMatchList } from '../builders/matches'
 import {
   buildMatchupRow,
@@ -316,3 +316,21 @@ for (const held of [true, false]) {
     })
   }
 }
+
+test('Try again after a failed load opens Results with the filters in its address (#774)', async ({
+  page,
+}) => {
+  await results(page, SIX_THREE_ONE, 'my')
+  const bootstrap = '**/api/v1/teams/*/bootstrap'
+  await page.route(bootstrap, (route) => route.fulfill({ status: 502, body: 'down' }))
+  const address = `/t/${E2E_TEAM_ID}/results?view=team&format=modern`
+  await page.goto(address)
+  const retry = page.getByRole('button', { name: 'Try again' })
+  await expect(retry).toBeVisible()
+
+  await page.unroute(bootstrap)
+  await retry.click()
+  await expect(page.getByRole('radio', { name: 'Team results' })).toBeChecked()
+  await expect(page.getByText('Showing Modern')).toBeVisible()
+  await expect(page).toHaveURL(address)
+})
