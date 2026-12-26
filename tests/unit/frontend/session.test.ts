@@ -1366,8 +1366,7 @@ describe('switching teams', () => {
     expect(router.currentRoute.value.name).toBe('team-not-found')
   })
 
-  /** On the Log, with a refused Back the browser hasn't undone yet: it says so with a popstate. */
-  async function undoingBack() {
+  async function openLogWithBackNotYetUndone() {
     const fetch = stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     const history = createMemoryHistory()
     const go = history.go.bind(history)
@@ -1386,7 +1385,7 @@ describe('switching teams', () => {
   it('opens the next page as soon as a refused Back is undone, not after a time limit (#845)', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] })
     onTestFinished(() => void vi.useRealTimers())
-    const { router } = await undoingBack()
+    const { router } = await openLogWithBackNotYetUndone()
     void router.push('/access-required')
     await vi.dynamicImportSettled()
     await flushPromises()
@@ -1397,7 +1396,7 @@ describe('switching teams', () => {
   })
 
   it('loads nothing for a team left again while a refused Back was still being undone (#843)', async () => {
-    const { fetch, router } = await undoingBack()
+    const { fetch, router } = await openLogWithBackNotYetUndone()
     const toTeamB = router.push(`/t/${TEAM_B}`)
     await flushPromises()
     const away = router.push('/access-required')

@@ -37,6 +37,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - vue-router's memory history moves at once; the browser's moves later, and silences only one `history.go(n, false)` at a time. Two in the same tick send an extra popstate that unit tests can't show, so check Back handling in a browser test too (#798).
 - Promises run between two listeners of a real browser event, but not between those of one a script dispatches. So a browser test that clicks from its own `popstate` listener clicks after the router has finished with Back; add the listener in `addInitScript` and pass the event on with `dispatchEvent` (`skip-link.spec.ts`, #808).
 - History, in tests and in the browser, stops at its last entry, so an undo that moves too far forward passes unnoticed. Give a Back test an entry after the page on screen (#804).
+- A unit test that opens a lazy page can pass in the full file, where an earlier test already loaded that page's code, and fail when run alone, because one `flushPromises()` is too short for the first load. Add `await vi.dynamicImportSettled()`, and run each new test once with `-t` (#845).
 
 ## Dev Backend
 
