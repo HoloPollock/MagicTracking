@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { TeamSummary } from '../../shared/contracts/teams'
 import AuthLayout from '../components/AuthLayout.vue'
 import { loadTeams, mayAskAgain, signOut } from '../composables/useSession'
+import { focusMainIfLost } from '../lib/focus'
 import { ROLE_LABEL } from '../lib/roles'
 
 /**
@@ -20,13 +21,8 @@ const loaded = ref(false)
 let leaving = false
 onUnmounted(router.beforeEach(() => void (leaving = true)))
 
-/** Whatever held focus went with the page that was replaced: start again at the top of the new one. */
-function focusReplacedPage() {
-  if (document.activeElement === document.body) document.getElementById('main')?.focus()
-}
-
 onMounted(async () => {
-  focusReplacedPage()
+  focusMainIfLost()
   try {
     const teamId = String(route.params.teamId)
     const active = await loadTeams()
@@ -39,7 +35,7 @@ onMounted(async () => {
         const { path, query, hash } = route
         await router.replace({ path, query, hash, force: true })
       }
-      focusReplacedPage()
+      focusMainIfLost()
     }
   } catch {
     // The message alone still holds.

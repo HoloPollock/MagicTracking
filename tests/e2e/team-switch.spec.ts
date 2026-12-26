@@ -277,6 +277,7 @@ for (const { way, otherTeam, stay } of waysToStay) {
       }
       await stay(page)
       await expect(discardSheet(page)).toHaveCount(0)
+      await expect(page).toHaveURL(`/t/${E2E_TEAM_ID}`)
     }
 
     // Safari on a phone focuses nothing on a tap; blur() gives every browser that start.

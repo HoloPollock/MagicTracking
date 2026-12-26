@@ -28,6 +28,7 @@ import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
 import { loadTeams, TEAM_LIST, useSession } from '../composables/useSession'
 import { useTeammates } from '../composables/useTeam'
 import { leftTeam, newTeam, welcomeTeam } from '../composables/useWelcome'
+import { focusMainIfLost } from '../lib/focus'
 import { detailLabels, RESULT_WORDS, scoreGames } from '../lib/results'
 
 const { bootstrap } = useSession()
@@ -173,9 +174,6 @@ function dropQuestion() {
   changes++
   keepLogging()
 }
-function keepFocusInPage() {
-  if (document.activeElement === document.body) document.getElementById('main')?.focus()
-}
 async function askDiscard(teamId: string): Promise<boolean> {
   switchTo.value = null
   const change = changes
@@ -189,7 +187,7 @@ async function askDiscard(teamId: string): Promise<boolean> {
   const answer = new Promise<boolean>((resolve) => (answerDiscard = resolve))
   asking.value = true
   await nextTick()
-  keepFocusInPage()
+  focusMainIfLost()
   void openDiscard()
   return answer
 }
@@ -231,7 +229,7 @@ onBeforeRouteLeave((to, from) => {
   if (otherTeam(to, from)) return onTeamChange(to)
   // A landing path only redirects into a team; the guard asks then, if it is another one.
   if (to.meta.landing || draft.isEmpty.value || window.confirm(LEAVE)) return true
-  keepFocusInPage()
+  focusMainIfLost()
   return false
 })
 const onUnload = (event: BeforeUnloadEvent) => {
