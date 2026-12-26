@@ -118,6 +118,15 @@ for (const status of [200, 500]) {
   })
 }
 
+/** Entries the app never opened: Safari would answer a page it has loaded before from memory. */
+async function addEntries(page: Page, ...addresses: string[]) {
+  await page.evaluate(
+    `${JSON.stringify(addresses)}.forEach((current) =>
+      history.pushState({ current, position: history.state.position + 1 }, '', current))`,
+  )
+  await page.reload()
+}
+
 test('Back past a slow team to a page that fails to download puts the address back in one move', async ({
   page,
 }) => {
@@ -126,12 +135,7 @@ test('Back past a slow team to a page that fails to download puts the address ba
   const deck = page.locator('#deck-value')
   await page.goto(home)
   await expect(deck).toContainText(ENERGY.name)
-  // Entries the app never opened: Safari would answer a page it has loaded before from memory.
-  await page.evaluate(
-    `${JSON.stringify([`${home}/nope`, `/t/${TEAM_B}`, home])}.forEach((current) =>
-      history.pushState({ current, position: history.state.position + 1 }, '', current))`,
-  )
-  await page.reload()
+  await addEntries(page, `${home}/nope`, `/t/${TEAM_B}`, home)
   await expect(deck).toContainText(ENERGY.name)
 
   await page.route('**/assets/NotFoundPage*', (route) => route.abort())
@@ -146,4 +150,51 @@ test('Back past a slow team to a page that fails to download puts the address ba
   await expect(page).toHaveURL(home)
   // Two moves would make vue-router open the page on screen again, asking its leave prompt.
   expect(await page.evaluate('moves')).toBe(3)
+})
+
+test('Back twice from an unsaved match names the page it opened, not the team it asked about', async ({
+  page,
+}) => {
+  await twoTeams(page)
+  const heading = page.getByRole('heading', { level: 1, name: 'Privacy' })
+  await page.goto('/privacy')
+  await expect(heading).toBeVisible()
+  await addEntries(page, `/t/${TEAM_B}`, `/t/${E2E_TEAM_ID}`)
+  await page.getByRole('button', { name: 'Mark as Unknown' }).click()
+  await page.evaluate('history.back()')
+  await expect(page.getByRole('alertdialog', { name: 'Discard this match?' })).toBeVisible()
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.evaluate('history.back()')
+  await expect(heading).toBeVisible()
+  await page.waitForTimeout(300) // the wrong address arrived a moment after the page
+  await expect(page).toHaveURL('/privacy')
+})
+
+test('Back twice past a page whose download then fails names the page it opened', async ({
+  page,
+}) => {
+  await twoTeams(page)
+  const home = `/t/${E2E_TEAM_ID}`
+  const deck = page.locator('#deck-value')
+  await page.goto(home)
+  await expect(deck).toContainText(ENERGY.name)
+  await addEntries(page, '/privacy', `${home}/nope`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+
+  let failDownload!: () => void
+  const held = new Promise<void>((resolve) => (failDownload = resolve))
+  await page.route('**/assets/PrivacyPage*.js', async (route) => {
+    await held
+    await route.abort()
+  })
+  const asked = page.waitForRequest('**/assets/PrivacyPage*.js')
+  await page.evaluate('history.back()')
+  await asked
+  await page.evaluate('history.back()')
+  await expect(deck).toContainText(ENERGY.name)
+  const failed = page.waitForEvent('requestfailed')
+  failDownload()
+  await failed
+  await page.waitForTimeout(300) // the wrong address arrived a moment after the failure
+  await expect(page).toHaveURL(home)
 })
