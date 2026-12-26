@@ -26,6 +26,7 @@ import { seedCatalog } from '../composables/useArchetypes'
 import { readLastDetails, rememberDetails } from '../composables/useLastDetails'
 import { initialDeck, rememberDeck } from '../composables/useRememberedDeck'
 import { loadTeams, TEAM_LIST, useSession } from '../composables/useSession'
+import { askBeforeSignOut } from '../composables/useSignOut'
 import { useTeammates } from '../composables/useTeam'
 import { leftTeam, newTeam, welcomeTeam } from '../composables/useWelcome'
 import { focusMainIfLost } from '../lib/focus'
@@ -224,11 +225,13 @@ onBeforeUnmount(
 
 /** Leaving a non-empty draft asks first (FRONTEND_ARCHITECTURE §5). */
 const LEAVE = 'Leave without saving this match?'
+const mayLeave = () => draft.isEmpty.value || window.confirm(LEAVE)
+askBeforeSignOut(mayLeave)
 onBeforeRouteLeave((to, from) => {
   dropQuestion()
   if (otherTeam(to, from)) return onTeamChange(to)
   // A landing path only redirects into a team; the guard asks then, if it is another one.
-  if (to.meta.landing || draft.isEmpty.value || window.confirm(LEAVE)) return true
+  if (to.meta.landing || mayLeave()) return true
   focusMainIfLost()
   return false
 })
