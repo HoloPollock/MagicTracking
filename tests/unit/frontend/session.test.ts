@@ -675,11 +675,11 @@ describe('switching teams', () => {
     })
 
     /** On team A's Seasons, asking for team A again after a dropped switch to slow team B. */
-    async function seasonsAskingAgain(clicked = '/seasons', cameFrom?: string) {
+    async function seasonsAskingAgain(clicked = '/seasons') {
       const flags = { seasons: true }
       stubApi((path) => (path === '/bootstrap' ? json(200, buildBootstrap({ flags })) : undefined))
-      const router = await routerAt(teamRoute(cameFrom ?? '/seasons'))
-      if (cameFrom) await router.push(teamRoute('/seasons'))
+      const router = await routerAt(teamRoute('/admin/archetypes'))
+      await router.push(teamRoute('/seasons'))
       const slow = holdRequests((url) => url.includes(TEAM_B))
       void router.push(`/t/${TEAM_B}`)
       await slow.asked()
@@ -741,7 +741,7 @@ describe('switching teams', () => {
           const prompt = () => new Promise<boolean>((resolve) => (refuse = () => resolve(false)))
           page.leaveGuards.add(prompt)
           void router.push(teamRoute('/decks'))
-          page.leaveGuards.delete(prompt) // it lets the page's own redirect through
+          page.leaveGuards.delete(prompt)
           return () => refuse()
         },
       ],
@@ -770,7 +770,7 @@ describe('switching teams', () => {
       'after a newer page change ends (%s), acts on its own team, which answered meanwhile: it %s',
       async (_how, _what, start, answer, address, title) => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined)
-        const { router, own } = await seasonsAskingAgain('/seasons', '/admin/archetypes')
+        const { router, own } = await seasonsAskingAgain()
         const end = start(router)
         await flushPromises()
         own.answer(answer())
