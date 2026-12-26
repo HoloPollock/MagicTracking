@@ -10,6 +10,7 @@
       Mockup for #665: the public /privacy page with the wording that match details (#550, #678) and
       seasons (#647, #649) add, plus three older gaps the owner added on #668. It replaces 268-privacy.html. Layout is unchanged (the wordmark is from mockup 329); every sentence
       not listed under "What changed" is the live page's, including the corrections from #513.
+      #711 then changed two items in "In your browser" (see "What changed for sign-in").
       `mt-` classes are the specification; `ds-` classes are scaffolding for this page only. The
       one `ds-todo` mark is the date, which the frontend fills in (#666); it never ships as a mark.
       The `.ds-frame` is one full screen; in the app the screen title (h2 here) is the page's h1.
@@ -201,7 +202,8 @@
       <nav aria-label="Sections of this mockup">
         <ol>
           <li><a href="#s-privacy">Privacy page</a></li>
-          <li><a href="#changes">What changed</a></li>
+          <li><a href="#changes-711">What changed for sign-in (#711)</a></li>
+          <li><a href="#changes">What changed for match details and seasons (#665)</a></li>
           <li><a href="#notes">Notes</a></li>
         </ol>
       </nav>
@@ -293,13 +295,17 @@
                 </ul>
               </section>
 
-              <section class="pv-section" aria-labelledby="pv-browser">
+              <section class="pv-section" aria-labelledby="pv-browser" data-shot="browser">
                 <h3 id="pv-browser">In your browser</h3>
                 <ul>
                   <li>A cookie that keeps you signed in. No tracking cookies.</li>
                   <li>
+                    When you sign in: a short-lived cookie that keeps the sign-in safe, and your
+                    choice of Google or Discord until you close the tab.
+                  </li>
+                  <li>
                     While you join a team: a short-lived cookie with your invite, and the team's
-                    name, until sign-in finishes.
+                    name until you join or close the tab.
                   </li>
                   <li>The last team you opened, so the app opens there next time.</li>
                   <li>The last deck you used, so the next match is quicker to log.</li>
@@ -432,8 +438,29 @@
       </section>
     </main>
 
+    <section class="ds-notes" id="changes-711" aria-labelledby="changes-711-title">
+      <h2 id="changes-711-title">What changed for sign-in (#711)</h2>
+      <ul>
+        <li>
+          <strong>In your browser, new second item</strong> starting “When you sign in”. The cookie
+          lasts up to 5 minutes. The choice stays in that tab only, so the sign-in page can name the
+          right one after a mix-up. Signing out doesn't remove it, so the signing-out sentence
+          doesn't list it.
+        </li>
+        <li>
+          <strong>In your browser, “While you join a team”:</strong> “until you join or close the
+          tab” in place of “, until sign-in finishes”. A sign-in that's given up on leaves the
+          team's name in the tab.
+        </li>
+        <li>
+          <strong>Nothing else changes</strong> except the date, which the frontend sets when this
+          goes live.
+        </li>
+      </ul>
+    </section>
+
     <section class="ds-notes" id="changes" aria-labelledby="changes-title">
-      <h2 id="changes-title">What changed</h2>
+      <h2 id="changes-title">What changed for match details and seasons (#665, live)</h2>
       <div class="ds-scroll" tabindex="0" role="region" aria-labelledby="changes-title">
         <table>
           <thead>
