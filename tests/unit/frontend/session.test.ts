@@ -303,9 +303,12 @@ describe('switching teams', () => {
     await slowAnswers401()
     expectFirstTeam(router)
 
+    const cleared = vi.fn()
+    onClearPrivateState(cleared)
     stubApi(() => apiError(401, 'unauthenticated'))
     await expect(apiRequest(teamPath('/decks'), { schema: z.unknown() })).rejects.toThrow()
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    expect(cleared).toHaveBeenCalledOnce()
     expect(useSession().bootstrap.value).toBeNull()
   })
 
