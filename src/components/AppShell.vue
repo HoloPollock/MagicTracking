@@ -9,10 +9,11 @@ import {
   shallowRef,
   watch,
 } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import type { TeamsResponse } from '../../shared/contracts/teams'
 import { useFlag } from '../composables/useFlag'
-import { loadTeamList, signOut, TEAM_LIST, useSession } from '../composables/useSession'
+import { loadTeamList, TEAM_LIST, useSession } from '../composables/useSession'
+import { useSignOut } from '../composables/useSignOut'
 import { writesPending } from '../lib/api'
 import NameSheet from './NameSheet.vue'
 import TeamSwitcher from './TeamSwitcher.vue'
@@ -24,17 +25,13 @@ const primary = [
 ]
 
 const route = useRoute()
-const router = useRouter()
 const { bootstrap } = useSession()
 /** Admin links follow the server's capabilities, never the role name (PRODUCT_DESIGN §4). */
 const canManageArchetypes = computed(
   () => bootstrap.value?.capabilities.canManageArchetypes ?? false,
 )
 const seasonsOn = useFlag('seasons')
-async function onSignOut() {
-  await signOut()
-  await router.push({ name: 'login' })
-}
+const { signOutAndLeave } = useSignOut()
 /** RouterLink marks only an exact match; a sub-page like match details names its section. */
 const current = (to: string) => (route.name === to || route.meta.nav === to ? 'page' : undefined)
 const moreOpen = ref(false)
@@ -214,7 +211,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
             ><span class="name-entry__name">{{ bootstrap?.viewer.displayName }}</span></span
           ><svg class="icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
         </button>
-        <button type="button" class="mt-button mt-button--tertiary" @click="onSignOut">
+        <button type="button" class="mt-button mt-button--tertiary" @click="signOutAndLeave">
           Sign out
         </button>
       </div>
@@ -325,7 +322,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
             </button>
           </li>
           <li>
-            <button type="button" class="sidebar__link more-menu__button" @click="onSignOut">
+            <button type="button" class="sidebar__link more-menu__button" @click="signOutAndLeave">
               Sign out
             </button>
           </li>

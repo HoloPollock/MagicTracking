@@ -9,6 +9,7 @@ import {
   useSession,
 } from '../../../src/composables/useSession'
 import { leftTeam } from '../../../src/composables/useWelcome'
+import { ApiError } from '../../../src/lib/api'
 import { authClient } from '../../../src/lib/auth'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
@@ -923,6 +924,36 @@ describe('join: redeeming the invite', () => {
       expire()
       await flushPromises()
       expect(wrapper.get('h1').text()).toBe('Join Team Two')
+    })
+
+    it('after a failed sign-out, Sign in on a second link that expired still says so', async () => {
+      let fail!: (reason: Error) => void
+      vi.spyOn(authClient, 'signOut').mockReturnValue(new Promise((_, reject) => (fail = reject)))
+      api({
+        '/invites/preview': (init) =>
+          tokenIn(init) === 'two' ? json(200, { status: 'expired' }) : twoLinks(init),
+        '/bootstrap': NO_ACCESS,
+      })
+      const { wrapper, router } = await mountAt('/join#one')
+      await button(wrapper, 'Not you? Sign out').trigger('click')
+      await router.push('/join#two')
+      fail(new ApiError(0, 'network_error', 'x'))
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe('This invite link has expired')
+      expect(wrapper.get('a.mt-button--tertiary').attributes('href')).toBe('/login?signout=failed')
+    })
+
+    it('says a sign-out failed even if they left the invite page while it ran', async () => {
+      let fail!: (reason: Error) => void
+      vi.spyOn(authClient, 'signOut').mockReturnValue(new Promise((_, reject) => (fail = reject)))
+      api({ '/invites/preview': twoLinks, '/bootstrap': NO_ACCESS })
+      const { wrapper, router } = await mountAt('/join#one')
+      await button(wrapper, 'Not you? Sign out').trigger('click')
+      await router.push('/join#two')
+      await router.push('/privacy')
+      fail(new ApiError(0, 'network_error', 'x'))
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/login?signout=failed')
     })
 
     it('never sends a link they left behind while the sign-out was running', async () => {
