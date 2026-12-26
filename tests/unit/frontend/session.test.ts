@@ -1534,19 +1534,31 @@ describe('Try again', () => {
 })
 
 describe('losing the session later', () => {
-  it('still goes to sign-in when a click replaces it and that page fails to download', async () => {
-    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
-    const router = await routerAt(teamRoute('/team'))
-    vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    downloadPage(router, 'admin-archetypes', Promise.reject(new TypeError('offline')))
-    const { push } = router
-    vi.spyOn(router, 'push').mockImplementationOnce((to) => {
-      void push(to) // the way to sign-in, replaced at once by the click
-      return push(teamRoute('/admin/archetypes')).catch(() => undefined)
-    })
-    await requestGets401()
-    await expectSignInFor(router, teamRoute('/team'))
-  })
+  it.each([
+    ['has answered', false],
+    ['is still being asked again', true],
+  ])(
+    'goes to sign-in though a click that fails to download replaces it, when the team %s',
+    async (_what, pending) => {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      const router = await routerAt(teamRoute('/team'))
+      if (pending) {
+        await refreshSession()
+        const own = holdRequests((url) => url.endsWith('/bootstrap'))
+        void router.push(teamRoute('/decks'))
+        await own.asked()
+      }
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      downloadPage(router, 'admin-archetypes', Promise.reject(new TypeError('offline')))
+      const { push } = router
+      vi.spyOn(router, 'push').mockImplementationOnce((to) => {
+        void push(to) // the way to sign-in, replaced at once by the click
+        return push(teamRoute('/admin/archetypes')).catch(() => undefined)
+      })
+      await requestGets401()
+      await expectSignInFor(router, teamRoute('/team'))
+    },
+  )
 
   it.each([
     ['the current team', () => teamPath('/decks')],

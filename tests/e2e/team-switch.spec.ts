@@ -279,7 +279,7 @@ test('Back twice past a page whose download then fails names the page it opened'
   await page.goto(home)
   await expect(deck).toContainText(ENERGY.name)
   await addEntries(page, '/privacy', `${home}/nope`)
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
 
   let failDownload!: () => void
   const held = new Promise<void>((resolve) => (failDownload = resolve))

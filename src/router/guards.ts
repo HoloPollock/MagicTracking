@@ -57,11 +57,9 @@ export function installSessionGuards(router: Router) {
     // Only for another team: opening the slow one again shares its request.
     if (typeof own === 'string' && params.teamId !== sessionTeam()) dropOtherTeam(own)
   }
-  // The latest load of a team, and the last one a team page on screen has acted on. `loadSession`
-  // shares its promise between callers, so they differ only while there is a new answer to act on.
-  let latest: Promise<SessionStatus> | undefined
-  let actedOn: typeof latest
-  const load = (teamId: string) => (latest = loadSession(teamId))
+  let latestLoad: Promise<SessionStatus> | undefined
+  let loadActedOn: typeof latestLoad
+  const load = (teamId: string) => (latestLoad = loadSession(teamId))
   /** Nothing opens, so the page on screen may need its own team again after a dropped switch. */
   async function loadOwnTeam() {
     const page = router.currentRoute.value
@@ -70,9 +68,9 @@ export function installSessionGuards(router: Router) {
     dropOtherTeam(teamId)
     const nav = navigations
     if (sessionTeam() === teamId && liveStatus.value === 'loading') void load(teamId)
-    if (latest !== actedOn) await latest
+    if (liveStatus.value !== 'unauthenticated') await latestLoad
     if (nav !== navigations) return
-    if (latest === actedOn && liveStatus.value !== 'unauthenticated') return
+    if (latestLoad === loadActedOn && liveStatus.value !== 'unauthenticated') return
     const next = afterTeamLoad(page, page)
     showTeam()
     if (next !== true) void router.push(next)
@@ -192,12 +190,10 @@ export function installSessionGuards(router: Router) {
     document.title = title ? `${title} · MagicTracking` : 'MagicTracking'
   }
 
-  /** The page on screen takes its team's latest answer. */
   function showTeam() {
     const { teamId } = router.currentRoute.value.params
-    if (typeof teamId === 'string' && latest !== actedOn) {
-      actedOn = latest
-      // Once per answer: another tab may sign out meanwhile, which clears it.
+    if (typeof teamId === 'string' && latestLoad !== loadActedOn) {
+      loadActedOn = latestLoad
       if (liveStatus.value === 'ready') localStore.set(LAST_TEAM_KEY, teamId)
     }
     setTitle()
