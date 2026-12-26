@@ -1,0 +1,1031 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Signing out · MagicTracking design</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <!--
+  Mockup for #826: what someone sees from pressing Sign out until the request answers. The frontend ticket is #827.
+  Only existing tokens and components: the waiting page is the "Checking your access…" pattern from mockup 17.
+  In the app each frame is its own page, so the h2 shown here is that page's h1.
+-->
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--mt-color-bg);
+        color: var(--mt-color-text);
+        font-family: var(--mt-font-sans);
+        font-size: var(--mt-text-md);
+        line-height: var(--mt-leading-normal);
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      button,
+      input {
+        font: inherit;
+      }
+
+      /* ---------- Pre-access layout (unchanged from mockup 329) ---------- */
+      .mt-auth {
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        padding: var(--mt-space-10) var(--mt-space-4) var(--mt-space-8);
+      }
+      .mt-auth__panel {
+        width: 100%;
+        max-width: 400px;
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      .mt-auth__intro {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .mt-auth__intro p {
+        color: var(--mt-color-text-muted);
+      }
+      .mt-auth__actions {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+      }
+      .mt-auth__privacy {
+        align-self: flex-start;
+        padding-left: 0;
+      }
+      @media (min-width: 960px) {
+        .mt-auth {
+          justify-content: center;
+          padding-top: var(--mt-space-12);
+        }
+        .mt-auth__panel {
+          max-width: 440px;
+          padding: var(--mt-space-8);
+          background: var(--mt-color-surface);
+          border: var(--mt-border-width) solid var(--mt-color-border);
+          border-radius: var(--mt-radius-lg);
+        }
+      }
+
+      .mt-auth__intro .mt-wordmark + p {
+        margin-top: var(--mt-space-1);
+      }
+
+      /* ---------- Page scaffolding (ds-) ---------- */
+      .ds-header,
+      .ds-notes {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: var(--mt-space-6) var(--mt-space-4) var(--mt-space-4);
+      }
+      .ds-header h1 {
+        font-size: var(--mt-text-xl);
+      }
+      .ds-header p,
+      .ds-notes li,
+      .ds-notes p {
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-sm);
+      }
+      .ds-header nav ol {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-1) var(--mt-space-3);
+        list-style: none;
+        padding: 0;
+        margin: var(--mt-space-3) 0 0;
+        font-size: var(--mt-text-sm);
+      }
+      .ds-header a,
+      .ds-notes a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        min-width: var(--mt-touch-min);
+        color: var(--mt-color-accent-text);
+      }
+      .ds-screen {
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .ds-screen__label {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: var(--mt-space-3) var(--mt-space-4);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-frame {
+        min-height: 560px;
+        display: flex;
+        flex-direction: column;
+      }
+      .ds-notes h2 {
+        font-size: var(--mt-text-lg);
+        margin: var(--mt-space-6) 0 var(--mt-space-2);
+      }
+      .ds-notes ul {
+        padding-left: var(--mt-space-5);
+        margin: 0;
+      }
+      .ds-notes li {
+        margin-bottom: var(--mt-space-1);
+      }
+      .ds-notes strong {
+        color: var(--mt-color-text);
+      }
+
+      /* ---------- App navigation (unchanged from mockup 441) ---------- */
+      .mt-tabbar {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        height: var(--mt-nav-height);
+        background: var(--mt-color-surface);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-tabbar a {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        position: relative;
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-tabbar a[aria-current='page'] {
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-bold);
+      }
+      .mt-tabbar a[aria-current='page']::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 25%;
+        right: 25%;
+        height: 3px;
+        border-radius: 0 0 3px 3px;
+        background: var(--mt-color-accent);
+      }
+      .mt-sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-1);
+        width: var(--mt-sidebar-width);
+        padding: var(--mt-space-4) var(--mt-space-3);
+        background: var(--mt-color-surface);
+        border-right: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sidebar__brand {
+        padding: 0 var(--mt-space-3) var(--mt-space-4);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-sidebar__brand span {
+        display: block;
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-regular);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-sidebar a {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-3);
+        border-radius: var(--mt-radius-md);
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-sidebar a[aria-current='page'] {
+        background: var(--mt-color-accent-soft);
+        color: var(--mt-color-accent-text);
+        box-shadow: inset 3px 0 0 var(--mt-color-accent);
+      }
+      .mt-sidebar__group {
+        margin: var(--mt-space-4) var(--mt-space-3) var(--mt-space-1);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-sidebar__footer {
+        margin-top: auto;
+        padding: var(--mt-space-3);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-tabbar button {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        position: relative;
+        border: 0;
+        background: none;
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-tabbar button[aria-expanded='true'] {
+        color: var(--mt-color-accent-text);
+      }
+      /* The More menu: a popover in the sheet surface, anchored above the More tab. */
+      .yn-menu {
+        position: absolute;
+        right: var(--mt-space-2);
+        bottom: calc(var(--mt-nav-height) + var(--mt-space-2));
+        width: min(300px, calc(100% - 2 * var(--mt-space-2)));
+        list-style: none;
+        margin: 0;
+        padding: var(--mt-space-2);
+      }
+      @media (min-width: 960px) {
+        .yn-menu {
+          display: none;
+        }
+      }
+      .yn-menu a,
+      .yn-menu__button {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        width: 100%;
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-3);
+        border: 0;
+        border-radius: var(--mt-radius-md);
+        background: none;
+        color: var(--mt-color-text);
+        text-align: left;
+        text-decoration: none;
+        font-weight: var(--mt-weight-semibold);
+      }
+      .yn-menu__account {
+        margin-top: var(--mt-space-2);
+        padding-top: var(--mt-space-2);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      /* The "Your name" entry: label on top, the current name below, chevron at the end. */
+      .yn-entry {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        width: 100%;
+        min-height: var(--mt-touch-min);
+        padding: var(--mt-space-2) var(--mt-space-3);
+        border: 0;
+        border-radius: var(--mt-radius-md);
+        background: none;
+        color: var(--mt-color-text);
+        text-align: left;
+      }
+      .yn-entry__text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .yn-entry__label {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .yn-entry__name {
+        font-weight: var(--mt-weight-semibold);
+        overflow-wrap: anywhere;
+      }
+      .yn-entry .mt-icon {
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-sidebar__footer .yn-entry {
+        margin: 0 calc(-1 * var(--mt-space-3)) var(--mt-space-1);
+        width: calc(100% + 2 * var(--mt-space-3));
+        font-size: var(--mt-text-md);
+      }
+
+      .so-shell {
+        position: relative;
+        min-height: 640px;
+        display: flex;
+      }
+      .so-content {
+        flex: 1;
+        min-width: 0;
+        padding: var(--mt-space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-4);
+      }
+      .so-shell > .mt-tabbar {
+        position: absolute;
+        inset: auto 0 0;
+      }
+      .so-shell > .mt-sidebar {
+        display: none;
+      }
+      .mt-sidebar > .tt-switch {
+        margin-bottom: var(--mt-space-3);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+      }
+      .mt-sidebar__brand {
+        padding-bottom: var(--mt-space-1);
+      }
+      .tt-menu-team {
+        margin-bottom: var(--mt-space-2);
+        padding-bottom: var(--mt-space-2);
+        border-bottom: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .yn-menu {
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+      }
+      .so-decks {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        max-width: var(--mt-content-narrow);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .so-decks li {
+        padding: var(--mt-space-3) var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+      }
+      .so-decks strong {
+        display: block;
+      }
+      @media (min-width: 960px) {
+        .so-shell > .mt-tabbar {
+          display: none;
+        }
+        .so-shell > .mt-sidebar {
+          display: flex;
+        }
+        .so-content {
+          padding: var(--mt-space-6);
+        }
+      }
+
+      /* ---------- Waiting (.mt-auth__status) and the join form, unchanged from mockup 17 ---------- */
+      .mt-auth__status {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--mt-space-3);
+        padding: var(--mt-space-8) 0;
+        text-align: center;
+      }
+      .mt-field {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .jn-form {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-4);
+      }
+      .jn-input {
+        padding-left: var(--mt-space-3);
+      }
+
+      /* ---------- Timeline table (ds-) ---------- */
+      .ds-scroll {
+        overflow-x: auto;
+      }
+      .ds-notes table {
+        width: 100%;
+        min-width: 640px;
+        border-collapse: collapse;
+        font-size: var(--mt-text-sm);
+      }
+      .ds-notes caption {
+        text-align: left;
+        padding-bottom: var(--mt-space-2);
+        color: var(--mt-color-text-muted);
+      }
+      .ds-notes th,
+      .ds-notes td {
+        text-align: left;
+        vertical-align: top;
+        padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) 0;
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+    </style>
+  </head>
+  <body>
+    <a class="mt-skip-link" href="#main">Skip to content</a>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7.5v5.5M12 16.5v.01" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="5" y="11" width="14" height="10" rx="2" />
+        <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-log" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="16" rx="3" />
+        <path d="M12 8v8M8 12h8" />
+      </symbol>
+      <symbol id="i-results" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" /></symbol>
+      <symbol id="i-decks" viewBox="0 0 24 24">
+        <rect x="7" y="3" width="12" height="16" rx="2" />
+        <path d="M4 7v12a2 2 0 0 0 2 2h9" />
+      </symbol>
+      <symbol id="i-team" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+        <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
+    </svg>
+    <header class="ds-header">
+      <h1>Signing out (#826)</h1>
+      <p>
+        If signing out takes longer than 0.4 seconds, one “Signing out…” page replaces whatever was
+        on screen until the answer comes. A quicker answer looks the same as today. Screenshots:
+        <code>design/screenshots/826-*</code>.
+      </p>
+      <nav aria-label="States in this mockup">
+        <ol>
+          <li><a href="#s-menu">Pressed: menu</a></li>
+          <li><a href="#s-gone">no longer on this team</a></li>
+          <li><a href="#s-access">no team</a></li>
+          <li><a href="#s-invite">invite page</a></li>
+          <li><a href="#s-waiting">Signing out</a></li>
+          <li><a href="#s-worked">Ends: signed out</a></li>
+          <li><a href="#s-worked-invite">signed out on the invite page</a></li>
+          <li><a href="#s-failed">it failed</a></li>
+          <li><a href="#notes">Notes</a></li>
+        </ol>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1">
+      <section class="ds-screen" id="s-menu" data-shot="menu">
+        <p class="ds-screen__label">
+          Sign out just pressed in the desktop sidebar or the mobile More menu: no change for 0.4
+          seconds
+        </p>
+        <div class="so-shell">
+          <nav class="mt-sidebar" aria-label="Main">
+            <div class="mt-sidebar__brand">MagicTracking</div>
+            <button class="yn-entry tt-switch" type="button" aria-haspopup="dialog">
+              <span class="yn-entry__text"
+                ><span class="yn-entry__label">Current team</span>
+                <span class="yn-entry__name">Team Thursday</span></span
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+            <a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+            >
+            <span class="mt-sidebar__group">Team</span
+            ><a href="#"
+              ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+            >
+            <div class="mt-sidebar__footer">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span>
+                  <span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true">
+                  <use href="#i-chevron-right" />
+                </svg></button
+              ><button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+            </div>
+          </nav>
+          <div class="so-content">
+            <h2 class="mt-page-title">Decks</h2>
+            <ul class="so-decks">
+              <li><strong>Izzet Phoenix</strong><span class="mt-help">Modern</span></li>
+              <li><strong>Thursday Burn</strong><span class="mt-help">Modern</span></li>
+            </ul>
+          </div>
+          <nav class="mt-tabbar" aria-label="Main, mobile">
+            <a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+            ><a href="#"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+              >Results</a
+            ><a href="#" aria-current="page"
+              ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+              >Decks</a
+            ><button type="button" aria-expanded="true" aria-controls="more">
+              <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+            </button>
+          </nav>
+          <ul class="yn-menu" id="more">
+            <li class="tt-menu-team">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Current team</span>
+                  <span class="yn-entry__name">Team Thursday</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+            </li>
+            <li>
+              <a href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Team</a
+              >
+            </li>
+            <li class="yn-menu__account">
+              <button class="yn-entry" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Your name</span>
+                  <span class="yn-entry__name">Mina Torres</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+              </button>
+            </li>
+            <li><button class="yn-menu__button" type="button">Sign out</button></li>
+          </ul>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-gone" data-shot="gone">
+        <p class="ds-screen__label">
+          Just pressed on “You're no longer on this team”: no change for 0.4 seconds
+        </p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">You're no longer on this team</h2>
+                <p>
+                  Your past matches stay in its results. To come back, ask one of its admins to
+                  restore your access.
+                </p>
+              </div>
+              <button class="mt-button mt-button--secondary mt-button--block" type="button">
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-access" data-shot="access">
+        <p class="ds-screen__label">Just pressed on /access-required: no change for 0.4 seconds</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">You're not on a team yet</h2>
+                <p>Create a team for the people you play with, or join one with an invite link.</p>
+              </div>
+              <div class="mt-alert mt-alert--info">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-lock" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Your access to Team Thursday was removed</span
+                  ><span
+                    >Your past matches stay in that team's results. To come back, ask one of its
+                    admins to restore your access.</span
+                  >
+                </div>
+              </div>
+              <a class="mt-button mt-button--primary mt-button--block" href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Create a
+                team</a
+              >
+              <p class="mt-help">Have an invite? Open the link you were sent on this device.</p>
+              <button class="mt-button mt-button--secondary mt-button--block" type="button">
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-invite" data-shot="invite">
+        <p class="ds-screen__label">
+          Just pressed “Not you? Sign out” on /join: no change for 0.4 seconds
+        </p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">Join Team Thursday</h2>
+                <p>You've been invited to log matches with Team Thursday as a member.</p>
+              </div>
+              <form class="jn-form" novalidate onsubmit="return false">
+                <div class="mt-field">
+                  <label class="mt-label" for="join-name">Your name on this team</label
+                  ><input
+                    class="mt-input jn-input"
+                    id="join-name"
+                    name="displayName"
+                    type="text"
+                    autocomplete="nickname"
+                    spellcheck="false"
+                    aria-describedby="join-help"
+                  />
+                  <p class="mt-help" id="join-help">
+                    Teammates see this on matches and results. Up to 40 characters. You can change
+                    it later.
+                  </p>
+                </div>
+                <button class="mt-button mt-button--primary mt-button--block" type="submit">
+                  Join team</button
+                ><button class="mt-button mt-button--tertiary" type="button">
+                  Not you? Sign out
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-waiting" data-shot="waiting">
+        <p class="ds-screen__label">From 0.4 seconds until the answer, from every place</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__status" role="status">
+                <span class="mt-spinner mt-spinner--lg" aria-hidden="true"></span>
+                <h2 class="mt-page-title">Signing out…</h2>
+                <p class="mt-help">Keep this page open until it finishes.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-worked" data-shot="worked">
+        <p class="ds-screen__label">/login: it worked (the ordinary sign-in page, unchanged)</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <h2 class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </h2>
+                <p>Log your matches and see how your team's decks are doing.</p>
+              </div>
+              <h3 class="mt-sr-only">Sign in</h3>
+              <div class="mt-auth__actions">
+                <button
+                  class="mt-button mt-button--block mt-provider mt-provider--google"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo"
+                    src="../assets/google-g.png"
+                    alt=""
+                    width="20"
+                    height="20"
+                  /><span>Continue with Google</span></button
+                ><button
+                  class="mt-button mt-button--secondary mt-button--block mt-provider"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo mt-provider__logo--on-light"
+                    src="../assets/discord-symbol-black.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><img
+                    class="mt-provider__logo mt-provider__logo--on-dark"
+                    src="../assets/discord-symbol-white.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><span>Continue with Discord</span>
+                </button>
+              </div>
+              <div class="mt-hint">
+                <p class="mt-hint__title">Always use the same one</p>
+                <p class="mt-help">
+                  Google and Discord make separate accounts, and they can't be joined later. If
+                  you've signed in before, pick the one you used then.
+                </p>
+              </div>
+              <p class="mt-help">New to the team? Open the invite link a teammate sent you.</p>
+              <a class="mt-button mt-button--tertiary mt-auth__privacy" href="#">Privacy</a>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-worked-invite" data-shot="worked-invite">
+        <p class="ds-screen__label">/join: it worked, started from the invite page (unchanged)</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <p class="mt-wordmark">
+                <svg
+                  class="mt-wordmark__mark"
+                  viewBox="0 0 36 36"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                  <path
+                    class="mt-wordmark__tally"
+                    d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                  /></svg
+                ><span>MagicTracking</span>
+              </p>
+              <div class="mt-auth__intro">
+                <h2 class="mt-page-title">Join Team Thursday</h2>
+                <p>
+                  You've been invited to log matches with Team Thursday. Sign in first, then choose
+                  the name your team will see.
+                </p>
+              </div>
+              <div class="mt-auth__actions">
+                <button
+                  class="mt-button mt-button--block mt-provider mt-provider--google"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo"
+                    src="../assets/google-g.png"
+                    alt=""
+                    width="20"
+                    height="20"
+                  /><span>Continue with Google</span></button
+                ><button
+                  class="mt-button mt-button--secondary mt-button--block mt-provider"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo mt-provider__logo--on-light"
+                    src="../assets/discord-symbol-black.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><img
+                    class="mt-provider__logo mt-provider__logo--on-dark"
+                    src="../assets/discord-symbol-white.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><span>Continue with Discord</span>
+                </button>
+              </div>
+              <div class="mt-hint">
+                <p class="mt-hint__title">Use the same sign-in every time</p>
+                <p class="mt-help">
+                  Google and Discord make separate accounts, and they can't be joined later. Choose
+                  the one you'll use every time.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-failed" data-shot="failed">
+        <p class="ds-screen__label">/login?signout=failed: it failed (unchanged from mockup 809)</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <h2 class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </h2>
+              </div>
+              <h3 class="mt-sr-only">Sign out</h3>
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Sign-out didn't finish</span
+                  ><span
+                    >You may still be signed in on this browser, so the next person to use it could
+                    get into your account. Try again before you leave.</span
+                  >
+                </div>
+              </div>
+              <button class="mt-button mt-button--primary mt-button--block" type="button">
+                Try again
+              </button>
+              <a class="mt-button mt-button--tertiary mt-auth__privacy" href="#">Privacy</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <section class="ds-notes" id="notes" aria-labelledby="notes-title">
+      <h2 id="notes-title">Notes for the developer</h2>
+      <div class="ds-scroll" role="region" aria-label="What shows when" tabindex="0">
+        <table>
+          <caption>
+            What shows when, counted from the press
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Where Sign out is</th>
+              <th scope="col">Before 0.4 s</th>
+              <th scope="col">From 0.4 s</th>
+              <th scope="col">It worked</th>
+              <th scope="col">It failed</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Desktop sidebar, mobile More menu</th>
+              <td>The page as it was (the More menu stays open)</td>
+              <td rowspan="4">“Signing out…”</td>
+              <td rowspan="3">The ordinary sign-in page</td>
+              <td rowspan="4">“Sign-out didn't finish” (mockup 809)</td>
+            </tr>
+            <tr>
+              <th scope="row">“You're no longer on this team” and “We can't find that team”</th>
+              <td>The page as it was</td>
+            </tr>
+            <tr>
+              <th scope="row">/access-required, also when it couldn't load</th>
+              <td>The page as it was</td>
+            </tr>
+            <tr>
+              <th scope="row">“Not you? Sign out” on /join</th>
+              <td>The form as it was, but Join team does nothing</td>
+              <td>
+                /join signed out, as today: the sign-in buttons, or “Open your invite link again”
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li>
+          <strong>No flash.</strong> The delay is 0.4 seconds from the press. If the answer comes
+          sooner, go straight to the ending: “Signing out…” never shows. If it comes later, leave as
+          soon as it comes. There is no minimum time and no fade.
+        </li>
+        <li>
+          <strong>Private data is hidden, not dimmed.</strong> At 0.4 seconds, replace the page.
+          Don't cover it or make it inert: no name, team, match or invite stays on screen or in the
+          page. Someone on a shared computer may walk away right after the press. Nothing is lost by
+          hiding it, because both endings clear private data anyway.
+        </li>
+        <li>
+          <strong>Clear what the browser remembers</strong> no later than when “Signing out…” shows,
+          so closing the tab while it waits leaves nothing private behind. In a quick sign-out,
+          clear it with the answer, as today.
+        </li>
+        <li>
+          <strong>Not signed out yet.</strong> The page looks empty, so it says “Keep this page open
+          until it finishes.” Never show the sign-in buttons before the answer, on /join too.
+        </li>
+        <li>
+          <strong>Second press.</strong> In the first 0.4 seconds, another press on Sign out does
+          nothing and sends no second request. After that there is no button to press. There is no
+          Cancel, because the request can't be taken back.
+        </li>
+        <li>
+          <strong>Other presses in the first 0.4 seconds</strong> work as usual, except Join team.
+          Whatever page they lead to is replaced by “Signing out…” on time.
+        </li>
+        <li>
+          <strong>While it waits</strong>, only the answer ends it. Another request that finds the
+          session gone, a late page load, or Back and Forward must not bring a page back or open
+          sign-in early. The address stays as it was until the ending sets it.
+        </li>
+        <li>
+          <strong>Unsaved work.</strong> Signing out drops an unsaved match or edit without asking,
+          as today. This page adds no question.
+        </li>
+        <li>
+          <strong>Reload.</strong> A reload asks the server as usual: the team opens if they are
+          still signed in, or the sign-in page shows if not.
+        </li>
+        <li>
+          <strong>Another invite link opened while signing out.</strong> “Signing out…” stays until
+          the answer or its time limit, then “Checking your invite…” shows for the new link,
+          whichever way it ended (mockup 809).
+        </li>
+        <li>
+          <strong>Focus.</strong> In the first 0.4 seconds it stays on the button. When “Signing
+          out…” shows, the button is gone, so move focus to <code>&lt;main id="main"&gt;</code>. At
+          the ending, move it to the new page's <code>&lt;main&gt;</code>, or to the heading on
+          /join, as today. Do this after a quick answer too. The only Tab stop while waiting is the
+          skip link.
+        </li>
+        <li>
+          <strong>Screen readers.</strong> Nothing is announced in the first 0.4 seconds. Put the
+          <code>role="status"</code> box in the page empty, then add its words, so “Signing out…
+          Keep this page open until it finishes.” is read once. The spinner is hidden from them. A
+          failure is read by the alert in mockup 809.
+        </li>
+        <li>
+          <strong>Heading and tab title.</strong> “Signing out…” is the page's
+          <code>&lt;h1&gt;</code> and the wordmark is a <code>&lt;p&gt;</code>. The tab title is
+          “Signing out… · MagicTracking”, so it stops naming the page that was hidden.
+        </li>
+        <li>
+          <strong>Nothing jumps.</strong> The wordmark has the same place on “Signing out…”, the
+          sign-in page and “Sign-out didn't finish”.
+        </li>
+      </ul>
+    </section>
+  </body>
+</html>
