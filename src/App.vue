@@ -4,12 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import AppShell from './components/AppShell.vue'
 import AuthLayout from './components/AuthLayout.vue'
 import LoadFailed from './components/LoadFailed.vue'
+import SigningOut from './components/SigningOut.vue'
 import TeamUnavailablePage from './pages/TeamUnavailablePage.vue'
 import { leaveFailedState, sessionTeam, useSession } from './composables/useSession'
 
 const route = useRoute()
 const router = useRouter()
-const { status } = useSession()
+const { status, signingOutShown } = useSession()
 
 // Private pages wait for the bootstrap; before the first navigation the route is not known yet.
 const gate = computed(() => {
@@ -37,8 +38,12 @@ async function retry() {
 
 <template>
   <a class="mt-skip-link" href="#main">Skip to content</a>
+  <!-- /join shows it itself: it keeps the invite, which is only in its memory, for after the answer. -->
+  <main v-if="signingOutShown && route.name !== 'join'" id="main" tabindex="-1">
+    <SigningOut />
+  </main>
   <main
-    v-if="gate === 'team-not-found' || gate === 'team-removed'"
+    v-else-if="gate === 'team-not-found' || gate === 'team-removed'"
     id="main"
     :key="String(route.params.teamId)"
     tabindex="-1"

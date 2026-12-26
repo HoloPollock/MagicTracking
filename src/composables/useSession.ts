@@ -176,6 +176,38 @@ export function signOut(): Promise<ApiError | null> {
   return signingOut
 }
 
+/** Mockup 826: a sign-out answered sooner than this shows nothing in between. */
+export const SIGN_OUT_QUIET_MS = 400
+const signingOutShown = ref(false)
+/** Set from a page's Sign out until the server answers, also once it has run out. */
+let quietTimer: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * `signOut` for a page's own Sign out button: a slow answer replaces the page with "Signing out…".
+ * It stays until `hideSigningOut`, so the page that was hidden never comes back before the next one.
+ */
+export function signOutFromPage(): Promise<ApiError | null> {
+  quietTimer = setTimeout(() => {
+    signingOutShown.value = true
+    clearPrivateState('unauthenticated')
+  }, SIGN_OUT_QUIET_MS)
+  return signOut().finally(endPagePress)
+}
+
+function endPagePress() {
+  clearTimeout(quietTimer)
+  quietTimer = undefined
+}
+
+/** A page's Sign out was pressed and the server hasn't answered. "Try again" (mockup 809) isn't one. */
+export function signOutPending() {
+  return quietTimer !== undefined
+}
+
+export function hideSigningOut() {
+  signingOutShown.value = false
+}
+
 export function leaveFailedState() {
   if (status.value === 'failed') status.value = 'loading'
 }
@@ -222,7 +254,11 @@ export async function updateName(displayName: string) {
 }
 
 export function useSession() {
-  return { status: readonly(status), bootstrap: readonly(bootstrap) }
+  return {
+    status: readonly(status),
+    bootstrap: readonly(bootstrap),
+    signingOutShown: readonly(signingOutShown),
+  }
 }
 
 /** Test-only: forget the page-load state. */
@@ -231,6 +267,8 @@ export function resetSessionForTests() {
   bootstrap.value = null
   request = null
   signingOut = null
+  endPagePress()
+  signingOutShown.value = false
   team = null
   generation++
   // Run the clearers rather than dropping them: modules register theirs once, at import.

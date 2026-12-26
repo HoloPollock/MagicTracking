@@ -1,7 +1,7 @@
 import { nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import type { ApiError } from '../lib/api'
-import { signOut } from './useSession'
+import { hideSigningOut, signOutFromPage, signOutPending } from './useSession'
 
 export const signInPage = (signOutFailed: boolean) => ({
   name: 'login',
@@ -12,10 +12,19 @@ export const signInPage = (signOutFailed: boolean) => ({
 export function useSignOut() {
   const router = useRouter()
   async function leave(failure: ApiError | null) {
-    await router.push(signInPage(failure !== null))
-    if (!failure) return
+    // In the same step as the page change, so the page that was hidden never shows again.
+    const stop = router.afterEach((_to, _from, stopped) => void (stopped || hideSigningOut()))
+    try {
+      await router.push(signInPage(failure !== null))
+    } finally {
+      stop()
+      hideSigningOut()
+    }
     await nextTick()
     document.getElementById('main')?.focus()
   }
-  return { leave, signOutAndLeave: async () => leave(await signOut()) }
+  async function signOutAndLeave() {
+    if (!signOutPending()) await leave(await signOutFromPage())
+  }
+  return { leave, signOutAndLeave }
 }
