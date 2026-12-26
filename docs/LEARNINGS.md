@@ -31,6 +31,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - After you edit a stylesheet that a component loads with `<style scoped src>` (`season-sheet.css`), the next local Vitest run can fail every test of that page with "Cannot read properties of undefined (reading 'scoped')". Vitest's file cache still holds the component compiled with the old CSS. Run `bunx vitest --clearCache`; CI starts without the cache (#741).
 - `page.addStyleTag` throws against a preview, staging or production, whose CSP blocks inline styles. The local server and CI don't send that header, so the test passes there. Use `test.use({ bypassCSP: true })`, or don't inject styles (#741).
 - vue-router drops the query and hash from `router.replace({ path: route.fullPath, force: true })` without a warning: an object's `path` is only a path. Pass `path`, `query` and `hash` separately, and test a forced navigation on an address that has a query (#760).
+- Chromium's `clientWidth` on a text input already leaves out the padding, unlike on other elements. Subtracting the padding again makes a field look 52px narrower than it is; measure from `getBoundingClientRect()` less padding and borders (#763).
 
 ## Dev Backend
 

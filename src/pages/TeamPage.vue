@@ -733,7 +733,6 @@ const toMembers = () => document.getElementById('tm-members')?.focus()
 }
 .tm-link {
   font-family: var(--mt-font-mono);
-  font-size: var(--mt-text-sm);
   padding-left: var(--mt-space-3);
 }
 </style>

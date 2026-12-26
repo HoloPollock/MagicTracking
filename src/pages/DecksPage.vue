@@ -269,7 +269,7 @@ async function retry() {
             class="mt-input"
             type="search"
             aria-label="Search decks"
-            placeholder="Search decks, archetypes, players"
+            placeholder="Deck, archetype, player"
           />
         </div>
         <p id="deck-search-status" class="mt-help" role="status">
