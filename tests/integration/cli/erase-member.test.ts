@@ -349,7 +349,7 @@ describe('eraseMember', () => {
 })
 
 describe('eraseMember at the same time as that person joins another team', () => {
-  const erased = { userId: null, name: FORMER_MEMBER, status: 'removed' }
+  const erased = { userId: null, name: FORMER_MEMBER, status: 'removed', reported: true }
 
   async function race(first: 'erase' | 'join') {
     const [from, to, userId] = [await newTeam(), await newTeam(), await newUser()]
@@ -358,7 +358,12 @@ describe('eraseMember at the same time as that person joins another team', () =>
     const link = { id: randomUUID(), teamId: to, creatorMembershipId: host.membershipId }
     await db.insert(invite).values({ ...link, tokenHash: link.id })
 
-    const erase = () => eraseMember(db, member.membershipId).then((r) => r.status)
+    let reported: string[] = []
+    const erase = async () => {
+      const result = await eraseMember(db, member.membershipId)
+      if (result.status === 'erased') reported = result.membershipIds
+      return result.status
+    }
     const redeem = () =>
       redeemInvite(db, { id: userId, displayName: 'Joiner' }, { inviteId: link.id }).then(
         (r) => r.outcome,
@@ -366,15 +371,18 @@ describe('eraseMember at the same time as that person joins another team', () =>
       )
     const [one, two] = first === 'erase' ? [erase, redeem] : [redeem, erase]
     const results = await queued(db, user, userId, one, two)
-    const joined = (teamId: string) =>
-      db
+    const joined = async (teamId: string) => {
+      const rows = await db
         .select({
+          id: membership.id,
           userId: membership.userId,
           name: membership.displayName,
           status: membership.status,
         })
         .from(membership)
         .where(and(eq(membership.teamId, teamId), ne(membership.id, host.membershipId)))
+      return rows.map(({ id, ...row }) => ({ ...row, reported: reported.includes(id) }))
+    }
     return { results, oldTeam: await joined(from), newTeam: await joined(to) }
   }
 

@@ -8,7 +8,7 @@ import {
   listArchetypesResponseSchema,
 } from '../../../shared/contracts/archetypes'
 import { archetype } from '../../../server/db/schema/catalog'
-import { team } from '../../../server/db/schema/team'
+import { membership, team } from '../../../server/db/schema/team'
 import type { ResolvedMembership } from '../../../server/policies/membership'
 import { createArchetype, listArchetypes } from '../../../server/services/archetypes'
 import { databaseUrl } from '../db/test-database'
@@ -24,9 +24,9 @@ const a = {
   rakdos: randomUUID(),
   other: randomUUID(),
 }
-// Only the team matters to these services; no membership row is needed.
+const members = { [teams.a]: randomUUID(), [teams.b]: randomUUID() }
 const viewer = (teamId = teams.a): ResolvedMembership => ({
-  membershipId: randomUUID(),
+  membershipId: members[teamId]!,
   teamId,
   role: 'member',
   displayName: 'Viewer',
@@ -37,6 +37,9 @@ beforeAll(async () => {
     { id: teams.a, name: `Arch A ${run}` },
     { id: teams.b, name: `Arch B ${run}` },
   ])
+  await db
+    .insert(membership)
+    .values(Object.entries(members).map(([teamId, id]) => ({ id, teamId, displayName: 'Viewer' })))
   const arch = (id: string, teamId: string, format: string, name: string, canonicalId = id) => ({
     id,
     teamId,
@@ -60,6 +63,7 @@ afterAll(async () => {
   for (const t of Object.values(teams)) {
     await db.execute(sql`DELETE FROM archetype WHERE team_id = ${t} AND id <> canonical_id`)
     await db.execute(sql`DELETE FROM archetype WHERE team_id = ${t}`)
+    await db.execute(sql`DELETE FROM membership WHERE team_id = ${t}`)
     await db.execute(sql`DELETE FROM team WHERE id = ${t}`)
   }
   await pool.end()
