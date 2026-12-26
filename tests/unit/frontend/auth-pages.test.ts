@@ -1019,24 +1019,109 @@ describe('join: redeeming the invite', () => {
       expect(wrapper.find('nav').exists()).toBe(true) // not back to "Loading your team…"
     })
 
-    it.each([
-      ['a move made while the join is pending', false],
-      ['a move that was already loading when Join team was pressed', true],
-    ])('lets %s win over the late join', async (_what, joinDuringMove) => {
-      const { wrapper, router, answer } = await (joinDuringMove ? openForm() : pressJoin())
+    const joinedOk = () => json(200, buildJoin('joined'))
+    /** Starts a move to Privacy that waits for `finish`, as a page still loading does. */
+    async function slowMove(router: Awaited<ReturnType<typeof mountAt>>['router']) {
       let open!: () => void
       const loading = new Promise<void>((resolve) => (open = resolve))
       const stop = router.beforeResolve(() => loading)
       const move = router.push('/privacy')
       await flushPromises()
-      if (joinDuringMove) await submitName(wrapper)
-      else await answer(json(200, buildJoin('joined')))
-      stop()
-      open()
-      await move
-      if (joinDuringMove) await answer(json(200, buildJoin('joined')))
-      await flushPromises()
+      return async () => {
+        stop()
+        open()
+        await move
+        await flushPromises()
+      }
+    }
+
+    it.each([
+      ['a success', joinedOk],
+      ['a refusal', NO_ACCESS],
+    ])('lets a move made while the join is pending win over %s', async (_what, late) => {
+      const { router, answer } = await pressJoin()
+      const finish = await slowMove(router)
+      await answer(late())
+      await finish()
       expect(router.currentRoute.value.fullPath).toBe('/privacy')
+    })
+
+    it.each(['before', 'after'])(
+      'lets a move that was loading when Join team was pressed win over an answer %s it ends',
+      async (when) => {
+        const { wrapper, router, answer } = await openForm()
+        const finish = await slowMove(router)
+        await submitName(wrapper)
+        if (when === 'before') await answer(joinedOk())
+        await finish()
+        if (when === 'after') await answer(joinedOk())
+        expect(router.currentRoute.value.fullPath).toBe('/privacy')
+      },
+    )
+
+    it('lets the latest of two moves win when the first is dropped before the answer', async () => {
+      const { router, answer } = await pressJoin()
+      const finishFirst = await slowMove(router)
+      const holdSecond = new Promise<void>((resolve) => setTimeout(resolve, 20))
+      const stop = router.beforeResolve((to) => (to.path === '/login' ? holdSecond : undefined))
+      const second = router.push('/login')
+      await finishFirst()
+      await answer(joinedOk())
+      await second
+      stop()
+      expect(router.currentRoute.value.fullPath).toBe('/login')
+    })
+
+    it.each([
+      ['is refused', () => false],
+      [
+        "can't load",
+        () => {
+          throw new Error('chunk')
+        },
+      ],
+    ])('still opens the team after a move away that %s', async (_what, guard) => {
+      const { wrapper, router, answer } = await openForm()
+      const stop = router.beforeResolve(guard)
+      await router.push('/privacy').catch(() => undefined)
+      stop()
+      await submitName(wrapper)
+      await answer(joinedOk())
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
+    })
+
+    it.each([
+      ['straight from the form', undefined],
+      ['after opening a second link', '/join#two'],
+    ])('opens the new team from the no-team page they reached %s', async (_what, second) => {
+      const { wrapper, router, answer } = await pressJoin()
+      if (second) await router.push(second)
+      await router.push('/')
+      await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe("You're not on a team yet"))
+      await answer(joinedOk())
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute()))
+      expect(wrapper.text()).toContain('Welcome to Team Thursday')
+    })
+
+    it('leaves the no-team page alone when they are already moving on from it', async () => {
+      const { wrapper, router, answer } = await pressJoin()
+      await router.push('/')
+      await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe("You're not on a team yet"))
+      const finish = await slowMove(router)
+      await answer(joinedOk())
+      await finish()
+      expect(router.currentRoute.value.fullPath).toBe('/privacy')
+    })
+
+    it('checks the same link again when it is reopened with no join pending', async () => {
+      const preview = vi.fn<(init?: RequestInit) => Response>(down)
+      api({ '/invites/preview': preview, '/bootstrap': NO_ACCESS })
+      const { wrapper, router } = await mountAt('/join#one')
+      expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't check this invite link")
+      preview.mockImplementation(twoLinks)
+      await router.push('/join#one')
+      await flushPromises()
+      expect(wrapper.get('h1').text()).toBe('Join Team One')
     })
 
     it.each(outcomes)(

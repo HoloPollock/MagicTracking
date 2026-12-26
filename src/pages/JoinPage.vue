@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watchEffect } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import {
+  onBeforeRouteLeave,
+  onBeforeRouteUpdate,
+  useRoute,
+  useRouter,
+  type RouteLocationNormalized,
+} from 'vue-router'
 import {
   invitePreviewResponseSchema,
   joinResponseSchema,
@@ -51,9 +57,17 @@ let request: AbortController | null = null
 let linksOpened = 0
 let signingOut: Promise<void> | undefined
 let unmounted = false
-let leaving = false
-onBeforeRouteLeave(() => void (leaving = true))
+let leavingFor: RouteLocationNormalized | null = null
+onBeforeRouteLeave((to) => void (leavingFor = to))
+const stayed = (to: RouteLocationNormalized) => {
+  if (leavingFor === to) leavingFor = null
+}
+const stopWatching = [
+  router.afterEach((to, _from, failure) => void (failure && stayed(to))),
+  router.onError((_error, to) => stayed(to)),
+]
 onBeforeUnmount(() => {
+  for (const stop of stopWatching) stop()
   unmounted = true
   request?.abort()
 })
@@ -129,8 +143,9 @@ async function join() {
   joinFailed.value = false
   joinButton.value?.focus() // the field goes inert while joining (mockup 17)
   joining.value = true
-  leaving = false
   const link = linksOpened
+  let latestMove = leavingFor
+  const stopFollowing = router.beforeEach((to) => void (latestMove = to))
   try {
     const result = await apiRequest('/join', {
       method: 'POST',
@@ -138,11 +153,12 @@ async function join() {
       schema: joinResponseSchema,
       timeoutMs: 15_000,
     })
-    if (leaving || unmounted) return
     const { outcome } = result
     const member = outcome === 'joined' || outcome === 'already_member'
+    const toldNoTeam = latestMove?.name === 'access-required'
+    if (leavingFor && !(member && toldNoTeam)) return
     if (member) clearPrivateState('no-access') // the next page re-runs the bootstrap
-    if (link !== linksOpened) return
+    if (link !== linksOpened && !toldNoTeam) return
     token = ''
     if (member) {
       if (result.outcome === 'joined') welcomeTeam.value = result.teamName
@@ -154,7 +170,7 @@ async function join() {
     }
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
-    if (leaving || unmounted || link !== linksOpened) return
+    if (leavingFor || link !== linksOpened) return
     const serverProblem = error.fieldErrors?.displayName?.[0]
     if (serverProblem) {
       joining.value = false // un-inert the field before focusing it
@@ -173,6 +189,7 @@ async function join() {
       await show({ status: 'invalid' }) // e.g. a 422 for a malformed token
     }
   } finally {
+    stopFollowing()
     if (link === linksOpened) joining.value = false
   }
 }
