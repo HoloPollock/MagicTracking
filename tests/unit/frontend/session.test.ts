@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest'
 import type { Component } from 'vue'
 import { createMemoryHistory, type Router } from 'vue-router'
 import App from '../../../src/App.vue'
@@ -1366,7 +1366,7 @@ describe('switching teams', () => {
     expect(router.currentRoute.value.name).toBe('team-not-found')
   })
 
-  it('loads nothing for a team left again while a refused Back was still being undone (#843)', async () => {
+  async function openLogWithBackNotYetUndone() {
     const fetch = stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     const history = createMemoryHistory()
     const go = history.go.bind(history)
@@ -1379,7 +1379,24 @@ describe('switching teams', () => {
     router.beforeEach((to) => to.name !== 'privacy')
     router.back()
     await flushPromises()
+    return { fetch, router }
+  }
 
+  it('opens the next page as soon as a refused Back is undone, not after a time limit (#845)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    onTestFinished(() => void vi.useRealTimers())
+    const { router } = await openLogWithBackNotYetUndone()
+    void router.push('/access-required')
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('logger')
+    window.dispatchEvent(new Event('popstate'))
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('access-required')
+  })
+
+  it('loads nothing for a team left again while a refused Back was still being undone (#843)', async () => {
+    const { fetch, router } = await openLogWithBackNotYetUndone()
     const toTeamB = router.push(`/t/${TEAM_B}`)
     await flushPromises()
     const away = router.push('/access-required')
