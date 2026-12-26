@@ -12,7 +12,8 @@ permissions:
 
 concurrency:
   group: rules-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  queue: max # a cancelled run leaves the required check waiting, so the PR can't merge (#488)
+  cancel-in-progress: false
 
 jobs:
   rules:

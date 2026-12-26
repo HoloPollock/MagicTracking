@@ -33,6 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: route
+        shell: bash # turns on pipefail, so a crash before `| tee` fails the step
         run: bash scripts/agents/start-role.sh route | tee -a "$GITHUB_OUTPUT"
 
   start:

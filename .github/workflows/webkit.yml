@@ -51,6 +51,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           REQUESTED: ${{ inputs.mockups }}
+        shell: bash # turns on pipefail, so a crash before `| tee` fails the step
         run: |
           if [ "${{ github.event_name }}" = workflow_dispatch ]; then
             read -ra pages <<< "$REQUESTED"
