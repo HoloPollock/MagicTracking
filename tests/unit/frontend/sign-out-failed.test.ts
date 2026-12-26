@@ -22,6 +22,8 @@ import {
   TEST_TEAM_ID,
   teamRoute,
 } from './session-fixture'
+import { buildBootstrap } from '../../builders/bootstrap'
+import { buildSeasonList } from '../../builders/seasons'
 import { buildTeam, buildTeams } from '../../builders/teams'
 
 const json = (status: number, body: unknown) =>
@@ -300,6 +302,56 @@ describe("a sign-out that didn't finish (#810)", () => {
     expect(app.alert().text()).toContain('Try again before you leave.')
   })
 
+  it('a try that fails after Back and Forward says so in a new alert, and leaves focus alone', async () => {
+    let answer!: (res: Response) => void
+    const held = new Promise<Response>((resolve) => (answer = resolve))
+    const app = await openApp('/privacy', () => held)
+    await app.router.push(FAILED)
+    await flushPromises()
+    await app.press('Try again')
+    app.router.back()
+    await flushPromises()
+    expect(app.address()).toBe('/privacy')
+    app.router.forward()
+    await flushPromises()
+    const first = app.alert()
+    expect(first.text()).toContain('Try again before you leave.')
+
+    app.button('Try again').element.focus()
+    answer(json(500, {}))
+    await flushPromises()
+    expect(app.address()).toBe(FAILED)
+    expect(app.alert().text()).toContain("Sign-out still didn't finish")
+    expect(app.alert().text()).toContain(SERVER)
+    expect(app.alert().element).not.toBe(first.element)
+    expect(document.activeElement).toBe(app.button('Try again').element)
+  })
+
+  it('a try that fails while a season is unsaved opens without a question', async () => {
+    let answer!: (res: Response) => void
+    const held = new Promise<Response>((resolve) => (answer = resolve))
+    const admin = buildBootstrap({ viewer: { role: 'admin' }, flags: { seasons: true } })
+    const app = await openApp(FAILED, () => held, {
+      [`${TEAM_API}/bootstrap`]: () => json(200, admin),
+      [`${TEAM_API}/seasons`]: () => json(200, buildSeasonList()),
+    })
+    await app.press('Try again')
+    await app.router.push(teamRoute('/seasons'))
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    await app.press('New season')
+    await app.wrapper.get('#season-name').setValue('Spring')
+    await app.router.push('/privacy')
+    expect(app.address()).toBe(teamRoute('/seasons')) // it is unsaved
+    await app.press('Keep editing')
+
+    answer(json(500, {}))
+    await flushPromises()
+    expect(app.address()).toBe(FAILED)
+    expect(app.alert().text()).toContain("Sign-out still didn't finish")
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+
   it('a try that fails in place never moves focus', async () => {
     const app = await openApp(FAILED, offline)
     await app.press('Try again') // Safari doesn't focus a tapped button
@@ -545,6 +597,24 @@ describe('while signing out is under way (#827)', () => {
     expect(app.requests()).toBe(1)
     await request.answer(200)
     expect(app.address()).toBe('/login')
+  })
+
+  it('says the retry failed after they went Back and pressed Sign out during it', async () => {
+    const request = held()
+    const answers: Answer[] = [offline, request.signOut]
+    const app = await openApp(teamRoute('/decks'), () => answers.shift()!())
+    await app.press('Sign out')
+    await app.press('Try again')
+    app.router.back()
+    await flushPromises()
+    await app.press('Sign out')
+    await wait(SIGN_OUT_QUIET_MS)
+    expectWaiting(app)
+    expect(app.requests()).toBe(2)
+    await request.answer(500)
+    expect(app.address()).toBe(FAILED)
+    expect(app.alert().text()).toContain("Sign-out still didn't finish")
+    expect(app.alert().text()).toContain(SERVER)
   })
 
   describe('on the invite page', () => {
