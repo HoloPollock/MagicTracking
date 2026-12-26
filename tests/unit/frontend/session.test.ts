@@ -1100,6 +1100,35 @@ describe('refreshing the session', () => {
     await expectSignInFor(router, teamRoute('/team'))
   })
 
+  it('returns to the page on screen after the page an old address led to failed to download', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/decks'))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const failure = new TypeError('offline')
+    downloadPage(router, 'results', Promise.reject(failure))
+    await expect(router.push('/results')).rejects.toBe(failure)
+    await requestGets401()
+    await expectSignInFor(router, teamRoute('/decks'))
+  })
+
+  it('returns to the page clicked last when an older click fails to download after another page opened', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const router = await routerAt(teamRoute())
+    let failDownload!: (error: Error) => void
+    downloadPage(router, 'results', new Promise((_resolve, reject) => (failDownload = reject)))
+    const older = router.push(teamRoute('/results')).catch(() => undefined)
+    await flushPromises()
+    await router.push(teamRoute('/decks'))
+    downloadPage(router, 'team', new Promise(() => {}))
+    void router.push(teamRoute('/team'))
+    await flushPromises()
+    failDownload(new TypeError('offline'))
+    await older
+    await requestGets401()
+    await expectSignInFor(router, teamRoute('/team'))
+  })
+
   it('returns to the page on screen after / led back to it', async () => {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     const router = await routerAt(teamRoute())
