@@ -1,5 +1,9 @@
+<script lang="ts">
+const failedAgain = shallowRef<ApiError | null>(null)
+</script>
+
 <script setup lang="ts">
-import { onMounted, ref, shallowRef, watchPostEffect } from 'vue'
+import { onMounted, onUnmounted, ref, shallowRef, watch, watchPostEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AlertBox from './AlertBox.vue'
 import { signOut } from '../composables/useSession'
@@ -10,9 +14,13 @@ import { errorText } from '../lib/errorText'
 const route = useRoute()
 const router = useRouter()
 const alertKey = ref(0)
-const failedAgain = shallowRef<ApiError | null>(null)
 const busy = ref(false)
-onMounted(() => alertKey.value++)
+onMounted(() => {
+  alertKey.value++
+  if (failedAgain.value) document.getElementById('main')?.focus()
+})
+watch(failedAgain, () => alertKey.value++)
+onUnmounted(() => (failedAgain.value = null))
 
 watchPostEffect(() => {
   void route.fullPath
@@ -23,9 +31,8 @@ async function tryAgain() {
   busy.value = true
   const error = await signOut()
   if (error) {
-    await router.push(signInPage(true))
     failedAgain.value = error
-    alertKey.value++
+    await router.push(signInPage(true))
     busy.value = false
     return
   }

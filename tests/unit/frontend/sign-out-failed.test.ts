@@ -264,6 +264,46 @@ describe("a sign-out that didn't finish (#810)", () => {
     expect(app.button('Try again')).toBeDefined()
   })
 
+  it('a try that fails after they went Back says so, and a later sign-out starts afresh', async () => {
+    let fail!: () => void
+    const held = new Promise<Response>((_, reject) => (fail = () => reject(new TypeError('x'))))
+    const answers: Answer[] = [offline, () => held, offline]
+    const app = await openApp(teamRoute('/decks'), () => answers.shift()!())
+    await app.press('Sign out')
+    await app.press('Try again')
+    app.router.back()
+    await flushPromises()
+    expect(app.wrapper.get('h1').text()).toBe('Decks')
+
+    app.wrapper.get<HTMLElement>('.mt-skip-link').element.focus()
+    fail()
+    await flushPromises()
+    expect(app.address()).toBe(FAILED)
+    expect(app.alert().text()).toContain("Sign-out still didn't finish")
+    expect(app.alert().text()).toContain(CONNECTION)
+    expect(document.activeElement?.id).toBe('main')
+
+    await app.router.push(teamRoute('/decks'))
+    await flushPromises()
+    await app.press('Sign out')
+    expect(app.address()).toBe(FAILED)
+    expect(app.alert().text()).toContain('Try again before you leave.')
+  })
+
+  it('a try that fails in place never moves focus', async () => {
+    const app = await openApp(FAILED, offline)
+    await app.press('Try again') // Safari doesn't focus a tapped button
+    expect(app.alert().text()).toContain("Sign-out still didn't finish")
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('asks the server to sign out with a POST', async () => {
+    const signOut = vi.fn(ok)
+    const app = await openApp(teamRoute('/decks'), signOut)
+    await app.press('Sign out')
+    expect(signOut).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: 'POST' }))
+  })
+
   it('a sign-out that works goes straight to the ordinary sign-in page', async () => {
     const app = await openApp(teamRoute('/decks'), ok)
     await app.press('Sign out')
