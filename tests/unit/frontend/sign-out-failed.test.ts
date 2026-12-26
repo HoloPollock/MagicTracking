@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { createMemoryHistory } from 'vue-router'
 import App from '../../../src/App.vue'
+import SignOutFailed from '../../../src/components/SignOutFailed.vue'
 import { resetSessionForTests, useSession } from '../../../src/composables/useSession'
 import { createAppRouter } from '../../../src/router'
 import { installSessionGuards } from '../../../src/router/guards'
@@ -162,6 +164,22 @@ describe("a sign-out that didn't finish (#810)", () => {
     expect(app.requests()).toBe(2)
   })
 
+  it('inserts the alert after the page, so it is read on arrival', async () => {
+    const wrapper = mount(SignOutFailed, {
+      global: { plugins: [createAppRouter(createMemoryHistory())] },
+    })
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    await nextTick()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  })
+
+  it('sends one request for two presses of Sign out', async () => {
+    const app = await openApp(teamRoute('/decks'), () => new Promise(() => {}))
+    await app.press('Sign out')
+    await app.press('Sign out')
+    expect(app.requests()).toBe(1)
+  })
+
   it('keeps the message and the focused button while trying, and sends one request', async () => {
     const app = await openApp(FAILED, () => new Promise(() => {}))
     const before = app.alert().element
@@ -183,6 +201,7 @@ describe("a sign-out that didn't finish (#810)", () => {
     await flushPromises()
     await app.press('Sign out')
     answer = ok
+    app.button('Try again').element.focus()
     await app.press('Try again')
     expect(app.address()).toBe('/login')
     expect(app.wrapper.find('[role="alert"]').exists()).toBe(false)
@@ -221,6 +240,28 @@ describe("a sign-out that didn't finish (#810)", () => {
     finish()
     await flushPromises()
     expect(app.address()).toBe(address)
+  })
+
+  it('a try that fails while a team page is still loading keeps the message', async () => {
+    const held = () => {
+      let answer!: (res: Response) => void
+      const response = new Promise<Response>((resolve) => (answer = resolve))
+      return { response, answer }
+    }
+    const [signOut, team] = [held(), held()]
+    const app = await openApp(FAILED, () => signOut.response, {
+      [`${TEAM_API}/bootstrap`]: () => team.response,
+    })
+    await app.press('Try again')
+    void app.router.push(teamRoute('/decks'))
+    await flushPromises()
+    signOut.answer(new Response(null, { status: 500 }))
+    await flushPromises()
+    team.answer(json(200, bootstrapFixture))
+    await flushPromises()
+    expect(app.address()).toBe(FAILED)
+    expect(app.alert().text()).toContain("Sign-out still didn't finish")
+    expect(app.button('Try again')).toBeDefined()
   })
 
   it('a sign-out that works goes straight to the ordinary sign-in page', async () => {

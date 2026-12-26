@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watchPostEffect } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef, watchPostEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AlertBox from './AlertBox.vue'
 import { signOut } from '../composables/useSession'
-import { useSignOut } from '../composables/useSignOut'
+import { signInPage, useSignOut } from '../composables/useSignOut'
 import type { ApiError } from '../lib/api'
 import { errorText } from '../lib/errorText'
 
@@ -28,13 +28,13 @@ async function tryAgain() {
   const error = await signOut()
   if (left) return leave(error)
   if (error) {
+    await router.push(signInPage(true))
     failedAgain.value = error
     alertKey.value++
     busy.value = false
     return
   }
-  await router.replace({ name: 'login' })
-  await nextTick()
+  await router.replace(signInPage(false))
   document.getElementById('main')?.focus()
 }
 </script>
