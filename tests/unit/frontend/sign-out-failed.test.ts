@@ -275,6 +275,7 @@ describe("a sign-out that didn't finish (#810)", () => {
     await flushPromises()
     expect(app.wrapper.get('h1').text()).toBe('Decks')
 
+    app.wrapper.get<HTMLElement>('.mt-skip-link').element.focus()
     fail()
     await flushPromises()
     expect(app.address()).toBe(FAILED)
@@ -287,6 +288,13 @@ describe("a sign-out that didn't finish (#810)", () => {
     await app.press('Sign out')
     expect(app.address()).toBe(FAILED)
     expect(app.alert().text()).toContain('Try again before you leave.')
+  })
+
+  it('a try that fails in place never moves focus', async () => {
+    const app = await openApp(FAILED, offline)
+    await app.press('Try again') // Safari doesn't focus a tapped button
+    expect(app.alert().text()).toContain("Sign-out still didn't finish")
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('asks the server to sign out with a POST', async () => {
