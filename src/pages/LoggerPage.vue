@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
+  isNavigationFailure,
+  NavigationFailureType,
   onBeforeRouteLeave,
   onBeforeRouteUpdate,
   useRoute,
+  useRouter,
   type RouteLocationNormalized,
 } from 'vue-router'
 import { FORMATS } from '../../shared/contracts/common'
@@ -210,6 +213,12 @@ onBeforeRouteUpdate((to, from) => {
   dropQuestion()
   return !otherTeam(to, from) || onTeamChange(to)
 })
+
+onBeforeUnmount(
+  useRouter().afterEach((_to, _from, failure) => {
+    if (isNavigationFailure(failure, NavigationFailureType.duplicated)) dropQuestion()
+  }),
+)
 
 /** Leaving a non-empty draft asks first (FRONTEND_ARCHITECTURE §5). */
 const LEAVE = 'Leave without saving this match?'

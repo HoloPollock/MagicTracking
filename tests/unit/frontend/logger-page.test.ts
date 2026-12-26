@@ -2,7 +2,7 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { shallowRef } from 'vue'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import type { Deck } from '../../../shared/contracts/decks'
 import type { TeamsResponse } from '../../../shared/contracts/teams'
 import {
@@ -1024,6 +1024,64 @@ describe('logger page: switching teams', () => {
     answer(json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } }))
     await flushPromises()
     expect(wrapper.text()).toContain("Couldn't save the match")
+    expect(asking()).toBe(false)
+  })
+
+  describe('a save that fails while a switch waits for it (#822)', () => {
+    async function failedSave(meanwhile: (router: Router) => unknown = () => undefined) {
+      let answer!: (res: Response) => void
+      const page = await setup(
+        { decks: [deck], rememberedDeckId: 'd1' },
+        () => new Promise<Response>((r) => (answer = r)),
+      )
+      await page.button("Don't know?").trigger('click')
+      await page.button('Win').trigger('click')
+      await page.wrapper.get('form').trigger('submit')
+      const navigation = page.router.push(`/t/${TEAM_B}`)
+      await flushPromises()
+      await meanwhile(page.router)
+      answer(json(500, { error: { code: 'internal', message: 'x', requestId: 'r' } }))
+      await flushPromises()
+      expect(page.wrapper.text()).toContain("Couldn't save the match")
+      return { ...page, navigation }
+    }
+
+    it('still asks, and Discard and switch works', async () => {
+      const { router, navigation } = await failedSave()
+      expect(asking()).toBe(true)
+      sheetButton('Discard and switch').click()
+      await navigation
+      expect(router.currentRoute.value.fullPath).toBe(`/t/${TEAM_B}`)
+    })
+
+    it('asks nothing when "Log" was tapped meanwhile, which runs no page guard, and the next switch asks once', async () => {
+      const { wrapper, router } = await failedSave((r) => r.push(teamRoute()))
+      expect(asking()).toBe(false)
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute())
+      expect(wrapper.text()).toContain('Unknown archetype')
+
+      const second = router.push(`/t/${TEAM_B}`)
+      await flushPromises()
+      sheetButton('Discard and switch').click()
+      await second
+      expect(router.currentRoute.value.fullPath).toBe(`/t/${TEAM_B}`)
+      expect(asking()).toBe(false)
+    })
+  })
+
+  it("replaces the open question when a newer switch goes to the other team's results", async () => {
+    const { router, button } = await setup({ decks: [deck], rememberedDeckId: 'd1' })
+    await button('Win').trigger('click')
+    void router.push(`/t/${TEAM_B}`)
+    await flushPromises()
+    expect(asking()).toBe(true)
+    const newest = router.push(`/t/${TEAM_B}/results`)
+    await flushPromises()
+    expect(document.querySelectorAll('dialog[role="alertdialog"]')).toHaveLength(1)
+    expect(discard().open).toBe(true)
+    sheetButton('Discard and switch').click()
+    await newest
+    expect(router.currentRoute.value.fullPath).toBe(`/t/${TEAM_B}/results`)
     expect(asking()).toBe(false)
   })
 })
