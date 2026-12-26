@@ -1137,12 +1137,13 @@ describe('bootstrap gate', () => {
     },
   )
 
-  it('offers Try again when the teams list fails at /, and lands in a team on retry', async () => {
+  it('offers Try again when the teams list fails before a team is known, and keeps the address on retry', async () => {
+    const address = '/results?view=team&format=modern#main'
     const fetch = vi.fn<(url: string) => Promise<Response>>(
       async () => new Response('down', { status: 502 }),
     )
     vi.stubGlobal('fetch', fetch)
-    const { wrapper, router } = await mountAt('/results')
+    const { wrapper, router } = await mountAt(address)
     expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't load MagicTracking")
 
     fetch.mockImplementation(async (url: string) =>
@@ -1151,8 +1152,9 @@ describe('bootstrap gate', () => {
         : new Response(JSON.stringify(bootstrapFixture), { status: 200 }),
     )
     await button(wrapper, 'Try again').trigger('click')
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(teamRoute('/results')))
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(teamRoute('/results')))
     await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute(address))
     expect(wrapper.find('nav').exists()).toBe(true)
   })
 })
