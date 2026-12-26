@@ -57,6 +57,8 @@ export function installSessionGuards(router: Router) {
     // Only for another team: opening the slow one again shares its request.
     if (typeof own === 'string' && params.teamId !== sessionTeam()) dropOtherTeam(own)
   }
+  /** The page on screen's own team was asked for again, and nothing has acted on the answer yet. */
+  let undecided = false
   /** Nothing opens, so the page on screen may need its own team again after a dropped switch. */
   async function loadOwnTeam() {
     const page = router.currentRoute.value
@@ -64,11 +66,14 @@ export function installSessionGuards(router: Router) {
     if (typeof teamId !== 'string') return
     dropOtherTeam(teamId)
     const nav = navigations
-    if (sessionTeam() === teamId && liveStatus.value === 'loading') await loadSession(teamId)
-    else if (liveStatus.value !== 'unauthenticated') return
-    if (nav !== navigations) return
+    if (sessionTeam() === teamId && liveStatus.value === 'loading') {
+      undecided = true
+      await loadSession(teamId)
+    }
+    if (nav !== navigations || !undecided) return
+    undecided = false
     const next = afterTeamLoad(page, page)
-    if (next === true) setTitle()
+    if (next === true) showTeam()
     else void router.push(next)
   }
   const { history } = router.options
@@ -179,11 +184,20 @@ export function installSessionGuards(router: Router) {
     document.title = title ? `${title} · MagicTracking` : 'MagicTracking'
   }
 
+  /** The page on screen has its team: that team is the one to land on next time. */
+  function showTeam() {
+    const { teamId } = router.currentRoute.value.params
+    if (typeof teamId === 'string' && liveStatus.value === 'ready')
+      localStore.set(LAST_TEAM_KEY, teamId)
+    setTitle()
+  }
+
   router.afterEach((to, from, failure) => {
     if (failure) return stay(to)
+    undecided = false
     if (to.matched.at(-1) === from.matched.at(-1)) keepHeld()
     else open = [] // a page that has gone may never answer
-    setTitle()
+    showTeam()
   })
   router.onError((error, to) => {
     stay(to)
