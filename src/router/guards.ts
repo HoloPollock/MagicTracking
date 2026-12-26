@@ -39,7 +39,7 @@ export function installSessionGuards(router: Router) {
   router.push = (to) => (navigations++, push(to))
   router.replace = (to) => (navigations++, replace(to))
   router.options.history.listen(() => navigations++) // back, forward, and router.go
-  let openingTeamPage: { nav: number; fullPath: string } | undefined
+  let opening: { nav: number; fullPath: string } | undefined
 
   setRouteTeam(() => {
     const { teamId } = router.currentRoute.value.params
@@ -52,16 +52,20 @@ export function installSessionGuards(router: Router) {
     if (!to.meta.landing) return true
     // `/` and the old unprefixed paths go to the last team used here if it is still an active
     // one, else the oldest (MULTI_TEAM §2).
+    const nav = navigations
+    opening = { nav, fullPath: to.fullPath }
     let teams
     try {
       teams = await loadTeams()
     } catch (error) {
+      if (nav !== navigations) return false
       if (error instanceof ApiError && error.code === 'unauthenticated') {
         return { name: 'login', query: { next: to.fullPath } }
       }
       markLandingFailed()
       return true
     }
+    if (nav !== navigations) return false
     const last = localStore.get(LAST_TEAM_KEY)
     const team = teams.find((t) => t.teamId === last) ?? teams[0]
     if (!team) return { name: 'access-required' }
@@ -74,7 +78,7 @@ export function installSessionGuards(router: Router) {
     const { teamId } = to.params
     if (typeof teamId !== 'string') return true
     const nav = navigations
-    openingTeamPage = { nav, fullPath: to.fullPath }
+    opening = { nav, fullPath: to.fullPath }
     // A switch waits for writes in flight, so the user always sees whether one saved.
     if (sessionTeam() !== null && sessionTeam() !== teamId) await writesSettled()
     // vue-router drops a superseded navigation's result, but not this guard's side effects.
@@ -112,7 +116,7 @@ export function installSessionGuards(router: Router) {
     const { fullPath, meta } = router.currentRoute.value
     if (code === 'unauthenticated') {
       clearPrivateState('unauthenticated')
-      const next = openingTeamPage?.nav === navigations ? openingTeamPage.fullPath : fullPath
+      const next = opening?.nav === navigations ? opening.fullPath : fullPath
       void router.push({ name: 'login', query: { next } })
     } else {
       markTeamRemoved() // App shows this team's access-removed page in place
