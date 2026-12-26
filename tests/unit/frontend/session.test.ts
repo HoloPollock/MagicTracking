@@ -1388,6 +1388,7 @@ describe('switching teams', () => {
     onTestFinished(() => void vi.useRealTimers())
     const { router } = await undoingBack()
     void router.push('/access-required')
+    await vi.dynamicImportSettled()
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('logger')
     window.dispatchEvent(new Event('popstate'))

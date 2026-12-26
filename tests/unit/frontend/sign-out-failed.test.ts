@@ -72,6 +72,19 @@ async function openApp(path: string, signOut: Answer, routes: Record<string, Ans
   }
 }
 
+/** A sign-out the test answers when it wants to. */
+function held() {
+  let answer!: (res: Response) => void
+  const response = new Promise<Response>((resolve) => (answer = resolve))
+  return {
+    signOut: () => response,
+    async answer(status: number) {
+      answer(json(status, {}))
+      await flushPromises()
+    },
+  }
+}
+
 enableAutoUnmount(afterEach)
 beforeEach(() => {
   resetSessionForTests()
@@ -303,9 +316,8 @@ describe("a sign-out that didn't finish (#810)", () => {
   })
 
   it('a try that fails after Back and Forward says so in a new alert, and leaves focus alone', async () => {
-    let answer!: (res: Response) => void
-    const held = new Promise<Response>((resolve) => (answer = resolve))
-    const app = await openApp('/privacy', () => held)
+    const request = held()
+    const app = await openApp('/privacy', request.signOut)
     await app.router.push(FAILED)
     await flushPromises()
     await app.press('Try again')
@@ -318,8 +330,7 @@ describe("a sign-out that didn't finish (#810)", () => {
     expect(first.text()).toContain('Try again before you leave.')
 
     app.button('Try again').element.focus()
-    answer(json(500, {}))
-    await flushPromises()
+    await request.answer(500)
     expect(app.address()).toBe(FAILED)
     expect(app.alert().text()).toContain("Sign-out still didn't finish")
     expect(app.alert().text()).toContain(SERVER)
@@ -328,25 +339,22 @@ describe("a sign-out that didn't finish (#810)", () => {
   })
 
   it('a try that fails while a season is unsaved opens without a question', async () => {
-    let answer!: (res: Response) => void
-    const held = new Promise<Response>((resolve) => (answer = resolve))
+    const request = held()
     const admin = buildBootstrap({ viewer: { role: 'admin' }, flags: { seasons: true } })
-    const app = await openApp(FAILED, () => held, {
+    const app = await openApp(FAILED, request.signOut, {
       [`${TEAM_API}/bootstrap`]: () => json(200, admin),
       [`${TEAM_API}/seasons`]: () => json(200, buildSeasonList()),
     })
     await app.press('Try again')
     await app.router.push(teamRoute('/seasons'))
-    await vi.dynamicImportSettled()
     await flushPromises()
     await app.press('New season')
     await app.wrapper.get('#season-name').setValue('Spring')
     await app.router.push('/privacy')
-    expect(app.address()).toBe(teamRoute('/seasons')) // it is unsaved
+    expect(app.address()).toBe(teamRoute('/seasons'))
     await app.press('Keep editing')
 
-    answer(json(500, {}))
-    await flushPromises()
+    await request.answer(500)
     expect(app.address()).toBe(FAILED)
     expect(app.alert().text()).toContain("Sign-out still didn't finish")
     expect(document.querySelector('dialog')).toBeNull()
@@ -379,18 +387,6 @@ describe('while signing out is under way (#827)', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
   afterEach(() => vi.useRealTimers())
 
-  /** A sign-out the test answers when it wants to. */
-  function held() {
-    let answer!: (res: Response) => void
-    const response = new Promise<Response>((resolve) => (answer = resolve))
-    return {
-      signOut: () => response,
-      async answer(status: number) {
-        answer(json(status, {}))
-        await flushPromises()
-      },
-    }
-  }
   async function wait(ms: number) {
     vi.advanceTimersByTime(ms)
     await flushPromises()

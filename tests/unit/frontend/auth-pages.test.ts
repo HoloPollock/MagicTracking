@@ -236,7 +236,7 @@ describe('join', () => {
   })
 
   it.each(['/join', '/join#', '/join#main'])(
-    'asks for the link again with no token at %s (a reload after it left the URL)',
+    'asks for the link again with no token at %s (a reload after it left the URL, or the skip link)',
     async (path) => {
       const fetch = api({})
       const { wrapper } = await mountAt(path)
