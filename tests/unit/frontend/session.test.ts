@@ -5,12 +5,12 @@ import {
   BOOTSTRAP_TIMEOUT_MS,
   clearPrivateState,
   LAST_TEAM_KEY,
+  leaveFailedState,
   loadSession,
   onClearPrivateState,
   onClearTeamState,
   refreshSession,
   resetSessionForTests,
-  retrySession,
   sessionTeam,
   signOut,
   useSession,
@@ -115,6 +115,46 @@ describe('route guards', () => {
     const route = (await routerAt(teamRoute('/matches/abc?x=1'))).currentRoute.value
     expect(route.name).toBe('login')
     expect(route.query.next).toBe(teamRoute('/matches/abc?x=1'))
+  })
+
+  const REMEMBERED = [LAST_TEAM_KEY, 'mt:last-deck:m1', 'mt:last-deck:m2', 'mt:last-details:m1']
+  const remembered = () => REMEMBERED.filter((key) => localStorage.getItem(key) !== null)
+
+  it.each([
+    ['opening a team', undefined],
+    ['switching to one', teamRoute('/results')],
+  ])('forgets what this browser remembered when %s gets a 401', async (_what, from) => {
+    let signedIn = true
+    stubApi((path) => {
+      if (path !== '/bootstrap') return undefined
+      return signedIn ? json(200, bootstrap) : apiError(401, 'unauthenticated')
+    })
+    const router = await routerAt(from ?? '/privacy')
+    for (const key of REMEMBERED) localStorage.setItem(key, 'x')
+    signedIn = false
+    const asked = `/t/${TEAM_B}/results?view=team#main`
+    await router.push(asked)
+
+    expect(remembered()).toEqual([])
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.next).toBe(asked)
+
+    signedIn = true
+    await router.push(safeNextPath(router.currentRoute.value.query.next))
+    expect(router.currentRoute.value.fullPath).toBe(asked)
+    expect(useSession().status.value).toBe('ready')
+  })
+
+  it.each([
+    ['offline', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a timeout', () => Promise.reject(new DOMException('Timed out.', 'TimeoutError'))],
+    ['a 5xx', () => Promise.resolve(apiError(503, 'internal'))],
+  ])('keeps what this browser remembered when the bootstrap fails with %s', async (_what, fail) => {
+    for (const key of REMEMBERED) localStorage.setItem(key, 'x')
+    vi.stubGlobal('fetch', vi.fn(fail))
+    await routerAt(teamRoute('/results'))
+    expect(useSession().status.value).toBe('failed')
+    expect(remembered()).toEqual(REMEMBERED)
   })
 
   it('sends a signed-out visitor at / to login with a return path', async () => {
@@ -282,9 +322,12 @@ describe('switching teams', () => {
 
   it('stays on the first team when a slow switch left with Back gets a 401 while that team reloads', async () => {
     const { router, slowAnswers401, firstTeamReloads } = await leaveSlowSwitch()
+    const cleared = vi.fn()
+    onClearPrivateState(cleared)
     await slowAnswers401()
     await firstTeamReloads()
     expectFirstTeam(router)
+    expect(cleared).not.toHaveBeenCalled()
   })
 
   it('stays on the first team when a slow switch left with Back gets a 401 after that team reloaded', async () => {
@@ -323,7 +366,7 @@ describe('switching teams', () => {
     await router.push(`/t/${TEAM_B}/seasons`)
     expect(useSession().status.value).toBe('failed')
     down = false
-    await retrySession()
+    leaveFailedState()
     await router.replace({ path: router.currentRoute.value.fullPath, force: true }) // as App does
     expect(router.currentRoute.value.path).toBe(`/t/${TEAM_B}`)
   })
@@ -603,5 +646,31 @@ describe('refreshing the session', () => {
     await Promise.all([load, refresh])
     expect(useSession().status.value).toBe('ready')
     expect(fetch).toHaveBeenCalledOnce()
+  })
+
+  it("says the viewer is no longer on the team when that team's re-read is forbidden", async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    await routerAt(teamRoute('/results'))
+    stubApi(() => apiError(403, 'forbidden'))
+    await refreshSession()
+    expect(useSession().status.value).toBe('team-removed')
+    expect(document.title).toBe('No longer on this team · MagicTracking')
+  })
+
+  it('keeps the team switched to when the old one answers late that it is forbidden', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute('/results'))
+    let answer!: (res: Response) => void
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    )
+    const refresh = refreshSession()
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    await router.push(`/t/${TEAM_B}/results`)
+    answer(apiError(403, 'forbidden'))
+    await refresh
+    expect(useSession().status.value).toBe('ready')
+    expect(sessionTeam()).toBe(TEAM_B)
   })
 })
