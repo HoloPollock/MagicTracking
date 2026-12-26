@@ -57,6 +57,9 @@ export function installSessionGuards(router: Router) {
     // Only for another team: opening the slow one again shares its request.
     if (typeof own === 'string' && params.teamId !== sessionTeam()) dropOtherTeam(own)
   }
+  let latestLoad: Promise<SessionStatus> | undefined
+  let loadActedOn: typeof latestLoad
+  const load = (teamId: string) => (latestLoad = loadSession(teamId))
   /** Nothing opens, so the page on screen may need its own team again after a dropped switch. */
   async function loadOwnTeam() {
     const page = router.currentRoute.value
@@ -64,12 +67,13 @@ export function installSessionGuards(router: Router) {
     if (typeof teamId !== 'string') return
     dropOtherTeam(teamId)
     const nav = navigations
-    if (sessionTeam() === teamId && liveStatus.value === 'loading') await loadSession(teamId)
-    else if (liveStatus.value !== 'unauthenticated') return
+    if (sessionTeam() === teamId && liveStatus.value === 'loading') void load(teamId)
+    if (liveStatus.value !== 'unauthenticated') await latestLoad
     if (nav !== navigations) return
+    if (latestLoad === loadActedOn && liveStatus.value !== 'unauthenticated') return
     const next = afterTeamLoad(page, page)
-    if (next === true) setTitle()
-    else void router.push(next)
+    showTeam()
+    if (next !== true) void router.push(next)
   }
   const { history } = router.options
   const { push, replace } = router
@@ -160,7 +164,7 @@ export function installSessionGuards(router: Router) {
     if (sessionTeam() !== null && sessionTeam() !== teamId) await writesSettled()
     // vue-router drops a superseded navigation itself; `false` would also undo its Back (see `stay`).
     if (nav !== navigations) return true
-    await loadSession(teamId)
+    await load(teamId)
     return nav !== navigations || afterTeamLoad(to, from)
   })
 
@@ -186,11 +190,20 @@ export function installSessionGuards(router: Router) {
     document.title = title ? `${title} · MagicTracking` : 'MagicTracking'
   }
 
+  function showTeam() {
+    const { teamId } = router.currentRoute.value.params
+    if (typeof teamId === 'string' && latestLoad !== loadActedOn) {
+      loadActedOn = latestLoad
+      if (liveStatus.value === 'ready') localStore.set(LAST_TEAM_KEY, teamId)
+    }
+    setTitle()
+  }
+
   router.afterEach((to, from, failure) => {
     if (failure) return stay(to)
     if (to.matched.at(-1) === from.matched.at(-1)) keepHeld()
     else open = [] // a page that has gone may never answer
-    setTitle()
+    showTeam()
   })
   router.onError((error, to) => {
     stay(to)

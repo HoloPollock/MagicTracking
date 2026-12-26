@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Component } from 'vue'
 import { createMemoryHistory, type Router } from 'vue-router'
 import App from '../../../src/App.vue'
@@ -89,6 +89,13 @@ function holdRequests(held: (url: string, init?: RequestInit) => boolean) {
 function downloadPage(router: Router, name: string, download: Promise<unknown>) {
   const page = router.getRoutes().find((route) => route.name === name)!
   page.components!.default = () => download as Promise<Component>
+}
+
+/** Holds a page's download until the returned function makes it fail. */
+function holdDownload(router: Router, name: string) {
+  let fail!: (error: Error) => void
+  downloadPage(router, name, new Promise((_resolve, reject) => (fail = reject)))
+  return () => fail(new TypeError('offline'))
 }
 
 async function goBackTo(router: Router, address: string) {
@@ -280,6 +287,47 @@ describe('landing', () => {
     expect(localStorage.getItem(LAST_TEAM_KEY)).toBeNull()
   })
 
+  it('does not remember the team again after another tab signed out', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute())
+    localStorage.removeItem(LAST_TEAM_KEY)
+    await router.push(teamRoute('/decks'))
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBeNull()
+  })
+
+  it('does not remember a team left for a public page before its own page opened', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt('/privacy')
+    downloadPage(router, 'team-not-found', new Promise(() => undefined))
+    void router.push(`/t/${TEAM_B}/seasons`) // it has no Seasons, so Page not found downloads
+    await vi.waitFor(() => expect(useSession().status.value).toBe('ready'))
+    await flushPromises()
+    await router.push('/access-required')
+    expect(router.currentRoute.value.path).toBe('/access-required')
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBeNull()
+  })
+
+  it('remembers a team whose answer came while a public page was opening, once its page opens', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt('/privacy')
+    downloadPage(router, 'team-not-found', new Promise(() => undefined))
+    void router.push(teamRoute('/seasons'))
+    await vi.waitFor(() => expect(useSession().status.value).toBe('ready'))
+    await flushPromises()
+    await router.push('/access-required')
+    await router.push(teamRoute())
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
+  })
+
+  it('keeps the last team when a page opens whose team fails to load', async () => {
+    stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+    const router = await routerAt(teamRoute())
+    stubApi(() => apiError(500, 'internal'))
+    await router.push(`/t/${TEAM_B}`)
+    expect(router.currentRoute.value.params.teamId).toBe(TEAM_B)
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
+  })
+
   it('shows "Try again" when the teams list fails to load', async () => {
     stubApi((path) => (path === '/teams' ? apiError(500, 'internal') : undefined))
     const router = await routerAt('/')
@@ -383,6 +431,7 @@ describe('switching teams', () => {
     expect(cleared).toHaveBeenCalledOnce()
     expect(fetch.mock.calls.at(-1)![0]).toBe(`/api/v1/teams/${TEAM_B}/bootstrap`)
     expect(useSession().status.value).toBe('ready')
+    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEAM_B)
   })
 
   it.each([
@@ -600,20 +649,166 @@ describe('switching teams', () => {
       expect(text()).not.toContain('Team B')
     })
 
+    it('goes to sign-in when the slow team answers 401 before the page clicked next in it fails', async () => {
+      const { router, slow } = await backToSlowTeam()
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const failDownload = holdDownload(router, 'admin-archetypes')
+      router.push(`/t/${TEAM_B}/admin/archetypes`).catch(() => undefined)
+      slow.answer(apiError(401, 'unauthenticated'))
+      await flushPromises()
+      failDownload()
+      await expectSignInFor(router, teamRoute('/team'))
+    })
+
     it('goes to sign-in when its own team answers 401 before the page clicked next fails', async () => {
       const { router } = await backToSlowTeam()
       vi.spyOn(console, 'error').mockImplementation(() => undefined)
-      let failDownload!: (error: Error) => void
-      const download = new Promise((_resolve, reject) => (failDownload = reject))
-      downloadPage(router, 'admin-archetypes', download)
+      const failDownload = holdDownload(router, 'admin-archetypes')
       const own = holdRequests((url) => url.endsWith('/bootstrap'))
       await router.push(teamRoute('/team'))
       await own.asked()
       router.push(teamRoute('/admin/archetypes')).catch(() => undefined)
       own.answer(apiError(401, 'unauthenticated'))
       await flushPromises()
-      failDownload(new TypeError('offline'))
+      failDownload()
       await expectSignInFor(router, teamRoute('/team'))
+    })
+
+    /** On team A's Seasons, asking for team A again after a dropped switch to slow team B. */
+    async function seasonsAskingAgain(clicked = '/seasons') {
+      const flags = { seasons: true }
+      stubApi((path) => (path === '/bootstrap' ? json(200, buildBootstrap({ flags })) : undefined))
+      const router = await routerAt(teamRoute('/seasons'))
+      const slow = holdRequests((url) => url.includes(TEAM_B))
+      void router.push(`/t/${TEAM_B}`)
+      await slow.asked()
+      const own = holdRequests((url) => url.endsWith('/bootstrap'))
+      void router.push(teamRoute(clicked))
+      await own.asked()
+      return { router, own }
+    }
+    const withoutSeasons = () => json(200, buildBootstrap({ flags: { seasons: false } }))
+
+    /** On team A's Seasons, with a click on Decks asking again after a re-read of the session. */
+    async function seasonsAskingAfterRefresh() {
+      const seasons = () => json(200, buildBootstrap({ flags: { seasons: true } }))
+      stubApi((path) => (path === '/bootstrap' ? seasons() : undefined))
+      const router = await routerAt(teamRoute('/seasons'))
+      await refreshSession()
+      const own = holdRequests((url) => url.endsWith('/bootstrap'))
+      void router.push(teamRoute('/decks'))
+      await own.asked()
+      return { router, own }
+    }
+
+    const answers: [string, () => Response, string, string][] = [
+      ['has lost Seasons: the Log opens', withoutSeasons, teamRoute(), 'Log a match'],
+      [
+        'has removed the viewer: the title says so',
+        () => apiError(403, 'access_removed'),
+        teamRoute('/seasons'),
+        'No longer on this team',
+      ],
+    ]
+    const askedAgainBy: [string, () => ReturnType<typeof seasonsAskingAgain>][] = [
+      ['a click on the page on screen', seasonsAskingAgain],
+      ['a click on another page', () => seasonsAskingAgain('/decks')],
+      ['a click after a re-read of the session', seasonsAskingAfterRefresh],
+    ]
+    it.each(answers.flatMap((row) => askedAgainBy.map((by) => [...by, ...row] as const)))(
+      'acts on its own team, asked again by %s, answering before the page clicked next fails',
+      async (_by, ask, _what, answer, address, title) => {
+        const { router, own } = await ask()
+        vi.spyOn(console, 'error').mockImplementation(() => undefined)
+        const failDownload = holdDownload(router, 'admin-archetypes')
+        router.push(teamRoute('/admin/archetypes')).catch(() => undefined)
+        own.answer(answer())
+        await flushPromises()
+        failDownload()
+        await vi.waitFor(() => expect(document.title).toBe(`${title} · MagicTracking`))
+        expect(router.currentRoute.value.fullPath).toBe(address)
+      },
+    )
+
+    it.each(['before', 'after'])(
+      'opens and remembers its own team when access is back and the page clicked next fails %s it answers',
+      async (when) => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined)
+        stubApi(() => apiError(403, 'access_removed'))
+        const router = await routerAt(teamRoute())
+        expect(document.title).toBe('No longer on this team · MagicTracking')
+        const own = holdRequests((url) => url.endsWith('/bootstrap'))
+        void router.push(teamRoute('/decks'))
+        await own.asked()
+        const failDownload = holdDownload(router, 'admin-archetypes')
+        router.push(teamRoute('/admin/archetypes')).catch(() => undefined)
+        await flushPromises()
+        const steps = [failDownload, () => own.answer(json(200, bootstrap))]
+        for (const step of when === 'before' ? steps : steps.reverse()) {
+          step()
+          await flushPromises()
+        }
+        expect(router.currentRoute.value.fullPath).toBe(teamRoute())
+        expect(document.title).toBe('Log a match · MagicTracking')
+        expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
+      },
+    )
+
+    it('says the viewer is no longer on its own team when that answers so as it loads again', async () => {
+      const { own } = await seasonsAskingAgain()
+      own.answer(apiError(403, 'access_removed'))
+      await flushPromises()
+      expect(document.title).toBe('No longer on this team · MagicTracking')
+    })
+
+    it('still opens the page clicked next when its own team answers meanwhile without Seasons', async () => {
+      const { router, own } = await seasonsAskingAgain()
+      let finish!: (page: Component) => void
+      downloadPage(router, 'decks', new Promise<Component>((resolve) => (finish = resolve)))
+      void router.push(teamRoute('/decks'))
+      own.answer(withoutSeasons())
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute('/seasons'))
+      finish({ render: () => null })
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute('/decks'))
+    })
+
+    it.each([
+      ['nothing else opened', undefined],
+      ['another change opened the page again', '/seasons#main'],
+    ])(
+      'stays when a later change is refused after Seasons goes off, once %s',
+      async (_what, next) => {
+        const { router, own } = await seasonsAskingAgain()
+        if (next) void router.push(teamRoute(next))
+        own.answer(json(200, buildBootstrap({ flags: { seasons: true } })))
+        await flushPromises()
+        expect(useSession().status.value).toBe('ready')
+        stubApi((path) => (path === '/bootstrap' ? withoutSeasons() : undefined))
+        await refreshSession()
+        // Gives in after a few, so asking without end fails this test instead of hanging it.
+        const prompt: Mock<() => boolean> = vi.fn(() => prompt.mock.calls.length > 3)
+        router.currentRoute.value.matched.at(-1)!.leaveGuards.add(prompt)
+        await router.push(teamRoute('/decks'))
+        await flushPromises()
+        expect(prompt).toHaveBeenCalledOnce()
+        expect(router.currentRoute.value.fullPath).toBe(teamRoute(next ?? '/seasons'))
+      },
+    )
+
+    it('remembers its own team, not one whose page never opened, when both that page and its own team fail', async () => {
+      const { router, slow } = await backToSlowTeam()
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const failDownload = holdDownload(router, 'admin-archetypes')
+      router.push(`/t/${TEAM_B}/admin/archetypes`).catch(() => undefined)
+      slow.answer(teamB())
+      await flushPromises()
+      stubApi(() => apiError(500, 'internal'))
+      failDownload()
+      await vi.waitFor(() => expect(useSession().status.value).toBe('failed'))
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
+      expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
     })
 
     it('shows "Try again" when its own team fails to load again, and that loads it', async () => {
@@ -1136,7 +1331,6 @@ describe('switching teams', () => {
     )
     await old
     expect(useSession().bootstrap.value?.team.name).toBe('Team B')
-    expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEAM_B)
   })
 
   it('waits for a write in flight before switching', async () => {
@@ -1340,6 +1534,32 @@ describe('Try again', () => {
 })
 
 describe('losing the session later', () => {
+  it.each([
+    ['has answered', false],
+    ['is still being asked again', true],
+  ])(
+    'goes to sign-in though a click that fails to download replaces it, when the team %s',
+    async (_what, pending) => {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      const router = await routerAt(teamRoute('/team'))
+      if (pending) {
+        await refreshSession()
+        const own = holdRequests((url) => url.endsWith('/bootstrap'))
+        void router.push(teamRoute('/decks'))
+        await own.asked()
+      }
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      downloadPage(router, 'admin-archetypes', Promise.reject(new TypeError('offline')))
+      const { push } = router
+      vi.spyOn(router, 'push').mockImplementationOnce((to) => {
+        void push(to) // the way to sign-in, replaced at once by the click
+        return push(teamRoute('/admin/archetypes')).catch(() => undefined)
+      })
+      await requestGets401()
+      await expectSignInFor(router, teamRoute('/team'))
+    },
+  )
+
   it.each([
     ['the current team', () => teamPath('/decks')],
     ['no team', () => '/teams'],

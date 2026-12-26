@@ -67,7 +67,6 @@ export function loadSession(teamId: string): Promise<SessionStatus> {
     (data) => {
       if (started !== generation) return request ?? status.value // a newer load decides
       bootstrap.value = data
-      localStore.set(LAST_TEAM_KEY, teamId)
       return (status.value = 'ready')
     },
     (error: unknown) => {
