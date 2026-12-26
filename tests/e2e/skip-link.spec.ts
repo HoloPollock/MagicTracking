@@ -7,7 +7,7 @@ const SEASONS = `/t/${E2E_TEAM_ID}/seasons`
 const MAIN = `${SEASONS}#main`
 
 /** On Seasons, opened from Privacy, after "Skip to content" added its own history entry. */
-async function skipOnSeasons(page: Page) {
+async function skipOnSeasons(page: Page, presses = 1) {
   await signedInLogger(page, 'admin', { seasons: true })
   await page.route('**/api/v1/**', (route) =>
     endpointPath(new URL(route.request().url()).pathname) === '/seasons'
@@ -20,22 +20,31 @@ async function skipOnSeasons(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()
   await page.goto(SEASONS)
   await expect(page.getByRole('heading', { level: 1, name: 'Seasons' })).toBeVisible()
-  await page.getByRole('link', { name: 'Skip to content' }).focus()
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(MAIN)
+  for (let press = 0; press < presses; press++) {
+    await page.getByRole('link', { name: 'Skip to content' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(MAIN)
+  }
   await expect(page.locator('#main')).toBeFocused()
 }
 
-test('a refused Back from the "Skip to content" entry keeps the address', async ({ page }) => {
-  await skipOnSeasons(page)
-  await page.getByRole('button', { name: 'New season' }).click()
-  const sheet = page.getByRole('dialog')
-  await sheet.getByRole('textbox').first().fill('Winter')
-  await page.evaluate('history.back()')
-  await page.waitForTimeout(300) // the wrong address arrived a moment after the refusal
-  await expect(sheet).toBeVisible()
-  await expect(page).toHaveURL(MAIN)
-})
+for (const presses of [1, 2]) {
+  test(`a refused Back from the "Skip to content" entry keeps the address (pressed ${presses}x)`, async ({
+    page,
+  }) => {
+    await skipOnSeasons(page, presses)
+    await page.getByRole('button', { name: 'New season' }).click()
+    const sheet = page.getByRole('dialog')
+    await sheet.getByRole('textbox').first().fill('Winter')
+    // The second time shows that the first undo left nothing behind.
+    for (let back = 0; back < 2; back++) {
+      await page.evaluate('history.back()')
+      await page.waitForTimeout(300) // the wrong address arrived a moment after the refusal
+      await expect(sheet).toBeVisible()
+      await expect(page).toHaveURL(MAIN)
+    }
+  })
+}
 
 test('Back from the "Skip to content" entry, replaced by a click whose page fails to download, keeps the address', async ({
   page,
@@ -60,7 +69,7 @@ test('Back from the "Skip to content" entry, replaced by a click whose page fail
 })
 
 test('"Skip to content", then Back and Forward, opens each entry in turn', async ({ page }) => {
-  await skipOnSeasons(page)
+  await skipOnSeasons(page, 2)
   for (const [move, url] of [
     ['back', SEASONS],
     ['forward', MAIN],

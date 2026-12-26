@@ -78,12 +78,14 @@ export function installSessionGuards(router: Router) {
   const shown = () => router.currentRoute.value !== START_LOCATION
   // Back, forward, and router.go. An entry the browser adds itself ("Skip to content", a typed hash)
   // has no delta: vue-router gives it the position of the entry before, so Back from it had none either.
-  history.listen((to, _from, { delta }) => {
-    if (!delta) {
+  // Going to the same address again only replaces the entry.
+  history.listen((to, from, { delta }) => {
+    const added = !delta && to !== from
+    if (added) {
       history.state.position = Number(history.state.position) + 1
       history.replace(history.location)
     }
-    if (shown()) start(to, delta || 1)
+    if (shown()) start(to, delta || Number(added))
   })
   // vue-router undoes a refused or failed Back even when a newer navigation has moved on from it, so
   // once a page is shown its silent moves are dropped and only `stay` undoes one.
