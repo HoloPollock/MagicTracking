@@ -18,7 +18,7 @@ watchPostEffect(() => {
 </script>
 
 <template>
-  <AuthLayout>
+  <AuthLayout waiting>
     <div class="mt-auth__status" role="status">
       <template v-if="mounted">
         <span class="mt-spinner mt-spinner--lg" aria-hidden="true"></span>

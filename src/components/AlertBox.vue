@@ -25,5 +25,6 @@ const ICONS = {
       <span><slot /></span>
       <slot name="action" />
     </div>
+    <slot name="close" />
   </div>
 </template>

@@ -23,7 +23,7 @@ import type { TeamSummary } from '../../../shared/contracts/teams'
 import { authClient } from '../../../src/lib/auth'
 import { apiRequest, reportAuthFailure, teamPath } from '../../../src/lib/api'
 import { createAppRouter } from '../../../src/router'
-import { installSessionGuards, safeNextPath } from '../../../src/router/guards'
+import { failedPage, installSessionGuards, safeNextPath } from '../../../src/router/guards'
 import { z } from 'zod'
 import {
   bootstrapFixture as bootstrap,
@@ -928,6 +928,180 @@ describe('switching teams', () => {
     })
   })
 
+  describe('a page that fails to download from the one on screen', () => {
+    const alerts = () => [...document.querySelectorAll('[role="alert"]')]
+    const title = () =>
+      alerts().map((alert) => alert.querySelector('.mt-alert__title')!.textContent)
+    const button = (name: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role="alert"] button')].find(
+        (b) => (b.getAttribute('aria-label') ?? b.textContent.trim()) === name,
+      )!
+    const FIRST = "Couldn't open that page"
+    const AGAIN = "Still couldn't open that page"
+
+    async function logAfterDecks() {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const app = await appAt('/privacy')
+      app.router.options.history.push(teamRoute('/decks?from=link'))
+      await app.router.push(teamRoute())
+      const fails = (name: string) =>
+        downloadPage(app.router, name, Promise.reject(new TypeError('offline')))
+      const tap = async (path: string) => {
+        await app.router.push(path).catch(() => undefined)
+        await flushPromises()
+      }
+      return { ...app, fails, tap }
+    }
+
+    it('says so first in the page after Back, and Try again loads its full address', async () => {
+      const { router, fails } = await logAfterDecks()
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
+      fails('decks')
+      router.back()
+      await vi.waitFor(() => expect(title()).toEqual([FIRST]))
+      expect(document.querySelector('main')!.firstElementChild).toBe(alerts()[0])
+      expect(router.options.history.location).toBe(teamRoute())
+      button('Try again').click()
+      expect(assign).toHaveBeenCalledExactlyOnceWith(teamRoute('/decks?from=link'))
+      expect(title()).toEqual([FIRST])
+    })
+
+    it('says so after Forward', async () => {
+      const { router, fails } = await logAfterDecks()
+      router.options.history.push('/access-required')
+      router.options.history.go(-1, false)
+      fails('access-required')
+      router.forward()
+      await vi.waitFor(() => expect(title()).toEqual([FIRST]))
+      expect(router.options.history.location).toBe(teamRoute())
+    })
+
+    it('swaps in a new alert for the next failure, keeps focus, and starts over once closed', async () => {
+      const { fails, tap } = await logAfterDecks()
+      fails('decks')
+      await tap(teamRoute('/decks'))
+      const [first] = alerts()
+      button('Try again').focus()
+      fails('results')
+      await tap(teamRoute('/results'))
+      expect(title()).toEqual([AGAIN])
+      expect(alerts()[0]).not.toBe(first)
+      expect(document.activeElement).toBe(button('Try again'))
+
+      button('Close message').click()
+      await flushPromises()
+      expect(title()).toEqual([])
+      expect(document.activeElement!.id).toBe('main')
+      await tap(teamRoute('/decks'))
+      expect(title()).toEqual([FIRST])
+      expect(document.activeElement!.id).toBe('main')
+    })
+
+    it('goes away when another page or a filter opens, but not for "Skip to content"', async () => {
+      const { fails, tap } = await logAfterDecks()
+      fails('decks')
+      await tap(teamRoute('/decks'))
+      await tap(teamRoute('#main'))
+      expect(title()).toEqual([FIRST])
+      await tap(teamRoute('?format=modern'))
+      expect(title()).toEqual([])
+      await tap(teamRoute('/decks'))
+      expect(title()).toEqual([FIRST])
+      await tap('/privacy')
+      expect(title()).toEqual([])
+    })
+
+    it.each(['opened', 'still downloading', 'failed first', 'the page already here'])(
+      'says nothing about a tap whose newer one is %s',
+      async (newer) => {
+        const { router, tap, fails } = await logAfterDecks()
+        const failDecks = holdDownload(router, 'decks')
+        router.push(teamRoute('/decks')).catch(() => undefined)
+        await flushPromises()
+        if (newer === 'failed first') fails('results')
+        if (newer === 'still downloading') {
+          downloadPage(router, 'results', new Promise(() => undefined))
+          void router.push(teamRoute('/results'))
+        } else if (newer === 'opened') await tap('/privacy')
+        else await tap(newer === 'failed first' ? teamRoute('/results') : teamRoute())
+        const before = title()
+        failDecks()
+        await flushPromises()
+        expect(title()).toEqual(before)
+        expect(before).toEqual(newer === 'failed first' ? [FIRST] : [])
+      },
+    )
+
+    it('is not repeated over "Loading your team…" during a team switch', async () => {
+      const { router, fails, tap, text } = await logAfterDecks()
+      fails('decks')
+      await tap(teamRoute('/decks'))
+      expect(title()).toEqual([FIRST])
+      const teamB = holdRequests((url) => url.includes(TEAM_B))
+      const switched = router.push(`/t/${TEAM_B}`)
+      await teamB.asked()
+      await flushPromises()
+      expect(text()).toContain('Loading your team…')
+      expect(title()).toEqual([])
+      teamB.answer(json(200, bootstrap))
+      await switched
+      await flushPromises()
+      expect(title()).toEqual([])
+    })
+
+    it('says so when Try again on an old address finds the team but not the page', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      stubApi((path) => (path === '/teams' ? apiError(500, 'internal') : undefined))
+      const router = await routerAt('/decks')
+      const errorHandler = vi.fn()
+      const wrapper = mount(App, {
+        global: { plugins: [router], config: { errorHandler } },
+        attachTo: document.body,
+      })
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      downloadPage(router, 'decks', Promise.reject(new TypeError('offline')))
+      await wrapper
+        .findAll('button')
+        .find((b) => b.text() === 'Try again')!
+        .trigger('click')
+      await flushPromises()
+      expect(title()).toEqual([FIRST])
+      expect(failedPage.value!.address).toBe(teamRoute('/decks'))
+    })
+
+    it('is not on the "Signing out…" page', async () => {
+      const { fails, tap } = await logAfterDecks()
+      fails('decks')
+      await tap(teamRoute('/decks'))
+      expect(title()).toEqual([FIRST])
+      const signOutAnswer = holdRequests((url) => url === '/api/auth/sign-out')
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      onTestFinished(() => void vi.useRealTimers())
+      const signOutButton = [...document.querySelectorAll('button')].find(
+        (b) => b.textContent.trim() === 'Sign out',
+      )!
+      signOutButton.click()
+      await flushPromises()
+      vi.advanceTimersByTime(SIGN_OUT_QUIET_MS)
+      await flushPromises()
+      expect(document.querySelector('h1')!.textContent).toBe('Signing out…')
+      expect(title()).toEqual([])
+      signOutAnswer.answer(json(200, {}))
+      await flushPromises()
+    })
+
+    it.each(['/login', '/privacy', '/nothing-here'])('says so on %s', async (path) => {
+      stubApi(() => apiError(401, 'unauthenticated'))
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const { router } = await appAt(path)
+      downloadPage(router, 'access-required', Promise.reject(new TypeError('offline')))
+      await router.push('/access-required').catch(() => undefined)
+      await flushPromises()
+      expect(title()).toEqual([FIRST])
+    })
+  })
+
   it('puts the address back when Back fails before any page has opened', async () => {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -1367,7 +1541,7 @@ describe('switching teams', () => {
     expect(router.currentRoute.value.name).toBe('team-not-found')
   })
 
-  async function openLogWithBackNotYetUndone() {
+  async function openLogWithBackNotYetUndone(end: 'refused' | 'failed' = 'refused') {
     const fetch = stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     const history = createMemoryHistory()
     const go = history.go.bind(history)
@@ -1377,11 +1551,31 @@ describe('switching teams', () => {
     installSessionGuards(router)
     await router.push('/privacy')
     await router.push(teamRoute())
-    router.beforeEach((to) => to.name !== 'privacy')
+    if (end === 'refused') router.beforeEach((to) => to.name !== 'privacy')
+    else downloadPage(router, 'privacy', Promise.reject(new TypeError('offline')))
     router.back()
     await flushPromises()
     return { fetch, router }
   }
+
+  it.each([
+    ['says so once a failed Back is undone', null, '/privacy'],
+    [
+      'says nothing about a failed Back when a page is tapped before it is undone',
+      '/results',
+      null,
+    ],
+  ])('%s', async (_what, tapped, failed) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { router } = await openLogWithBackNotYetUndone('failed')
+    expect(failedPage.value).toBeNull()
+    const opened = tapped && router.push(teamRoute(tapped))
+    window.dispatchEvent(new Event('popstate'))
+    await opened
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute(tapped ?? ''))
+    expect(failedPage.value?.address ?? null).toBe(failed)
+  })
 
   it('opens the next page as soon as a refused Back is undone, not after a time limit (#845)', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] })

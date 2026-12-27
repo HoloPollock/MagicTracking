@@ -1,4 +1,4 @@
-import { nextTick } from 'vue'
+import { nextTick, shallowRef } from 'vue'
 import {
   START_LOCATION,
   type RouteLocation,
@@ -36,6 +36,10 @@ const UNAVAILABLE_TEAM_TITLES: Partial<Record<SessionStatus, string>> = {
 
 const UNDO_TIMEOUT_MS = 1000
 
+export const failedPage = shallowRef<{ address: string; failuresSinceClosed: number } | null>(null)
+const browserScrolledBack = () => new Promise((resolve) => setTimeout(resolve))
+const withoutHash = ({ fullPath }: RouteLocation) => fullPath.split('#')[0]
+
 /**
  * Client guards are navigation feedback only; the server authorizes every request
  * (FRONTEND_ARCHITECTURE §3). Bare routes (login, join, access-required) are public; a
@@ -46,6 +50,7 @@ export function installSessionGuards(router: Router) {
   // Counts navigations from the moment they start (a newer one may still be held in a page's leave
   // guard, which runs before any global guard), so a guard that resumes after one does nothing.
   let navigations = 0
+  failedPage.value = null
   // Every navigation since the last one that opened a page or was undone, the newest last, and any
   // older one the page's leave guard still holds. Back moves the address bar `steps` before any guard
   // runs; `stay` moves it back. `asked` (before redirects) and `opening` are set once the leave guards
@@ -117,23 +122,27 @@ export function installSessionGuards(router: Router) {
   function keepHeld() {
     open = open.filter((n) => !n.asked).map(({ address }) => ({ address, steps: 0 }))
   }
-  /** A navigation that opened nothing: if it was the newest, the address goes back to the page on screen. */
+  /**
+   * A navigation that opened nothing: if it was the newest, the address goes back to the page on
+   * screen, and the answer is true.
+   */
   function stay(to: RouteLocationNormalized) {
     const asked = to.redirectedFrom ?? to
     const index = open.findIndex((n) =>
       n.asked ? n.asked === asked : !passed.has(asked) && n.address === asked.fullPath,
     )
-    if (index < 0) return // a newer one has opened its page
+    if (index < 0) return false // a newer one has opened its page
     const [ended] = open.splice(index, 1)
     const newer = open[index]
     if (newer) {
       newer.steps += ended!.steps // it decides
-      return
+      return false
     }
     const steps = open.reduce((sum, replaced) => sum + replaced.steps, ended!.steps)
     if (steps) undo(steps)
     keepHeld()
     void loadOwnTeam()
+    return true
   }
 
   /**
@@ -229,14 +238,23 @@ export function installSessionGuards(router: Router) {
   }
 
   router.afterEach((to, from, failure) => {
-    if (failure) return stay(to)
+    if (failure) return void stay(to)
+    if (withoutHash(to) !== withoutHash(from)) failedPage.value = null
     if (to.matched.at(-1) === from.matched.at(-1)) keepHeld()
     else open = [] // a page that has gone may never answer
     showTeam()
   })
-  router.onError((error, to) => {
-    stay(to)
+  router.onError(async (error, to) => {
+    const newest = stay(to)
     console.error(error) // vue-router logs it only when nothing listens
+    if (!newest || !shown()) return
+    const nav = navigations
+    if (undone) await undone.then(browserScrolledBack)
+    if (nav !== navigations) return
+    failedPage.value = {
+      address: to.fullPath,
+      failuresSinceClosed: (failedPage.value?.failuresSinceClosed ?? 0) + 1,
+    }
   })
 
   setAuthFailureHandler((code, team) => {
