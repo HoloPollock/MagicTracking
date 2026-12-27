@@ -7,6 +7,7 @@ import LoadFailed from './components/LoadFailed.vue'
 import SigningOut from './components/SigningOut.vue'
 import TeamUnavailablePage from './pages/TeamUnavailablePage.vue'
 import { leaveFailedState, sessionTeam, useSession } from './composables/useSession'
+import { reloadWithFreshCode } from './lib/reload'
 
 const route = useRoute()
 const router = useRouter()
@@ -35,7 +36,7 @@ const gate = computed(() => {
 })
 
 async function retry() {
-  if (gate.value === 'first-page-failed') return window.location.reload()
+  if (gate.value === 'first-page-failed') return reloadWithFreshCode()
   leaveFailedState()
   const { path, query, hash } = route
   await router.replace({ path, query, hash, force: true })

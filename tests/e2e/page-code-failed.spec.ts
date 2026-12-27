@@ -73,7 +73,9 @@ test('a page already open keeps its address when the next page has its script re
 }) => {
   await signedInLogger(page)
   await blockScript(page, 'DecksPage', FAILURES.refused)
-  const failed = page.waitForEvent('console', (message) => message.text().includes('DecksPage'))
+  const failed = page.waitForEvent('console', (message) =>
+    /dynamically imported module|importing a module/i.test(message.text()),
+  )
   await page.getByRole('link', { name: 'Decks', exact: true }).click()
   await failed
   await expect(page).toHaveURL(TEAM)
