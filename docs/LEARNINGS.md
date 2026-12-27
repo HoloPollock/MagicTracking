@@ -62,4 +62,6 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 
 ## Auditor
 
+- A blank page or "Vercel Security Checkpoint" in the production e2e run can be Vercel's automatic protection, not the app, and `vercel.request.count` doesn't show it. Use the command and the challenge check in [the runbook](./ops/RUNBOOK.md#challenges-from-vercels-automatic-protection) ([#850](https://github.com/HoloPollock/MagicTracking/issues/850)).
+
 ## Security Auditor
