@@ -1,5 +1,5 @@
 function forgetFailedModulesInSafari() {
-  for (const { href } of document.querySelectorAll<HTMLLinkElement>('link[rel=modulepreload]')) {
+  for (const { href } of document.querySelectorAll<HTMLLinkElement>('link[as=script]')) {
     void fetch(href).catch(() => {})
   }
 }
