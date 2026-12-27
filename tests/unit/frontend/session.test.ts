@@ -1695,12 +1695,9 @@ describe('losing the session later', () => {
     expect(router.currentRoute.value.name).toBe('login')
   })
 
-  const press = (name: RegExp) => () =>
-    vi.waitFor(() =>
-      [...document.querySelectorAll('button')]
-        .find((b) => name.test(b.textContent.trim()))!
-        .click(),
-    )
+  const button = (name: RegExp) =>
+    [...document.querySelectorAll('button')].find((b) => name.test(b.textContent.trim()))!
+  const press = (name: RegExp) => () => vi.waitFor(() => button(name).click())
   const UNSAVED: [string, string, (() => Promise<void>)[], string][] = [
     ['match on the logger', '', [press(/^Win/)], 'Leave without saving this match?'],
     ['edit of a match', '/matches/x1', [press(/^Edit/), press(/^Win/)], 'Discard your changes?'],
@@ -1764,6 +1761,19 @@ describe('losing the session later', () => {
     expect(confirm).toHaveBeenCalledOnce()
     expect(signOuts()).toBe(1)
     expect(router.currentRoute.value.fullPath).toBe('/login')
+  })
+
+  it.each(UNSAVED)('Sign out keeps focus when an unsaved %s is kept (#848)', async (...row) => {
+    const [, path, steps, question] = row
+    const { confirm, signOuts, pressSignOut } = await openDraft(path, steps)
+    const signOut = button(/^Sign out$/)
+    signOut.focus()
+    expect(document.activeElement).toBe(signOut)
+
+    await pressSignOut()
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(question)
+    expect(signOuts()).toBe(0)
+    expect(document.activeElement).toBe(signOut)
   })
 
   it.each(UNSAVED)(
