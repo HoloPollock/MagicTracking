@@ -1,0 +1,1412 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>When the app's code doesn't download · MagicTracking design</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <!--
+  Mockup for #851. Frontend tickets: #853 (start page) and #854 (a link that fails). #852 reuses an existing screen.
+  Only existing tokens and components. In the app each frame is its own page, so the h2 shown in a frame is that page's h1.
+-->
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--mt-color-bg);
+        color: var(--mt-color-text);
+        font-family: var(--mt-font-sans);
+        font-size: var(--mt-text-md);
+        line-height: var(--mt-leading-normal);
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      button,
+      input {
+        font: inherit;
+      }
+      .mt-auth {
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        padding: var(--mt-space-10) var(--mt-space-4) var(--mt-space-8);
+      }
+      .mt-auth__panel {
+        width: 100%;
+        max-width: 400px;
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      .mt-auth__intro {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .mt-auth__intro p {
+        color: var(--mt-color-text-muted);
+      }
+      .mt-auth__actions {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-3);
+      }
+      .mt-auth__privacy {
+        align-self: flex-start;
+        padding-left: 0;
+      }
+      @media (min-width: 960px) {
+        .mt-auth {
+          justify-content: center;
+          padding-top: var(--mt-space-12);
+        }
+        .mt-auth__panel {
+          max-width: 440px;
+          padding: var(--mt-space-8);
+          background: var(--mt-color-surface);
+          border: var(--mt-border-width) solid var(--mt-color-border);
+          border-radius: var(--mt-radius-lg);
+        }
+      }
+      .mt-auth__intro .mt-wordmark + p {
+        margin-top: var(--mt-space-1);
+      }
+      .ds-header,
+      .ds-notes {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: var(--mt-space-6) var(--mt-space-4) var(--mt-space-4);
+      }
+      .ds-header h1 {
+        font-size: var(--mt-text-xl);
+      }
+      .ds-header p,
+      .ds-notes li,
+      .ds-notes p {
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-sm);
+      }
+      .ds-header nav ol {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-1) var(--mt-space-3);
+        list-style: none;
+        padding: 0;
+        margin: var(--mt-space-3) 0 0;
+        font-size: var(--mt-text-sm);
+      }
+      .ds-header a,
+      .ds-notes a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--mt-touch-min);
+        min-width: var(--mt-touch-min);
+        color: var(--mt-color-accent-text);
+      }
+      .ds-screen {
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .ds-screen__label {
+        max-width: var(--mt-content-wide);
+        margin: 0 auto;
+        padding: var(--mt-space-3) var(--mt-space-4);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-bold);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mt-color-text-subtle);
+      }
+      .ds-frame {
+        min-height: 560px;
+        display: flex;
+        flex-direction: column;
+      }
+      .ds-notes h2 {
+        font-size: var(--mt-text-lg);
+        margin: var(--mt-space-6) 0 var(--mt-space-2);
+      }
+      .ds-notes ul {
+        padding-left: var(--mt-space-5);
+        margin: 0;
+      }
+      .ds-notes li {
+        margin-bottom: var(--mt-space-1);
+      }
+      .ds-notes strong {
+        color: var(--mt-color-text);
+      }
+      .mt-tabbar {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        height: var(--mt-nav-height);
+        background: var(--mt-color-surface);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-tabbar a {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        position: relative;
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-tabbar a[aria-current='page'] {
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-bold);
+      }
+      .mt-tabbar a[aria-current='page']::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 25%;
+        right: 25%;
+        height: 3px;
+        border-radius: 0 0 3px 3px;
+        background: var(--mt-color-accent);
+      }
+      .mt-sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-1);
+        width: var(--mt-sidebar-width);
+        padding: var(--mt-space-4) var(--mt-space-3);
+        background: var(--mt-color-surface);
+        border-right: var(--mt-border-width) solid var(--mt-color-border);
+      }
+      .mt-sidebar__brand {
+        padding: 0 var(--mt-space-3) var(--mt-space-4);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-sidebar__brand span {
+        display: block;
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-regular);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-sidebar a {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-3);
+        border-radius: var(--mt-radius-md);
+        color: var(--mt-color-text-muted);
+        text-decoration: none;
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-sidebar a[aria-current='page'] {
+        background: var(--mt-color-accent-soft);
+        color: var(--mt-color-accent-text);
+        box-shadow: inset 3px 0 0 var(--mt-color-accent);
+      }
+      .mt-sidebar__group {
+        margin: var(--mt-space-4) var(--mt-space-3) var(--mt-space-1);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-sidebar__footer {
+        margin-top: auto;
+        padding: var(--mt-space-3);
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-tabbar button {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        position: relative;
+        border: 0;
+        background: none;
+        color: var(--mt-color-text-muted);
+        font-size: var(--mt-text-xs);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-tabbar button[aria-expanded='true'] {
+        color: var(--mt-color-accent-text);
+      }
+      .yn-entry {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        width: 100%;
+        min-height: var(--mt-touch-min);
+        padding: var(--mt-space-2) var(--mt-space-3);
+        border: 0;
+        border-radius: var(--mt-radius-md);
+        background: none;
+        color: var(--mt-color-text);
+        text-align: left;
+      }
+      .yn-entry__text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .yn-entry__label {
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .yn-entry__name {
+        font-weight: var(--mt-weight-semibold);
+        overflow-wrap: anywhere;
+      }
+      .yn-entry .mt-icon {
+        color: var(--mt-color-text-subtle);
+      }
+      .mt-sidebar__footer .yn-entry {
+        margin: 0 calc(-1 * var(--mt-space-3)) var(--mt-space-1);
+        width: calc(100% + 2 * var(--mt-space-3));
+        font-size: var(--mt-text-md);
+      }
+      .so-shell {
+        position: relative;
+        min-height: 640px;
+        display: flex;
+      }
+      .so-content {
+        flex: 1;
+        min-width: 0;
+        padding: var(--mt-space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-4);
+      }
+      .so-shell > .mt-tabbar {
+        position: absolute;
+        inset: auto 0 0;
+      }
+      .so-shell > .mt-sidebar {
+        display: none;
+      }
+      .mt-sidebar > .tt-switch {
+        margin-bottom: var(--mt-space-3);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+      }
+      .mt-sidebar__brand {
+        padding-bottom: var(--mt-space-1);
+      }
+      @media (min-width: 960px) {
+        .so-shell > .mt-tabbar {
+          display: none;
+        }
+        .so-shell > .mt-sidebar {
+          display: flex;
+        }
+        .so-content {
+          padding: var(--mt-space-6);
+        }
+      }
+      .mt-auth__status {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--mt-space-3);
+        padding: var(--mt-space-8) 0;
+        text-align: center;
+      }
+      .mt-field {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-2);
+      }
+      .ds-notes table {
+        width: 100%;
+        min-width: 640px;
+        border-collapse: collapse;
+        font-size: var(--mt-text-sm);
+      }
+      .ds-notes caption {
+        text-align: left;
+        padding-bottom: var(--mt-space-2);
+        color: var(--mt-color-text-muted);
+      }
+      .ds-notes th,
+      .ds-notes td {
+        text-align: left;
+        vertical-align: top;
+        padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) 0;
+        border-top: var(--mt-border-width) solid var(--mt-color-border);
+      }
+
+      /* ---------- Log, unchanged from mockup 545 ---------- */
+      .mt-deck-picker {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-3);
+        width: 100%;
+        min-height: 60px;
+        padding: var(--mt-space-2) var(--mt-space-3) var(--mt-space-2) var(--mt-space-4);
+        background: var(--mt-color-surface);
+        border: var(--mt-border-width) solid var(--mt-color-border-strong);
+        border-radius: var(--mt-radius-md);
+        text-align: left;
+        cursor: pointer;
+      }
+      .mt-deck-picker__body {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-deck-picker__name {
+        display: block;
+        font-weight: var(--mt-weight-semibold);
+        font-size: var(--mt-text-lg);
+        line-height: var(--mt-leading-tight);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mt-deck-picker__meta {
+        display: flex;
+        gap: var(--mt-space-2);
+        align-items: center;
+        margin-top: var(--mt-space-1);
+        font-size: var(--mt-text-sm);
+        color: var(--mt-color-text-muted);
+      }
+      .mt-deck-picker__action {
+        font-size: var(--mt-text-sm);
+        font-weight: var(--mt-weight-semibold);
+        color: var(--mt-color-accent-text);
+      }
+      .mt-selection {
+        display: flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-control-height);
+        padding: var(--mt-space-1) var(--mt-space-1) var(--mt-space-1) var(--mt-space-4);
+        background: var(--mt-color-accent-soft);
+        border: var(--mt-border-width) solid var(--mt-color-accent);
+        border-radius: var(--mt-radius-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-selection__text {
+        flex: 1;
+        min-width: 0;
+      }
+      .mt-unknown-link {
+        align-self: flex-start;
+      }
+      .mt-sequence {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mt-space-2);
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .mt-game {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 56px;
+        height: 56px;
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        font-weight: var(--mt-weight-bold);
+        line-height: 1;
+      }
+      .mt-game small {
+        font-size: 11px;
+        font-weight: var(--mt-weight-semibold);
+        margin-bottom: 4px;
+      }
+      .mt-game__value {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        font-size: var(--mt-text-lg);
+      }
+      .mt-game__value .mt-icon {
+        width: 16px;
+        height: 16px;
+        stroke-width: 3;
+      }
+      .mt-game--win {
+        background: var(--mt-color-win-soft);
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-game--loss {
+        background: var(--mt-color-loss-soft);
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-score {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--mt-space-3);
+      }
+      .mt-score__value {
+        font-size: var(--mt-text-2xl);
+        font-weight: var(--mt-weight-bold);
+        font-variant-numeric: tabular-nums;
+        line-height: var(--mt-leading-tight);
+      }
+      .mt-score__outcome {
+        font-size: var(--mt-text-md);
+        font-weight: var(--mt-weight-semibold);
+      }
+      .mt-outcome--win {
+        color: var(--mt-color-win-text);
+      }
+      .mt-results {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--mt-space-2);
+      }
+      .mt-result {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: var(--mt-result-height);
+        border-radius: var(--mt-radius-md);
+        border: var(--mt-border-width-strong) solid;
+        background: var(--mt-color-surface);
+        font-weight: var(--mt-weight-bold);
+        font-size: var(--mt-text-lg);
+        cursor: pointer;
+        position: relative;
+        transition:
+          background-color var(--mt-duration-fast) var(--mt-easing),
+          transform var(--mt-duration-fast) var(--mt-easing);
+      }
+      .mt-result:active {
+        transform: scale(0.97);
+      }
+      .mt-result .mt-icon {
+        stroke-width: 3;
+      }
+      .mt-result--win {
+        color: var(--mt-color-win-text);
+        border-color: var(--mt-color-win);
+      }
+      .mt-result--loss {
+        color: var(--mt-color-loss-text);
+        border-color: var(--mt-color-loss);
+      }
+      .mt-result--draw {
+        color: var(--mt-color-draw-text);
+        border-color: var(--mt-color-draw);
+        border-style: dashed;
+      }
+      .mt-result--win[aria-checked='true'] {
+        background: var(--mt-color-win);
+        color: var(--mt-color-on-win);
+      }
+      .mt-result--loss[aria-checked='true'] {
+        background: var(--mt-color-loss);
+        color: var(--mt-color-on-loss);
+      }
+      .mt-result--draw[aria-checked='true'] {
+        background: var(--mt-color-draw);
+        color: var(--mt-color-on-draw);
+        border-style: solid;
+      }
+      .mt-result[aria-checked='true']::after {
+        content: '';
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .mt-result[disabled] {
+        background: var(--mt-color-surface-sunken);
+        color: var(--mt-color-text-subtle);
+        border-color: var(--mt-color-border);
+        border-style: solid;
+        cursor: not-allowed;
+        transform: none;
+      }
+      .mt-disclosure {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--mt-space-2);
+        min-height: var(--mt-touch-min);
+        padding: 0 var(--mt-space-1);
+        border: 0;
+        background: transparent;
+        color: var(--mt-color-accent-text);
+        font-weight: var(--mt-weight-semibold);
+        cursor: pointer;
+      }
+      .mt-disclosure .mt-help {
+        font-weight: var(--mt-weight-regular);
+      }
+      .mt-logger {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+        max-width: var(--mt-content-narrow);
+        margin: 0 auto;
+        padding: var(--mt-space-4);
+      }
+      .mt-logger__fields[inert] {
+        opacity: 0.6;
+      }
+      .mt-logger__fields {
+        display: flex;
+        flex-direction: column;
+        gap: var(--mt-space-5);
+      }
+      @media (forced-colors: active) {
+        .mt-result[aria-checked='true'],
+        .mt-segmented__option[aria-checked='true'],
+        .mt-tabbar a[aria-current='page'],
+        .mt-sidebar a[aria-current='page'] {
+          forced-color-adjust: none;
+          background: Highlight;
+          color: HighlightText;
+          border-color: Highlight;
+        }
+        .mt-result[aria-checked='true']::after {
+          background: HighlightText;
+        }
+        .mt-result[disabled] {
+          color: GrayText;
+          border-color: GrayText;
+        }
+      }
+
+      .ds-notes pre {
+        overflow-x: auto;
+        margin: var(--mt-space-4) 0 0;
+        padding: var(--mt-space-4);
+        border: var(--mt-border-width) solid var(--mt-color-border);
+        border-radius: var(--mt-radius-md);
+        background: var(--mt-color-surface);
+        font-size: var(--mt-text-sm);
+      }
+      .nl-plain {
+        display: block;
+        width: 100%;
+        height: 420px;
+        border: 0;
+        background: Canvas;
+      }
+      .mt-auth__intro .mt-wordmark {
+        color: var(--mt-color-text);
+      }
+      .so-content > .mt-logger {
+        width: 100%;
+        padding: 0;
+      }
+      @media (max-width: 959px) {
+        .nl-frame .so-content {
+          padding-bottom: calc(var(--mt-nav-height) + var(--mt-space-4));
+        }
+      }
+      /* The message: Try again keeps its own width, and Close message sits in the corner. */
+      .nl-alert .mt-button {
+        align-self: flex-start;
+        margin-top: var(--mt-space-2);
+      }
+      .nl-alert .mt-icon-button {
+        flex: none;
+        margin: calc(-1 * var(--mt-space-2)) calc(-1 * var(--mt-space-3)) 0 0;
+        color: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <a class="mt-skip-link" href="#main">Skip to content</a
+    ><svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+      <symbol id="i-equal" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14" /></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7.5v5.5M12 16.5v.01" />
+      </symbol>
+
+      <symbol id="i-log" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="16" rx="3" />
+        <path d="M12 8v8M8 12h8" />
+      </symbol>
+      <symbol id="i-results" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" /></symbol>
+      <symbol id="i-decks" viewBox="0 0 24 24">
+        <rect x="7" y="3" width="12" height="16" rx="2" />
+        <path d="M4 7v12a2 2 0 0 0 2 2h9" />
+      </symbol>
+      <symbol id="i-team" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+        <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
+    </svg>
+    <header class="ds-header">
+      <h1>When the app's code doesn't download (#851)</h1>
+      <p>
+        Plain words and a reload link instead of a blank page, and a message instead of a tap that
+        does nothing. Screenshots: <code>design/screenshots/851-*</code>.
+      </p>
+      <nav aria-label="States in this mockup">
+        <ol>
+          <li><a href="#s-start">start</a></li>
+          <li><a href="#s-start-plain">start-plain</a></li>
+          <li><a href="#s-started">started</a></li>
+          <li><a href="#s-link">link</a></li>
+          <li><a href="#s-link-again">link-again</a></li>
+          <li><a href="#s-link-signed-out">link-signed-out</a></li>
+          <li><a href="#s-reload-failed">reload-failed</a></li>
+          <li><a href="#notes">Notes</a></li>
+        </ol>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1">
+      <section class="ds-screen" id="s-start" data-shot="start">
+        <p class="ds-screen__label">
+          Any address: before the app starts, and all that is left if it never does
+        </p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <h2 class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    width="36"
+                    height="36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect
+                      class="mt-wordmark__tile"
+                      width="36"
+                      height="36"
+                      rx="10"
+                      fill="CanvasText"
+                    />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                      fill="none"
+                      stroke="Canvas"
+                      stroke-width="2.5"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </h2>
+              </div>
+              <p>Loading the app…</p>
+              <p class="mt-help">
+                If this message stays, part of the app didn't download. Check your connection, then
+                reload the page. If that doesn't help, wait a few minutes and reload again.
+              </p>
+              <a class="mt-button mt-button--tertiary mt-auth__privacy" href="">Reload the page</a>
+              <p class="mt-help">
+                Opened an invite link? Open that link again instead of reloading.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-start-plain" data-shot="start-plain">
+        <p class="ds-screen__label">The same words when the stylesheet is blocked too</p>
+        <div class="ds-frame">
+          <iframe
+            class="nl-plain"
+            title="The start page with no stylesheet"
+            srcdoc='&lt;!doctype html&gt;&lt;html lang="en"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="viewport" content="width=device-width, initial-scale=1"&gt;&lt;meta name="color-scheme" content="light dark"&gt;&lt;title&gt;MagicTracking&lt;/title&gt;&lt;/head&gt;&lt;body&gt;&lt;main class="mt-auth"&gt;&lt;div class="mt-auth__panel"&gt;&lt;div class="mt-auth__intro"&gt;&lt;h1 class="mt-wordmark"&gt;&lt;svg class="mt-wordmark__mark" viewBox="0 0 36 36" width="36" height="36" aria-hidden="true" focusable="false"&gt;&lt;rect class="mt-wordmark__tile" width="36" height="36" rx="10" fill="CanvasText" /&gt;&lt;path class="mt-wordmark__tally" d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11" fill="none" stroke="Canvas" stroke-width="2.5" /&gt;&lt;/svg&gt;&lt;span&gt;MagicTracking&lt;/span&gt;&lt;/h1&gt;&lt;/div&gt;&lt;p&gt;Loading the app…&lt;/p&gt;
+&lt;p class="mt-help"&gt;If this message stays, part of the app didn&#x27;t download. Check your connection, then reload the page. If that doesn&#x27;t help, wait a few minutes and reload again.&lt;/p&gt;
+&lt;a class="mt-button mt-button--tertiary mt-auth__privacy" href="" target="_top"&gt;Reload the page&lt;/a&gt;
+&lt;p class="mt-help"&gt;Opened an invite link? Open that link again instead of reloading.&lt;/p&gt;&lt;/div&gt;&lt;/main&gt;&lt;/body&gt;&lt;/html&gt;'
+          ></iframe>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-started" data-shot="started">
+        <p class="ds-screen__label">
+          A normal load, a moment later: the app has replaced the words (unchanged)
+        </p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <p class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </p>
+              </div>
+              <h3 class="mt-sr-only">Loading your team</h3>
+              <div class="mt-auth__status" role="status">
+                <span class="mt-spinner mt-spinner--lg" aria-hidden="true"></span>
+                <p class="mt-help">Loading your team…</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-link" data-shot="link">
+        <p class="ds-screen__label">
+          Log, with an unsaved match: Decks was tapped and its code didn't download
+        </p>
+        <div class="nl-frame">
+          <div class="so-shell">
+            <nav class="mt-sidebar" aria-label="Main (link)">
+              <div class="mt-sidebar__brand">MagicTracking</div>
+              <button class="yn-entry tt-switch" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Current team</span>
+                  <span class="yn-entry__name">Team Thursday</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+              </button>
+              <a href="#" aria-current="page"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+              ><a href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+              ><a href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+              >
+              <span class="mt-sidebar__group">Team</span
+              ><a href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+              >
+              <div class="mt-sidebar__footer">
+                <button class="yn-entry" type="button" aria-haspopup="dialog">
+                  <span class="yn-entry__text"
+                    ><span class="yn-entry__label">Your name</span>
+                    <span class="yn-entry__name">Mina Torres</span></span
+                  ><svg class="mt-icon" aria-hidden="true">
+                    <use href="#i-chevron-right" />
+                  </svg></button
+                ><button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+              </div>
+            </nav>
+            <div class="so-content">
+              <div class="mt-alert mt-alert--danger nl-alert" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Couldn't open that page</span
+                  ><span
+                    >Nothing here was lost. Check your connection, then try again. Trying again
+                    reloads the app, so save any changes first.</span
+                  ><button class="mt-button mt-button--secondary" type="button">Try again</button>
+                </div>
+                <button class="mt-icon-button" type="button" aria-label="Close message">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                </button>
+              </div>
+              <form class="mt-logger" aria-label="Log a match (link)" onsubmit="return false">
+                <h2 class="mt-page-title">Log a match</h2>
+                <div class="mt-logger__fields">
+                  <div class="mt-field">
+                    <span class="mt-label" id="deck-l-link">Your deck</span>
+                    <button
+                      class="mt-deck-picker"
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-labelledby="deck-l-link deck-v-link deck-a-link"
+                    >
+                      <span class="mt-deck-picker__body" id="deck-v-link"
+                        ><span class="mt-deck-picker__name">Rakdos Midrange</span
+                        ><span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
+                        ></span
+                      >
+                      <span class="mt-deck-picker__action" id="deck-a-link">Change</span>
+                    </button>
+                  </div>
+                  <div class="mt-field" role="group" aria-labelledby="opp-l-link">
+                    <span class="mt-label" id="opp-l-link">Opponent archetype</span>
+                    <div class="mt-selection">
+                      <span class="mt-selection__text">Izzet Phoenix</span
+                      ><button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                        <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="mt-field" role="group" aria-labelledby="res-l-link">
+                    <span class="mt-label" id="res-l-link">Result</span>
+                    <div class="mt-segmented" role="radiogroup" aria-labelledby="res-l-link">
+                      <button
+                        class="mt-segmented__option"
+                        type="button"
+                        role="radio"
+                        aria-checked="true"
+                        tabindex="0"
+                      >
+                        Games
+                      </button>
+                      <button
+                        class="mt-segmented__option"
+                        type="button"
+                        role="radio"
+                        aria-checked="false"
+                        tabindex="-1"
+                      >
+                        Match only
+                      </button>
+                    </div>
+                    <div class="mt-score">
+                      <ol class="mt-sequence" aria-label="Games entered">
+                        <li class="mt-game mt-game--win">
+                          <span class="mt-sr-only">Game 1: Win</span
+                          ><small aria-hidden="true">G1</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                          ></span>
+                        </li>
+                        <li class="mt-game mt-game--loss">
+                          <span class="mt-sr-only">Game 2: Loss</span
+                          ><small aria-hidden="true">G2</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                          ></span>
+                        </li>
+                        <li class="mt-game mt-game--win">
+                          <span class="mt-sr-only">Game 3: Win</span
+                          ><small aria-hidden="true">G3</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                          ></span>
+                        </li>
+                      </ol>
+                      <span
+                        ><span class="mt-score__value">2–1</span
+                        ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                      >
+                    </div>
+                    <div class="mt-results" role="group" aria-label="Add game result">
+                      <button class="mt-result mt-result--win" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                          <use href="#i-check" /></svg
+                        >Win</button
+                      ><button class="mt-result mt-result--loss" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                        >Loss</button
+                      ><button class="mt-result mt-result--draw" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                          <use href="#i-equal" /></svg
+                        >Draw
+                      </button>
+                    </div>
+                    <p class="mt-help">
+                      Match over: a side has 2 game wins. Undo to change a game.
+                    </p>
+                    <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game
+                      3
+                    </button>
+                  </div>
+                  <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was
+                    a teammate <span class="mt-help">(optional)</span>
+                  </button>
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="note-link"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
+                    <span class="mt-help">(optional)</span>
+                  </button>
+                  <div id="note-link" hidden></div>
+                </div>
+                <button
+                  class="mt-button mt-button--primary mt-button--block mt-button--save"
+                  type="submit"
+                >
+                  Save match
+                </button>
+              </form>
+            </div>
+            <nav class="mt-tabbar" aria-label="Main, mobile (link)">
+              <a href="#" aria-current="page"
+                ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg
+                >Log</a
+              ><a href="#"
+                ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+                >Results</a
+              ><a href="#"
+                ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+                >Decks</a
+              ><button type="button" aria-expanded="false">
+                <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+              </button>
+            </nav>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-link-again" data-shot="link-again">
+        <p class="ds-screen__label">Log: a link failed again while the message was showing</p>
+        <div class="nl-frame">
+          <div class="so-shell">
+            <nav class="mt-sidebar" aria-label="Main (link-again)">
+              <div class="mt-sidebar__brand">MagicTracking</div>
+              <button class="yn-entry tt-switch" type="button" aria-haspopup="dialog">
+                <span class="yn-entry__text"
+                  ><span class="yn-entry__label">Current team</span>
+                  <span class="yn-entry__name">Team Thursday</span></span
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+              </button>
+              <a href="#" aria-current="page"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-log" /></svg>Log</a
+              ><a href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-results" /></svg>Results</a
+              ><a href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-decks" /></svg>Decks</a
+              >
+              <span class="mt-sidebar__group">Team</span
+              ><a href="#"
+                ><svg class="mt-icon" aria-hidden="true"><use href="#i-team" /></svg>Members</a
+              >
+              <div class="mt-sidebar__footer">
+                <button class="yn-entry" type="button" aria-haspopup="dialog">
+                  <span class="yn-entry__text"
+                    ><span class="yn-entry__label">Your name</span>
+                    <span class="yn-entry__name">Mina Torres</span></span
+                  ><svg class="mt-icon" aria-hidden="true">
+                    <use href="#i-chevron-right" />
+                  </svg></button
+                ><button class="mt-button mt-button--tertiary" type="button">Sign out</button>
+              </div>
+            </nav>
+            <div class="so-content">
+              <div class="mt-alert mt-alert--danger nl-alert" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Still couldn't open that page</span
+                  ><span
+                    >Nothing here was lost. Save any changes, then use Try again, which reloads the
+                    app. If it keeps failing, wait a few minutes.</span
+                  ><button class="mt-button mt-button--secondary" type="button">Try again</button>
+                </div>
+                <button class="mt-icon-button" type="button" aria-label="Close message">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                </button>
+              </div>
+              <form class="mt-logger" aria-label="Log a match (link-again)" onsubmit="return false">
+                <h2 class="mt-page-title">Log a match</h2>
+                <div class="mt-logger__fields">
+                  <div class="mt-field">
+                    <span class="mt-label" id="deck-l-link-again">Your deck</span>
+                    <button
+                      class="mt-deck-picker"
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-labelledby="deck-l-link-again deck-v-link-again deck-a-link-again"
+                    >
+                      <span class="mt-deck-picker__body" id="deck-v-link-again"
+                        ><span class="mt-deck-picker__name">Rakdos Midrange</span
+                        ><span class="mt-deck-picker__meta"
+                          ><span class="mt-badge">Pioneer</span> Rakdos Midrange</span
+                        ></span
+                      >
+                      <span class="mt-deck-picker__action" id="deck-a-link-again">Change</span>
+                    </button>
+                  </div>
+                  <div class="mt-field" role="group" aria-labelledby="opp-l-link-again">
+                    <span class="mt-label" id="opp-l-link-again">Opponent archetype</span>
+                    <div class="mt-selection">
+                      <span class="mt-selection__text">Izzet Phoenix</span
+                      ><button class="mt-icon-button" type="button" aria-label="Clear opponent">
+                        <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="mt-field" role="group" aria-labelledby="res-l-link-again">
+                    <span class="mt-label" id="res-l-link-again">Result</span>
+                    <div class="mt-segmented" role="radiogroup" aria-labelledby="res-l-link-again">
+                      <button
+                        class="mt-segmented__option"
+                        type="button"
+                        role="radio"
+                        aria-checked="true"
+                        tabindex="0"
+                      >
+                        Games
+                      </button>
+                      <button
+                        class="mt-segmented__option"
+                        type="button"
+                        role="radio"
+                        aria-checked="false"
+                        tabindex="-1"
+                      >
+                        Match only
+                      </button>
+                    </div>
+                    <div class="mt-score">
+                      <ol class="mt-sequence" aria-label="Games entered">
+                        <li class="mt-game mt-game--win">
+                          <span class="mt-sr-only">Game 1: Win</span
+                          ><small aria-hidden="true">G1</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                          ></span>
+                        </li>
+                        <li class="mt-game mt-game--loss">
+                          <span class="mt-sr-only">Game 2: Loss</span
+                          ><small aria-hidden="true">G2</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >L<svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg
+                          ></span>
+                        </li>
+                        <li class="mt-game mt-game--win">
+                          <span class="mt-sr-only">Game 3: Win</span
+                          ><small aria-hidden="true">G3</small
+                          ><span class="mt-game__value" aria-hidden="true"
+                            >W<svg class="mt-icon" aria-hidden="true"><use href="#i-check" /></svg
+                          ></span>
+                        </li>
+                      </ol>
+                      <span
+                        ><span class="mt-score__value">2–1</span
+                        ><span class="mt-score__outcome mt-outcome--win"> Win</span></span
+                      >
+                    </div>
+                    <div class="mt-results" role="group" aria-label="Add game result">
+                      <button class="mt-result mt-result--win" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                          <use href="#i-check" /></svg
+                        >Win</button
+                      ><button class="mt-result mt-result--loss" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-x" /></svg
+                        >Loss</button
+                      ><button class="mt-result mt-result--draw" type="button" disabled>
+                        <svg class="mt-icon mt-icon--lg" aria-hidden="true">
+                          <use href="#i-equal" /></svg
+                        >Draw
+                      </button>
+                    </div>
+                    <p class="mt-help">
+                      Match over: a side has 2 game wins. Undo to change a game.
+                    </p>
+                    <button class="mt-button mt-button--tertiary mt-unknown-link" type="button">
+                      <svg class="mt-icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo game
+                      3
+                    </button>
+                  </div>
+                  <button class="mt-disclosure" type="button" aria-haspopup="dialog">
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Opponent was
+                    a teammate <span class="mt-help">(optional)</span>
+                  </button>
+                  <button
+                    class="mt-disclosure"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="note-link-again"
+                  >
+                    <svg class="mt-icon" aria-hidden="true"><use href="#i-plus" /></svg>Add note
+                    <span class="mt-help">(optional)</span>
+                  </button>
+                  <div id="note-link-again" hidden></div>
+                </div>
+                <button
+                  class="mt-button mt-button--primary mt-button--block mt-button--save"
+                  type="submit"
+                >
+                  Save match
+                </button>
+              </form>
+            </div>
+            <nav class="mt-tabbar" aria-label="Main, mobile (link-again)">
+              <a href="#" aria-current="page"
+                ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-log" /></svg
+                >Log</a
+              ><a href="#"
+                ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-results" /></svg
+                >Results</a
+              ><a href="#"
+                ><svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-decks" /></svg
+                >Decks</a
+              ><button type="button" aria-expanded="false">
+                <svg class="mt-icon mt-icon--lg" aria-hidden="true"><use href="#i-more" /></svg>More
+              </button>
+            </nav>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-link-signed-out" data-shot="link-signed-out">
+        <p class="ds-screen__label">/login: Privacy was tapped and its code didn't download</p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <h2 class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </h2>
+                <p>Log your matches and see how your team's decks are doing.</p>
+              </div>
+              <div class="mt-alert mt-alert--danger nl-alert" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Couldn't open that page</span
+                  ><span
+                    >Nothing here was lost. Check your connection, then try again. Trying again
+                    reloads the app, so save any changes first.</span
+                  ><button class="mt-button mt-button--secondary" type="button">Try again</button>
+                </div>
+                <button class="mt-icon-button" type="button" aria-label="Close message">
+                  <svg class="mt-icon" aria-hidden="true"><use href="#i-x" /></svg>
+                </button>
+              </div>
+              <h3 class="mt-sr-only">Sign in</h3>
+              <div class="mt-auth__actions">
+                <button
+                  class="mt-button mt-button--block mt-provider mt-provider--google"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo"
+                    src="../assets/google-g.png"
+                    alt=""
+                    width="20"
+                    height="20"
+                  /><span>Continue with Google</span></button
+                ><button
+                  class="mt-button mt-button--secondary mt-button--block mt-provider"
+                  type="button"
+                >
+                  <img
+                    class="mt-provider__logo mt-provider__logo--on-light"
+                    src="../assets/discord-symbol-black.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><img
+                    class="mt-provider__logo mt-provider__logo--on-dark"
+                    src="../assets/discord-symbol-white.svg"
+                    alt=""
+                    width="21"
+                    height="16"
+                  /><span>Continue with Discord</span>
+                </button>
+              </div>
+              <div class="mt-hint">
+                <p class="mt-hint__title">Always use the same one</p>
+                <p class="mt-help">
+                  Google and Discord make separate accounts, and they can't be joined later. If
+                  you've signed in before, pick the one you used then.
+                </p>
+              </div>
+              <p class="mt-help">New to the team? Open the invite link a teammate sent you.</p>
+              <a class="mt-button mt-button--tertiary mt-auth__privacy" href="#">Privacy</a>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="ds-screen" id="s-reload-failed" data-shot="reload-failed">
+        <p class="ds-screen__label">
+          After Try again: the app started, but that page's code failed again (existing screen,
+          #852)
+        </p>
+        <div class="ds-frame">
+          <div class="mt-auth">
+            <div class="mt-auth__panel">
+              <div class="mt-auth__intro">
+                <p class="mt-wordmark">
+                  <svg
+                    class="mt-wordmark__mark"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect class="mt-wordmark__tile" width="36" height="36" rx="10" />
+                    <path
+                      class="mt-wordmark__tally"
+                      d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                    /></svg
+                  ><span>MagicTracking</span>
+                </p>
+              </div>
+              <h3 class="mt-sr-only">Couldn't load MagicTracking</h3>
+              <div class="mt-alert mt-alert--danger" role="alert">
+                <svg class="mt-icon" aria-hidden="true"><use href="#i-alert" /></svg>
+                <div class="mt-alert__body">
+                  <span class="mt-alert__title">Couldn't load MagicTracking</span
+                  ><span>Check your connection, then try again.</span>
+                </div>
+              </div>
+              <button class="mt-button mt-button--primary mt-button--block" type="button">
+                Try again
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <section class="ds-notes" id="notes" aria-labelledby="notes-title">
+      <h2 id="notes-title">Notes: the start page (#853)</h2>
+      <ul>
+        <li>
+          <strong>Always the same words.</strong> Every load shows them until the app starts, fast
+          or slow. They are neutral, so a normal load never flashes an error: no red, no alert box,
+          no “Couldn't”. There is no spinner, because it would keep turning after everything had
+          stopped. No timer and no delayed reveal.
+        </li>
+        <li>
+          <strong>Plain HTML inside <code>#app</code>.</strong> The app empties
+          <code>#app</code> when it starts, so nothing needs hiding. No script, no inline style: the
+          Content-Security-Policy stays as it is.
+        </li>
+        <li>
+          <strong>Same place as “Loading your team…”.</strong> It uses the sign-in layout, so the
+          wordmark doesn't move when the app takes over. Those layout rules are scoped to a Vue
+          component today; the static page needs them in a stylesheet that
+          <code>index.html</code> links.
+        </li>
+        <li>
+          <strong>No stylesheet.</strong> The order and the words carry it. The mark needs
+          <code>width</code>, <code>height</code>, <code>fill</code> and
+          <code>stroke</code> attributes, or it fills the screen as a black square. The stylesheet
+          overrides those colours. The <code>color-scheme</code> meta tag gives dark mode a dark
+          page before, or without, the stylesheet.
+        </li>
+        <li>
+          <strong>Reload is a link with an empty address:</strong> <code>href=""</code>. It loads
+          the same path and query again, and works any number of times with no script. It drops the
+          part after <code>#</code>, which on <code>/join</code> is the invite, so the last line
+          sends those people back to their link. Don't use a form button: checked in Chromium, it
+          loses the query, and on an invite address it does nothing from the second press.
+        </li>
+        <li>
+          <strong>Failed again.</strong> The page can't know it is a second try, so the same words
+          cover it: wait a few minutes and reload again.
+        </li>
+        <li>
+          <strong>Focus and screen readers.</strong> It is an ordinary page: it is read from the
+          top, with the wordmark as its <code>&lt;h1&gt;</code>. No live region, no focus move. The
+          link is the only thing to tab to, so there is no skip link. The tab title stays
+          “MagicTracking”. When the app starts, it announces “Loading your team…” as it does today.
+        </li>
+      </ul>
+      <pre
+        tabindex="0"
+        role="region"
+        aria-label="Start page HTML"
+      ><code>&lt;meta name=&quot;color-scheme&quot; content=&quot;light dark&quot; /&gt;
+
+&lt;div id=&quot;app&quot;&gt;
+  &lt;main class=&quot;mt-auth&quot;&gt;
+    &lt;div class=&quot;mt-auth__panel&quot;&gt;
+      &lt;h1 class=&quot;mt-wordmark&quot;&gt;&lt;svg width=&quot;36&quot; height=&quot;36&quot; …&gt;…&lt;/svg&gt;&lt;span&gt;MagicTracking&lt;/span&gt;&lt;/h1&gt;
+      &lt;p&gt;Loading the app…&lt;/p&gt;
+      &lt;p class=&quot;mt-help&quot;&gt;If this message stays, …&lt;/p&gt;
+      &lt;a class=&quot;mt-button mt-button--tertiary&quot; href=&quot;&quot;&gt;Reload the page&lt;/a&gt;
+      &lt;p class=&quot;mt-help&quot;&gt;Opened an invite link? …&lt;/p&gt;
+    &lt;/div&gt;
+  &lt;/main&gt;
+&lt;/div&gt;</code></pre>
+      <h2>Notes: a link that fails (#854)</h2>
+      <ul>
+        <li>
+          <strong>When.</strong> A link, or the browser's Back or Forward, led to a page whose code
+          didn't download. The person stays where they are, and the address stays that page's. A tap
+          that a newer one replaced shows nothing.
+        </li>
+        <li>
+          <strong>Where.</strong> First thing in the page, above its title. In the app that is the
+          place and width of “Name saved”, and above it if both show. On signed-out pages it goes
+          under the wordmark and its lead line. The same on mobile and desktop.
+        </li>
+        <li>
+          <strong>Seen from anywhere.</strong> When the message appears, scroll it into view if it
+          is off screen, with no animation. Otherwise a tap on the tab bar from the bottom of Log
+          would still look like nothing happened.
+        </li>
+        <li>
+          <strong>Focus stays put.</strong> It stays on the link that was tapped (on More, if the
+          link was in that menu), or in the field being typed in. <code>role="alert"</code> reads
+          the message out. Tab order: Try again, Close message, then the page.
+        </li>
+        <li>
+          <strong>Try again</strong> loads the page that failed, by its full address including the
+          query, as a fresh page load. A new page load is needed because a browser can remember a
+          failed download, and a newer version of the app may have renamed the file. Nothing reloads
+          unless this is pressed.
+        </li>
+        <li>
+          <strong>Unsaved work.</strong> The failure itself loses nothing: the match or edit stays
+          as typed, even after “Leave without saving this match?” was answered with OK. Try again
+          would lose it, so the browser asks first, as it does today when a tab with an unsaved
+          match or edit is closed. Staying keeps the work and the message. Leaving drops the work
+          and opens the page. Never skip that question.
+        </li>
+        <li>
+          <strong>Goes away</strong> when the address changes (another page or a filter) or with
+          Close message. Never on a timer, and not after a save. After Close message, focus goes to
+          <code>&lt;main id="main"&gt;</code>.
+        </li>
+        <li>
+          <strong>Failed again, same page.</strong> Any link that fails while the message is showing
+          swaps in the “Still couldn't” words. Use a new alert element each time, so it is read out
+          again. After Close message, the next failure starts with the first words.
+        </li>
+        <li>
+          <strong>Failed again, after Try again.</strong> If that page's code fails, “Couldn't load
+          MagicTracking” shows (#852). If the whole app fails, the start page above shows. With no
+          connection at all, the browser shows its own page. Back returns to the page they were on,
+          loaded fresh.
+        </li>
+        <li>
+          <strong>One set of words.</strong> The message names no page and gives no cause: the app
+          can't tell a refused file from a lost connection.
+        </li>
+      </ul>
+    </section>
+  </body>
+</html>
