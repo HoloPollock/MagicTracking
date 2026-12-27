@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from './components/AppShell.vue'
 import AuthLayout from './components/AuthLayout.vue'
@@ -7,14 +7,22 @@ import LoadFailed from './components/LoadFailed.vue'
 import SigningOut from './components/SigningOut.vue'
 import TeamUnavailablePage from './pages/TeamUnavailablePage.vue'
 import { leaveFailedState, sessionTeam, useSession } from './composables/useSession'
+import { reloadWithFreshCode } from './lib/reload'
 
 const route = useRoute()
 const router = useRouter()
 const { status, signingOutShown } = useSession()
 
+const firstPageFailed = ref(false)
+router.onError((_error, to) => {
+  if (route.matched.length > 0) return
+  router.options.history.replace((to.redirectedFrom ?? to).fullPath)
+  firstPageFailed.value = true
+})
+
 // Private pages wait for the bootstrap; before the first navigation the route is not known yet.
 const gate = computed(() => {
-  if (route.matched.length === 0) return 'loading'
+  if (route.matched.length === 0) return firstPageFailed.value ? 'first-page-failed' : 'loading'
   if (route.meta.bare) return null
   // Read first: the team isn't reactive, but the status changes whenever it does.
   const loaded = status.value
@@ -28,6 +36,7 @@ const gate = computed(() => {
 })
 
 async function retry() {
+  if (gate.value === 'first-page-failed') return reloadWithFreshCode()
   leaveFailedState()
   const { path, query, hash } = route
   await router.replace({ path, query, hash, force: true })
@@ -37,7 +46,7 @@ async function retry() {
 </script>
 
 <template>
-  <a class="mt-skip-link" href="#main">Skip to content</a>
+  <a v-if="gate !== 'first-page-failed'" class="mt-skip-link" href="#main">Skip to content</a>
   <!-- /join shows it itself: it keeps the invite, which is only in its memory, for after the answer. -->
   <main v-if="signingOutShown && route.name !== 'join'" id="main" tabindex="-1">
     <SigningOut />

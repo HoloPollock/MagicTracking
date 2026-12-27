@@ -1,6 +1,6 @@
 import { test as base } from '@playwright/test'
 
-export { expect, type Locator, type Page, type Request } from '@playwright/test'
+export { expect, type Locator, type Page, type Request, type Route } from '@playwright/test'
 
 /**
  * Every spec imports `test` from here. Any `/api/v1/**` request that no spec-level stub handled
