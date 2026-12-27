@@ -7,9 +7,11 @@ const refuse = async (page: Page, files: string) => {
   return () => page.context().unroute(files)
 }
 
-// `index` is the app itself; the other is a shared script it imports before any of its own code runs.
-for (const script of ['index', 'FieldError']) {
-  test(`with ${script} refused, the page says so, and its reload link opens the app once it downloads (in Safari, only for index)`, async ({
+for (const [name, script] of [
+  ['the app itself', 'index'],
+  ['a shared script it imports', 'FieldError'],
+] as const) {
+  test(`with ${name} refused, the page says so, and its reload link opens the app once it downloads (in Safari, not for a shared script)`, async ({
     page,
     browserName,
   }) => {
@@ -24,7 +26,7 @@ for (const script of ['index', 'FieldError']) {
     await expect(words(page)).toBeVisible()
     await expect(page).toHaveURL('/privacy?from=link')
 
-    if (browserName === 'webkit' && script !== 'index') return
+    if (browserName === 'webkit' && script === 'FieldError') return
     await allow()
     await reload(page).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()

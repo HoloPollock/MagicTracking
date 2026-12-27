@@ -1,4 +1,3 @@
-/* The sign-in layout: shared by AuthLayout.vue and the start page in index.html. */
 .mt-auth {
   min-height: 100%;
   display: flex;
