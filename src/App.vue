@@ -61,7 +61,7 @@ async function retry() {
     <TeamUnavailablePage :removed="gate === 'team-removed'" />
   </main>
   <main v-else-if="gate" id="main" tabindex="-1">
-    <AuthLayout>
+    <AuthLayout :waiting="gate === 'loading' && !route.meta.landing">
       <template v-if="gate === 'loading'">
         <h1 class="mt-sr-only">Loading your team</h1>
         <div class="mt-auth__status" role="status">

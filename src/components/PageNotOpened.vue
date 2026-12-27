@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { nextTick, onMounted, useTemplateRef, watch } from 'vue'
 import AlertBox from './AlertBox.vue'
-import { useSession } from '../composables/useSession'
 import { openWithFreshCode } from '../lib/reload'
 import { failedPage } from '../router/guards'
 
-const { signingOutShown } = useSession()
 const alert = useTemplateRef<InstanceType<typeof AlertBox>>('alert')
 const buttons = () => [...(alert.value?.$el.querySelectorAll('button') ?? [])] as HTMLElement[]
 const show = () => alert.value?.$el.scrollIntoView({ block: 'nearest', behavior: 'instant' })
@@ -26,15 +24,19 @@ function close() {
 
 <template>
   <AlertBox
-    v-if="failedPage && !signingOutShown"
+    v-if="failedPage"
     ref="alert"
-    :key="failedPage.times"
+    :key="failedPage.failuresSinceClosed"
     class="page-not-opened"
     tone="danger"
-    :title="failedPage.times > 1 ? 'Still couldn\'t open that page' : 'Couldn\'t open that page'"
+    :title="
+      failedPage.failuresSinceClosed > 1
+        ? 'Still couldn\'t open that page'
+        : 'Couldn\'t open that page'
+    "
   >
     {{
-      failedPage.times > 1
+      failedPage.failuresSinceClosed > 1
         ? 'Nothing here was lost. Save any changes, then use Try again, which reloads the app. If it keeps failing, wait a few minutes.'
         : 'Nothing here was lost. Check your connection, then try again. Trying again reloads the app, so save any changes first.'
     }}

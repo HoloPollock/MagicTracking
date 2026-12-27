@@ -1033,6 +1033,43 @@ describe('switching teams', () => {
       },
     )
 
+    it('is not repeated over "Loading your team…" during a team switch', async () => {
+      const { router, fails, tap, text } = await logAfterDecks()
+      fails('decks')
+      await tap(teamRoute('/decks'))
+      expect(title()).toEqual([FIRST])
+      const teamB = holdRequests((url) => url.includes(TEAM_B))
+      const switched = router.push(`/t/${TEAM_B}`)
+      await teamB.asked()
+      await flushPromises()
+      expect(text()).toContain('Loading your team…')
+      expect(title()).toEqual([])
+      teamB.answer(json(200, bootstrap))
+      await switched
+      await flushPromises()
+      expect(title()).toEqual([])
+    })
+
+    it('says so when Try again on an old address finds the team but not the page', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      stubApi((path) => (path === '/teams' ? apiError(500, 'internal') : undefined))
+      const router = await routerAt('/decks')
+      const errorHandler = vi.fn()
+      const wrapper = mount(App, {
+        global: { plugins: [router], config: { errorHandler } },
+        attachTo: document.body,
+      })
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      downloadPage(router, 'decks', Promise.reject(new TypeError('offline')))
+      await wrapper
+        .findAll('button')
+        .find((b) => b.text() === 'Try again')!
+        .trigger('click')
+      await flushPromises()
+      expect(title()).toEqual([FIRST])
+      expect(failedPage.value!.address).toBe(teamRoute('/decks'))
+    })
+
     it('is not on the "Signing out…" page', async () => {
       const { fails, tap } = await logAfterDecks()
       fails('decks')

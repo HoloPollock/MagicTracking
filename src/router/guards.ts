@@ -36,10 +36,8 @@ const UNAVAILABLE_TEAM_TITLES: Partial<Record<SessionStatus, string>> = {
 
 const UNDO_TIMEOUT_MS = 1000
 
-/** The page that didn't open from the one on screen, and how many failed since the message was last closed. */
-export const failedPage = shallowRef<{ address: string; times: number } | null>(null)
-/** After `popstate`, the browser scrolls back to where that entry was before it runs another task. */
-const scrollRestored = () => new Promise((resolve) => setTimeout(resolve))
+export const failedPage = shallowRef<{ address: string; failuresSinceClosed: number } | null>(null)
+const browserScrolledBack = () => new Promise((resolve) => setTimeout(resolve))
 const withoutHash = ({ fullPath }: RouteLocation) => fullPath.split('#')[0]
 
 /**
@@ -251,9 +249,12 @@ export function installSessionGuards(router: Router) {
     console.error(error) // vue-router logs it only when nothing listens
     if (!newest || !shown()) return
     const nav = navigations
-    if (undone) await undone.then(scrollRestored)
+    if (undone) await undone.then(browserScrolledBack)
     if (nav !== navigations) return
-    failedPage.value = { address: to.fullPath, times: (failedPage.value?.times ?? 0) + 1 }
+    failedPage.value = {
+      address: to.fullPath,
+      failuresSinceClosed: (failedPage.value?.failuresSinceClosed ?? 0) + 1,
+    }
   })
 
   setAuthFailureHandler((code, team) => {

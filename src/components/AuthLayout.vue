@@ -5,8 +5,9 @@ import PageNotOpened from './PageNotOpened.vue'
  * `wide`: the 560px reading column (privacy page) instead of the 400px sign-in one.
  * `brandHeading`: the wordmark is the page's `<h1>` (sign-in); elsewhere it is a `<p>` and the page
  * keeps its own `<h1>`. The `lead` slot sits right under the wordmark.
+ * `waiting`: no page is on screen yet, so the message about one that didn't open isn't either.
  */
-defineProps<{ wide?: boolean; brandHeading?: boolean }>()
+defineProps<{ wide?: boolean; brandHeading?: boolean; waiting?: boolean }>()
 </script>
 
 <template>
@@ -24,7 +25,7 @@ defineProps<{ wide?: boolean; brandHeading?: boolean }>()
         </component>
         <slot name="lead" />
       </div>
-      <PageNotOpened />
+      <PageNotOpened v-if="!waiting" />
       <slot />
     </div>
   </div>
