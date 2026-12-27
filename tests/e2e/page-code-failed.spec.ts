@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request, type Route } from './fixtures'
-import { E2E_TEAM_ID, endpointPath, teamsList } from './logger-stub'
+import { E2E_TEAM_ID, endpointPath, signedInLogger, teamsList } from './logger-stub'
 import { buildBootstrap } from '../builders/bootstrap'
 
 const TEAM = `/t/${E2E_TEAM_ID}`
@@ -49,6 +49,7 @@ for (const [how, fail] of Object.entries(FAILURES)) {
       const { seen, allow } = await blockScript(page, chunk, fail)
       await page.goto(address)
       await expectFailureScreen(page)
+      await expect(page).toHaveURL(address)
       expect(seen.documents).toBe(1)
 
       const reloaded = page.waitForEvent('load')
@@ -66,6 +67,18 @@ for (const [how, fail] of Object.entries(FAILURES)) {
     })
   }
 }
+
+test('a page already open keeps its address when the next page has its script refused', async ({
+  page,
+}) => {
+  await signedInLogger(page)
+  await blockScript(page, 'DecksPage', FAILURES.refused)
+  const failed = page.waitForEvent('console', (message) => message.text().includes('DecksPage'))
+  await page.getByRole('link', { name: 'Decks', exact: true }).click()
+  await failed
+  await expect(page).toHaveURL(TEAM)
+  await expect(page.getByRole('heading', { level: 1, name: 'Log a match' })).toBeVisible()
+})
 
 test('Try again opens the page when a newer release has renamed its script', async ({ page }) => {
   await blockScript(page, 'PrivacyPage', FAILURES.refused)
