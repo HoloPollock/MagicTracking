@@ -3,10 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <title>MagicTracking</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <main class="mt-auth">
+        <div class="mt-auth__panel">
+          <h1 class="mt-wordmark">
+            <svg
+              class="mt-wordmark__mark"
+              viewBox="0 0 36 36"
+              width="36"
+              height="36"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <rect class="mt-wordmark__tile" width="36" height="36" rx="10" fill="CanvasText" />
+              <path
+                class="mt-wordmark__tally"
+                d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11"
+                fill="none"
+                stroke="Canvas"
+                stroke-width="2.5"
+              />
+            </svg>
+            <span>MagicTracking</span>
+          </h1>
+          <p>Loading the app…</p>
+          <p class="mt-help">
+            If this message stays, part of the app didn't download. Check your connection, then
+            reload the page. If that doesn't help, open the app in a new tab. If it still doesn't
+            load, wait a few minutes, then try another new tab.
+          </p>
+          <a class="mt-button mt-button--tertiary mt-auth__link" href="">Reload the page</a>
+          <p class="mt-help">Opened an invite link? Open that link again instead of reloading.</p>
+        </div>
+      </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

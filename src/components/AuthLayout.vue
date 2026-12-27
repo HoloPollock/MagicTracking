@@ -32,28 +32,10 @@ defineProps<{ wide?: boolean; brandHeading?: boolean; waiting?: boolean }>()
 </template>
 
 <style scoped>
-.mt-auth {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  padding: var(--mt-space-10) var(--mt-space-4) var(--mt-space-8);
-}
-.mt-auth__panel {
-  width: 100%;
-  max-width: 400px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--mt-space-5);
-}
 .mt-auth__head {
   display: flex;
   flex-direction: column;
   gap: var(--mt-space-3);
-}
-.mt-wordmark {
-  margin: 0;
 }
 :slotted(.mt-auth__lead) {
   color: var(--mt-color-text-muted);
@@ -79,17 +61,6 @@ defineProps<{ wide?: boolean; brandHeading?: boolean; waiting?: boolean }>()
   gap: var(--mt-space-6);
 }
 @media (min-width: 960px) {
-  .mt-auth {
-    justify-content: center;
-    padding-top: var(--mt-space-12);
-  }
-  .mt-auth__panel {
-    max-width: 440px;
-    padding: var(--mt-space-8);
-    background: var(--mt-color-surface);
-    border: var(--mt-border-width) solid var(--mt-color-border);
-    border-radius: var(--mt-radius-lg);
-  }
   .mt-auth--wide .mt-auth__panel {
     max-width: calc(var(--mt-content-narrow) + 2 * var(--mt-space-8));
   }

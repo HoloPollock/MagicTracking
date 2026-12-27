@@ -74,15 +74,8 @@ const quiet = computed(() => failed.value || serverError.value !== null || signO
         New to the team? Open the invite link a teammate sent you.
       </p>
     </template>
-    <RouterLink class="mt-button mt-button--tertiary privacy-link" :to="{ name: 'privacy' }"
+    <RouterLink class="mt-button mt-button--tertiary mt-auth__link" :to="{ name: 'privacy' }"
       >Privacy</RouterLink
     >
   </AuthLayout>
 </template>
-
-<style scoped>
-.privacy-link {
-  align-self: flex-start;
-  padding-left: 0;
-}
-</style>
