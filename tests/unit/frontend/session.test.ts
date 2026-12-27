@@ -23,7 +23,7 @@ import type { TeamSummary } from '../../../shared/contracts/teams'
 import { authClient } from '../../../src/lib/auth'
 import { apiRequest, reportAuthFailure, teamPath } from '../../../src/lib/api'
 import { createAppRouter } from '../../../src/router'
-import { installSessionGuards, safeNextPath } from '../../../src/router/guards'
+import { failedPage, installSessionGuards, safeNextPath } from '../../../src/router/guards'
 import { z } from 'zod'
 import {
   bootstrapFixture as bootstrap,
@@ -1033,6 +1033,27 @@ describe('switching teams', () => {
       },
     )
 
+    it('is not on the "Signing out…" page', async () => {
+      const { fails, tap } = await logAfterDecks()
+      fails('decks')
+      await tap(teamRoute('/decks'))
+      expect(title()).toEqual([FIRST])
+      const signOutAnswer = holdRequests((url) => url === '/api/auth/sign-out')
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      onTestFinished(() => void vi.useRealTimers())
+      const signOutButton = [...document.querySelectorAll('button')].find(
+        (b) => b.textContent.trim() === 'Sign out',
+      )!
+      signOutButton.click()
+      await flushPromises()
+      vi.advanceTimersByTime(SIGN_OUT_QUIET_MS)
+      await flushPromises()
+      expect(document.querySelector('h1')!.textContent).toBe('Signing out…')
+      expect(title()).toEqual([])
+      signOutAnswer.answer(json(200, {}))
+      await flushPromises()
+    })
+
     it.each(['/login', '/privacy', '/nothing-here'])('says so on %s', async (path) => {
       stubApi(() => apiError(401, 'unauthenticated'))
       vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -1483,7 +1504,7 @@ describe('switching teams', () => {
     expect(router.currentRoute.value.name).toBe('team-not-found')
   })
 
-  async function openLogWithBackNotYetUndone() {
+  async function openLogWithBackNotYetUndone(end: 'refused' | 'failed' = 'refused') {
     const fetch = stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     const history = createMemoryHistory()
     const go = history.go.bind(history)
@@ -1493,11 +1514,31 @@ describe('switching teams', () => {
     installSessionGuards(router)
     await router.push('/privacy')
     await router.push(teamRoute())
-    router.beforeEach((to) => to.name !== 'privacy')
+    if (end === 'refused') router.beforeEach((to) => to.name !== 'privacy')
+    else downloadPage(router, 'privacy', Promise.reject(new TypeError('offline')))
     router.back()
     await flushPromises()
     return { fetch, router }
   }
+
+  it.each([
+    ['says so once a failed Back is undone', null, '/privacy'],
+    [
+      'says nothing about a failed Back when a page is tapped before it is undone',
+      '/results',
+      null,
+    ],
+  ])('%s', async (_what, tapped, failed) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { router } = await openLogWithBackNotYetUndone('failed')
+    expect(failedPage.value).toBeNull()
+    const opened = tapped && router.push(teamRoute(tapped))
+    window.dispatchEvent(new Event('popstate'))
+    await opened
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(router.currentRoute.value.fullPath).toBe(teamRoute(tapped ?? ''))
+    expect(failedPage.value?.address ?? null).toBe(failed)
+  })
 
   it('opens the next page as soon as a refused Back is undone, not after a time limit (#845)', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] })
