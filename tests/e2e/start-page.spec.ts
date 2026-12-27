@@ -84,9 +84,7 @@ test('the wordmark stays where it is when the app replaces the words', async ({ 
   await page.goto('/decks', { waitUntil: 'commit' })
   await expect(words(page)).toBeVisible()
   const mark = page.locator('.mt-wordmark svg')
-  await page.waitForFunction(
-    'getComputedStyle(document.querySelector(".mt-auth")).display === "flex"',
-  )
+  await expect(page.locator('.mt-auth')).toHaveCSS('display', 'flex')
   const before = await mark.boundingBox()
   start()
   await expect(page.getByText('Loading your team…')).toBeVisible()

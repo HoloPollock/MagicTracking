@@ -14,7 +14,7 @@
   flex-direction: column;
   gap: var(--mt-space-5);
 }
-.mt-auth__link {
+.mt-auth .mt-auth__link {
   align-self: flex-start;
   padding-left: 0;
 }
