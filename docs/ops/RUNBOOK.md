@@ -197,6 +197,34 @@ Vercel Firewall custom rules (project → **Firewall**), published 2026-12-06 (#
 - **Proving a `429`:** only on production, which has no Vercel Authentication. Agent sessions send a burst from many IPs (25 requests left from 12 addresses on 2026-12-12), so no single IP reaches 20. Two ways: a burst from **one** machine, such as the owner's (`for i in $(seq 22); do curl -s -o /dev/null -w '%{http_code} ' -X POST https://mtgmatchtracking.net/api/auth/ops-rate-limit-probe; done; echo`: twenty `404`s, then `429`), or, from an agent session, lower `RL auth` to 2 for a few seconds, burst, and restore it straight away. Proven the second way at go-live: 40 requests, with `429`s once an IP passed 2, then the limit was set back to 20 ([#233](https://github.com/HoloPollock/MagicTracking/issues/233#issuecomment-7651160963)).
 - **How long Vercel keeps firewall data** (read 2026-12-19, #517): **30 days today.** This is the traffic and rule-hit data behind the project's **Firewall** tab, not the 60-second counting window above: for each request, the action taken, the rule that matched, and the client IP, user agent, path, network (ASN), TLS fingerprint, and country ([Vercel: Firewall Observability, Traffic](https://vercel.com/docs/vercel-firewall/firewall-observability#traffic)). Vercel's page says every team plan keeps the last 24 hours and "Observability Plus extends that retention to 30 days" ([Vercel: `vercel firewall`, Traffic](https://vercel.com/docs/cli/firewall#traffic), page dated 2026-12-10). Observability Plus is on for the Goodbyte team (see [Observability](#observability) → Retention), so the 30-day figure applies. Observed the same day: `bunx vercel@68.2.0 firewall traffic list --since 17d --dimension rule --scope goodbyte --token proxyinjected`, a window Vercel's page says needs Observability Plus, returned daily totals back to 2026-12-02, the day the project was created, including the 19 `RL auth` rate-limited requests of 2026-12-12. The 30-day limit itself has not been reached or observed yet. This follows the same team setting as the request logs. The owner decided on 2026-12-19 to keep Observability Plus on (#512, option B), so 30 days stays; turning it off would move this figure to 24 hours too. Vercel documents no separate retention for how long the per-IP counters themselves live beyond the 60-second window.
 - **Read what the rules did:** connector `create_observability_query` with metric `vercel.request.count`, filter `waf_action ne 'allow'`, grouped by `environment`, `waf_rule_id`, and `http_status`. Group by `client_ip` to see how many addresses a burst came from.
+  This metric doesn't include requests that Vercel's own protection challenged (next section).
+
+### Challenges from Vercel's automatic protection
+
+Vercel's automatic DDoS protection (`sys_dos_mitigation`) is always on and is not one of our rules. It can answer any request, scripts included, with a `403` and `x-vercel-mitigated: challenge`. A page whose script is challenged can stay blank (#850).
+
+- **Where challenges are visible:**
+  - Connector: `query_observability_metrics`, metric `vercel.firewall_action.count`, grouped by `wafAction` and `wafRuleId`. Add `asnName`, `clientUserAgent` or `requestPath` to see what was hit, and a `unique` aggregation on `clientIp` to count addresses without listing them. Grouping by `wafSource` failed with a `402` (needs a paid Priority project).
+  - CLI: `bunx vercel@68.2.0 firewall traffic list --since <time> --until <time> --dimension rule --json --project magictracking --scope goodbyte --token proxyinjected`.
+  - Dashboard: project → **Firewall**.
+- **Where they are not visible:** `vercel.request.count` showed only allowed requests for 2026-12-27 15:54–16:10 UTC, while the metric above showed 226 challenges and 35 failed ones. `firewall alerts list` and the attack status were empty too. So "0 errors" in a health check doesn't rule challenges out.
+- **What sets it off:** Vercel's data names the rule, not the reason. On 2026-12-27 two full e2e runs with four workers in total were challenged. Each time one of about 60 shared Google Cloud addresses that agent sessions send from was challenged for about 4 minutes, starting within 30 seconds of the run. Request volume alone doesn't explain it: from 2026-12-20 to 2026-12-26 the same test browser made about 102,000 requests with no challenge.
+
+**Running the e2e suite on production:** use one worker per shard, two shards at once.
+
+```bash
+for i in 1 2; do
+  PW_BASE_URL=https://mtgmatchtracking.net bunx playwright test --trace off \
+    --project=mobile --project=desktop --workers=1 --shard=$i/2 --output=test-results/prod-$i &
+done
+wait
+```
+
+Evidence, 2026-12-27 18:22–18:26 UTC: 452 passed, 2 skipped, 7,393 requests, no challenges, 4 minutes. That is one clean run, not a guarantee: a one-worker run that day at 16:04 was challenged on an address the four-worker run had just used.
+
+If tests fail, query the metric above for the run's time window before filing a bug. If it shows challenges, wait until they stop, then rerun only the failures with the same command, replacing `--shard=$i/2` with `--last-failed`. A test that fails again with no challenge in that window is a real failure. On 2026-12-27 all 109 failures of a challenged run passed this way.
+
+Don't add a firewall rule or bypass, or pause the protection, to get a run through: that needs a verified owner reply.
 
 ## Observability
 
