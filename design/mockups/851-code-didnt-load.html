@@ -732,7 +732,8 @@
               <p>Loading the app…</p>
               <p class="mt-help">
                 If this message stays, part of the app didn't download. Check your connection, then
-                reload the page. If that doesn't help, wait a few minutes and reload again.
+                reload the page. If that doesn't help, open the app in a new tab. If it still
+                doesn't load, wait a few minutes, then try another new tab.
               </p>
               <a class="mt-button mt-button--tertiary mt-auth__privacy" href="">Reload the page</a>
               <p class="mt-help">
@@ -749,7 +750,7 @@
             class="nl-plain"
             title="The start page with no stylesheet"
             srcdoc='&lt;!doctype html&gt;&lt;html lang="en"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="viewport" content="width=device-width, initial-scale=1"&gt;&lt;meta name="color-scheme" content="light dark"&gt;&lt;title&gt;MagicTracking&lt;/title&gt;&lt;/head&gt;&lt;body&gt;&lt;main class="mt-auth"&gt;&lt;div class="mt-auth__panel"&gt;&lt;div class="mt-auth__intro"&gt;&lt;h1 class="mt-wordmark"&gt;&lt;svg class="mt-wordmark__mark" viewBox="0 0 36 36" width="36" height="36" aria-hidden="true" focusable="false"&gt;&lt;rect class="mt-wordmark__tile" width="36" height="36" rx="10" fill="CanvasText" /&gt;&lt;path class="mt-wordmark__tally" d="M11 10.5v15M16 10.5v15M21 10.5v15M26 10.5v15M8 23.5l20-11" fill="none" stroke="Canvas" stroke-width="2.5" /&gt;&lt;/svg&gt;&lt;span&gt;MagicTracking&lt;/span&gt;&lt;/h1&gt;&lt;/div&gt;&lt;p&gt;Loading the app…&lt;/p&gt;
-&lt;p class="mt-help"&gt;If this message stays, part of the app didn&#x27;t download. Check your connection, then reload the page. If that doesn&#x27;t help, wait a few minutes and reload again.&lt;/p&gt;
+&lt;p class="mt-help"&gt;If this message stays, part of the app didn&#x27;t download. Check your connection, then reload the page. If that doesn&#x27;t help, open the app in a new tab. If it still doesn&#x27;t load, wait a few minutes, then try another new tab.&lt;/p&gt;
 &lt;a class="mt-button mt-button--tertiary mt-auth__privacy" href="" target="_top"&gt;Reload the page&lt;/a&gt;
 &lt;p class="mt-help"&gt;Opened an invite link? Open that link again instead of reloading.&lt;/p&gt;&lt;/div&gt;&lt;/main&gt;&lt;/body&gt;&lt;/html&gt;'
           ></iframe>
@@ -1325,7 +1326,16 @@
         </li>
         <li>
           <strong>Failed again.</strong> The page can't know it is a second try, so the same words
-          cover it: wait a few minutes and reload again.
+          cover it: a new tab, then a few minutes' wait and another new tab.
+        </li>
+        <li>
+          <strong>Why a new tab.</strong> Safari can keep a refused script for as long as the tab is
+          open. When that script is one the page preloads (<code>modulepreload</code>), the link,
+          Safari's own reload and typing the address again all show these words again, even once the
+          script can be downloaded. A new tab asks for it again. A new tab that was refused too is
+          stuck in the same way, so the last step is another new tab. Checked in WebKitGTK, not on
+          an iPhone. The link stays: it is enough in Chromium, and in Safari when the refused script
+          is the app's own (<code>index-*.js</code>).
         </li>
         <li>
           <strong>Focus and screen readers.</strong> It is an ordinary page: it is read from the
