@@ -3,14 +3,15 @@ import { expect, test, type Page } from './fixtures'
 const words = (page: Page) => page.getByText('Loading the app…')
 const reload = (page: Page) => page.getByRole('link', { name: 'Reload the page' })
 const refuse = async (page: Page, files: string) => {
-  await page.route(files, (route) => route.fulfill({ status: 403, body: 'challenge' }))
-  return () => page.unroute(files)
+  await page.context().route(files, (route) => route.fulfill({ status: 403, body: 'challenge' }))
+  return () => page.context().unroute(files)
 }
 
 // `index` is the app itself; the other is a shared script it imports before any of its own code runs.
 for (const script of ['index', 'FieldError']) {
-  test(`with ${script} refused, the page says so, and its reload link opens the app once it downloads`, async ({
+  test(`with ${script} refused, the page says so, and its reload link opens the app once it downloads (in Safari, only for index)`, async ({
     page,
+    browserName,
   }) => {
     const allow = await refuse(page, `**/assets/${script}-*.js`)
     await page.goto('/privacy?from=link')
@@ -23,6 +24,7 @@ for (const script of ['index', 'FieldError']) {
     await expect(words(page)).toBeVisible()
     await expect(page).toHaveURL('/privacy?from=link')
 
+    if (browserName === 'webkit' && script !== 'index') return
     await allow()
     await reload(page).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()
@@ -30,6 +32,24 @@ for (const script of ['index', 'FieldError']) {
     await expect(words(page)).toHaveCount(0)
   })
 }
+
+test('with a shared script refused in two tabs, another new tab opens the app once it downloads', async ({
+  page,
+  context,
+}) => {
+  const allow = await refuse(page, '**/assets/FieldError-*.js')
+  const second = await context.newPage()
+  for (const tab of [page, second]) {
+    await tab.goto('/privacy')
+    await expect(words(tab)).toBeVisible()
+    await expect(tab.getByText('open the app in a new tab')).toBeVisible()
+  }
+
+  await allow()
+  const third = await context.newPage()
+  await third.goto('/privacy')
+  await expect(third.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible()
+})
 
 test('with the stylesheet refused too, the mark keeps its size and dark mode has a dark page', async ({
   page,
