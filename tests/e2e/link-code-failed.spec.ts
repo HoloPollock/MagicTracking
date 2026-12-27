@@ -1,5 +1,12 @@
 import { expect, test, type Page } from './fixtures'
-import { E2E_TEAM_ID, signedInLogger as openLogger } from './logger-stub'
+import { buildListedMatch } from '../builders/matches'
+import {
+  E2E_TEAM_ID,
+  gameButton,
+  ME,
+  savedMessage,
+  signedInLogger as openLogger,
+} from './logger-stub'
 
 const TEAM = `/t/${E2E_TEAM_ID}`
 const FIRST = "Couldn't open that page"
@@ -117,6 +124,42 @@ test('the next failure says "Still", and Close message moves focus to the page',
   await message(page).getByRole('button', { name: 'Close message' }).click()
   await expect(message(page)).toHaveCount(0)
   await expect(page.locator('#main')).toBeFocused()
+})
+
+test('the message stays after the match is saved', async ({ page }) => {
+  await signedInLogger(page)
+  await refuseScript(page, 'DecksPage')
+  await page.getByRole('button', { name: "Don't know?" }).click()
+  answerQuestions(page)
+  await tab(page, 'Decks').click()
+  await expect(message(page)).toContainText(FIRST)
+  for (const result of ['Win', 'Win'] as const) await gameButton(page, result).click()
+  await page.getByRole('button', { name: 'Save match' }).click()
+  await expect(savedMessage(page)).toBeVisible()
+  await expect(message(page)).toContainText(FIRST)
+})
+
+test('an unsaved edit survives a page that fails, and Try again asks before losing it', async ({
+  page,
+}) => {
+  await signedInLogger(page)
+  const match = buildListedMatch({ reporter: ME })
+  await page.route(`**/matches/${match.id}`, (route) =>
+    route.request().resourceType() === 'document'
+      ? route.fallback()
+      : route.fulfill({ json: match }),
+  )
+  await page.goto(`${TEAM}/matches/${match.id}`)
+  await page.getByRole('button', { name: /^Edit/ }).click()
+  await typeNote(page)
+  const questions = answerQuestions(page)
+  questions.leave = false
+  await refuseScript(page, 'DecksPage')
+  await tab(page, 'Decks').click()
+  await message(page).getByRole('button', { name: 'Try again' }).click()
+  await expect.poll(() => questions.asked).toEqual(['confirm', 'beforeunload'])
+  await expect(message(page)).toContainText(FIRST)
+  await expect(note(page)).toHaveValue('Mulliganed to five')
 })
 
 test('Privacy that fails from sign-in says so under the wordmark, and Try again opens it', async ({
