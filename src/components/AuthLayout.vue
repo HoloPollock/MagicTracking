@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageNotOpened from './PageNotOpened.vue'
+
 /**
  * `wide`: the 560px reading column (privacy page) instead of the 400px sign-in one.
  * `brandHeading`: the wordmark is the page's `<h1>` (sign-in); elsewhere it is a `<p>` and the page
@@ -22,6 +24,7 @@ defineProps<{ wide?: boolean; brandHeading?: boolean }>()
         </component>
         <slot name="lead" />
       </div>
+      <PageNotOpened />
       <slot />
     </div>
   </div>

@@ -16,6 +16,7 @@ import { loadTeamList, TEAM_LIST, useSession } from '../composables/useSession'
 import { useSignOut } from '../composables/useSignOut'
 import { writesPending } from '../lib/api'
 import NameSheet from './NameSheet.vue'
+import PageNotOpened from './PageNotOpened.vue'
 import TeamSwitcher from './TeamSwitcher.vue'
 
 const primary = [
@@ -218,6 +219,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
     </nav>
 
     <main id="main" tabindex="-1">
+      <PageNotOpened class="page-not-opened" />
       <!-- Always mounted, so screen readers announce the alert when it appears inside. -->
       <div aria-live="polite">
         <div v-if="nameSaved" class="mt-alert mt-alert--success name-saved">
@@ -499,6 +501,7 @@ main:focus {
   padding-bottom: var(--mt-space-2);
   border-bottom: var(--mt-border-width) solid var(--mt-color-border);
 }
+.page-not-opened,
 .name-saved {
   margin-bottom: var(--mt-space-4);
 }

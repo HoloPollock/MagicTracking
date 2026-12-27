@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppShell from './components/AppShell.vue'
 import AuthLayout from './components/AuthLayout.vue'
 import LoadFailed from './components/LoadFailed.vue'
+import PageNotOpened from './components/PageNotOpened.vue'
 import SigningOut from './components/SigningOut.vue'
 import TeamUnavailablePage from './pages/TeamUnavailablePage.vue'
 import { leaveFailedState, sessionTeam, useSession } from './composables/useSession'
@@ -72,6 +73,7 @@ async function retry() {
     </AuthLayout>
   </main>
   <main v-else-if="route.meta.bare" id="main" tabindex="-1">
+    <PageNotOpened v-if="route.name === 'not-found'" />
     <RouterView />
   </main>
   <AppShell v-else>

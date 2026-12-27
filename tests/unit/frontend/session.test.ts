@@ -928,6 +928,122 @@ describe('switching teams', () => {
     })
   })
 
+  describe('a page that fails to download from the one on screen', () => {
+    const alerts = () => [...document.querySelectorAll('[role="alert"]')]
+    const title = () =>
+      alerts().map((alert) => alert.querySelector('.mt-alert__title')!.textContent)
+    const button = (name: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role="alert"] button')].find(
+        (b) => (b.getAttribute('aria-label') ?? b.textContent.trim()) === name,
+      )!
+    const FIRST = "Couldn't open that page"
+    const AGAIN = "Still couldn't open that page"
+
+    async function logAfterDecks() {
+      stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const app = await appAt('/privacy')
+      app.router.options.history.push(teamRoute('/decks?from=link'))
+      await app.router.push(teamRoute())
+      const fails = (name: string) =>
+        downloadPage(app.router, name, Promise.reject(new TypeError('offline')))
+      const tap = async (path: string) => {
+        await app.router.push(path).catch(() => undefined)
+        await flushPromises()
+      }
+      return { ...app, fails, tap }
+    }
+
+    it('says so first in the page after Back, and Try again loads its full address', async () => {
+      const { router, fails } = await logAfterDecks()
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
+      fails('decks')
+      router.back()
+      await vi.waitFor(() => expect(title()).toEqual([FIRST]))
+      expect(document.querySelector('main')!.firstElementChild).toBe(alerts()[0])
+      expect(router.options.history.location).toBe(teamRoute())
+      button('Try again').click()
+      expect(assign).toHaveBeenCalledExactlyOnceWith(teamRoute('/decks?from=link'))
+      expect(title()).toEqual([FIRST])
+    })
+
+    it('says so after Forward', async () => {
+      const { router, fails } = await logAfterDecks()
+      router.options.history.push('/access-required')
+      router.options.history.go(-1, false)
+      fails('access-required')
+      router.forward()
+      await vi.waitFor(() => expect(title()).toEqual([FIRST]))
+      expect(router.options.history.location).toBe(teamRoute())
+    })
+
+    it('swaps in a new alert for the next failure, keeps focus, and starts over once closed', async () => {
+      const { fails, tap } = await logAfterDecks()
+      fails('decks')
+      await tap(teamRoute('/decks'))
+      const [first] = alerts()
+      button('Try again').focus()
+      fails('results')
+      await tap(teamRoute('/results'))
+      expect(title()).toEqual([AGAIN])
+      expect(alerts()[0]).not.toBe(first)
+      expect(document.activeElement).toBe(button('Try again'))
+
+      button('Close message').click()
+      await flushPromises()
+      expect(title()).toEqual([])
+      expect(document.activeElement!.id).toBe('main')
+      await tap(teamRoute('/decks'))
+      expect(title()).toEqual([FIRST])
+      expect(document.activeElement!.id).toBe('main')
+    })
+
+    it('goes away when another page or a filter opens, but not for "Skip to content"', async () => {
+      const { fails, tap } = await logAfterDecks()
+      fails('decks')
+      await tap(teamRoute('/decks'))
+      await tap(teamRoute('#main'))
+      expect(title()).toEqual([FIRST])
+      await tap(teamRoute('?format=modern'))
+      expect(title()).toEqual([])
+      await tap(teamRoute('/decks'))
+      expect(title()).toEqual([FIRST])
+      await tap('/privacy')
+      expect(title()).toEqual([])
+    })
+
+    it.each(['opened', 'still downloading', 'failed first', 'the page already here'])(
+      'says nothing about a tap whose newer one is %s',
+      async (newer) => {
+        const { router, tap, fails } = await logAfterDecks()
+        const failDecks = holdDownload(router, 'decks')
+        router.push(teamRoute('/decks')).catch(() => undefined)
+        await flushPromises()
+        if (newer === 'failed first') fails('results')
+        if (newer === 'still downloading') {
+          downloadPage(router, 'results', new Promise(() => undefined))
+          void router.push(teamRoute('/results'))
+        } else if (newer === 'opened') await tap('/privacy')
+        else await tap(newer === 'failed first' ? teamRoute('/results') : teamRoute())
+        const before = title()
+        failDecks()
+        await flushPromises()
+        expect(title()).toEqual(before)
+        expect(before).toEqual(newer === 'failed first' ? [FIRST] : [])
+      },
+    )
+
+    it.each(['/login', '/privacy', '/nothing-here'])('says so on %s', async (path) => {
+      stubApi(() => apiError(401, 'unauthenticated'))
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const { router } = await appAt(path)
+      downloadPage(router, 'access-required', Promise.reject(new TypeError('offline')))
+      await router.push('/access-required').catch(() => undefined)
+      await flushPromises()
+      expect(title()).toEqual([FIRST])
+    })
+  })
+
   it('puts the address back when Back fails before any page has opened', async () => {
     stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
     vi.spyOn(console, 'error').mockImplementation(() => undefined)

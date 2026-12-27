@@ -8,3 +8,8 @@ export function reloadWithFreshCode() {
   forgetFailedModulesInSafari()
   window.location.reload()
 }
+
+export function openWithFreshCode(address: string) {
+  forgetFailedModulesInSafari()
+  window.location.assign(address)
+}
