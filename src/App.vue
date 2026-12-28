@@ -42,7 +42,6 @@ async function retry() {
   if (gate.value === 'first-page-failed') return reloadWithFreshCode()
   leaveFailedState()
   const { path, query, hash } = route
-  // A page that didn't download is already logged and on screen (`failedPage`).
   await router.replace({ path, query, hash, force: true }).catch(() => undefined)
   // The Try again button is gone now; put focus at the start of whatever replaced it.
   document.getElementById('main')?.focus()
