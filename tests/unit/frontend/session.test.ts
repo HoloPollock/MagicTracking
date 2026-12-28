@@ -852,7 +852,7 @@ describe('switching teams', () => {
     )
 
     it('remembers its own team, not one whose page never opened, when both that page and its own team fail', async () => {
-      const { router, slow } = await backToSlowTeam()
+      const { router, text, slow } = await backToSlowTeam()
       vi.spyOn(console, 'error').mockImplementation(() => undefined)
       const failDownload = holdDownload(router, 'admin-archetypes')
       router.push(`/t/${TEAM_B}/admin/archetypes`).catch(() => undefined)
@@ -861,6 +861,9 @@ describe('switching teams', () => {
       stubApi(() => apiError(500, 'internal'))
       failDownload()
       await vi.waitFor(() => expect(useSession().status.value).toBe('failed'))
+      await vi.waitFor(() =>
+        expect(text()).toMatch(/Couldn't open that page.*Couldn't load MagicTracking/s),
+      )
       expect(router.currentRoute.value.fullPath).toBe(teamRoute('/team'))
       expect(localStorage.getItem(LAST_TEAM_KEY)).toBe(TEST_TEAM_ID)
     })
