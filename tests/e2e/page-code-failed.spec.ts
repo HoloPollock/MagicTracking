@@ -68,6 +68,47 @@ for (const [how, fail] of Object.entries(FAILURES)) {
   }
 }
 
+for (const [how, fail] of Object.entries(FAILURES)) {
+  test(`Try again on an old address that finds the team, with the script ${how}, never ends on the spinner`, async ({
+    page,
+  }) => {
+    const address = '/decks?from=link#main'
+    await signedIn(page)
+    const noTeams = (route: Route) => route.fulfill({ status: 500, json: {} })
+    await page.route('**/api/v1/teams', noTeams)
+    await page.goto(address)
+    await expectFailureScreen(page)
+
+    await page.unroute('**/api/v1/teams', noTeams)
+    let answer!: () => void
+    const answered = new Promise<void>((resolve) => (answer = resolve))
+    const { seen, allow } = await blockScript(page, 'DecksPage', async (route) => {
+      await answered
+      await fail(route)
+    })
+    const asked = page.waitForRequest('**/assets/DecksPage-*.js')
+    await tryAgain(page).click()
+    await asked
+    await expect(page.getByText('Loading your team…')).toBeVisible()
+    answer()
+    await expectFailureScreen(page)
+    await expect(page.getByRole('alert')).toHaveCount(1)
+    await expect(page).toHaveURL(address)
+    expect(seen.documents).toBe(0)
+
+    const reloaded = page.waitForEvent('load')
+    await tryAgain(page).click()
+    await reloaded
+    await expectFailureScreen(page)
+    expect(seen.documents).toBe(1)
+
+    await allow()
+    await tryAgain(page).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Decks' })).toBeVisible()
+    await expect(page).toHaveURL(`${TEAM}/decks?from=link#main`)
+  })
+}
+
 test('a page already open keeps its address when the next page has its script refused', async ({
   page,
 }) => {

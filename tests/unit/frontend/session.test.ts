@@ -1050,24 +1050,37 @@ describe('switching teams', () => {
       expect(title()).toEqual([])
     })
 
+    it('keeps the part after # when Try again opens the page', async () => {
+      const { router, fails, tap } = await logAfterDecks()
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
+      fails('join')
+      await tap('/join#invite-token')
+      expect(router.currentRoute.value.fullPath).toBe(teamRoute())
+      button('Try again').click()
+      expect(assign).toHaveBeenCalledExactlyOnceWith('/join#invite-token')
+    })
+
     it('says so when Try again on an old address finds the team but not the page', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined)
       stubApi((path) => (path === '/teams' ? apiError(500, 'internal') : undefined))
-      const router = await routerAt('/decks')
-      const errorHandler = vi.fn()
-      const wrapper = mount(App, {
-        global: { plugins: [router], config: { errorHandler } },
-        attachTo: document.body,
-      })
+      const { router, tryAgain, text } = await appAt('/decks')
       stubApi((path) => (path === '/bootstrap' ? json(200, bootstrap) : undefined))
-      downloadPage(router, 'decks', Promise.reject(new TypeError('offline')))
-      await wrapper
-        .findAll('button')
-        .find((b) => b.text() === 'Try again')!
-        .trigger('click')
+      const failDecks = holdDownload(router, 'decks')
+      await tryAgain()!.trigger('click')
       await flushPromises()
-      expect(title()).toEqual([FIRST])
-      expect(failedPage.value!.address).toBe(teamRoute('/decks'))
+      expect(text()).toContain('Loading your team…')
+      expect(title()).toEqual([])
+
+      failDecks()
+      await flushPromises()
+      expect(title()).toEqual(["Couldn't load MagicTracking"])
+      expect(text()).not.toContain('Loading your team…')
+      expect(document.activeElement!.id).toBe('main')
+      expect(reload).not.toHaveBeenCalled()
+      await tryAgain()!.trigger('click')
+      expect(reload).toHaveBeenCalledOnce()
+      expect(router.options.history.location).toBe('/decks')
     })
 
     it('is not on the "Signing out…" page', async () => {
@@ -1569,6 +1582,8 @@ describe('switching teams', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const { router } = await openLogWithBackNotYetUndone('failed')
     expect(failedPage.value).toBeNull()
+    // Opens before the message is due, even when no earlier test has loaded the page's code.
+    downloadPage(router, 'results', Promise.resolve({ render: () => null }))
     const opened = tapped && router.push(teamRoute(tapped))
     window.dispatchEvent(new Event('popstate'))
     await opened

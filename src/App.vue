@@ -9,6 +9,7 @@ import SigningOut from './components/SigningOut.vue'
 import TeamUnavailablePage from './pages/TeamUnavailablePage.vue'
 import { leaveFailedState, sessionTeam, useSession } from './composables/useSession'
 import { reloadWithFreshCode } from './lib/reload'
+import { failedPage } from './router/guards'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,6 +26,7 @@ router.onError((_error, to) => {
 const gate = computed(() => {
   if (route.matched.length === 0) return firstPageFailed.value ? 'first-page-failed' : 'loading'
   if (route.meta.bare) return null
+  if (route.meta.landing && failedPage.value) return 'first-page-failed'
   // Read first: the team isn't reactive, but the status changes whenever it does.
   const loaded = status.value
   // The team being switched to can load before its page's code: it must not fill the page still here.
@@ -40,7 +42,8 @@ async function retry() {
   if (gate.value === 'first-page-failed') return reloadWithFreshCode()
   leaveFailedState()
   const { path, query, hash } = route
-  await router.replace({ path, query, hash, force: true })
+  // A page that didn't download is already logged and on screen (`failedPage`).
+  await router.replace({ path, query, hash, force: true }).catch(() => undefined)
   // The Try again button is gone now; put focus at the start of whatever replaced it.
   document.getElementById('main')?.focus()
 }
@@ -61,7 +64,7 @@ async function retry() {
     <TeamUnavailablePage :removed="gate === 'team-removed'" />
   </main>
   <main v-else-if="gate" id="main" tabindex="-1">
-    <AuthLayout :waiting="gate === 'loading' && !route.meta.landing">
+    <AuthLayout :waiting="gate !== 'failed'">
       <template v-if="gate === 'loading'">
         <h1 class="mt-sr-only">Loading your team</h1>
         <div class="mt-auth__status" role="status">
