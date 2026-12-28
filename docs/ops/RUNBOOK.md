@@ -208,9 +208,30 @@ Vercel's automatic DDoS protection (`sys_dos_mitigation`) is always on and is no
   - CLI: `bunx vercel@68.2.0 firewall traffic list --since <time> --until <time> --dimension rule --json --project magictracking --scope goodbyte --token proxyinjected`.
   - Dashboard: project → **Firewall**.
 - **Where they are not visible:** `vercel.request.count` showed only allowed requests for 2026-12-27 15:54–16:10 UTC, while the metric above showed 226 challenges and 35 failed ones. `firewall alerts list` and the attack status were empty too. So "0 errors" in a health check doesn't rule challenges out.
-- **What sets it off:** Vercel's data names the rule, not the reason. On 2026-12-27 two full e2e runs with four workers in total were challenged. Each time one of about 60 shared Google Cloud addresses that agent sessions send from was challenged for about 4 minutes, starting within 30 seconds of the run. Request volume alone doesn't explain it: from 2026-12-20 to 2026-12-26 the same test browser made about 102,000 requests with no challenge.
+- **What sets it off:** Vercel's data names the rule, not the reason. Each challenged run so far had one of the shared Google Cloud addresses that agent sessions send from challenged, starting early in the run. Request volume alone doesn't explain it: from 2026-12-20 to 2026-12-26 the same test browser made about 102,000 requests with no challenge.
+- **How long it lasts:** it varies, and it can go on for as long as tests keep running. Two runs on 2026-12-27 saw about 4 minutes; a third saw challenges in every minute from 21:56 to 22:12 UTC (#861).
 
-**Running the e2e suite on production:** use one worker per shard, two shards at once.
+#### Running e2e tests on production
+
+CI already runs the full suite on every PR, so production normally needs only the small set.
+
+| Use                | When                                                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Small set**      | Routine production checks.                                                                                                      |
+| **The full suite** | The small set failed for a reason other than a challenge, or someone needs full coverage of a deployment. It may be challenged. |
+
+**Small set:** the sign-in page, a deep link with a reload, the API's JSON 404, one logger save and one results page, at both sizes. Saves and results are stubbed in the browser, so it writes nothing to production.
+
+```bash
+PW_BASE_URL=https://mtgmatchtracking.net bunx playwright test --trace off \
+  --project=mobile --project=desktop --workers=1 --output=test-results/prod-smoke \
+  sign-in deep-link acceptance-logger-save acceptance-results \
+  -g 'leads with the wordmark|loads directly and survives a reload|returns a JSON 404|a save clears the match|win % excludes draws'
+```
+
+It must say `10 passed`. A lower total means a test was renamed: fix the titles after `-g`. Check the signed-out API with `curl -s -o /dev/null -w '%{http_code}\n' https://mtgmatchtracking.net/api/v1/teams`, which must print `401`.
+
+**Full suite:**
 
 ```bash
 for i in 1 2; do
@@ -220,9 +241,27 @@ done
 wait
 ```
 
-Evidence, 2026-12-27 18:22–18:26 UTC: 452 passed, 2 skipped, 7,393 requests, no challenges, 4 minutes. That is one clean run, not a guarantee: a one-worker run that day at 16:04 was challenged on an address the four-worker run had just used.
+**If tests fail,** query the metric above for the run's time window before filing a bug. **A failure with no challenge in its time window is a real failure.** If there were challenges:
 
-If tests fail, query the metric above for the run's time window before filing a bug. If it shows challenges, wait until they stop, then rerun only the failures with the same command, replacing `--shard=$i/2` with `--last-failed`. A test that fails again with no challenge in that window is a real failure. On 2026-12-27 all 109 failures of a challenged run passed this way.
+1. Let the run finish.
+2. Stop all test traffic to production for about 90 seconds.
+3. Rerun only the failures: the same command with `--last-failed` added (for the full suite, in place of `--shard=$i/2`). Keep each `--output`, because the list of failures is stored there. `No tests found` means that shard had nothing to rerun.
+4. Check the metric for the rerun's window too, and repeat from step 2 if it was challenged again.
+
+**What we know, and what we have seen only once:**
+
+- **One worker per shard doesn't prevent challenges.** The full-suite command above ran clean once (2026-12-27 18:22–18:26 UTC: 452 passed, 2 skipped), but a one-worker run at 16:04 that day was challenged. The same evening, 21:56–22:16 UTC, it was challenged 290 times, with 95 failed challenges:
+
+  | Pass                                            | Tests | Passed | Failed | Skipped |
+  | ----------------------------------------------- | ----- | ------ | ------ | ------- |
+  | Full suite                                      | 488   | 343    | 143    | 2       |
+  | `--last-failed`                                 | 143   | 112    | 31     | 0       |
+  | `--last-failed`, shard 2 only                   | 12    | 3      | 9      | 0       |
+  | `--last-failed`, after about 90 s of no traffic | 28    | 28     | 0      | 0       |
+
+- **The failures were the challenges, not the app:** every failed test passed on a rerun, in that run and in an earlier one that day (109 failures).
+- **The 90-second pause worked once** (last row). That is one observation, not proof.
+- **The small set ran once, with no challenge:** 2026-12-28 00:13:11–00:13:21 UTC, 10 passed, 146 requests, 0 challenges. One short run doesn't show that it avoids them.
 
 Don't add a firewall rule or bypass, or pause the protection, to get a run through: that needs a verified owner reply.
 
@@ -436,6 +475,7 @@ Once a day, Ops checks production and posts the result as one comment on the `bo
 - `https://mtgmatchtracking.net/api/v1/health` and `/api/v1/health/db` answer 200 (note the migration hash); an unknown `/api/*` path answers JSON 404; deep links such as `/t/<id>/log` answer 200; signed-out API calls answer 401 JSON with `private, no-store`.
 - The `purge-expired` schedule ran (see [Scheduled jobs](#scheduled-jobs)).
 - Error rate and slow routes for the last 24 h ([Observability](#observability)).
+- Challenges from Vercel's automatic protection in the last 24 h: `vercel.firewall_action.count` by `wafAction` and `asnName` ([how to query it](#challenges-from-vercels-automatic-protection)). Cloud networks are usually our own tests; report a challenge on a home or mobile network, because it may be a real visitor.
 - **Guarded routes of any flag turned on in the last 7 days: error rate and slow routes**, reported in the `board` issue (see [Flag policy](#flag-policy)).
 - **No typed names in workflow logs** (#508): `bash scripts/ops/check-workflow-inputs.sh` on an up-to-date `main` (see [First admin bootstrap](#first-admin-bootstrap)). On a `FAIL` line, post it in that day's `board` comment and give the owner the fix as a diff; the workflows are owner-only files.
 - **Logs are not kept longer than promised** (#512): `VERCEL_TOKEN=proxy-injected bash scripts/ops/check-log-retention.sh`. It asks Vercel for runtime log lines and request records from 31 to 32 days ago and prints `OK …` when none come back.
