@@ -204,7 +204,7 @@ Vercel Firewall custom rules (project → **Firewall**), published 2026-12-06 (#
 Vercel's automatic DDoS protection (`sys_dos_mitigation`) is always on and is not one of our rules. It can answer any request, scripts included, with a `403` and `x-vercel-mitigated: challenge`. A page whose script is challenged can stay blank (#850).
 
 - **Where challenges are visible:**
-  - Connector: `query_observability_metrics`, metric `vercel.firewall_action.count`, grouped by `wafAction` and `wafRuleId`. Add `asnName`, `clientUserAgent` or `requestPath` to see what was hit, and a `unique` aggregation on `clientIp` to count addresses without listing them. Grouping by `wafSource` failed with a `402` (needs a paid Priority project).
+  - Connector: `query_observability_metrics`, metric `vercel.firewall_action.count`, grouped by `wafAction` and `wafRuleId`. Add `asnName`, `clientUserAgent` or `requestPath` to see what was hit, and a `unique` aggregation on `clientIp` to count addresses without listing them. Grouping by `wafSource` failed with a `402` (needs a paid Priority project). Write filters as `wafAction:"challenge"`: on 2026-12-28 `wafAction = 'challenge'` gave no error and counted 0 where there were 341.
   - CLI: `bunx vercel@68.2.0 firewall traffic list --since <time> --until <time> --dimension rule --json --project magictracking --scope goodbyte --token proxyinjected`.
   - Dashboard: project → **Firewall**.
 - **Where they are not visible:** `vercel.request.count` showed only allowed requests for 2026-12-27 15:54–16:10 UTC, while the metric above showed 226 challenges and 35 failed ones. `firewall alerts list` and the attack status were empty too. So "0 errors" in a health check doesn't rule challenges out.
@@ -217,7 +217,7 @@ CI already runs the full suite on every PR, so production normally needs only th
 
 | Use                | When                                                                                                                            |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| **Small set**      | Routine production checks.                                                                                                      |
+| **Small set**      | Routine production checks. It can be challenged too (see below).                                                                |
 | **The full suite** | The small set failed for a reason other than a challenge, or someone needs full coverage of a deployment. It may be challenged. |
 
 **Small set:** the sign-in page, a deep link with a reload, the API's JSON 404, one logger save and one results page, at both sizes. Saves and results are stubbed in the browser, so it writes nothing to production.
@@ -244,7 +244,7 @@ wait
 **If tests fail,** query the metric above for the run's time window before filing a bug. **A failure with no challenge in its time window is a real failure.** If there were challenges:
 
 1. Let the run finish.
-2. Stop all test traffic to production for about 90 seconds.
+2. Stop all test traffic to production for about 2 minutes. One pause may not be enough.
 3. Rerun only the failures: the same command with `--last-failed` added (for the full suite, in place of `--shard=$i/2`). Keep each `--output`, because the list of failures is stored there. `No tests found` means that shard had nothing to rerun.
 4. Check the metric for the rerun's window too, and repeat from step 2 if it was challenged again.
 
@@ -260,8 +260,14 @@ wait
   | `--last-failed`, after about 90 s of no traffic | 28    | 28     | 0      | 0       |
 
 - **The failures were the challenges, not the app:** every failed test passed on a rerun, in that run and in an earlier one that day (109 failures).
-- **The 90-second pause worked once** (last row). That is one observation, not proof.
-- **The small set ran once, with no challenge:** 2026-12-28 00:13:11–00:13:21 UTC, 10 passed, 146 requests, 0 challenges. One short run doesn't show that it avoids them.
+- **A pause doesn't always clear it.** About 90 s was enough once (last row). On 2026-12-28 the first pause of about 2 minutes was not, and the second was (next table).
+- **The small set can be challenged too.** On 2026-12-28 it ran clean at 00:13 UTC (10 passed, 146 requests, 0 challenges), then was challenged that afternoon ([Auditor's runs on #867](https://github.com/HoloPollock/MagicTracking/issues/867)):
+
+  | Run (UTC)                          | Passed  | Challenges | Failed challenges |
+  | ---------------------------------- | ------- | ---------- | ----------------- |
+  | 15:55:31–15:56:19                  | 0 of 10 | 11         | 5                 |
+  | 15:58:20–15:59:09, `--last-failed` | 1 of 10 | 13         | 1                 |
+  | 16:01:09–16:01:17, `--last-failed` | 9 of 9  | 0          | 0                 |
 
 Don't add a firewall rule or bypass, or pause the protection, to get a run through: that needs a verified owner reply.
 
