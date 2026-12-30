@@ -28,13 +28,14 @@ bun run check
 What each command needs:
 
 - **No environment variables or database:** `check` (and its parts), `format`, `build`, `dev`, and `start` (after a `build`). Without a database, `dev` and `start` serve the pages and `/api/v1/health`, but not sign-in or data.
-- **A local Postgres, or `TEST_DATABASE_URL`:** `test:unit`. It needs no `.env`. See [the tests README](./tests/README.md).
+- **PostgreSQL server binaries installed locally, or `TEST_DATABASE_URL`:** `test:unit`. It needs no `.env`. See [the tests README](./tests/README.md).
 - **Chromium for Playwright:** `test:e2e`. It needs no database. See [the tests README](./tests/README.md#end-to-end-tests).
 
 To sign in and save data locally, copy `.env.example` to `.env` and set `DATABASE_URL` (a local Postgres), `BETTER_AUTH_SECRET`, `AUTH_EMAIL_HMAC_KEY` (32 or more characters), and either a Google or Discord client or `AUTH_TEST_MODE=1`. Then:
 
 - Apply the migrations with `bunx drizzle-kit migrate`. [Seed data](./tests/README.md#seed-data-bun-run-dbseed) is optional.
 - Make `BETTER_AUTH_URL` match the address you open, or saving is refused with a 403. `bun run dev` uses port 3000, so either set `http://localhost:3000` or run `bun run dev --port 5173` to match the example.
+- With `AUTH_TEST_MODE=1`, sign in by running `await fetch('/api/auth/test-sign-in', { method: 'POST' })` in the browser console, then open `/teams/new`. The login page has no button for it.
 - `bun run dev` reads `.env`. `bun run start` doesn't, so export the variables for it.
 
 Keep secrets out of `VITE_` variables and source control.
@@ -58,7 +59,7 @@ Commit `bun.lock` when dependency versions change. Use `bun add --exact` or `bun
 
 GitHub Actions runs the same checks, unit and integration tests, and a build on every push and pull request (`.github/workflows/checks.yml`). [Workflows](./docs/p0/ARCHITECTURE.md#workflows) lists the others.
 
-The package manifest overrides every `minimatch` to `11.0.25`. Without it, TypeScript ESLint and `@vue/test-utils` (through `js-beautify` and `editorconfig`) pull `minimatch@10.2.6`, which is affected by [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4), and no fixed 10.x exists. 11.0.25 is the first 11.x without [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr). Recheck it when upgrading those packages, and remove it once they accept a patched version. Workspace checks are run against the overridden dependency tree.
+The package manifest overrides every `minimatch` to `11.0.25`. Without it, TypeScript ESLint and `@vue/test-utils` (through `js-beautify` and `editorconfig`) pull `minimatch@10.2.6`, which is affected by [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4), and no fixed 10.x exists. 11.0.25 is the first 11.x without [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr). Recheck it when upgrading those packages, and remove it once they accept a patched version.
 
 Two more scoped overrides keep `bun audit` clean: `js-beautify` (via `@vue/test-utils`) gets `glob@14.0.7`, because its `^13` range has no fix for [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c), and `@esbuild-kit/core-utils` (a transitive dependency of `drizzle-kit`) gets `esbuild@0.25.12` instead of 0.18.20 ([GHSA-67mh-4wv8-2f99](https://github.com/advisories/GHSA-67mh-4wv8-2f99)). Both are dev tooling; `drizzle-kit generate`/`check` and `js-beautify` were checked on the overridden versions. Remove them once those packages accept patched versions.
 
