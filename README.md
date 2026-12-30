@@ -34,7 +34,7 @@ What each command needs:
 To sign in and save data locally, copy `.env.example` to `.env` and set `DATABASE_URL` (a local Postgres), `BETTER_AUTH_SECRET`, `AUTH_EMAIL_HMAC_KEY` (32 or more characters), and either a Google or Discord client or `AUTH_TEST_MODE=1`. Then:
 
 - Apply the migrations with `bunx drizzle-kit migrate`. [Seed data](./tests/README.md#seed-data-bun-run-dbseed) is optional.
-- Make `BETTER_AUTH_URL` match the address you open, or saving is refused with a 403. `bun run dev` uses port 3000, so either set `http://localhost:3000` or run `bun run dev --port 5173` to match the example.
+- Make `BETTER_AUTH_URL` match the address you open, or saving is refused with a 403. The example is set for `bun run dev` on its default port, 3000.
 - With `AUTH_TEST_MODE=1`, sign in by running `await fetch('/api/auth/test-sign-in', { method: 'POST' })` in the browser console, then open `/teams/new`. The login page has no button for it.
 - `bun run dev` reads `.env`. `bun run start` doesn't, so export the variables for it.
 
