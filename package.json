@@ -36,12 +36,12 @@
     "zod": "4.6.7"
   },
   "overrides": {
-    "minimatch": "11.0.25",
+    "minimatch": "11.0.31",
     "@esbuild-kit/core-utils": {
       "esbuild": "0.25.12"
     },
     "js-beautify": {
-      "glob": "14.0.7"
+      "glob": "15.0.20"
     }
   },
   "devDependencies": {
