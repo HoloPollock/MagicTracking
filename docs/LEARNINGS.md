@@ -52,6 +52,7 @@ Not here: secrets, resource IDs, anything already in the runbook (`docs/ops/RUNB
 - Behind a transaction-mode pooler (Neon's, PgBouncer) a client never gets the 57P01 when its server session is terminated, so waiting for that `error` event hangs; assert the client can no longer query instead. Reproduce locally with `apt-get install pgbouncer` in front of the test cluster (#351).
 - Clock changes in the future are not settled: tzdata 2026f dropped Havana's change on 2027-03-14, which 2026e still has, so a test on that date passes or fails by machine. Test a skipped midnight on a past date (#680).
 - `.for('share', { of: [a, b] })` locks the tables in the order listed, so that order is part of the lock order: `checkInvite` listed the invite first while every other path locks memberships first, and a join racing a demotion deadlocked (#725).
+- Better Auth switches its origin and callback-URL checks off when it loads with `NODE_ENV=test` or `TEST` set. That covers Vitest and the built server in `tests/integration/server.test.ts`, so a foreign origin or `callbackURL` looks accepted there. Test those checks as `tests/integration/auth/request-checks.test.ts` does (#882).
 
 ## QA
 
