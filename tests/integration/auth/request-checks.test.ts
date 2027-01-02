@@ -7,8 +7,6 @@ import { PLACEHOLDER_NAME, googleProfileToUser } from '../../../server/auth/logi
 import { SIGN_IN_ERROR_PATH } from '../../../shared/contracts/access'
 import { databaseUrl } from '../db/test-database'
 
-// Better Auth switches its origin and callback-URL checks off when it loads with NODE_ENV=test or
-// TEST set, as Vitest does. Without this, these tests would not run the checks production runs.
 vi.hoisted(() => {
   vi.stubEnv('NODE_ENV', 'production')
   vi.stubEnv('TEST', '')
@@ -36,13 +34,7 @@ beforeEach(() => {
   fetchStub.mockReset().mockRejectedValue(new Error('no network in tests'))
 })
 
-const userIds: string[] = []
-afterAll(async () => {
-  vi.unstubAllEnvs()
-  vi.unstubAllGlobals()
-  await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
-  await pool.end()
-})
+afterAll(() => pool.end())
 
 const post = (path: string, body: object, headers: Record<string, string> = {}) =>
   auth.handler(
@@ -64,7 +56,6 @@ const signIn = async () => {
       name: PLACEHOLDER_NAME,
     }),
   )
-  userIds.push(user.id)
   const headers = await test.getAuthHeaders({ userId: user.id })
   return { userId: user.id, cookie: headers.get('cookie')! }
 }
@@ -148,8 +139,6 @@ describe('GET /callback/google (#882)', () => {
 
     const accepted = await callback({ cookie: stateCookie })
     expect(accepted.headers.get('location')).toBe('/join')
-    const users = await saved()
-    userIds.push(...users.map((u) => u.id))
-    expect(users).toEqual([{ id: expect.any(String), sessions: 1 }])
+    expect(await saved()).toEqual([{ id: expect.any(String), sessions: 1 }])
   })
 })
