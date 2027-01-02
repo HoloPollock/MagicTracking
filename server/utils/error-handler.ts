@@ -13,9 +13,9 @@ export default defineErrorHandler((error, event) => {
     fromMiddleware === undefined && error.status === 400 && !(error.cause instanceof Error)
   const thrown = badPath ? new AppError('not_found', 'That address isn’t valid.') : error.cause
   const { status, body } = toErrorResponse(thrown ?? error, requestId)
+  const headers = new Headers(event instanceof H3Event ? event.res.errHeaders : undefined)
   // Route-rule headers are lost on a thrown error, so error bodies set their own (#117 QA).
-  return Response.json(body, {
-    status,
-    headers: { 'x-request-id': requestId, 'cache-control': 'private, no-store' },
-  })
+  headers.set('x-request-id', requestId)
+  headers.set('cache-control', 'private, no-store')
+  return Response.json(body, { status, headers })
 })

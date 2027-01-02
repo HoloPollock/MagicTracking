@@ -1,3 +1,4 @@
+import type { H3Event } from 'nitro/h3'
 import { createAuth, type Auth } from './auth'
 
 export { isTestModeEnabled } from './auth'
@@ -17,8 +18,16 @@ export async function getAuth(): Promise<Auth> {
 }
 
 /** The signed-in user for a request, or null. Membership is resolved separately (#69). */
-export async function getCurrentUser(request: Request) {
+export async function getCurrentUser(event: H3Event) {
   const auth = await getAuth()
-  const result = await auth.api.getSession({ headers: request.headers })
-  return result?.user ?? null
+  const { headers, response } = await auth.api.getSession({
+    headers: event.req.headers,
+    returnHeaders: true,
+  })
+  if (!response) return null
+  for (const cookie of headers.getSetCookie()) {
+    event.res.headers.append('set-cookie', cookie)
+    event.res.errHeaders.append('set-cookie', cookie)
+  }
+  return response.user
 }

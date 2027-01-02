@@ -176,6 +176,28 @@ describe('test-mode sign-in and the current-user helper', () => {
     expect(await auth.api.getSession({ headers: new Headers() })).toBeNull()
   })
 
+  it('renews a day-old session with a Secure cookie outside local http (#881)', async () => {
+    const https = createAuth(db, { ...env, BETTER_AUTH_URL: 'https://app.example.test' })
+    const ctx = await https.$context
+    const user = await ctx.test.saveUser(
+      ctx.test.createUser({ email: `renew-${run}@users.invalid`, name: PLACEHOLDER_NAME }),
+    )
+    const headers = await ctx.test.getAuthHeaders({ userId: user.id })
+    await db.execute(
+      sql`UPDATE session SET expires_at = now() + interval '5 days' WHERE user_id = ${user.id}`,
+    )
+    const renewed = await https.api.getSession({ headers, returnHeaders: true })
+    const [cookie, ...others] = renewed.headers.getSetCookie()
+    expect(others).toEqual([])
+    expect(cookie?.split('; ').slice(1).sort()).toEqual([
+      'HttpOnly',
+      'Max-Age=604800',
+      'Path=/',
+      'SameSite=Lax',
+      'Secure',
+    ])
+  })
+
   it('refuses a short HMAC key', () => {
     expect(() => createAuth(db, { ...env, AUTH_EMAIL_HMAC_KEY: 'short' })).toThrow(/at least 32/)
   })

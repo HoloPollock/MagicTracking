@@ -11,7 +11,7 @@ import { pathTeamId } from '../../../../utils/viewer'
  * `idempotencyKey` returns the original 201; a different body with that key is 409.
  */
 export default defineHandler(async (event) => {
-  const user = await getCurrentUser(event.req)
+  const user = await getCurrentUser(event)
   if (!user) throw new AppError('unauthenticated', 'Sign in to continue.')
   const input = await readJsonBody(event, createMatchRequestSchema)
   const { db } = await import('../../../../db/client')

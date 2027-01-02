@@ -13,7 +13,7 @@ const TEAM_PATH = /^\/api\/v1\/teams\/([^/]+)(?:\/|$)/
 export default defineHandler(async (event) => {
   const teamId = TEAM_PATH.exec(event.url.pathname)?.[1]
   if (teamId === undefined) return
-  const user = await getCurrentUser(event.req)
+  const user = await getCurrentUser(event)
   const { db } = await import('../db/client')
   event.context.viewer = await resolveMembership(db, user, teamId)
 })
