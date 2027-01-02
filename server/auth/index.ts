@@ -1,3 +1,4 @@
+import { APIError } from 'better-auth'
 import type { H3Event } from 'nitro/h3'
 import { createAuth, type Auth } from './auth'
 
@@ -20,14 +21,17 @@ export async function getAuth(): Promise<Auth> {
 /** The signed-in user for a request, or null. Membership is resolved separately (#69). */
 export async function getCurrentUser(event: H3Event) {
   const auth = await getAuth()
-  const { headers, response } = await auth.api.getSession({
-    headers: event.req.headers,
-    returnHeaders: true,
-  })
-  if (!response) return null
-  for (const cookie of headers.getSetCookie()) {
+  const session = await auth.api
+    .getSession({ headers: event.req.headers, returnHeaders: true })
+    .catch((error: unknown) => {
+      const endedDuringRenewal = error instanceof APIError && error.status === 'UNAUTHORIZED'
+      if (endedDuringRenewal) return null
+      throw error
+    })
+  if (!session?.response) return null
+  for (const cookie of session.headers.getSetCookie()) {
     event.res.headers.append('set-cookie', cookie)
     event.res.errHeaders.append('set-cookie', cookie)
   }
-  return response.user
+  return session.response.user
 }
