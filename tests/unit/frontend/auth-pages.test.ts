@@ -76,6 +76,16 @@ describe('login', () => {
     expect(signIn).toHaveBeenCalledOnce()
   })
 
+  it('sends no invite preview before the sign-in', async () => {
+    const fetch = api({})
+    const signIn = vi.spyOn(authClient, 'signIn').mockReturnValue(new Promise(() => {}))
+    const { wrapper } = await mountAt('/login')
+    await button(wrapper, 'Continue with Google').trigger('click')
+    await flushPromises()
+    expect(signIn).toHaveBeenCalledOnce()
+    expect(fetch.mock.calls.filter(([url]) => url.includes('/invites/preview'))).toEqual([])
+  })
+
   it('shows the spinner on Discord when Discord is pressed, and keeps Google’s logo', async () => {
     vi.spyOn(authClient, 'signIn').mockReturnValue(new Promise(() => {}))
     const { wrapper } = await mountAt('/login')
@@ -320,6 +330,123 @@ describe('join', () => {
 
     expect(wrapper.get('[role="alert"]').text()).toContain("Sign-in didn't finish")
   })
+
+  describe('pressing a provider button', () => {
+    /** Opens a valid link, then answers every later preview with `again`; `steps` is what was sent since. */
+    async function openInvite(again: () => Response | Promise<Response>) {
+      const steps: string[] = []
+      let opened = false
+      const fetch = api({
+        '/invites/preview': (init) => {
+          if (!opened) return valid()
+          steps.push(`preview ${tokenIn(init)}`)
+          return again()
+        },
+      })
+      const signIn = vi.spyOn(authClient, 'signIn').mockImplementation((provider) => {
+        steps.push(`sign in with ${provider}`)
+        return new Promise(() => {})
+      })
+      const mounted = await mountAt(`/join#${TOKEN}`)
+      opened = true
+      const press = async (name: string) => {
+        await button(mounted.wrapper, `Continue with ${name}`).trigger('click')
+        await flushPromises()
+      }
+      return { ...mounted, fetch, signIn, steps, press }
+    }
+
+    it("previews this tab's invite again before it starts the sign-in", async () => {
+      const { steps, press } = await openInvite(valid)
+      await press('Google')
+      expect(steps).toEqual([`preview ${TOKEN}`, 'sign in with google'])
+    })
+
+    it('keeps the token out of the page, every address and storage', async () => {
+      const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+        vi.spyOn(console, level),
+      )
+      const { wrapper, router, fetch, signIn, press } = await openInvite(valid)
+      await press('Google')
+      expect(signIn).toHaveBeenCalledWith('google', '/join')
+      expect(router.currentRoute.value.fullPath).toBe('/join')
+      expect(fetch.mock.calls.map(([url]) => url).join()).not.toContain(TOKEN)
+      expect(wrapper.html()).not.toContain(TOKEN)
+      expect(JSON.stringify([{ ...sessionStorage }, { ...localStorage }])).not.toContain(TOKEN)
+      expect(JSON.stringify(logs.map((log) => log.mock.calls))).not.toContain(TOKEN)
+    })
+
+    it.each([
+      ['expired', 'This invite link has expired'],
+      ['revoked', 'This invite link was turned off'],
+      ['invalid', "This invite link doesn't work"],
+    ])('shows the %s screen instead of going to the provider', async (status, heading) => {
+      const { wrapper, signIn, press } = await openInvite(() => json(200, { status }))
+      await press('Google')
+      expect(wrapper.get('h1').text()).toBe(heading)
+      expect(document.activeElement).toBe(wrapper.get('h1').element)
+      expect(signIn).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem('mt:joining-team')).toBeNull()
+    })
+
+    it.each([
+      ['offline', () => Promise.reject(new TypeError('Failed to fetch'))],
+      ['a server fault', down],
+      [
+        'too many requests',
+        () => json(429, { error: { code: 'rate_limited', message: 'x', requestId: 'r' } }),
+      ],
+    ])('says sign-in did not finish on %s, and pressing again retries', async (_what, failure) => {
+      let up = false
+      const { wrapper, signIn, steps, press } = await openInvite(() => (up ? valid() : failure()))
+      await press('Discord')
+      expect(wrapper.get('[role="alert"]').text()).toContain("Sign-in didn't finish")
+      expect(signIn).not.toHaveBeenCalled()
+
+      up = true
+      await press('Discord')
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(steps).toEqual([`preview ${TOKEN}`, `preview ${TOKEN}`, 'sign in with discord'])
+    })
+
+    it('starts one sign-in for two quick presses, showing Opening for the whole wait', async () => {
+      let answer!: (response: Response) => void
+      const { wrapper, steps } = await openInvite(
+        () => new Promise<Response>((resolve) => (answer = resolve)),
+      )
+      const google = button(wrapper, 'Continue with Google')
+      const discord = button(wrapper, 'Continue with Discord')
+      await google.trigger('click')
+      await google.trigger('click')
+      await discord.trigger('click')
+      expect(google.text()).toBe('Opening Google…')
+      expect(discord.attributes('aria-disabled')).toBe('true')
+      expect(steps).toEqual([`preview ${TOKEN}`])
+
+      answer(valid())
+      await flushPromises()
+      await google.trigger('click')
+      expect(google.text()).toBe('Opening Google…')
+      expect(steps).toEqual([`preview ${TOKEN}`, 'sign in with google'])
+    })
+
+    it.each([
+      ['another invite link opens', '/join#second'],
+      ['they leave the page', '/login'],
+    ])('does not go to the provider when %s during the wait', async (_what, to) => {
+      let answer!: (response: Response) => void
+      const { router, signIn, press } = await openInvite(
+        () => new Promise<Response>((resolve) => (answer = resolve)),
+      )
+      await press('Google')
+      const answerFirst = answer
+      await router.push(to)
+      answerFirst(valid())
+      await flushPromises()
+      expect(signIn).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem('mt:joining-team')).toBeNull()
+    })
+  })
 })
 
 const NO_ACCESS = () =>
@@ -347,6 +474,7 @@ async function returnFromProvider(join: (init?: RequestInit) => Response, { subm
   const spy = vi.spyOn(authClient, 'signIn').mockResolvedValue()
   const first = await mountAt(`/join#${TOKEN}`)
   await button(first.wrapper, 'Continue with Google').trigger('click')
+  await flushPromises()
   expect(spy).toHaveBeenCalledWith('google', '/join')
   first.wrapper.unmount()
   resetSessionForTests()
@@ -597,6 +725,7 @@ describe('join: redeeming the invite', () => {
     vi.spyOn(authClient, 'signIn').mockResolvedValue()
     const first = await mountAt(`/join#${TOKEN}`)
     await button(first.wrapper, 'Continue with Google').trigger('click')
+    await flushPromises()
     first.wrapper.unmount()
     resetSessionForTests()
     const fetch = api({ '/bootstrap': () => json(200, bootstrapFixture) })
@@ -1309,6 +1438,7 @@ describe('join: redeeming the invite', () => {
     vi.spyOn(authClient, 'signIn').mockResolvedValue()
     const first = await mountAt(`/join#${TOKEN}`)
     await button(first.wrapper, 'Continue with Google').trigger('click')
+    await flushPromises()
     first.wrapper.unmount()
     resetSessionForTests()
     const fetch = api({}) // bootstrap answers 401

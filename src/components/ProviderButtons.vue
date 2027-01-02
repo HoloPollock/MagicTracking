@@ -12,8 +12,10 @@ const props = defineProps<{
   primary?: Provider | null | undefined
   /** The server reported that the last sign-in didn't finish (`/login?error=sign_in_failed`). */
   failedBefore?: boolean
+  /** Resolving `false` stays on this page. */
+  beforeSignIn?: () => Promise<boolean>
 }>()
-const emit = defineEmits<{ failed: []; started: [] }>()
+const emit = defineEmits<{ failed: [] }>()
 const pending = ref<Provider | null>(null)
 const failed = ref(false)
 const providers = computed(() => {
@@ -35,8 +37,8 @@ async function start(provider: Provider) {
   pending.value = provider
   failed.value = false
   rememberAttempt(provider)
-  emit('started')
   try {
+    if (props.beforeSignIn && !(await props.beforeSignIn())) return
     await authClient.signIn(provider, props.callbackUrl)
   } catch {
     pending.value = null
