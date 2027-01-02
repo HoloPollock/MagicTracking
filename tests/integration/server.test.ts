@@ -1521,12 +1521,14 @@ describe('built server', () => {
       const created = await send('/teams', session.cookie, { name: 'Renewal', displayName: 'Me' })
       const { teamId } = createTeamResponseSchema.parse(await created.json())
       teamIds.push(teamId)
-      for (const [team, status] of [
-        [teamId, 200],
-        [randomUUID(), 404],
+      for (const [path, status, body] of [
+        [`/teams/${teamId}/bootstrap`, 200],
+        [`/teams/${randomUUID()}/bootstrap`, 404],
+        // The middleware and the handler both read the session here; the cookie is still sent once.
+        [`/teams/${teamId}/matches`, 422, {}],
       ] as const) {
         await age(session.userId, 2)
-        const res = await send(`/teams/${team}/bootstrap`, session.cookie)
+        const res = await send(path, session.cookie, body)
         expect(res.status).toBe(status)
         await expectRenewed(res, session)
       }
