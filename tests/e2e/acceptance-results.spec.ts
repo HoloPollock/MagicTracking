@@ -292,6 +292,7 @@ for (const held of [true, false]) {
       await page.getByRole('button', { name: /^Filters/ }).click()
       const filters = page.getByRole('dialog', { name: 'Filters' })
       await filters.getByRole('combobox', { name: 'Own archetype' }).fill('Boros')
+      await expect(filters.getByRole('option', { name: /^Boros Energy/ })).toBeVisible()
       await page.keyboard.press('Enter')
       const chosen = filters.getByRole('group', { name: 'Own archetype' })
       await expect(chosen).toContainText('Boros Energy')
