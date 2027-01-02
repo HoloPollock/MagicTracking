@@ -1,0 +1,75 @@
+[
+ {
+  "verdict": "rejected",
+  "fingerprint": "agents/qa.md:merge-not-bound-to-tested-head",
+  "title": "QA's squash merge is not bound to the commit QA tested (process hardening, no lower-trust actor shown)",
+  "description": "QA fetches the PR head once and later merges by PR number without stating that commit, and no reviewed step compares the head. A commit pushed in between would be merged untested. The source shows this only for peers that already hold write access; it does not show a lower-trust principal who can use it.",
+  "claimed_root_cause": "agents/qa.md gives the merge command without the merge API's sha parameter and has no step that compares the current head with the tested head.",
+  "trace": [
+   {
+    "kind": "entrypoint",
+    "file": "agents/qa.md",
+    "line": 20,
+    "scope": "Each shift: Queue",
+    "description": "QA takes open non-draft PRs labelled status:in-review; the label is the selector, and the head branch stays writable during review."
+   },
+   {
+    "kind": "propagation",
+    "file": "agents/qa.md",
+    "line": 61,
+    "scope": "Review procedure: Execution",
+    "description": "The PR head is fetched once into a local branch, and checks, tests and gates apply to that copy."
+   },
+   {
+    "kind": "sink",
+    "file": "agents/qa.md",
+    "line": 155,
+    "scope": "Report and decide",
+    "description": "Squash merge by PR number with merge_method and commit_title only."
+   }
+  ],
+  "evidence": [
+   {
+    "file": "agents/qa.md",
+    "line": 155,
+    "description": "The merge command passes no sha. No later step in the file compares the head."
+   },
+   {
+    "file": "agents/qa.md",
+    "line": 195,
+    "description": "'Never merge a PR you have not run yourself in this shift' names the PR, not the commit."
+   },
+   {
+    "file": "agents/dev-backend.md",
+    "line": 13,
+    "description": "The documented push to an in-review PR is a developer agent merging main into its own conflicting PR."
+   },
+   {
+    "file": "agents/README.md",
+    "line": 76,
+    "description": "All agents act through the owner's GitHub account, so a developer agent is not a lower-privileged credential than QA."
+   },
+   {
+    "file": "agents/README.md",
+    "line": 145,
+    "description": "'Never push to main' is an instruction to agents; developer agents push branches with the same account."
+   },
+   {
+    "file": "agents/auditor.md",
+    "line": 53,
+    "description": "main has no branch protection on this plan, so a write-access holder does not need this race to put a commit on main. Direct commits are only detected afterwards."
+   },
+   {
+    "file": ".github/workflows/qa-dispatch.yml",
+    "line": 28,
+    "description": "The event-driven QA start requires a same-repo head, so a fork PR does not start QA this way."
+   },
+   {
+    "file": "docs/security/THREAT_MODEL.md",
+    "line": 11,
+    "description": "The lowest-trust GitHub principal is a fork PR author; the developer agents are not listed as a separate lower-trust principal."
+   }
+  ],
+  "reason": "The source fact holds: the merge is not pinned to the tested head. The security claim does not, because no lower-trust actor is shown to control the moved head. (1) Developer agents use the owner's account with write access and main is unprotected, so a late push gives them no code inclusion they could not already cause. It is an accidental race or rule-breaking between equal-trust peers. It could make an untested commit look like a QA-merged PR to the Auditor's direct-commit check, which is an audit-integrity weakness, not a crossed boundary. (2) A fork author would need a write-access account to put status:in-review on their PR (GitHub permission behaviour, not in source). No reviewed role file, issue template or workflow queues an outside PR, and the event path rejects fork heads (qa-dispatch.yml:28). That route therefore rests on a hypothetical, undocumented trusted action, after which the author would also have to push inside QA's review window. Keep as process hardening: add -f sha=<head fetched for testing> to the merge command so a moved head is refused (409 per GitHub's documented API, not checked here) and reviewed again. The owner makes this change, since agents/** is owner-only. Reopen as a candidate if fork or outside-contributor PRs are ever queued for QA."
+ }
+]

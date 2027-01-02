@@ -1,0 +1,48 @@
+{
+ "run_id": "2027-01-02-run-5",
+ "repo": "HoloPollock/MagicTracking",
+ "target": "<target>",
+ "source_ref": {
+  "commit": "e74a98bd0c9a3ad37d26982cc49d03758261a154",
+  "branch": "origin/main",
+  "dirty": false
+ },
+ "profile": "quick",
+ "scope_paths": [
+  "."
+ ],
+ "budget": {
+  "max_agent_invocations": 25,
+  "spent": 16
+ },
+ "execution_policy": "sandboxed-source-and-local-only",
+ "selected_companions": [
+  "WEB-PROTOCOL-AND-AUTH.md",
+  "DATA-ISOLATION-AND-LIFECYCLE.md",
+  "SUPPLY-CHAIN-AND-RELEASE.md",
+  "CLIENT-SIDE.md",
+  "CLOUD-AND-DEPLOYMENT.md",
+  "AI-AND-LLM.md"
+ ],
+ "prior_runs": [
+  "run-1 (926451c)",
+  "run-2 (7b01cf6)",
+  "run-3 (f7657d3)",
+  "run-4 (6ab5406)"
+ ],
+ "shared_file_owners": {
+  "run-metadata.json": "parent",
+  "architecture.md": "parent",
+  "coverage-ledger.json": "parent",
+  "findings.json": "parent",
+  "REPORT.md": "parent",
+  "FINDINGS-DETAIL.md": "parent",
+  "NEEDS-VALIDATION.md": "parent"
+ },
+ "trigger": "Scheduled weekly audit (Saturday)",
+ "run_status": "complete",
+ "budget_plan": "4 recon + up to 11 hunters + 1 final critic (quick) + at least 9 validation reserve = 25.",
+ "local_execution": "unavailable: node_modules absent (installing forbidden) and the full sandbox unproven. All checks source-only.",
+ "final_critic": "crit-final: 0 missing units, 0 reassign_ids, 2 prior leads resolved.",
+ "validation": "ver-merge: 1 candidate, rejected. Quick profile: Phase 3 and Phase 5 merged."
+}
