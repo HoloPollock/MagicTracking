@@ -87,22 +87,36 @@ onBeforeUnmount(() => {
   request?.abort()
 })
 
+/** The server answers `invalid` for a short or malformed token, so there's no pre-check here. */
+const askPreview = (signal: AbortSignal) =>
+  apiRequest('/invites/preview', {
+    method: 'POST',
+    body: { token },
+    schema: invitePreviewResponseSchema,
+    signal,
+    timeoutMs: 10_000,
+  })
 async function check() {
   if (missing.value || request || unmounted) return
   failed.value = false
   const mine = (request = new AbortController())
   try {
-    // The server answers `invalid` for a short or malformed token, so there's no pre-check here.
-    const answer = await apiRequest('/invites/preview', {
-      method: 'POST',
-      body: { token },
-      schema: invitePreviewResponseSchema,
-      signal: mine.signal,
-      timeoutMs: 10_000,
-    })
+    const answer = await askPreview(mine.signal)
     if (answer.status !== 'valid' || (await whoIsHere())) preview.value = answer
   } catch {
     if (!mine.signal.aborted) failed.value = true
+  } finally {
+    if (request === mine) request = null
+  }
+}
+async function pointJoinCookieAtThisInvite() {
+  const mine = (request = new AbortController())
+  try {
+    const answer = await askPreview(mine.signal)
+    if (leavingFor) throw new Error('Leaving the page')
+    if (answer.status === 'valid') rememberJoining(answer.teamName)
+    else await show(answer)
+    return answer.status === 'valid'
   } finally {
     if (request === mine) request = null
   }
@@ -368,7 +382,7 @@ watchEffect(() => {
         </p>
       </div>
       <!-- Back from the provider, this page redeems the invite from the server's join-state cookie. -->
-      <ProviderButtons callback-url="/join" @started="rememberJoining(preview.teamName)" />
+      <ProviderButtons callback-url="/join" :before-sign-in="pointJoinCookieAtThisInvite" />
       <div class="mt-hint">
         <p class="mt-hint__title">Use the same sign-in every time</p>
         <p class="mt-help">

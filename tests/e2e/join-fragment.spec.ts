@@ -137,3 +137,57 @@ test('still opens the team when the same link is opened again while joining', as
   await expect(page.getByRole('status')).toContainText('Welcome to Team Thursday')
   expect(new URL(page.url()).pathname).toBe(`/t/${E2E_TEAM_ID}`)
 })
+
+test('with two invite links open, signing in joins the team of the tab it started from', async ({
+  page,
+  context,
+}) => {
+  const teams: Record<string, string> = { [`${TOKEN}-a`]: 'Team A', [`${TOKEN}-b`]: 'Team B' }
+  let cookieTeam = ''
+  let signedIn = false
+  let joinedTeam = ''
+  const sent: string[] = []
+  await context.route('**/api/v1/invites/preview', (route) => {
+    const { token } = route.request().postDataJSON() as { token: string }
+    cookieTeam = teams[token]!
+    sent.push(`preview ${cookieTeam}`)
+    return route.fulfill({ json: { status: 'valid', teamName: cookieTeam } })
+  })
+  await context.route('**/api/v1/teams', (route) =>
+    signedIn
+      ? route.fulfill({ json: teamsList(joinedTeam ? 'member' : null) })
+      : route.fulfill({
+          status: 401,
+          json: { error: { code: 'unauthenticated', message: 'x', requestId: 'r' } },
+        }),
+  )
+  await context.route('**/api/auth/sign-in/social', (route) => {
+    sent.push('sign in')
+    signedIn = true
+    return route.fulfill({ json: { url: '/join' } })
+  })
+  await context.route('**/api/v1/join', (route) => {
+    const { token } = route.request().postDataJSON() as { token?: string }
+    joinedTeam = token ? teams[token]! : cookieTeam
+    return route.fulfill({
+      json: buildJoin('joined', { teamId: E2E_TEAM_ID, teamName: joinedTeam }),
+    })
+  })
+  await context.route('**/api/v1/teams/*/bootstrap', (route) =>
+    route.fulfill({ json: buildBootstrap({ team: { name: joinedTeam } }) }),
+  )
+
+  await page.goto(`/join#${TOKEN}-a`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Join Team A' })).toBeVisible()
+  const other = await context.newPage()
+  await other.goto(`/join#${TOKEN}-b`)
+  await expect(other.getByRole('heading', { level: 1, name: 'Join Team B' })).toBeVisible()
+
+  await page.bringToFront()
+  await page.getByRole('button', { name: 'Continue with Google' }).click()
+  await page.getByLabel('Your name on this team').fill('Mina Torres')
+  await page.getByRole('button', { name: 'Join team' }).click()
+  await expect(page.getByRole('status')).toContainText('Welcome to Team A')
+  expect(joinedTeam).toBe('Team A')
+  expect(sent).toEqual(['preview Team A', 'preview Team B', 'preview Team A', 'sign in'])
+})
