@@ -157,11 +157,132 @@ Neon has no separate backup job: every branch keeps a **history window**, and a 
 3. Check it: `neon diff <source branch> --branch rehearsal/restore-<n> --project-id <neon project> --api-key proxy-injected` compares the schemas. Row-level checks need a Postgres connection, which agent sandboxes don't have (the database hosts don't resolve).
 4. Delete it: `neon branches delete rehearsal/restore-<n> …`. It is billed storage while it exists.
 
-**Restoring production** (replacing the default branch's data with a past point) changes production data, so it needs a verified owner approval (ops.md) and is done from the Neon console's restore page with the owner. A rollback of the app never restores the database (see Rollback).
-
 **Rehearsed** 2026-12-05 (#233) on the synthetic `dev` branch: a branch at 19:55 UTC (2 h back) was created (resolved to LSN `0/1C2C850`), `neon diff` against `dev` showed no schema differences, and it was deleted. A point 8 h back was refused with the retention error. Not yet proven: that restored **rows** match the past state, because `dev` holds no data until the migration workflow runs (#101). Next rehearsal after that: branch `dev` from before its first migration and expect `neon diff` to show the tables missing.
 
 **Rehearsed again** 2026-12-08 (#233) after the window was raised to 7 days: on `dev`, branches at 8 h back (LSN `0/1F56568`, older than the old 6-hour window) and 5 h back (LSN `0/1F76F58`) were both created, `neon diff` against `dev` showed no schema differences, and both were deleted. Points older than 6 hours now restore.
+
+### Restoring production
+
+Replacing production's data with a past point needs a verified owner approval (ops.md). **The owner does every step below**, in the Neon and Vercel dashboards, because agent sessions can't reach the database; Ops prepares the restore point with them and does the steps marked Ops. A rollback of the app never restores the database (see Rollback).
+
+A restore also undoes everything people did for their safety since that point: erased people come back, removed members regain access, and revoked links and ended sessions work again. So the app stays **paused** until that is corrected. Never paste a name, an ID, or a query result from these steps into GitHub.
+
+**Why pause, then restore `main` from its own history** (rehearsed on Neon, 2027-01-02, #884, on a root branch like `main` with a child like `dev`):
+
+| Way                                                            | What happened                                                                                                                                                                                                     | Use it? |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Restore the branch from its own history                        | It stayed a root branch with the same ID and compute, so the connection string doesn't change. Its child stayed with it. Neon kept the replaced data as a separate branch, which could be deleted at once         | **Yes** |
+| Correct a second branch first, then restore the branch from it | The restored branch became a child of the corrected one, and that one a child of the old copy. Neon then refused to delete either ("cannot delete branch that has children"), so the old data would stay for good | No      |
+
+**Before**
+
+1. **Pause the app:** Vercel → `magictracking` → Settings → General → **Pause Project**. `https://mtgmatchtracking.net/api/v1/health` must answer 503 before you go on. Nobody can now change data, or reach the data before it is corrected. Merge nothing until step 12: Vercel doesn't build what is pushed while paused.
+2. **Write down the restore point** in UTC, inside the 7-day window, for example `2027-01-02T09:30:00Z`. To look at the data first, use a throwaway branch of `main` (above), and delete it before step 5.
+3. **List what changed after it.** In Neon → SQL Editor, branch `main`, run this with the restore point filled in, in all three places. Read it through: it shows every removal, departure, role change, rename, new member, and erasure (`Former member`) since then, and the flags that changed.
+
+   ```sql
+   select t.name as team, m.display_name as what, m.role || ', ' || m.status as now_is,
+          m.created_at > '<restore point>' as joined_after, m.updated_at, m.id
+   from membership m join team t on t.id = m.team_id
+   where m.updated_at > '<restore point>'
+   union all
+   select 'flag', key || ' (' || scope || ')', case when enabled then 'on' else 'off' end,
+          null, updated_at, coalesce(team_id, membership_id)
+   from feature_flag where updated_at > '<restore point>'
+   order by 5;
+   ```
+
+4. **Copy the same list for step 7.** It holds IDs, roles and dates only. Keep the one line of output somewhere private until step 13. If a change on it is part of the accident you are undoing, delete that entry (`{…}`) from the line.
+
+   ```sql
+   select coalesce(jsonb_agg(jsonb_build_object('id', id, 'role', role, 'status', status,
+            'removed_at', removed_at, 'erased', user_id is null)), '[]') as changes
+   from membership where updated_at > '<restore point>';
+   ```
+
+   **If `main` can't be read,** build the line by hand from the private erasure note ([Account deletion requests](#account-deletion-requests), step 5): `[{"id":"<membership id>","erased":true}]`, with one `{…}` per person. Removals and role changes are then unknown, so ask each team's admins to check their Members page after step 11.
+
+**Restore and correct**
+
+5. **Restore:** Neon → branch `main` → **Backup & Restore** → **From history**, the restore point, **Next**, **Restore**. Don't use "From another branch" (table above). Neon keeps the replaced data as a new branch named `main_old_<time>`. Set that branch to expire in 6 days straight away, in case step 13 is forgotten.
+6. **Bring the schema up to date**, in case a migration ran after the restore point: Actions → **Migrate database** → target `main`, `confirm` typed `migrate production`. With nothing pending it changes nothing.
+7. **Correct the data.** In the SQL Editor, branch `main`, paste the line from step 4 over the `[]` between the two `$list$` marks and run the whole block. It ends every session and unfinished sign-in, revokes every invite link, erases again (the same changes as `server/cli/erase-member.ts`), then re-applies removals, departures and role changes. It is one statement, so it either does all of it or nothing.
+
+   ```sql
+   do $$
+   declare
+     changes jsonb := $list$[]$list$;
+     erased_users text[];
+     stuck text;
+   begin
+     delete from session;
+     delete from verification;
+     update invite set revoked_at = now() where revoked_at is null;
+
+     select coalesce(array_agg(m.user_id), '{}') into erased_users
+     from membership m join jsonb_to_recordset(changes) as c(id uuid, erased boolean) on c.id = m.id
+     where c.erased and m.user_id is not null;
+     delete from member_preference where membership_id in
+       (select id from membership where user_id = any(erased_users));
+     update membership set display_name = 'Former member', status = 'removed',
+       removed_at = coalesce(removed_at, now()), updated_at = now()
+     where user_id = any(erased_users);
+     delete from "user" u where u.id = any(erased_users)
+       or not exists (select from membership m where m.user_id = u.id);
+
+     update membership m set role = c.role, status = c.status, removed_at = c.removed_at, updated_at = now()
+     from jsonb_to_recordset(changes) as c(id uuid, role text, status text, removed_at timestamptz)
+     where m.id = c.id and c.role is not null;
+
+     update team t set emptied_at =
+       (select coalesce(max(m.removed_at), now()) from membership m where m.team_id = t.id)
+     where t.emptied_at is null
+       and not exists (select from membership m where m.team_id = t.id and m.status = 'active');
+
+     select string_agg(t.id::text, ', ') into stuck from team t
+     where exists (select from membership m where m.team_id = t.id and m.status = 'active')
+       and not exists (select from membership m
+                       where m.team_id = t.id and m.status = 'active' and m.role = 'admin');
+     if stuck is not null then
+       raise exception 'Nothing was changed. These teams would have no admin: %', stuck;
+     end if;
+   end $$;
+   ```
+
+   - **"These teams would have no admin":** the team's admin joined after the restore point, so they aren't in the restored data. Choose a member who is, set `"role":"admin"` in their entry (or add `{"id":"<membership id>","role":"admin","status":"active"}`), and run the block again.
+   - It also deletes sign-ins that belong to no team, because someone who joined and was erased after the restore point is otherwise missed. Anyone else affected just signs in again.
+
+8. **Check while still paused.** Paste the same line over the `[]` again. Every number must be 0.
+
+   ```sql
+   with c as (
+     select * from jsonb_to_recordset($list$[]$list$::jsonb)
+       as x(id uuid, role text, status text, erased boolean)
+   )
+   select
+     (select count(*) from session) as sessions,
+     (select count(*) from invite where revoked_at is null) as active_links,
+     (select count(*) from c join membership m using (id)
+      where c.erased and (m.user_id is not null or m.display_name <> 'Former member'
+        or m.status <> 'removed')) as not_erased,
+     (select count(*) from c join membership m using (id)
+      where (m.role, m.status) is distinct from (coalesce(c.role, m.role), coalesce(c.status, m.status))
+     ) as wrong_role_or_status;
+   ```
+
+9. **Flags:** for each flag step 3 listed, set it again with [Set feature flag](#turn-a-flag-on-or-off), or a feature that was switched off comes back on.
+
+**After**
+
+10. **Resume:** Vercel → Settings → General → **Resume Project**. It serves again within a few minutes, with no redeploy. If step 8 or 9 isn't clean, don't resume.
+11. **Ops checks:** `/api/v1/health/db` answers 200 and its `migration.id` equals `sha256sum db/migrations/<newest>.sql` on `main`, and `get_runtime_errors` shows nothing new.
+12. **Deploy anything merged during the pause:** if the newest `main` commit has no production deployment, redeploy it from Vercel.
+13. **Delete the old copy**, `main_old_<time>`, as soon as nothing more is needed from it, and **at most 7 days after the restore**: Neon → Branches → its menu → **Delete**. Someone erased after the restore is still in it, and the privacy page says restore copies are gone within 7 days. If Neon says it has children, they were branched from `main` after the restore point: delete those first. Then delete the line from step 4. Ops confirms with `neon branches list` that no `main_old_*` branch is left.
+14. **Tell the teams:** everyone signs in again and needs new invite links, people who joined after the restore point need a new invite, and matches, decks and name changes made after it are gone.
+
+**What this can't undo:** between steps 5 and 7, people erased again were back in `main`, so its history holds them for 7 days **from step 7**, not from their first erasure. For those people the privacy page's "gone within 7 days" is late by the days between the two. Only a shorter restore window would avoid that, and that is an owner decision.
+
+**Rehearsed** 2027-01-02 (#884). The SQL above was taken from this file and run on a local Postgres with the real migrations and synthetic data, and the Neon steps on throwaway schema-only branches (results in the PR). **Not rehearsed:** the clicks in the Neon and Vercel dashboards (agents have no browser login there; the Neon labels come from its docs), pausing production, and running the SQL on Neon itself (its database hosts don't resolve from agent sessions). Re-run the SQL rehearsal after any change to `server/cli/erase-member.ts` or the membership, invite, or session tables.
 
 ## Security headers
 
@@ -288,7 +409,7 @@ Every `/api/**` response carries an `x-request-id` header, and an error body rep
 - **Find a request by its ID** (a user reports the ID from an error screen): connector `get_runtime_logs` with `projectId` `prj_lXBCGket20WGxJudIJDGGFf0J3Qc`, team `goodbyte`, `query: "<requestId>"`, and a `since` window that covers the time. Or the dashboard: project → **Logs**, search the ID. A new line is searchable about 10 s after the request.
 - **Error rate:** connector `get_runtime_errors` (`since: "24h"`) for the grouped 5xx errors by route; `get_runtime_logs` with `level: ["error"]` and `group_by: "requestPath"` for counts per route.
 - **Route timings:** `get_runtime_logs` with `query: "api request slow"` lists slow requests with `durationMs`. Full latency per route is on the dashboard: project → **Observability** → Vercel Functions.
-- **Retention:** **up to 30 days**, by the owner's decision on 2026-12-19 ([#512](https://github.com/HoloPollock/MagicTracking/issues/512), option B): Observability Plus stays on for its debugging history, and the privacy page says "for up to 30 days" instead of "1 day" (#522, on production since 2026-12-19). 30 days is Vercel's table; 17 days is what has been observed so far (the whole life of the project). The Goodbyte team is on the **Pro** plan **with Observability Plus on**, which keeps runtime logs and request records for 30 days instead of Pro's 1 day ([Vercel: runtime logs, limits](https://vercel.com/docs/logs/runtime#limits); [Observability Plus](https://vercel.com/docs/observability/observability-plus)). Evidence, 2026-12-19: `GET /v2/teams/<team>` shows `enabledInvoiceItems.observabilityBase.enabled: true` with an observability entitlement dated 2025-06-19 (the team had it long before this project existed); the connector's `get_observability_configuration_projects` lists no project as excluded; and both `get_runtime_logs` and `vercel logs requests` still return records from 2026-12-02, the day the project was created, so the 30-day limit itself has not been reached or observed yet. Earlier versions of this line said "without Observability Plus" from the plan name alone, which was wrong, and #108 item 6 promised 1 day on that basis. `scripts/ops/check-log-retention.sh` checks the 30 days daily (see [Daily production check](#daily-production-check)). The first day a record can be older than 30 days is 2027-01-01, so until then the check passes because the project is young, not because Vercel has been seen deleting anything. Turning Observability Plus off, excluding the project from it, or changing the promised figure needs the owner again (a cloud setting with a cost side, and a privacy page change in the same release).
+- **Retention:** **up to 30 days**, by the owner's decision on 2026-12-19 ([#512](https://github.com/HoloPollock/MagicTracking/issues/512), option B): Observability Plus stays on for its debugging history, and the privacy page says "for up to 30 days" instead of "1 day" (#522, on production since 2026-12-19). 30 days is Vercel's table; 17 days is what has been observed so far (the whole life of the project). The Goodbyte team is on the **Pro** plan **with Observability Plus on**, which keeps runtime logs and request records for 30 days instead of Pro's 1 day ([Vercel: runtime logs, limits](https://vercel.com/docs/logs/runtime#limits); [Observability Plus](https://vercel.com/docs/observability/observability-plus)). Evidence, 2026-12-19: `GET /v2/teams/<team>` shows `enabledInvoiceItems.observabilityBase.enabled: true` with an observability entitlement dated 2025-06-19 (the team had it long before this project existed); the connector's `get_observability_configuration_projects` lists no project as excluded; and both `get_runtime_logs` and `vercel logs requests` still return records from 2026-12-02, the day the project was created, so the 30-day limit itself has not been reached or observed yet. Earlier versions of this line said "without Observability Plus" from the plan name alone, which was wrong, and #108 item 6 promised 1 day on that basis. `scripts/ops/check-log-retention.sh` checks the 30 days daily (see [Daily production check](#daily-production-check)). The check reads days 31 to 32, and the project was created on 2026-12-02, so its first meaningful pass is on 2027-01-03; an earlier one only shows that the project is young. Turning Observability Plus off, excluding the project from it, or changing the promised figure needs the owner again (a cloud setting with a cost side, and a privacy page change in the same release).
 - **What Vercel's own request logs hold, which the app can't scrub** (#501, spike #378; checked 2026-12-19):
   - **What:** besides our log lines, Vercel records every request itself: method, host, path, status, region, firewall result, the user agent, and the **search params**, meaning the full URL with its query string ([Vercel: runtime logs, log details](https://vercel.com/docs/logs/runtime#log-details)). The OAuth callback (`/api/auth/callback/<provider>?code=…&state=…`) therefore leaves its `code` and `state` there. Both are single-use and short-lived, and useless once the sign-in completes. No application code runs before Vercel writes this record, so nothing in the repository can remove or shorten it. Our own lines never contain query strings (above).
   - **Checked on the live project:** for a synthetic request with a query string, `vercel logs requests` returned the record, and filtering on `requestSearchParams` answered that the dimension exists but "is not publicly queryable". So Vercel stores the query string, and the CLI and API request queries don't return it. That the dashboard's log detail panel shows it is from Vercel's page above, not seen by us: agent sessions can't open the dashboard.
@@ -407,7 +528,7 @@ The two workflows whose logs matter here:
 - **Bootstrap first admin** (`bootstrap-admin.yml`): the log holds the new team ID and admin membership ID. The typed display name and team name are masked (#508, #535). Delete the run as in step 5 of [First admin bootstrap](#first-admin-bootstrap).
 - **Set feature flag** (`set-flag.yml`): the log holds the flag key, on or off, and the scope (see [Turn a flag on or off](#turn-a-flag-on-or-off)). The typed team or membership ID is masked since #535; runs before 2026-12-21 can show it. No names. Delete a run the same way (the run page → **⋯ → Delete workflow run**) when an ID in it should not stay readable.
 
-**Erase member** runs are deleted after every use: step 5 of [Account deletion requests](#account-deletion-requests). The repository is public, so until a run is deleted or its log expires, anyone signed in to GitHub can read it.
+**Erase member** runs are deleted after every use: step 6 of [Account deletion requests](#account-deletion-requests). The repository is public, so until a run is deleted or its log expires, anyone signed in to GitHub can read it.
 
 **Production** (done 2026-12-12, at go-live: the owner): the same workflow has a `main` target (#398) that requires a typed confirmation (`bootstrap production`) and the `production` GitHub environment, as `migrate.yml` does. The owner signed in once on `https://mtgmatchtracking.net`, then ran it (run 48977753877; its log showed the typed names, so the run has been deleted, #508). A second run refuses, because a membership now exists.
 
@@ -424,8 +545,9 @@ Agents' sandboxes can't reach Neon's database hosts, and this deletes production
    - If anything doesn't match, don't delete; reply asking for the missing detail.
 3. **Run it:** GitHub **Actions → Erase member → Run workflow** on `main`, target `production`, the team name and display name exactly as the app shows them, and `confirm` typed as `erase <team name> / <display name>`. The workflow masks both names and the `confirm` text in its log (#535), finds exactly one membership with a sign-in for that team and name (or stops, changing nothing), and runs the command.
 4. **Confirm the result** in the run's summary: before and after counts of the member's user, account, and session rows; "memberships still linked to a sign-in: 0"; the membership now shows `Former member | removed`; and "totals unchanged: yes". The run fails if any of these don't hold.
-5. **Delete the workflow run** (the run page → **⋯ → Delete workflow run**), so its inputs don't stay in Actions.
-6. **Reply** to the requester: "Your MagicTracking sign-in has been deleted. Your past matches stay in your team's history as "Former member". If you sign in again, you'll need a new invite." Then delete the request message if it's no longer needed.
+5. **Note it privately for 7 days:** write down only the membership ID (the run's summary shows it) and today's date, somewhere only you can read, never on GitHub. If production is restored to an earlier point in that time, this says whom to erase again ([Restoring production](#restoring-production)). Delete the note after 7 days.
+6. **Delete the workflow run** (the run page → **⋯ → Delete workflow run**), so its inputs don't stay in Actions.
+7. **Reply** to the requester: "Your MagicTracking sign-in has been deleted. Your past matches stay in your team's history as "Former member". If you sign in again, you'll need a new invite." Then delete the request message if it's no longer needed.
 
 **Rehearsal** (no real data): the same workflow with target `rehearsal` makes a throwaway branch of `dev` (expires in 2 h), seeds the synthetic data, erases seed member "Test Player C", runs the same checks, and deletes the branch. Run it after any change to the erase command or the membership schema. Last run: 2026-12-21, green, after #535 changed the workflow ([run 50907829579](https://github.com/HoloPollock/MagicTracking/actions/runs/50907829579)).
 
