@@ -2,8 +2,9 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
+import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   adminArchetypeCatalogResponseSchema,
   createArchetypeResponseSchema,
@@ -38,6 +39,7 @@ import {
   createTeamResponseSchema,
   teamsResponseSchema,
 } from '../../shared/contracts/teams'
+import { waitForLocks } from './db/lock-waits'
 import { databaseUrl } from './db/test-database'
 
 // Builds the app once and runs the real production server (`.output/`) on a free local port.
@@ -1453,7 +1455,7 @@ describe('built server', () => {
   })
 
   describe('session renewal (#881)', () => {
-    const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
+    const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
     const teamIds: string[] = []
     const userIds: string[] = []
     afterAll(async () => {
@@ -1553,6 +1555,42 @@ describe('built server', () => {
           expect(errorBodySchema.parse(await res.json()).error.code).toBe('unauthenticated')
           expect(res.headers.getSetCookie()).toEqual([])
         }
+      }
+    })
+
+    it('a sign-out that lands while a request renews the session makes it a 401 (#890)', async () => {
+      const session = await signIn(2)
+      const signOut = await pool.connect()
+      try {
+        await signOut.query('BEGIN')
+        await signOut.query('DELETE FROM session WHERE user_id = $1', [session.userId])
+        const pending = send('/teams', session.cookie)
+        await waitForLocks(drizzle(pool), 1)
+        await signOut.query('COMMIT')
+        const res = await pending
+        expect(res.status).toBe(401)
+        expect(errorBodySchema.parse(await res.json()).error.code).toBe('unauthenticated')
+        expect(res.headers.getSetCookie()).toEqual([])
+      } finally {
+        signOut.release(true)
+      }
+    })
+
+    it('a database error while renewing is still a logged 500, not a 401 (#890)', async () => {
+      const session = await signIn(2)
+      await pool.query(`CREATE FUNCTION refuse_renewal() RETURNS trigger LANGUAGE plpgsql
+        AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`)
+      await pool.query(`CREATE TRIGGER refuse_renewal BEFORE UPDATE ON session
+        FOR EACH ROW EXECUTE FUNCTION refuse_renewal()`)
+      try {
+        const res = await send('/teams', session.cookie)
+        expect(res.status).toBe(500)
+        const { error } = errorBodySchema.parse(await res.json())
+        expect(error.code).toBe('internal')
+        expect(res.headers.getSetCookie()).toEqual([])
+        await vi.waitFor(() => expect(stderr).toContain(`"requestId":"${error.requestId}"`))
+      } finally {
+        await pool.query('DROP FUNCTION refuse_renewal CASCADE')
       }
     })
 
