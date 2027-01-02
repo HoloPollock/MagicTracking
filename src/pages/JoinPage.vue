@@ -113,6 +113,7 @@ async function pointJoinCookieAtThisInvite() {
   const mine = (request = new AbortController())
   try {
     const answer = await askPreview(mine.signal)
+    if (leavingFor) throw new Error('Leaving the page')
     if (answer.status === 'valid') rememberJoining(answer.teamName)
     else await show(answer)
     return answer.status === 'valid'

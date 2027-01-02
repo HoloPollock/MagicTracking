@@ -24,7 +24,12 @@ const providers = computed(() => {
 })
 
 // Back from the provider can restore this page from the bfcache with the button still pending.
-const reset = () => (pending.value = null)
+let press = 0
+function reset({ persisted }: PageTransitionEvent) {
+  if (!persisted) return
+  press++
+  pending.value = null
+}
 onMounted(() => {
   window.addEventListener('pageshow', reset)
   // Inserted after mount, so screen readers announce the alert (one present on load often isn't).
@@ -37,10 +42,13 @@ async function start(provider: Provider) {
   pending.value = provider
   failed.value = false
   rememberAttempt(provider)
+  const mine = ++press
   try {
     if (props.beforeSignIn && !(await props.beforeSignIn())) return
+    if (mine !== press) return
     await authClient.signIn(provider, props.callbackUrl)
   } catch {
+    if (mine !== press) return
     pending.value = null
     failed.value = true
     emit('failed')

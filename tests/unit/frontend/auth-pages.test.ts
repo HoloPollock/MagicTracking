@@ -446,6 +446,66 @@ describe('join', () => {
       expect(signIn).not.toHaveBeenCalled()
       expect(sessionStorage.getItem('mt:joining-team')).toBeNull()
     })
+
+    it('stays when the answer comes while they are leaving, and can retry if that move fails', async () => {
+      const { wrapper, router, signIn, press } = await openInvite(valid)
+      let refuse!: (allowed: false) => void
+      router.beforeResolve(() => new Promise<false>((resolve) => (refuse = resolve)))
+      const move = router.push('/privacy')
+      await vi.waitFor(() => expect(refuse).toBeDefined())
+      await press('Google')
+      expect(signIn).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem('mt:joining-team')).toBeNull()
+
+      refuse(false)
+      await move
+      expect(wrapper.get('[role="alert"]').text()).toContain("Sign-in didn't finish")
+      await press('Google')
+      expect(signIn).toHaveBeenCalledOnce()
+    })
+
+    /** The browser shows the page again: restored after Back, or only its first load finishing late. */
+    const showPage = (persisted: boolean) =>
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }))
+
+    it.each([
+      ['answers', () => valid()],
+      ['fails', down],
+    ])(
+      'drops a press from before Back restored the page when its preview %s late',
+      async (_what, late) => {
+        const answers: ((response: Response) => void)[] = []
+        const { wrapper, signIn, press } = await openInvite(
+          () => new Promise<Response>((resolve) => answers.push(resolve)),
+        )
+        await press('Google')
+        showPage(true)
+        await flushPromises()
+        await press('Discord')
+        answers[0]!(late())
+        await flushPromises()
+        expect(signIn).not.toHaveBeenCalled()
+        expect(button(wrapper, 'Opening Discord…')).toBeDefined()
+
+        answers[1]!(valid())
+        await flushPromises()
+        expect(signIn.mock.calls).toEqual([['discord', '/join']])
+      },
+    )
+
+    it('keeps a press made before the page finished loading', async () => {
+      let answer!: (response: Response) => void
+      const { wrapper, signIn, press } = await openInvite(
+        () => new Promise<Response>((resolve) => (answer = resolve)),
+      )
+      await press('Google')
+      showPage(false)
+      await flushPromises()
+      expect(button(wrapper, 'Opening Google…')).toBeDefined()
+      answer(valid())
+      await flushPromises()
+      expect(signIn).toHaveBeenCalledOnce()
+    })
   })
 })
 
