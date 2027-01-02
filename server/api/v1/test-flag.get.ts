@@ -11,7 +11,7 @@ import { noSuchRoute } from '../../utils/errors'
  */
 export default defineHandler(async (event) => {
   if (!isTestModeEnabled(process.env)) throw noSuchRoute()
-  const user = await getCurrentUser(event.req)
+  const user = await getCurrentUser(event)
   const { db } = await import('../../db/client')
   const { teamId } = getQuery(event)
   const viewer = await resolveMembership(db, user, typeof teamId === 'string' ? teamId : '')

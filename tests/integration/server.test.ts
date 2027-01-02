@@ -1452,6 +1452,120 @@ describe('built server', () => {
     })
   })
 
+  describe('session renewal (#881)', () => {
+    const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 })
+    const teamIds: string[] = []
+    const userIds: string[] = []
+    afterAll(async () => {
+      await pool.query('DELETE FROM membership WHERE team_id = ANY($1)', [teamIds])
+      await pool.query('DELETE FROM team WHERE id = ANY($1)', [teamIds])
+      await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [userIds])
+      await pool.end()
+    })
+
+    const DAY = 24 * 60 * 60 * 1000
+    const age = (userId: string, daysAgo: number) =>
+      pool.query('UPDATE session SET expires_at = $2 WHERE user_id = $1', [
+        userId,
+        new Date(Date.now() + (7 - daysAgo) * DAY),
+      ])
+    /** A session last renewed `daysAgo` days ago. */
+    const signIn = async (daysAgo: number) => {
+      const res = await fetch(`${base}/api/auth/test-sign-in`, { method: 'POST' })
+      const { userId } = (await res.json()) as { userId: string }
+      userIds.push(userId)
+      const cookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      await age(userId, daysAgo)
+      return { userId, cookie }
+    }
+    const daysLeft = async (userId: string) => {
+      const { rows } = await pool.query<{ expires_at: Date }>(
+        'SELECT expires_at FROM session WHERE user_id = $1',
+        [userId],
+      )
+      return (rows[0]!.expires_at.getTime() - Date.now()) / DAY
+    }
+    const send = (path: string, cookie: string, body?: unknown) =>
+      fetch(`${base}/api/v1${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { 'content-type': 'application/json', origin: base, cookie },
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      })
+    const expectRenewed = async (res: Response, session: { userId: string; cookie: string }) => {
+      const renewed = res.headers.getSetCookie().filter((c) => c.includes('session_token='))
+      expect(renewed).toHaveLength(1)
+      const [pair, ...attributes] = renewed[0]!.split('; ')
+      // The test sign-in route writes the value unencoded.
+      expect(session.cookie.split('; ')).toContain(decodeURIComponent(pair!))
+      expect((await send('/teams', pair!)).status).toBe(200)
+      // No Secure: the test server is on plain-http 127.0.0.1. auth.test.ts covers https.
+      expect(attributes.sort()).toEqual(['HttpOnly', 'Max-Age=604800', 'Path=/', 'SameSite=Lax'])
+      expect(await daysLeft(session.userId)).toBeCloseTo(7, 2)
+    }
+
+    it('a route that reads the user itself renews the cookie with the row, once a day', async () => {
+      const session = await signIn(1.01)
+      const res = await send('/teams', session.cookie)
+      expect(res.status).toBe(200)
+      await expectRenewed(res, session)
+      const next = await send('/teams', session.cookie)
+      expect(next.status).toBe(200)
+      expect(next.headers.getSetCookie()).toEqual([])
+    })
+
+    it('a route behind the team-path middleware renews it, on success and on an error', async () => {
+      const session = await signIn(0)
+      const created = await send('/teams', session.cookie, { name: 'Renewal', displayName: 'Me' })
+      const { teamId } = createTeamResponseSchema.parse(await created.json())
+      teamIds.push(teamId)
+      for (const [path, status, body] of [
+        [`/teams/${teamId}/bootstrap`, 200],
+        [`/teams/${randomUUID()}/bootstrap`, 404],
+        // The middleware and the handler both read the session here; the cookie is still sent once.
+        [`/teams/${teamId}/matches`, 422, {}],
+      ] as const) {
+        await age(session.userId, 2)
+        const res = await send(path, session.cookie, body)
+        expect(res.status).toBe(status)
+        await expectRenewed(res, session)
+      }
+    })
+
+    it('a session renewed less than a day ago is left alone', async () => {
+      const session = await signIn(0.99)
+      const res = await send('/teams', session.cookie)
+      expect(res.status).toBe(200)
+      expect(res.headers.getSetCookie()).toEqual([])
+      expect(await daysLeft(session.userId)).toBeCloseTo(6.01, 2)
+    })
+
+    it('a missing, unknown or expired session is a 401 that leaves cookies alone, so a slow old request cannot end a newer sign-in', async () => {
+      const unknown = await signIn(2)
+      await pool.query('DELETE FROM session WHERE user_id = $1', [unknown.userId])
+      for (const path of ['/teams', `/teams/${randomUUID()}/bootstrap`]) {
+        const expired = await signIn(7.01)
+        for (const cookie of ['', unknown.cookie, expired.cookie]) {
+          const res = await send(path, cookie)
+          expect(res.status).toBe(401)
+          expect(errorBodySchema.parse(await res.json()).error.code).toBe('unauthenticated')
+          expect(res.headers.getSetCookie()).toEqual([])
+        }
+      }
+    })
+
+    it('POST /join still clears mt_join on the response that renews the session', async () => {
+      const session = await signIn(2)
+      const res = await send('/join', `${session.cookie}; mt_join=forged`, { displayName: 'Jo' })
+      expect(await res.json()).toEqual({ outcome: 'invalid' })
+      await expectRenewed(res, session)
+      expect(res.headers.getSetCookie()).toHaveLength(2)
+      expect(res.headers.getSetCookie().join('\n')).toMatch(/^mt_join=;.*Max-Age=0/im)
+    })
+  })
+
   describe('pre-access routes (#109)', () => {
     it.each([
       ['account_not_linked', 'provider_conflict'],

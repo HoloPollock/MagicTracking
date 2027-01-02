@@ -7,7 +7,7 @@ import { readJsonBody } from '../../utils/validate'
 
 /** POST /api/v1/teams: 201 with the new team, the caller its admin. */
 export default defineHandler(async (event) => {
-  const user = await getCurrentUser(event.req)
+  const user = await getCurrentUser(event)
   if (!user) throw new AppError('unauthenticated', 'Sign in to continue.')
   const { db } = await import('../../db/client')
   const input = await readJsonBody(event, createTeamRequestSchema, 1024)

@@ -16,7 +16,7 @@ import { readJsonBody } from '../../utils/validate'
  * the join-state cookie set by the preview; the cookie is cleared after any outcome.
  */
 export default defineHandler(async (event) => {
-  const user = await getCurrentUser(event.req)
+  const user = await getCurrentUser(event)
   if (!user) throw new AppError('unauthenticated', 'Sign in to continue.')
   const body = await readJsonBody(event, joinRequestSchema, 1024)
   const inviteId = readJoinState(getCookie(event, JOIN_STATE_COOKIE), joinStateSecret())
